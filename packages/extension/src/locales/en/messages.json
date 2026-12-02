@@ -1695,7 +1695,7 @@
     "message": "Use this browser with agent-browser or Playwright."
   },
   "agentCdpEndpoint": {
-    "message": "Local CDP endpoint"
+    "message": "Virtual CDP URL"
   },
   "agentCdpExamples": {
     "message": "Connection examples"
@@ -1721,17 +1721,11 @@
   "agentCdpExportFailed": {
     "message": "Could not enable the CDP endpoint. Try again."
   },
-  "agentCdpCopy": {
-    "message": "Copy URL"
-  },
   "agentCdpRevoke": {
     "message": "Revoke"
   },
   "agentCdpRevokeFailed": {
     "message": "Could not revoke the CDP endpoint. Try again."
-  },
-  "agentCdpCopied": {
-    "message": "CDP URL copied"
   },
   "agentCdpCopyFailed": {
     "message": "Could not copy the CDP URL. Try again."

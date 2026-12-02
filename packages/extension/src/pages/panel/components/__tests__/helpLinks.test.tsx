@@ -1,5 +1,5 @@
 // @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 const mocks = vi.hoisted(() => ({ settings: {} as any }));
@@ -30,8 +30,10 @@ vi.mock('../modal/Modal', () => ({
   ModalFooter: ({ children }: { children: ReactNode }) => <footer>{children}</footer>,
 }));
 import { SettingsModal } from '../SettingsModal';
+import { AgentCdpPanel } from '../AgentCdpPanel';
 import { AgentStatusModal } from '../AgentStatusModal';
 import { AGENT_INTEGRATION_MODE_STORAGE_KEY } from '../../../../shared/constants';
+import * as clipboard from '../../utils/clipboard';
 beforeEach(() => {
   mocks.settings = {};
   localStorage.clear();
@@ -97,7 +99,10 @@ it('falls back to Skills on Chrome 124 if CDP was the last selected tab', () => 
 it('opens, copies and revokes the current profile CDP endpoint inside Agent Integration', async () => {
   vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome/125.0.0.0');
   const url = 'ws://127.0.0.1:41239/private-token/devtools/browser/browser';
-  const writeText = vi.fn().mockResolvedValue(undefined);
+  const rotatedUrl = 'ws://127.0.0.1:41240/rotated-token/devtools/browser/browser';
+  let currentUrl = url;
+  const clipboardWrite = Promise.withResolvers<void>();
+  const writeText = vi.fn().mockReturnValue(clipboardWrite.promise);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
   let opened = false;
   const send = vi.mocked(chrome.runtime.sendMessage);
@@ -105,21 +110,32 @@ it('opens, copies and revokes the current profile CDP endpoint inside Agent Inte
     const { action, data } = message as { action: string; data: { operation: string } };
     if (action === 'browser_manage') {
       opened = data.operation === 'export_cdp';
-      return { success: true, data: opened ? { webSocketUrl: url } : { closed: true } };
+      return { success: true, data: opened ? { webSocketUrl: currentUrl } : { closed: true } };
     }
     return {
       success: true,
-      data: { browserAccess: opened ? { kind: 'extension-cdp', url, sensitive: true } : null },
+      data: {
+        browserAccess: opened ? { kind: 'extension-cdp', url: currentUrl, sensitive: true } : null,
+      },
     };
   });
   render(<AgentStatusModal isOpen agentConnected onClose={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: 'CDP' }));
+  expect(screen.getByText('agent-browser', { exact: true })).toBeInTheDocument();
+  expect(screen.getByText('Playwright', { exact: true })).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: 'agentCdpExport' }));
-  fireEvent.click(await screen.findByRole('button', { name: 'agentCdpCopy' }));
-  await waitFor(() => expect(writeText).toHaveBeenCalledWith(url));
-  expect(screen.queryByText(url)).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'agentCdpRevoke' }));
+  expect(await screen.findByText(url)).toBeVisible();
+  currentUrl = rotatedUrl;
+  fireEvent.click(screen.getByRole('button', { name: 'copy' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(rotatedUrl));
+  expect(screen.getByText(rotatedUrl)).toBeVisible();
+  const revoke = screen.getByRole('button', { name: 'agentCdpRevoke' });
+  expect(revoke).toBeDisabled();
+  await act(async () => clipboardWrite.resolve());
+  expect(revoke).toBeEnabled();
+  fireEvent.click(revoke);
   await screen.findByRole('button', { name: 'agentCdpExport' });
+  expect(screen.queryByText(rotatedUrl)).not.toBeInTheDocument();
   expect(
     (send.mock.calls as unknown as Array<[{ action: string }]>)
       .map(([message]) => message)
@@ -128,4 +144,21 @@ it('opens, copies and revokes the current profile CDP endpoint inside Agent Inte
     { action: 'browser_manage', data: { operation: 'export_cdp' } },
     { action: 'browser_manage', data: { operation: 'revoke_cdp' } },
   ]);
+});
+
+it('ignores a clipboard failure reported after the CDP panel disconnects', async () => {
+  const url = 'ws://127.0.0.1:41239/private-token/devtools/browser/browser';
+  vi.mocked(chrome.runtime.sendMessage).mockResolvedValue({
+    success: true,
+    data: { browserAccess: { kind: 'extension-cdp', url, sensitive: true } },
+  });
+  const clipboardWrite = Promise.withResolvers<boolean>();
+  const copy = vi.spyOn(clipboard, 'copyToClipboard').mockReturnValue(clipboardWrite.promise);
+  const { rerender } = render(<AgentCdpPanel agentConnected />);
+  fireEvent.click(await screen.findByRole('button', { name: 'copy' }));
+  await waitFor(() => expect(copy).toHaveBeenCalledWith(url));
+  rerender(<AgentCdpPanel agentConnected={false} />);
+  await act(async () => clipboardWrite.resolve(false));
+  expect(screen.queryByText(url)).not.toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });

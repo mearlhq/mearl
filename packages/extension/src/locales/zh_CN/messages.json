@@ -1688,7 +1688,7 @@
     "message": "供 agent-browser、Playwright 等本机工具连接。"
   },
   "agentCdpEndpoint": {
-    "message": "本机 CDP 地址"
+    "message": "虚拟 CDP 地址"
   },
   "agentCdpExamples": {
     "message": "连接示例"
@@ -1714,17 +1714,11 @@
   "agentCdpExportFailed": {
     "message": "无法开启 CDP 地址，请重试。"
   },
-  "agentCdpCopy": {
-    "message": "复制地址"
-  },
   "agentCdpRevoke": {
     "message": "撤销"
   },
   "agentCdpRevokeFailed": {
     "message": "无法撤销 CDP 地址，请重试。"
-  },
-  "agentCdpCopied": {
-    "message": "已复制 CDP 地址"
   },
   "agentCdpCopyFailed": {
     "message": "无法复制 CDP 地址，请重试。"

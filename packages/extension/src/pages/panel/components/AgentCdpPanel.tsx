@@ -3,13 +3,23 @@ import { requestExtensionService } from '../../../shared/extensionServiceRequest
 import { Button } from '../../options/components/Button';
 import { copyToClipboard } from '../utils/clipboard';
 import { t } from '../utils/i18n';
-import { showToast } from '../utils/toast';
+import { CopyButton } from './CopyButton';
 
-type Status = 'loading' | 'closed' | 'open' | 'unavailable';
+type Endpoint = { status: 'loading' | 'closed' | 'unavailable' } | { status: 'open'; url: string };
 type Operation = 'export_cdp' | 'revoke_cdp' | 'copy';
 
+const CONNECTION_EXAMPLES = [
+  ['agent-browser', "agent-browser connect '<URL>'"],
+  ['Playwright', "await chromium.connectOverCDP('<URL>')"],
+] as const;
+
+async function readEndpoint(): Promise<Endpoint> {
+  const { browserAccess } = await requestExtensionService('get_browser_access_url', {});
+  return browserAccess ? { status: 'open', url: browserAccess.url } : { status: 'closed' };
+}
+
 export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
-  const [status, setStatus] = useState<Status>('loading');
+  const [endpoint, setEndpoint] = useState<Endpoint>({ status: 'loading' });
   const [operation, setOperation] = useState<Operation | null>(null);
   const [error, setError] = useState('');
   const requestGeneration = useRef(0);
@@ -20,18 +30,18 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
     if (!connectedView.current || operationInProgress.current) return;
     const generation = ++requestGeneration.current;
     try {
-      const { browserAccess } = await requestExtensionService('get_browser_access_url', {});
-      if (generation === requestGeneration.current) setStatus(browserAccess ? 'open' : 'closed');
+      const current = await readEndpoint();
+      if (generation === requestGeneration.current) setEndpoint(current);
     } catch {
-      if (generation === requestGeneration.current) setStatus('unavailable');
+      if (generation === requestGeneration.current) setEndpoint({ status: 'unavailable' });
     }
   }, []);
 
   useEffect(() => {
+    setEndpoint({ status: 'loading' });
+    setError('');
     if (!agentConnected) return;
     connectedView.current = true;
-    setStatus('loading');
-    setError('');
     void refresh();
     window.addEventListener('focus', refresh);
     return () => {
@@ -41,27 +51,31 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
     };
   }, [agentConnected, refresh]);
 
-  const perform = async (next: Operation) => {
-    if (operationInProgress.current) return;
+  const perform = async (next: Operation): Promise<boolean> => {
+    if (operationInProgress.current) return false;
     operationInProgress.current = true;
     const generation = ++requestGeneration.current;
     setOperation(next);
     setError('');
     try {
       if (next === 'copy') {
-        const { browserAccess } = await requestExtensionService('get_browser_access_url', {});
-        if (generation !== requestGeneration.current) return;
-        setStatus(browserAccess ? 'open' : 'closed');
-        if (browserAccess) {
-          if (!(await copyToClipboard(browserAccess.url)))
-            throw new Error('Clipboard write failed');
-          showToast(t('agentCdpCopied'), 'success');
-        }
-      } else {
-        await requestExtensionService('browser_manage', { operation: next });
+        const current = await readEndpoint();
+        if (generation !== requestGeneration.current) return false;
+        setEndpoint(current);
+        if (current.status !== 'open') return false;
+        if (!(await copyToClipboard(current.url))) throw new Error('Clipboard write failed');
+        return generation === requestGeneration.current;
+      } else if (next === 'export_cdp') {
+        const { webSocketUrl } = await requestExtensionService('browser_manage', {
+          operation: 'export_cdp',
+        });
         if (generation === requestGeneration.current)
-          setStatus(next === 'export_cdp' ? 'open' : 'closed');
+          setEndpoint({ status: 'open', url: webSocketUrl });
+      } else {
+        await requestExtensionService('browser_manage', { operation: 'revoke_cdp' });
+        if (generation === requestGeneration.current) setEndpoint({ status: 'closed' });
       }
+      return generation === requestGeneration.current;
     } catch {
       if (generation === requestGeneration.current)
         setError(
@@ -76,8 +90,11 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
       setOperation(null);
       if (generation !== requestGeneration.current) void refresh();
     }
+    return false;
   };
 
+  const { status } = endpoint;
+  const url = agentConnected && endpoint.status === 'open' ? endpoint.url : null;
   let statusText = t('agentCdpClosed');
   if (!agentConnected) statusText = t('agentCdpConnectService');
   else if (status === 'loading') statusText = t('agentCdpChecking');
@@ -91,10 +108,16 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
         <p className="flex min-h-5 items-center font-medium text-text-primary">
           {t('agentCdpEndpoint')}
         </p>
-        <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded border border-border bg-bg-primary px-2.5 py-1.5">
-          <p className="min-w-0 flex-1 break-words text-text-secondary" role="status">
+        <div className="flex min-h-10 items-center justify-between gap-2 rounded border border-border bg-bg-primary px-2.5 py-1.5">
+          <p
+            className={url ? 'sr-only' : 'min-w-0 flex-1 break-words text-text-secondary'}
+            role="status"
+          >
             {statusText}
           </p>
+          {url && (
+            <code className="min-w-0 flex-1 break-all font-mono text-text-primary">{url}</code>
+          )}
           {agentConnected && status === 'closed' && (
             <Button
               size="sm"
@@ -105,17 +128,14 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
               {t('agentCdpExport')}
             </Button>
           )}
-          {agentConnected && status === 'open' && (
-            <div className="flex flex-wrap gap-1.5">
-              <Button
+          {url && (
+            <div className="flex shrink-0 items-center gap-1.5">
+              <CopyButton
+                copy={() => perform('copy')}
                 size="sm"
-                type="button"
-                loading={operation === 'copy'}
-                disabled={operation === 'revoke_cdp'}
-                onClick={() => void perform('copy')}
-              >
-                {t('agentCdpCopy')}
-              </Button>
+                iconOnly
+                disabled={operation !== null}
+              />
               <Button
                 size="sm"
                 type="button"
@@ -132,7 +152,7 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
               size="sm"
               type="button"
               onClick={() => {
-                setStatus('loading');
+                setEndpoint({ status: 'loading' });
                 void refresh();
               }}
             >
@@ -148,10 +168,19 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
       </div>
       <div className="space-y-2">
         <p className="font-medium text-text-primary">{t('agentCdpExamples')}</p>
-        <div className="space-y-1 rounded border border-border bg-bg-primary p-2.5 font-mono text-text-primary">
-          <code className="block break-words">agent-browser connect &lt;URL&gt;</code>
-          <code className="block break-words">chromium.connectOverCDP(url)</code>
-        </div>
+        <dl className="divide-y divide-border rounded border border-border bg-bg-primary">
+          {CONNECTION_EXAMPLES.map(([client, example]) => (
+            <div
+              key={client}
+              className="grid gap-1 px-2.5 py-2 sm:grid-cols-[6rem_minmax(0,1fr)] sm:items-baseline sm:gap-2"
+            >
+              <dt className="text-2xs font-medium text-text-secondary">{client}</dt>
+              <dd className="min-w-0 break-words font-mono text-text-primary">
+                <code>{example}</code>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </div>
     </div>
   );
