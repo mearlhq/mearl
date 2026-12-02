@@ -53,6 +53,8 @@ export function resolveActionTimeoutSec(
   if (action === 'tab_open') return Math.max(fallback, 40);
   if (action === 'set_cookie' && data.reload === true) return Math.max(fallback, 40);
   if (action === 'browser_manage') {
+    if (data.operation === 'export_cdp')
+      return Math.max(fallback, DOMAIN_PERMISSION_ACTION_TIMEOUT_MS / 1000 + 10);
     if (data.operation === 'launch' || data.operation === 'attach') return Math.max(fallback, 90);
     if (data.operation === 'close' || data.operation === 'detach')
       return Math.max(fallback, BROWSER_CLOSE_TIMEOUT_SEC);

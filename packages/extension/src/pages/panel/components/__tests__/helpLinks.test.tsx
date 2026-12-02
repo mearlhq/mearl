@@ -1,5 +1,5 @@
 // @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 const mocks = vi.hoisted(() => ({ settings: {} as any }));
@@ -81,4 +81,39 @@ it('uses the preset registry for both setup display and copy', async () => {
   expect(code).toBeInTheDocument();
   fireEvent.click(code.parentElement!.querySelector('button')!);
   expect(writeText).toHaveBeenCalledWith(command);
+});
+
+it('opens, copies and revokes the current profile CDP endpoint inside Agent Integration', async () => {
+  const url = 'ws://127.0.0.1:41239/private-token/devtools/browser/browser';
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  let opened = false;
+  const send = vi.mocked(chrome.runtime.sendMessage);
+  send.mockClear().mockImplementation(async (message: unknown) => {
+    const { action, data } = message as { action: string; data: { operation: string } };
+    if (action === 'browser_manage') {
+      opened = data.operation === 'export_cdp';
+      return { success: true, data: opened ? { webSocketUrl: url } : { closed: true } };
+    }
+    return {
+      success: true,
+      data: { browserAccess: opened ? { kind: 'extension-cdp', url, sensitive: true } : null },
+    };
+  });
+  render(<AgentStatusModal isOpen agentConnected onClose={() => {}} />);
+  fireEvent.click(screen.getByRole('button', { name: 'CDP' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'agentCdpExport' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'agentCdpCopy' }));
+  await waitFor(() => expect(writeText).toHaveBeenCalledWith(url));
+  expect(screen.queryByText(url)).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'agentCdpRevoke' }));
+  await screen.findByRole('button', { name: 'agentCdpExport' });
+  expect(
+    (send.mock.calls as unknown as Array<[{ action: string }]>)
+      .map(([message]) => message)
+      .filter(message => message.action === 'browser_manage'),
+  ).toEqual([
+    { action: 'browser_manage', data: { operation: 'export_cdp' } },
+    { action: 'browser_manage', data: { operation: 'revoke_cdp' } },
+  ]);
 });

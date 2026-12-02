@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { isBrowserCommandAction } from '@mearl/browser-core/browserActionProtocol';
 import { exportArtifact } from './artifacts.js';
-import { assertCdpExportSurface, UnifiedClient, type UnifiedInvokeOptions } from './unified.js';
+import { invokeBrowserOnSurface, UnifiedClient, type UnifiedInvokeOptions } from './unified.js';
 import { loadCloudServerConfig } from './unifiedConfig.js';
 import { stopPluginProcessTree } from './plugins/runtime/pluginProcessTree.js';
 import { SCRIPT_WORKER_PATH } from './runtimePaths.js';
@@ -89,18 +89,19 @@ export async function executeScript(
     overrides: UnifiedInvokeOptions = {},
   ) => {
     controller.signal.throwIfAborted();
-    assertCdpExportSurface(action, payload.operation, source);
     const managesSession = action === 'session_manage';
     const sessionOverride = managesSession ? payload.sessionId : undefined;
     const inheritsSession =
       action !== 'browser_manage' &&
       action !== 'session_list' &&
       !(managesSession && (payload.operation === 'new' || sessionOverride));
-    const result = await client.invoke(action, payload, {
-      ...defaults,
-      session: inheritsSession ? sessionId : undefined,
-      ...overrides,
-    });
+    const result = await invokeBrowserOnSurface(action, payload.operation, source, () =>
+      client.invoke(action, payload, {
+        ...defaults,
+        session: inheritsSession ? sessionId : undefined,
+        ...overrides,
+      }),
+    );
     if (result?.action?.stage === 'dispatch-uncertain' || result?.stage === 'dispatch-uncertain')
       uncertainEffects = true;
     if (

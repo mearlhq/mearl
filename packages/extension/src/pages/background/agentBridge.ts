@@ -127,7 +127,7 @@ import { startExtensionNavigationObserver } from './agentHandlers/navigationObse
 import { isAgentActionAllowedByInternalBoundary } from './agentMessageTrust';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
 import { openToolboxToolTab } from '../../shared/toolboxTab';
-import { ExternalCdpBridge } from './externalCdpBridge';
+import { ExternalCdpBridge, supportsExternalCdp } from './externalCdpBridge';
 
 type InternalBrowserAction =
   keyof HostToExtensionActionMap | 'get_browser_info' | '__toolbox_open' | '__extension_reload';
@@ -693,6 +693,7 @@ export class AgentBridge {
       const extensionVersion = getExtensionVersion();
       const port = this.nativePort;
       const checkForUpdates = !nativeHostUpdateCheckConsumed;
+      const cdpExport = supportsExternalCdp();
       this.currentConnectionChecksForUpdates = checkForUpdates;
       const analyticsClientIdPromise = getAnalyticsClientId().catch(error => {
         console.warn('[AgentBridge] Failed to load analytics identity:', error);
@@ -709,6 +710,7 @@ export class AgentBridge {
             version: extensionVersion,
             rpcVersion: EXTENSION_RPC_VERSION,
             pageUploadTransfer: true,
+            ...(cdpExport ? { cdpExport } : {}),
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
@@ -725,6 +727,7 @@ export class AgentBridge {
               version: extensionVersion,
               rpcVersion: EXTENSION_RPC_VERSION,
               pageUploadTransfer: true,
+              ...(cdpExport ? { cdpExport } : {}),
               checkForUpdates,
             });
           }

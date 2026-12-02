@@ -505,7 +505,7 @@ export const COMMANDS = [
     ],
     notes: [
       'close / detach 使用 --browser 指定目标。detach 保留浏览器进程；release 清理浏览器级调试状态并保留接入。活动会话需先用 session_manage end 结束。',
-      'export_cdp 和 revoke_cdp 限本机扩展。导出需要开启 Agent 服务和「全部域名」，返回带访问令牌的 httpUrl 和 webSocketUrl。撤销会断开客户端。',
+      'export_cdp 和 revoke_cdp 限本机扩展。开启地址时按需请求「全部域名」授权，返回含访问令牌的 httpUrl 和 webSocketUrl。撤销会断开客户端。',
     ],
     examples: [
       `browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron","port":9223}}'`,

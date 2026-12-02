@@ -29,7 +29,9 @@ export interface ExtensionCdpTarget {
 }
 
 export type ExtensionCdpRequest =
-  | { operation: 'version' | 'targets' }
+  | { operation: 'version'; requestId?: string; deadline?: number }
+  | { operation: 'cancel_authorization'; requestId: string }
+  | { operation: 'targets' }
   | { operation: 'connect'; connectionId: string; targetId?: string }
   | { operation: 'disconnect'; connectionId: string }
   | { operation: 'command'; connectionId: string; command: ExtensionCdpCommand };

@@ -76,8 +76,12 @@ describe('agent script execution', () => {
       const entry = join(directory, 'plugin.mjs');
       await writeFile(
         entry,
-        `export default app => app.command('export', () =>
-        app.invoke('browser_manage', { operation: 'export_cdp' }), 'Export endpoint');`,
+        `export default app => {
+          app.command('export', () =>
+            app.invoke('browser_manage', { operation: 'export_cdp' }), 'Export endpoint');
+          app.command('read', () =>
+            app.invoke('get_browser_access_url', {}), 'Read endpoint');
+        };`,
       );
       registerPlugin('cdp-fixture', entry);
       const endpoint = { httpUrl: 'http://127.0.0.1:9222/token', sensitive: true };
@@ -90,6 +94,20 @@ describe('agent script execution', () => {
       await expect(
         client.invokePlugin('cdp-fixture', invocation, { source: 'sdk' }),
       ).resolves.toEqual(endpoint);
+      const read = { command: 'read', input: {} };
+      const extensionAccess = { browserAccess: { kind: 'extension-cdp', url: endpoint.httpUrl } };
+      invoke.mockResolvedValue(extensionAccess);
+      await expect(client.invokePlugin('cdp-fixture', read, { source: 'mcp' })).rejects.toThrow(
+        'local CLI and SDK',
+      );
+      await expect(client.invokePlugin('cdp-fixture', read, { source: 'sdk' })).resolves.toEqual(
+        extensionAccess,
+      );
+      const providerAccess = { browserAccess: { kind: 'cdp', url: endpoint.httpUrl } };
+      invoke.mockResolvedValue(providerAccess);
+      await expect(client.invokePlugin('cdp-fixture', read, { source: 'mcp' })).resolves.toEqual(
+        providerAccess,
+      );
     } finally {
       client.disconnect();
       await rm(directory, { recursive: true, force: true });

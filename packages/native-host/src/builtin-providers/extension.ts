@@ -96,6 +96,10 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     return this.connected && this.rpcVersion === EXTENSION_RPC_VERSION;
   }
 
+  get supportsCdpExport(): boolean {
+    return this.protocolReady && this.record?.details?.cdpExport === true;
+  }
+
   get supportsUploadTransfer(): boolean {
     return this.protocolReady && this.uploadTransfer;
   }
@@ -330,6 +334,9 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       nativeHostVersion: NATIVE_HOST_VERSION,
       transport: 'extension',
       extensionVersion: this.version ?? undefined,
+      ...(message.cdpExport === true && this.rpcVersion === EXTENSION_RPC_VERSION
+        ? { details: { cdpExport: true } }
+        : {}),
     };
     this.agentAllowed = message.agentAccessProtocol !== 1;
     this.publishBrowser();

@@ -318,7 +318,10 @@ import {
 import { captureAppSimulatorScreenshot } from './appSimulatorScreenshot';
 import { deleteQuickDeviceSimulationState } from './quickDeviceSimulationState';
 import { cleanupClosedTabDeviceShell, getDeviceShellForTab } from './deviceShellRules';
-import { AGENT_ALLOW_ALL_DOMAINS_STORAGE_KEY } from '../../shared/proxyPermissions';
+import {
+  AGENT_ALLOW_ALL_DOMAINS_STORAGE_KEY,
+  ALL_URLS_ORIGIN,
+} from '../../shared/proxyPermissions';
 
 // ==================== Agent 初始化 ====================
 
@@ -750,7 +753,8 @@ chrome.permissions.onAdded.addListener(permissions => {
   void activateContentScriptsForOrigins(origins);
 });
 
-chrome.permissions.onRemoved.addListener(() => {
+chrome.permissions.onRemoved.addListener(removed => {
+  if (removed.origins?.includes(ALL_URLS_ORIGIN)) agentBridge?.revokeCdpAccess();
   chrome.permissions.getAll(permissions => {
     if (chrome.runtime.lastError) return;
     void reconcileContentScriptsForOrigins((permissions.origins ?? []).filter(Boolean));

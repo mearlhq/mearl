@@ -37,14 +37,20 @@ import { loadCloudServerConfig, loadLocalConnectorId } from './unifiedConfig.js'
 const RESPONSE_GRACE_MS = 1_000;
 const GLOBAL_BROWSER_PREFIX = 'mearl:';
 
-/** The Native Host authorizes the connection. The MCP browser API omits endpoint operations. */
-export function assertCdpExportSurface(
+/** The Native Host authorizes the connection. The MCP browser API omits extension endpoints. */
+export async function invokeBrowserOnSurface(
   action: string,
   operation: unknown,
-  source?: PluginInvocationSource,
-): void {
-  if (source === 'mcp' && action === 'browser_manage' && isCdpExportOperation(operation))
-    throw new Error('CDP export is available through the local CLI and SDK');
+  source: PluginInvocationSource | undefined,
+  invoke: () => Promise<any>,
+): Promise<any> {
+  if (source !== 'mcp') return invoke();
+  if (action === 'browser_manage' && isCdpExportOperation(operation))
+    throw new Error('Extension CDP access is available through the local CLI and SDK');
+  const result = await invoke();
+  if (action === 'get_browser_access_url' && result?.browserAccess?.kind === 'extension-cdp')
+    throw new Error('Extension CDP access is available through the local CLI and SDK');
+  return result;
 }
 
 export interface UnifiedInvokeOptions {
@@ -261,10 +267,10 @@ export class UnifiedClient {
       name,
       invocation,
       {
-        invoke: async (action, payload, invokeOptions) => {
-          assertCdpExportSurface(action, payload?.operation, options.source);
-          return this.invoke(action, payload, invokeOptions);
-        },
+        invoke: (action, payload, invokeOptions) =>
+          invokeBrowserOnSurface(action, payload?.operation, options.source, () =>
+            this.invoke(action, payload, invokeOptions),
+          ),
         runModel: async (plugin, request, execution) => {
           const { PluginModelClient } = await import('./plugins/clients/pluginModels.js');
           const models = new PluginModelClient({ source: options.source ?? 'sdk' });

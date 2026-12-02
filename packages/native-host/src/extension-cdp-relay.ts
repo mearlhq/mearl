@@ -54,28 +54,41 @@ function parseCommand(raw: string): ExtensionCdpCommand | undefined {
 
 export class ExtensionCdpRelay {
   private listener?: Listener;
-  private opening?: Promise<BrowserCdpAccess>;
+  private opening?: { requestId: string; promise: Promise<BrowserCdpAccess> };
   private generation = 0;
   private clientTransitions = Promise.resolve();
 
   constructor(private readonly invoke: (request: ExtensionCdpRequest) => Promise<unknown>) {}
 
-  open(): Promise<BrowserCdpAccess> {
-    if (this.opening) return this.opening;
+  currentAccess(): BrowserCdpAccess | null {
+    return this.listener ? this.access(this.listener) : null;
+  }
+
+  open(deadline?: number): Promise<BrowserCdpAccess> {
+    if (this.opening) return this.opening.promise;
     if (this.listener) return Promise.resolve(this.access(this.listener));
-    const opening = this.listen(this.generation).finally(() => {
-      if (this.opening === opening) this.opening = undefined;
+    const requestId = randomUUID();
+    const promise = this.listen(this.generation, requestId, deadline).finally(() => {
+      if (this.opening?.requestId === requestId) this.opening = undefined;
     });
-    this.opening = opening;
-    return opening;
+    this.opening = { requestId, promise };
+    return promise;
   }
 
   async close(): Promise<boolean> {
     this.generation++;
     const listener = this.listener;
+    const opening = this.opening;
     this.listener = undefined;
     this.opening = undefined;
-    if (!listener) return false;
+    if (!listener) {
+      if (opening)
+        await this.invoke({
+          operation: 'cancel_authorization',
+          requestId: opening.requestId,
+        }).catch(() => {});
+      return false;
+    }
     const client = listener.client;
     listener.webSockets.close();
     listener.server.close();
@@ -126,9 +139,23 @@ export class ExtensionCdpRelay {
     this.send(client, frame);
   }
 
-  private async listen(generation: number): Promise<BrowserCdpAccess> {
-    const version = (await this.invoke({ operation: 'version' })) as ExtensionCdpVersion;
-    if (generation !== this.generation) throw new Error('CDP export was closed');
+  private async listen(
+    generation: number,
+    requestId: string,
+    deadline?: number,
+  ): Promise<BrowserCdpAccess> {
+    const validateOpening = () => {
+      if (generation !== this.generation) throw new Error('CDP export was closed');
+      if (deadline !== undefined && deadline <= Date.now())
+        throw new Error('CDP authorization timed out');
+    };
+    validateOpening();
+    const version = (await this.invoke({
+      operation: 'version',
+      requestId,
+      deadline,
+    })) as ExtensionCdpVersion;
+    validateOpening();
     const prefix = '/' + randomBytes(24).toString('base64url');
     const browserPath = `${prefix}/devtools/browser/browser`;
     const webSockets = new WebSocketServer({
@@ -171,11 +198,13 @@ export class ExtensionCdpRelay {
       webSockets.close();
       throw error;
     });
-    if (generation !== this.generation) {
+    try {
+      validateOpening();
+    } catch (error) {
       webSockets.close();
       server.close();
       server.closeAllConnections();
-      throw new Error('CDP export was closed');
+      throw error;
     }
     this.listener = listener;
     server.on('error', () => {

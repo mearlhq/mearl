@@ -93,6 +93,7 @@ interface Identity {
   browserName: string;
   nativeHostVersion: string;
   transport: 'extension' | 'cdp';
+  details?: BrowserDetails;
   startedAt: string;
   processIdentity?: string;
 }
@@ -128,6 +129,7 @@ function persist(patch: Partial<BrowserRecord>): boolean {
     nativeHostVersion: identity.nativeHostVersion,
     transport: identity.transport,
     startedAt: identity.startedAt,
+    details: identity.details,
     lastFocusedAt: previous?.lastFocusedAt,
     extensionVersion: previous?.extensionVersion,
     ...patch,
@@ -184,6 +186,7 @@ export function registerBrowser(info: {
     browserName: info.browserName,
     nativeHostVersion: info.nativeHostVersion,
     transport: info.transport,
+    details: info.details,
     startedAt,
     processIdentity: identity?.processIdentity ?? processIdentity(process.pid),
   };
@@ -202,7 +205,6 @@ export function registerBrowser(info: {
           ownership: info.ownership,
           persistence: info.persistence,
           operations: info.operations,
-          details: info.details,
         }
       : {}),
   });

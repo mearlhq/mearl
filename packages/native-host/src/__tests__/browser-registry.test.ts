@@ -33,6 +33,7 @@ import {
   listRegisteredBrowsers,
   registerBrowser,
   retireUnreachableBrowserRecord,
+  touchFocus,
   unregisterBrowser,
 } from '../browser-registry.js';
 
@@ -42,6 +43,26 @@ beforeEach(() => {
 });
 
 describe('browser discovery focus rank', () => {
+  it('retains the local extension capability when the browser gains focus', () => {
+    registerBrowser({
+      browserId: 'extension-a',
+      socketPath: '/tmp/extension-a.sock',
+      browserName: 'Chrome',
+      nativeHostVersion: '3.2.0',
+      transport: 'extension',
+      details: { cdpExport: true },
+      lastFocusedAt: 1,
+      preserveFocus: false,
+    });
+    touchFocus();
+    expect(records.get('extension-a')).toMatchObject({
+      details: { cdpExport: true },
+      lastFocusedAt: expect.any(Number),
+    });
+    expect(records.get('extension-a')?.lastFocusedAt).toBeGreaterThan(1);
+    unregisterBrowser();
+  });
+
   it('puts an auto-discovered CDP browser behind an existing browser on reconnect', () => {
     records.set('extension-a', {
       pid: process.pid,

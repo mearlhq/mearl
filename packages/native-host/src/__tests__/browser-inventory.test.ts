@@ -52,6 +52,15 @@ function providerBrowser(
 }
 
 describe('browser inventory', () => {
+  it('advertises CDP export on local extension routes without exposing endpoint credentials', () => {
+    const route = connectedBrowser({
+      details: { cdpExport: true, webSocketUrl: 'ws://127.0.0.1:9222/private-token' },
+    });
+    const local = mergeBrowserInventory([route], []);
+    expect(local.browsers[0]?.details).toEqual({ cdpExport: true });
+    expect(mergeBrowserInventory([route], [], false).browsers[0]).not.toHaveProperty('details');
+  });
+
   it('registers a discovered CDP browser only after connectivity succeeds', async () => {
     const availablePublish = vi.fn(() => true);
     const availableMonitor = vi.fn();
@@ -200,7 +209,12 @@ describe('browser inventory', () => {
           browserName: 'Example device',
           socketPath: '/tmp/example-device-provider.sock',
           transport: 'provider',
-          provider: { id: 'example-device', name: 'Example Device', builtin: false, protocolVersion: 2 },
+          provider: {
+            id: 'example-device',
+            name: 'Example Device',
+            builtin: false,
+            protocolVersion: 2,
+          },
           status: 'pairing',
           persistence: 'ephemeral',
           operations: ['close'],

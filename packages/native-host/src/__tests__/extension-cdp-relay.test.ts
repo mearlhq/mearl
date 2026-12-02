@@ -116,12 +116,44 @@ describe('extension CDP relay', () => {
 
   it('cannot start a listener after access is revoked during initialization', async () => {
     const pending = Promise.withResolvers<ExtensionCdpVersion>();
-    relay = new ExtensionCdpRelay(() => pending.promise);
+    const invoke = vi.fn(async (request: ExtensionCdpRequest) => {
+      if (request.operation === 'version') return pending.promise;
+    });
+    relay = new ExtensionCdpRelay(invoke);
     const opening = relay.open();
     const refused = expect(opening).rejects.toThrow('CDP export was closed');
     await relay.close();
+    const authorization = invoke.mock.calls[0]?.[0];
+    if (authorization?.operation !== 'version')
+      throw new Error('Expected an authorization request');
+    expect(invoke).toHaveBeenNthCalledWith(2, {
+      operation: 'cancel_authorization',
+      requestId: authorization.requestId,
+    });
     pending.resolve(version);
     await refused;
+    expect(relay.currentAccess()).toBeNull();
+  });
+
+  it('does not publish an endpoint when approval comes after the caller deadline', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    const pending = Promise.withResolvers<ExtensionCdpVersion>();
+    const invoke = vi.fn(() => pending.promise);
+    relay = new ExtensionCdpRelay(invoke);
+    try {
+      const opening = relay.open(1250);
+      expect(invoke).toHaveBeenCalledWith({
+        operation: 'version',
+        requestId: expect.any(String),
+        deadline: 1250,
+      });
+      now.mockReturnValue(1250);
+      pending.resolve(version);
+      await expect(opening).rejects.toThrow('CDP authorization timed out');
+      expect(relay.currentAccess()).toBeNull();
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('settles response IDs by session and allows reuse before transport acknowledgement', async () => {

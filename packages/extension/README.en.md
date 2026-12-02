@@ -37,7 +37,7 @@ Provider installation and removal update discovery independently of Provider pro
 
 ## Connect a local CDP client
 
-On Chrome 125 and later, the extension exports the current browser profile without restarting the browser or enabling Chrome remote debugging. Enable the Agent service and **All domains** for the profile, then use `mearl browser_list --local` to find the extension connection's `browserId`.
+On Chrome 125 and later, the extension exports the current browser profile without restarting the browser or enabling Chrome remote debugging. Enable the Agent service for the profile, then open **Agent Integration → CDP** to enable, copy, or revoke the endpoint. Enabling the endpoint prompts for **All domains** access when needed. The grant is saved in the Agent service settings. From the CLI, use `mearl browser_list --local` and select the `browserId` of an extension connection with `details.cdpExport: true`.
 
 ```bash
 mearl browser_manage --browser '<browserId>' --payload '{"operation":"export_cdp"}'
@@ -45,6 +45,8 @@ agent-browser connect '<returned webSocketUrl>'
 ```
 
 Playwright accepts the returned `httpUrl` or `webSocketUrl` in `chromium.connectOverCDP()`. Use `browser.contexts()[0]` to access the profile's regular tabs and signed-in state. The HTTP URL serves `/json/version` and `/json/list` for browser and page WebSockets. Both URLs carry an access token. Share them only with trusted clients on the same machine. One client can use the endpoint at a time, and clients can reconnect after disconnecting.
+
+`mearl check --local --browser '<browserId>' --json` reads an active WebSocket URL at `browsers[0].browserAccess.url` with `kind` set to `extension-cdp`. The browser list advertises the capability.
 
 The Native Host handles local discovery, connection authentication, and WebSockets. The extension manages regular web tabs and debugger sessions and forwards page commands and events through `chrome.debugger`. Each tab supports one top-level debugger session and the child sessions provided by Chrome. Browser-level auto-attach connects when each new tab becomes debuggable, so page scripts may run before attachment. Chrome retains its download settings, and tabs already under Chrome or Mearl debugging retain their current controller. The browser and existing tabs stay open when the client disconnects.
 

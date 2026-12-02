@@ -182,6 +182,8 @@ export type BrowserDetails = Record<string, BrowserJsonValue> & {
   headless?: boolean;
   createdAt?: string;
   cdpPort?: number;
+  /** This local extension connection can export CDP on request. */
+  cdpExport?: true;
   copiedCookies?: { domains: string[]; count: number };
   /** A discoverable browser can open native tasks; a session target belongs to one Mearl session. */
   taskSessionScope?: 'browser' | 'session';

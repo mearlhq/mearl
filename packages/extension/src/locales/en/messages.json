@@ -1691,6 +1691,57 @@
   "mcpIntegration": {
     "message": "Agent Integration"
   },
+  "agentCdpDescription": {
+    "message": "Connect local tools such as agent-browser and Playwright to this browser profile."
+  },
+  "agentCdpConnectService": {
+    "message": "Connect the local Agent service first"
+  },
+  "agentCdpChecking": {
+    "message": "Checking CDP status"
+  },
+  "agentCdpClosed": {
+    "message": "CDP endpoint is off"
+  },
+  "agentCdpOpen": {
+    "message": "Local CDP endpoint is available"
+  },
+  "agentCdpUnavailable": {
+    "message": "CDP status is unavailable. Check the extension and local service versions."
+  },
+  "agentCdpExport": {
+    "message": "Enable CDP endpoint"
+  },
+  "agentCdpExportFailed": {
+    "message": "Could not enable the CDP endpoint. Try again."
+  },
+  "agentCdpCopy": {
+    "message": "Copy WebSocket URL"
+  },
+  "agentCdpRevoke": {
+    "message": "Revoke endpoint"
+  },
+  "agentCdpRevokeFailed": {
+    "message": "Could not revoke the CDP endpoint. Try again."
+  },
+  "agentCdpCopied": {
+    "message": "CDP URL copied"
+  },
+  "agentCdpCopyFailed": {
+    "message": "Could not copy the CDP URL. Try again."
+  },
+  "agentCdpRequirements": {
+    "message": "Requires Chrome 125+. Enable the endpoint to request All domains access if needed. One local client can connect at a time."
+  },
+  "agentCdpPermissionTitle": {
+    "message": "Allow the Agent service to access all domains?"
+  },
+  "agentCdpPermissionDescription": {
+    "message": "Allowing access lets local tools control regular pages in this browser through CDP. You can turn off this permission in the Agent service settings."
+  },
+  "agentCdpBrowserDenied": {
+    "message": "Chrome did not grant access to all domains. You can try again or deny access."
+  },
   "mcpConnected": {
     "message": "Connected"
   },

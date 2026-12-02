@@ -22,6 +22,7 @@ interface PermissionPromptProps {
   dismissLabel?: string;
   children?: ReactNode;
   requestPermission?: () => Promise<boolean>;
+  browserDeniedMessage?: string;
   requestAllSites?: () => Promise<boolean>;
   allSitesDeniedMessage?: string;
   onDecision: (granted: boolean) => void | Promise<void>;
@@ -45,6 +46,7 @@ export function PermissionPrompt({
   dismissLabel = t('agentPermRequestDeny'),
   children,
   requestPermission,
+  browserDeniedMessage = t('agentPermRequestBrowserDenied'),
   requestAllSites,
   allSitesDeniedMessage = t('sitePermissionAllBrowserDenied'),
   onDecision,
@@ -66,7 +68,7 @@ export function PermissionPrompt({
     // Chrome requires the foreground confirmation click to request host permissions.
     try {
       if (!(await request())) {
-        setError(useAlternative ? allSitesDeniedMessage : t('agentPermRequestBrowserDenied'));
+        setError(useAlternative ? allSitesDeniedMessage : browserDeniedMessage);
         setStatus('idle');
         return;
       }
