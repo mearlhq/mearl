@@ -16,6 +16,7 @@ import { ControlSessionManager } from './control-session-manager.js';
 import { BrowserEnhancementGateway } from './browser-enhancement-gateway.js';
 import { ProviderTaskExtension } from './provider-task-extension.js';
 import { requestBrowserSocket } from './browser-socket-request.js';
+import { ExtensionCdpRelay } from './extension-cdp-relay.js';
 import { providerRequestTimeoutMs } from './provider-request-timeout.js';
 import { readProviderControlHost } from '@mearl/provider/host';
 
@@ -37,6 +38,7 @@ import {
   isAgentServiceAction,
   isExtensionBrowserAction,
   parseBrowserManageParams,
+  parseBrowserCdpOperation,
   parseSessionManageParams,
   resolveSessionManageId,
   type BrowserManageParams,
@@ -1143,10 +1145,17 @@ const extensionProvider = new ExtensionBrowserProvider({
     setAnalyticsClientId(message.analyticsClientId);
     nativeHostUpdateCoordinator.evaluate(message.version, message.checkForUpdates);
   },
-  onDiscoveryChange: () => void syncLegacySocket(),
+  onDiscoveryChange: () => {
+    if (!extensionProvider.discoveryAllowed) void extensionCdp.close();
+    void syncLegacySocket();
+  },
+  onCdpEvent: event => extensionCdp.receive(event),
   getPresetInstallationRevision: () =>
     presetBrowserTransfer.selectedRevision(nativeCapabilities.status().installationRevision),
 });
+const extensionCdp = new ExtensionCdpRelay(request =>
+  extensionProvider.request('__cdp_bridge', request, 30_000, true),
+);
 
 const cdpProvider = new CdpBrowserProvider({
   args: runtimeArgs,
@@ -1191,6 +1200,7 @@ function browserProvider(
 
 async function releaseBrowserControl(): Promise<BrowserReleaseResult> {
   const startedAt = Date.now();
+  await extensionCdp.close();
   const affectedTabIds = new Set<number>();
   const transports: Array<'extension' | 'cdp'> = [];
   const failures: BrowserReleaseFailure[] = [];
@@ -1258,6 +1268,17 @@ async function dispatchHostRequest(
   const { action, data = {} } = request;
   assertBrowserRequestDeadline(request.deadline);
   const controlSource = normalizeControlSource(request.controlSource);
+  if (action === 'browser_cdp') {
+    if (managed || controlSource !== 'local' || request.controlSessionId !== undefined)
+      throw new Error('CDP export requires a direct local connection');
+    if (isDaemonMode || !extensionProvider.connected || !extensionProvider.discoveryAllowed)
+      throw new Error('CDP export requires a locally connected Mearl extension');
+    const operation = parseBrowserCdpOperation(data);
+    return {
+      data:
+        operation === 'open' ? await extensionCdp.open() : { closed: await extensionCdp.close() },
+    };
+  }
   if (action === '__provider_task_extension') {
     return {
       data: await (taskExtension ??= new ProviderTaskExtension(
@@ -1700,6 +1721,7 @@ function cleanupInstanceSocketFile(): void {
 }
 
 function cleanupAndExit(code: number): void {
+  void extensionCdp.close();
   controlSessionManager?.artifacts.disposeSync();
   cancelInventoryExit();
   // Cloud-connector child processes are intentionally NOT killed here. They run

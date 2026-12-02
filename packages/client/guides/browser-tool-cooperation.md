@@ -14,5 +14,13 @@ Mearl 单独使用时沿用主 Skill 的页面操作流程。任务已有 Ego、
 
 ## agent-browser 等其他工具
 
-目前没有通用第三方 tab ID/ref 转换入口，也没有其专用 Provider。保留原工具的交互能力；只有已通过受支持连接确认到同一物理页面时才调用 Mearl 增强。
-尚不能确认映射或后端未声明所需动作时，明确说明当前限制，不按 URL 猜页或把整个任务切换到另一浏览器。
+需要让 agent-browser 或 Playwright 接入已有 Chrome 配置时，从 `browser_list --local` 选择对应的扩展连接。Chrome 125 起，开启扩展的 Agent 服务和「全部域名」即可导出 CDP 地址。
+
+```bash
+{{cli}} browser_cdp --browser '<browserId>' --payload '{"operation":"open"}'
+agent-browser connect '<返回的 webSocketUrl>'
+```
+
+Playwright 可将返回的 `httpUrl` 或 `webSocketUrl` 传给 `chromium.connectOverCDP()`，再用默认上下文访问已有普通标签页。地址仅供可信的本机客户端使用，同时支持一个连接。使用 `browser_cdp` 的 `close` 操作撤销地址并断开当前连接。
+
+第三方工具的 tab ID 和元素引用由对应工具管理。交接给 Mearl 前，先确认两个工具指向同一个物理标签页，再使用 Mearl 返回的 `tabId`。

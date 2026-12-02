@@ -274,6 +274,11 @@ export class UnifiedClient {
     data: Record<string, any> = {},
     options: UnifiedInvokeOptions = {},
   ): Promise<any> {
+    if (action === 'browser_cdp') {
+      if (options.connector || options.session || options.controlSessionId)
+        throw new Error('browser_cdp requires a direct local connection');
+      options = { ...options, local: true };
+    }
     const discovery = action === 'browser_list' ? parseBrowserListParams(data) : undefined;
     if (
       discovery &&

@@ -35,6 +35,21 @@ Provider installation and removal update discovery independently of Provider pro
   Both chat surfaces can display HTML charts referenced by Codex from `~/.mearl/visualizations` or the Codex `visualizations` directory. Mearl chat directs Codex to save inline charts under `~/.mearl/visualizations` so they remain available in chat history while the files exist. The preview automatically loads chart libraries from jsDelivr, cdnjs, esm.sh and unpkg, as well as Codex chart and widget runtimes and Google Fonts or Bunny Fonts. CDN scripts can read the chart content in the preview. The preview blocks API requests such as `fetch()`.
 - 🔄 **Update notifications** — Setup-managed versions check remote configuration; Chrome-managed versions notify after an update downloads. Users reload explicitly and can read the corresponding release notes.
 
+## Connect a local CDP client
+
+On Chrome 125 and later, the extension exports the current browser profile without restarting the browser or enabling Chrome remote debugging. Enable the Agent service and **All domains** for the profile, then use `mearl browser_list --local` to find the extension connection's `browserId`.
+
+```bash
+mearl browser_cdp --browser '<browserId>' --payload '{"operation":"open"}'
+agent-browser connect '<returned webSocketUrl>'
+```
+
+Playwright accepts the returned `httpUrl` or `webSocketUrl` in `chromium.connectOverCDP()`. Use `browser.contexts()[0]` to access the profile's regular tabs and signed-in state. The HTTP URL serves `/json/version` and `/json/list` for browser and page WebSockets. Both URLs carry an access token. Share them only with trusted clients on the same machine. One client can use the endpoint at a time, and clients can reconnect after disconnecting.
+
+The Native Host handles local discovery, connection authentication, and WebSockets. The extension manages regular web tabs and debugger sessions and forwards page commands and events through `chrome.debugger`. Each tab supports one top-level debugger session and the child sessions provided by Chrome. Browser-level auto-attach connects when each new tab becomes debuggable, so page scripts may run before attachment. Chrome retains its download settings, and tabs already under Chrome or Mearl debugging retain their current controller. The browser and existing tabs stay open when the client disconnects.
+
+Use `mearl browser_cdp --browser '<browserId>' --payload '{"operation":"close"}'` to revoke the URL and disconnect the client. Turning off the Agent service or **All domains**, or reloading the extension, also ends access.
+
 ## Development
 
 ```bash

@@ -93,7 +93,7 @@ const RUN_CODE_TOOL_NAME = 'browser_run_code' as const;
 type McpBrowserToolName = keyof typeof MCP_TOOL_ACTIONS;
 type McpToolName = McpBrowserToolName | typeof PLUGIN_INVOKE_TOOL_NAME | typeof RUN_CODE_TOOL_NAME;
 type McpMappedAction = (typeof MCP_TOOL_ACTIONS)[McpBrowserToolName];
-type McpOmittedAction = 'capture_checkpoint' | 'page_runtime';
+type McpOmittedAction = 'capture_checkpoint' | 'page_runtime' | 'browser_cdp';
 type AssertNever<T extends never> = T;
 type _UnmappedMcpActions = AssertNever<
   Exclude<client.BrowserAction, McpMappedAction | McpOmittedAction>

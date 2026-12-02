@@ -10,6 +10,7 @@ import {
   type BrowserReleaseResult,
   type ControlSource,
   type ExtensionAgentPolicy,
+  type ExtensionCdpEvent,
   type PageDownloadParams,
   type PageRecordingOptions,
 } from '@mearl/browser-core';
@@ -41,6 +42,7 @@ interface ExtensionProviderOptions {
   onRequest: (message: any, respond: (response: Record<string, any>) => void) => Promise<void>;
   onPing: (message: any) => void;
   onDiscoveryChange: () => void;
+  onCdpEvent?: (event: ExtensionCdpEvent) => void;
   getPresetInstallationRevision: () => Promise<string | null>;
 }
 
@@ -352,10 +354,20 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   }
 
   private handleMessage(message: any): void {
+    if (
+      message?.type === 'cdp_bridge_frame' ||
+      message?.type === 'cdp_bridge_closed' ||
+      message?.type === 'cdp_bridge_revoked'
+    ) {
+      if (message.type === 'cdp_bridge_revoked' || (this.agentAllowed && this.discoveryAllowed))
+        this.options.onCdpEvent?.(message);
+      return;
+    }
     if (message?.type === 'agent_access') {
       if (message.revision === agentPolicy.revision && typeof message.enabled === 'boolean') {
         this.agentAllowed = message.enabled;
         this.publishBrowser();
+        if (!this.agentAllowed) this.options.onCdpEvent?.({ type: 'cdp_bridge_revoked' });
       }
       return;
     }

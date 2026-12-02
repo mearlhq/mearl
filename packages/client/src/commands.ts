@@ -452,6 +452,25 @@ export const COMMANDS = [
     examples: ['browser_list', 'browser_list --local'],
   },
   {
+    name: 'browser_cdp',
+    description: '为已连接的本机 Mearl 扩展开启或关闭 CDP 地址',
+    params: [
+      {
+        name: 'operation',
+        type: '"open" | "close"',
+        required: true,
+        description: 'open 返回仅供本机使用的 HTTP 和 WebSocket 地址，close 撤销地址并断开客户端',
+      },
+    ],
+    examples: [
+      `browser_cdp --browser '<browserId>' --payload '{"operation":"open"}'`,
+      `browser_cdp --browser '<browserId>' --payload '{"operation":"close"}'`,
+    ],
+    notes: [
+      '需要开启扩展的 Agent 服务和全域授权。地址含访问令牌，同一地址一次接入一个 CDP 客户端。',
+    ],
+  },
+  {
     name: 'browser_manage',
     description: '启动、接入、断开、关闭浏览器或释放浏览器级控制资源',
     params: [

@@ -1,4 +1,5 @@
 import type { BrowserCapabilityCatalog } from './browserCapabilities.js';
+import type { BrowserCdpAccess } from './extensionCdpProtocol.js';
 import type { PageCallToolParams } from './pageWebMcp.js';
 
 export interface GetCapabilitiesParams {
@@ -1019,6 +1020,10 @@ export interface BrowserActionMap {
     response:
       ManagedBrowserInfo | BrowserReleaseResult | { closed: boolean } | { detached: boolean };
   };
+  browser_cdp: {
+    request: { operation: 'open' | 'close' };
+    response: BrowserCdpAccess | { closed: boolean };
+  };
   session_list: {
     request: undefined;
     response: { sessions: ControlSessionInfo[]; warnings?: string[] };
@@ -1073,6 +1078,7 @@ export type ExtensionBrowserAction = Exclude<
   BrowserCommandAction,
   | 'browser_list'
   | 'browser_manage'
+  | 'browser_cdp'
   | 'session_list'
   | 'session_manage'
   | 'page_download'
@@ -1178,6 +1184,7 @@ export const BROWSER_ACTIONS = {
   browser_list: true,
   browser_select_browser: true,
   browser_manage: true,
+  browser_cdp: true,
   session_list: true,
   session_manage: true,
   page_download: true,
@@ -1225,6 +1232,7 @@ export const BROWSER_COMMAND_ACTIONS = {
   send_request: true,
   browser_list: true,
   browser_manage: true,
+  browser_cdp: true,
   session_list: true,
   session_manage: true,
   page_download: true,

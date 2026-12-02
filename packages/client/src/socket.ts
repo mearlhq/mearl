@@ -183,6 +183,8 @@ function isConnectedBrowser(browser: LiveBrowser): boolean {
 }
 
 function supportsAction(browser: LiveBrowser, action: string, data: Record<string, any>): boolean {
+  if (action === 'browser_cdp')
+    return browser.transport === 'extension' && isConnectedBrowser(browser);
   if (action === 'browser_release') return false;
   if (
     browser.details?.taskSessionScope === 'browser' &&
@@ -796,6 +798,9 @@ async function dispatchInvoke(
       if (!isConnError(error)) throw error;
     }
   }
+
+  if (action === 'browser_cdp')
+    throw new Error('CDP export requires a locally connected Mearl extension');
 
   if (action === 'browser_list') {
     try {

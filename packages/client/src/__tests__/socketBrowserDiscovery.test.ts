@@ -230,6 +230,22 @@ describe('browser_list local inventory', () => {
     expect(spawnMock).not.toHaveBeenCalled();
   });
 
+  it('exports CDP only from a registered extension connection', async () => {
+    liveBrowsers.push({
+      pid: 84,
+      browserId: 'managed:account-a',
+      socketPath: '/tmp/managed-a.sock',
+      browserName: 'Managed Chrome',
+      transport: 'cdp',
+      status: 'connected',
+    });
+    await expect(invoke('browser_cdp', { operation: 'open' })).rejects.toThrow(
+      'locally connected Mearl extension',
+    );
+    expect(createConnectionMock).not.toHaveBeenCalled();
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
   it('loads inventory from a connected managed CDP browser', async () => {
     liveBrowsers.push({
       pid: 84,

@@ -14,6 +14,11 @@ import type {
 } from './browserActionProtocol.js';
 import { isAgentServiceAction, type AgentServiceActionMap } from './agentServiceProtocol.js';
 import type {
+  ExtensionCdpRequest,
+  ExtensionCdpTarget,
+  ExtensionCdpVersion,
+} from './extensionCdpProtocol.js';
+import type {
   BrowserEnhancementRequest,
   BrowserEnhancementResponse,
 } from './browserEnhancement.js';
@@ -186,6 +191,10 @@ export function isExtensionUiServiceAction(value: unknown): value is ExtensionUi
 }
 
 export interface HostToExtensionActionMap {
+  __cdp_bridge: {
+    request: ExtensionCdpRequest;
+    response: ExtensionCdpVersion | ExtensionCdpTarget[] | undefined;
+  };
   __provider_task_target: { request: { targetId: string }; response: { tabId: number } | null };
   __provider_task_authorize_open: { request: { url: string }; response: { authorized: true } };
   __browser_enhancement: {
@@ -260,6 +269,7 @@ export interface HostToExtensionActionMap {
   };
 }
 export const HOST_TO_EXTENSION_ACTIONS = {
+  __cdp_bridge: true,
   __provider_task_target: true,
   __provider_task_authorize_open: true,
   __browser_enhancement: true,
