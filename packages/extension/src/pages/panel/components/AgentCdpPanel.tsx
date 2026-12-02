@@ -95,6 +95,8 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
 
   const { status } = endpoint;
   const url = agentConnected && endpoint.status === 'open' ? endpoint.url : null;
+  const canToggle = agentConnected && (status === 'closed' || status === 'open');
+  const toggling = operation === 'export_cdp' || operation === 'revoke_cdp';
   let statusText = t('agentCdpClosed');
   if (!agentConnected) statusText = t('agentCdpConnectService');
   else if (status === 'loading') statusText = t('agentCdpChecking');
@@ -107,27 +109,20 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
       <div className="space-y-2">
         <div className="flex min-h-6 items-center justify-between gap-2">
           <p className="font-medium text-text-primary">{t('agentCdpEndpoint')}</p>
-          {agentConnected && status === 'closed' && (
+          {canToggle && (
             <Button
               size="sm"
               type="button"
-              className="shrink-0"
-              loading={operation === 'export_cdp'}
-              onClick={() => void perform('export_cdp')}
-            >
-              {t('agentCdpExport')}
-            </Button>
-          )}
-          {url && (
-            <Button
-              size="sm"
-              type="button"
-              className="shrink-0"
-              loading={operation === 'revoke_cdp'}
+              className="shrink-0 transition-opacity duration-150 aria-disabled:opacity-50 aria-disabled:delay-150 motion-reduce:transition-none motion-reduce:aria-disabled:opacity-100"
+              aria-busy={toggling || undefined}
+              aria-disabled={toggling || undefined}
               disabled={operation === 'copy'}
-              onClick={() => void perform('revoke_cdp')}
+              onKeyDown={event => {
+                if (event.key === 'Enter' && event.repeat) event.preventDefault();
+              }}
+              onClick={() => void perform(status === 'open' ? 'revoke_cdp' : 'export_cdp')}
             >
-              {t('agentCdpRevoke')}
+              {status === 'open' ? t('agentCdpRevoke') : t('agentCdpExport')}
             </Button>
           )}
           {agentConnected && status === 'unavailable' && (

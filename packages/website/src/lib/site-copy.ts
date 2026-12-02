@@ -144,7 +144,7 @@ export const siteCopy = {
     nextSteps: 'Explore Mearl',
     quickNote: 'Run mearl guide for the CLI workflow. Also see',
     extensionLead:
-      'Open the Popup for quick tools, analyze the current page with Agent Chat, or trace a problem in DevTools.',
+      'Let agents use your existing Chrome tabs and sign-in state to read pages, take actions, and investigate requests.',
     extensionReference: 'Extension reference and browser compatibility',
   },
   'zh-CN': {
@@ -277,7 +277,7 @@ export const siteCopy = {
     verifySetupLead: '保持所选浏览器运行，再执行以下命令。使用扩展时，Mearl 会自动连接本机组件。',
     nextSteps: '探索 Mearl',
     quickNote: '运行 mearl guide 了解 CLI 工作流，或查阅',
-    extensionLead: '从 Popup 打开常用工具，用 Agent 对话分析当前页面，或在 DevTools 追踪网页问题。',
+    extensionLead: '让 Agent 用你已有的 Chrome 标签页和登录态，读取网页、操作界面和排查请求。',
     extensionReference: '扩展参考和浏览器兼容性',
   },
 };

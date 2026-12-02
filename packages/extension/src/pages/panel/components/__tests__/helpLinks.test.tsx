@@ -164,3 +164,41 @@ it('ignores a clipboard failure reported after the CDP panel disconnects', async
   expect(screen.queryByText(url)).not.toBeInTheDocument();
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
+
+it('keeps the CDP toggle in place with its label visible while requests are pending', async () => {
+  const opening = Promise.withResolvers<void>();
+  const revoking = Promise.withResolvers<void>();
+  const manage = vi.fn();
+  vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message: unknown) => {
+    const { action, data } = message as { action: string; data: { operation: string } };
+    if (action === 'get_browser_access_url')
+      return { success: true, data: { browserAccess: null } };
+    manage(data.operation);
+    if (data.operation === 'export_cdp') {
+      await opening.promise;
+      return { success: true, data: { webSocketUrl: 'ws://127.0.0.1:41239/example' } };
+    }
+    await revoking.promise;
+    return { success: true, data: { closed: true } };
+  });
+  render(<AgentCdpPanel agentConnected />);
+  const toggle = await screen.findByRole('button', { name: 'agentCdpExport' });
+  fireEvent.click(toggle);
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-busy', 'true');
+  expect(toggle).toHaveAttribute('aria-disabled', 'true');
+  expect(toggle).toHaveTextContent('agentCdpExport');
+  expect(toggle.querySelector('svg')).toBeNull();
+  expect(manage).toHaveBeenCalledExactlyOnceWith('export_cdp');
+  await act(async () => opening.resolve());
+  expect(screen.getByRole('button', { name: 'agentCdpRevoke' })).toBe(toggle);
+  expect(fireEvent.keyDown(toggle, { key: 'Enter', repeat: true })).toBe(false);
+
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute('aria-busy', 'true');
+  expect(toggle).toHaveTextContent('agentCdpRevoke');
+  expect(toggle.querySelector('svg')).toBeNull();
+  await act(async () => revoking.resolve());
+  expect(screen.getByRole('button', { name: 'agentCdpExport' })).toBe(toggle);
+  expect(toggle).not.toHaveAttribute('aria-busy');
+});
