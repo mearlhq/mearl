@@ -24,7 +24,6 @@ const description = guide?.lead ?? (install ? t.installSummary : t.quickSummary)
 const topics = guide?.sections.map(section => ({ id: section.id, label: section.title })) ?? (install ? [
   { id: 'agent', label: t.agentInstall },
   { id: 'browsers', label: t.browserInstall },
-  { id: 'installation', label: t.installExtension },
   { id: 'verify', label: t.verifySetup },
   { id: 'mcp', label: t.installMcp },
 ] : [
@@ -91,21 +90,35 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
         <CodeBlock {locale} id="install-command" command={setupCommand} label="Shell" />
       </section>
       <section class="docs-section" id="browsers">
-        <div class="docs-section-heading">
-          <h2>{t.browserInstall}</h2>
-          <div class="docs-guide-links"><a href={sitePath(locale, 'browsers')}>{t.connections}<ArrowRight size={14} aria-hidden="true" /></a></div>
-        </div>
-        <p>{t.browserInstallLead}</p>
-        <dl class="docs-connection-options">
-          {t.browserOptions.map(({ title, text }) => <div><dt>{title}</dt><dd>{text}</dd></div>)}
-        </dl>
+        <h2>{t.browserInstall}</h2>
         <section class="docs-install-option" id="installation">
-          <div class="docs-section-heading">
-            <h3>{t.installExtension}</h3>
-            <div class="docs-guide-links"><a href={sitePath(locale, 'extension') + '#toolbox'}>{t.extensionTry}<ArrowRight size={14} aria-hidden="true" /></a></div>
-          </div>
+          <h3>{t.installExtension}</h3>
           <p>{t.extensionInstallLead}</p>
           <ExtensionInstallLinks {locale} />
+          <div class="docs-guide-links">
+            <a href={sitePath(locale, 'extension') + '#mearl-integration'}>{t.extensionIntegrationGuide}<ArrowRight size={14} aria-hidden="true" /></a>
+            <a href={sitePath(locale, 'extension') + '#virtual-cdp'}>{t.virtualCdpGuide}<ArrowRight size={14} aria-hidden="true" /></a>
+          </div>
+        </section>
+        <section class="docs-install-option" id="browser-alternatives">
+          <h3>{t.browserAlternatives}</h3>
+          <div class="docs-topic-grid">
+            <a href={sitePath(locale, 'browsers') + '#connections'}>
+              <strong>{t.nativeCdpConnection.title}<ArrowRight size={15} aria-hidden="true" /></strong>
+              <span>{t.nativeCdpConnection.text}</span>
+            </a>
+            <a href={sitePath(locale, 'reference/providers')}>
+              <strong>{t.providerConnection.title}<ArrowRight size={15} aria-hidden="true" /></strong>
+              <span>{t.providerConnection.text}</span>
+            </a>
+          </div>
+        </section>
+        <section class="docs-install-option" id="cloud-access">
+          <h3>{t.cloudAccess}</h3>
+          <p>{t.cloudAccessLead}</p>
+          <div class="docs-guide-links">
+            <a href={docPath(locale, 'packages/cloud/cloud-connector/README.md')}>{t.cloudConnectorGuide}<ArrowUpRight size={14} aria-hidden="true" /></a>
+          </div>
         </section>
       </section>
       <section class="docs-section" id="verify">

@@ -13,4 +13,4 @@ const offlineZip = await latestExtensionDownload();
   <a class="button button-primary" href={chromeStoreUrl}>{t.storeInstall}<ArrowUpRight size={13} aria-hidden="true" /></a>
   {offlineZip && <a class="button button-secondary" href={offlineZip.url}>{t.offlineInstall} <span class="docs-zip-version">{offlineZip.version}</span><Download size={14} aria-hidden="true" /></a>}
 </div>
-{offlineZip && <p class="docs-install-note">{t.offlineLead} <code>chrome://extensions/</code>{locale === 'en' ? ', ' : ''}{t.offlineSteps}</p>}
+{offlineZip && <p class="docs-install-note">{t.offlineLead} <code>chrome://extensions/</code>{locale === 'en' ? ', ' : ' '}{t.offlineSteps}</p>}

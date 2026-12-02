@@ -77,34 +77,29 @@ export const siteCopy = {
       'Run the installer. If you plan to use an agent, select its Skill integration when prompted.',
     installExtension: 'Install the Chrome extension',
     extensionInstallLead:
-      'Install the extension in the Chrome profile whose tabs and sign-in you want to reuse. It also provides the Toolbox and DevTools panel. Requires Chrome 120 or later.',
+      'Keep your open tabs and signed-in sessions in the Chrome profile you already use. Requires Chrome 120 or later.',
     extensionTry: 'Explore the Toolbox',
+    extensionIntegrationGuide: 'Chrome extension guide',
+    virtualCdpGuide: 'Using Virtual CDP',
     agentInstall: '1. Set up Mearl',
-    browserInstall: '2. Choose a browser connection',
-    browserInstallLead:
-      'Setup prepares your local tools. Choose one of the following connections for the browser you want to use.',
-    browserOptions: [
-      {
-        title: 'Everyday browser · extension',
-        text: 'Install the extension in the Chrome profile you want to use.',
-      },
-      {
-        title: 'Browser / Electron · CDP',
-        text: 'Connect a browser or Electron client page with remote debugging enabled, without the Mearl extension.',
-      },
-      {
-        title: 'External environment · Provider',
-        text: 'Connect a local or remote browser or device through its Provider. Available actions depend on the Provider.',
-      },
-      {
-        title: 'Cloud access · Cloud Connector',
-        text: 'Relay requests through Cloud Server to the host that runs the browser. That host uses its configured browser connection.',
-      },
-    ],
+    browserInstall: '2. Connect a browser',
+    browserAlternatives: 'Other browser connections',
+    nativeCdpConnection: {
+      title: 'Direct CDP connection',
+      text: 'Connect Mearl to a Chromium browser or Electron app with remote debugging enabled.',
+    },
+    providerConnection: {
+      title: 'Connect through a Provider',
+      text: 'Connect a local or remote browser or device through its Provider.',
+    },
+    cloudAccess: 'Access from the cloud',
+    cloudAccessLead:
+      'Connect the browser first, then run Cloud Connector on the Mearl host that manages the connection.',
+    cloudConnectorGuide: 'Set up Cloud Connector',
     storeInstall: 'Add to Chrome',
     offlineInstall: 'Download offline ZIP',
-    offlineLead: 'Use the version that matches your local runtime. Extract the ZIP and open',
-    offlineSteps: 'enable Developer mode, and select the extracted folder with Load unpacked.',
+    offlineLead: 'Extract the ZIP for your Mearl version. In',
+    offlineSteps: 'enable Developer mode and choose the folder with Load unpacked.',
     requirements:
       'Requires Node.js 20.18.0 or later. Each browser or Provider has its own requirements.',
     setupGuide: 'Installation guide',
@@ -223,31 +218,28 @@ export const siteCopy = {
       '先运行 setup，接入浏览器，再确认连接。要使用 Chrome 中已有的标签页和登录态，请安装扩展。',
     installLead: '先运行安装器。打算使用 Agent 时，按提示选择对应的 Skill 接入。',
     installExtension: '安装 Chrome 扩展',
-    extensionInstallLead:
-      '在需要复用标签页和登录态的 Chrome 配置中安装扩展，同时获得工具箱和 DevTools 面板。需要 Chrome 120 或更高版本。',
+    extensionInstallLead: '复用日常 Chrome 的标签页和登录态。需要 Chrome 120 或更高版本。',
     extensionTry: '查看工具箱用法',
+    extensionIntegrationGuide: 'Chrome 扩展使用指南',
+    virtualCdpGuide: '使用虚拟 CDP',
     agentInstall: '1. 安装 Mearl 环境',
-    browserInstall: '2. 选择浏览器接入方式',
-    browserInstallLead: 'setup 已准备好本机工具。选择你想用的浏览器，再按下列一种方式接入。',
-    browserOptions: [
-      { title: '日常浏览器 · 扩展接入', text: '在你要接入的 Chrome 配置中安装扩展。' },
-      {
-        title: '浏览器 / Electron · CDP',
-        text: '接入已开放远程调试的浏览器或 Electron 客户端页面，无需安装 Mearl 扩展。',
-      },
-      {
-        title: '外部环境 · Provider 接入',
-        text: '通过对应 Provider 接入本地或远端浏览器、设备。可用动作取决于该 Provider 的支持范围。',
-      },
-      {
-        title: '云端调用 · Cloud Connector',
-        text: '通过 Cloud Server 将请求转发到浏览器所在主机，再使用该主机上配置好的浏览器连接。',
-      },
-    ],
+    browserInstall: '2. 接入浏览器',
+    browserAlternatives: '其他浏览器接入方式',
+    nativeCdpConnection: {
+      title: '原生 CDP 直连',
+      text: '让 Mearl 连接已开启远程调试的 Chromium 浏览器或 Electron。',
+    },
+    providerConnection: {
+      title: 'Provider 接入',
+      text: '通过对应 Provider 接入本机或远程浏览器、设备。',
+    },
+    cloudAccess: '云端调用',
+    cloudAccessLead: '先接入浏览器，再在配置这条连接的 Mearl 主机上运行 Cloud Connector。',
+    cloudConnectorGuide: '配置 Cloud Connector',
     storeInstall: '添加到 Chrome',
     offlineInstall: '下载离线 ZIP',
-    offlineLead: '请选择与本机组件同版的扩展。解压 ZIP 后打开',
-    offlineSteps: '，开启「开发者模式」，点击「加载已解压的扩展程序」并选择解压目录。',
+    offlineLead: '解压与本机 Mearl 同版本的 ZIP，在',
+    offlineSteps: '开启开发者模式，用「加载已解压的扩展程序」选择目录。',
     requirements: '需要 Node.js 20.18.0 或更高版本。浏览器和独立 Provider 的要求见各自接入指南。',
     setupGuide: '安装指南',
     continueToQuick: '继续快速上手',

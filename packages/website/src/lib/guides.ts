@@ -103,7 +103,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           items: [
             'Chrome extension: use the current Chrome profile and its signed-in pages.',
             'CDP: connect directly to Chrome or launch a separate managed instance.',
-            'Cloud access: Cloud Server relays requests through a Connector on the host that runs the browser. The host uses its configured browser connection.',
+            'Cloud access: Cloud Server relays requests through Cloud Connector on the Mearl host that manages the configured browser connection.',
             'Browser Provider: connect another browser platform or device. Supported actions and lifecycle operations depend on the Provider.',
           ],
           command: chooseBrowser,
@@ -157,7 +157,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           items: [
             'Chrome 扩展用于当前 Chrome 配置和已有登录态的页面。',
             'CDP 可直接连接 Chrome，也可启动独立的托管实例。',
-            '云端调用经 Cloud Server 和 Connector 转发到浏览器所在主机，再通过该主机上的浏览器连接执行。',
+            '云端调用经 Cloud Server 和 Cloud Connector 转发到 Mearl 主机，再使用主机上配置的浏览器连接。',
             'Browser Provider 接入其他浏览器平台或设备，动作和生命周期操作由 Provider 声明。',
           ],
           command: chooseBrowser,
