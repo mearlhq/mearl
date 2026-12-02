@@ -107,37 +107,38 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
     <div className="space-y-2.5 text-xs">
       <p className="text-text-secondary">{t('agentCdpDescription')}</p>
       <div className="space-y-2">
-        <div className="flex min-h-6 items-center justify-between gap-2">
+        <div className="flex min-h-5 items-center justify-between gap-2">
           <p className="font-medium text-text-primary">{t('agentCdpEndpoint')}</p>
-          {canToggle && (
-            <Button
-              size="sm"
-              type="button"
-              className="shrink-0 transition-opacity duration-150 aria-disabled:opacity-50 aria-disabled:delay-150 motion-reduce:transition-none motion-reduce:aria-disabled:opacity-100"
-              aria-busy={toggling || undefined}
-              aria-disabled={toggling || undefined}
-              disabled={operation === 'copy'}
-              onKeyDown={event => {
-                if (event.key === 'Enter' && event.repeat) event.preventDefault();
-              }}
-              onClick={() => void perform(status === 'open' ? 'revoke_cdp' : 'export_cdp')}
-            >
-              {status === 'open' ? t('agentCdpRevoke') : t('agentCdpExport')}
-            </Button>
-          )}
-          {agentConnected && status === 'unavailable' && (
-            <Button
-              size="sm"
-              type="button"
-              className="shrink-0"
-              onClick={() => {
-                setEndpoint({ status: 'loading' });
-                void refresh();
-              }}
-            >
-              {t('retry')}
-            </Button>
-          )}
+          <div className="flex h-5 shrink-0 items-center">
+            {canToggle && (
+              <Button
+                size="sm"
+                type="button"
+                className="transition-opacity duration-150 aria-disabled:opacity-50 aria-disabled:delay-150 motion-reduce:transition-none motion-reduce:aria-disabled:opacity-100"
+                aria-busy={toggling || undefined}
+                aria-disabled={toggling || undefined}
+                disabled={operation === 'copy'}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' && event.repeat) event.preventDefault();
+                }}
+                onClick={() => void perform(status === 'open' ? 'revoke_cdp' : 'export_cdp')}
+              >
+                {status === 'open' ? t('agentCdpRevoke') : t('agentCdpExport')}
+              </Button>
+            )}
+            {agentConnected && status === 'unavailable' && (
+              <Button
+                size="sm"
+                type="button"
+                onClick={() => {
+                  setEndpoint({ status: 'loading' });
+                  void refresh();
+                }}
+              >
+                {t('retry')}
+              </Button>
+            )}
+          </div>
         </div>
         <div className="flex min-h-10 items-center justify-between gap-2 rounded border border-border bg-bg-primary px-2.5 py-1.5">
           <p
