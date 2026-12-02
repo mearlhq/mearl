@@ -16,6 +16,7 @@ import { ControlSessionManager } from './control-session-manager.js';
 import { BrowserEnhancementGateway } from './browser-enhancement-gateway.js';
 import { ProviderTaskExtension } from './provider-task-extension.js';
 import { requestBrowserSocket } from './browser-socket-request.js';
+import { ExtensionCdpRelay } from './extension-cdp-relay.js';
 import { providerRequestTimeoutMs } from './provider-request-timeout.js';
 import { readProviderControlHost } from '@mearl/provider/host';
 
@@ -33,8 +34,10 @@ import {
 import { ensureInstalledProvidersRunning } from '@mearl/provider/runtime';
 import { Utf8LineBuffer } from './socketLines.js';
 import {
+  DOMAIN_PERMISSION_ACTION_TIMEOUT_MS,
   getDomainPermissionFailure,
   isAgentServiceAction,
+  isCdpExportOperation,
   isExtensionBrowserAction,
   parseBrowserManageParams,
   parseSessionManageParams,
@@ -364,6 +367,28 @@ function currentBrowserSupportsSandboxAccess(): boolean {
   return !BROWSER_HEADLESS;
 }
 
+function getExtensionCdpBrowserAccess() {
+  const access = extensionCdp.currentAccess();
+  return access
+    ? { kind: 'extension-cdp', url: access.webSocketUrl, sensitive: true as const }
+    : null;
+}
+
+function assertExtensionCdpAvailable(): void {
+  if (isDaemonMode || !extensionProvider.discoveryAllowed || !extensionProvider.supportsCdpExport)
+    throw new ExtensionRpcError(
+      'UNSUPPORTED_ACTION',
+      'CDP export requires a compatible local Mearl extension',
+    );
+}
+
+async function manageExtensionCdp(operation: 'export_cdp' | 'revoke_cdp', deadline?: number) {
+  assertExtensionCdpAvailable();
+  return operation === 'export_cdp'
+    ? extensionCdp.open(deadline)
+    : { closed: await extensionCdp.close() };
+}
+
 function resolveBrowserAccessCapability(): BrowserAccessCapability | null {
   if (!currentBrowserSupportsSandboxAccess()) return null;
   return resolveSandboxBrowserAccessCapability();
@@ -375,8 +400,11 @@ async function resolveBrowserAccess(): Promise<BrowserAccess> {
   return resolveSandboxBrowserAccess();
 }
 
-async function collectVersions(includeInstallationInfo = false): Promise<VersionInfo> {
-  const browserAccess = resolveBrowserAccessCapability();
+async function collectVersions(includeLocalInfo = false): Promise<VersionInfo> {
+  const extensionAccess = includeLocalInfo ? getExtensionCdpBrowserAccess() : null;
+  const browserAccess = extensionAccess
+    ? { kind: extensionAccess.kind }
+    : resolveBrowserAccessCapability();
   const info: VersionInfo = {
     nativeHost: NATIVE_HOST_VERSION,
     extension: extensionProvider.version,
@@ -389,7 +417,7 @@ async function collectVersions(includeInstallationInfo = false): Promise<Version
       const browserInfo = await extensionProvider.browserInfo();
       if (browserInfo?.userAgent) info.browser = extractChromeVersion(browserInfo.userAgent);
       if (browserInfo?.extensionVersion) info.extension = browserInfo.extensionVersion;
-      if (includeInstallationInfo) {
+      if (includeLocalInfo) {
         if (browserInfo?.extensionId) info.extensionId = browserInfo.extensionId;
         if (
           typeof browserInfo?.setupManagedPath === 'string' ||
@@ -1045,7 +1073,9 @@ async function handleExtensionControlMessage(
     const { browser, ...params } = data;
     const command = parseBrowserManageParams(params);
     let result;
-    if (command.operation === 'launch' || command.operation === 'attach') {
+    if (isCdpExportOperation(command.operation)) {
+      result = await manageExtensionCdp(command.operation);
+    } else if (command.operation === 'launch' || command.operation === 'attach') {
       result = command.provider
         ? await openProviderTaskFromExtension(
             command.operation,
@@ -1089,7 +1119,11 @@ async function handleExtensionControlMessage(
   }
 
   if (action === 'get_browser_access_url') {
-    const browserAccess = await getManagedBrowserAccess(data);
+    if (data.browser === undefined) assertExtensionCdpAvailable();
+    const browserAccess =
+      data.browser === undefined
+        ? getExtensionCdpBrowserAccess()
+        : await getManagedBrowserAccess(data);
     sendToExtension({ id, success: true, data: { browserAccess } });
     return;
   }
@@ -1143,10 +1177,22 @@ const extensionProvider = new ExtensionBrowserProvider({
     setAnalyticsClientId(message.analyticsClientId);
     nativeHostUpdateCoordinator.evaluate(message.version, message.checkForUpdates);
   },
-  onDiscoveryChange: () => void syncLegacySocket(),
+  onDiscoveryChange: () => {
+    if (!extensionProvider.discoveryAllowed) void extensionCdp.close();
+    void syncLegacySocket();
+  },
+  onCdpEvent: event => extensionCdp.receive(event),
   getPresetInstallationRevision: () =>
     presetBrowserTransfer.selectedRevision(nativeCapabilities.status().installationRevision),
 });
+const extensionCdp = new ExtensionCdpRelay(request =>
+  extensionProvider.request(
+    '__cdp_bridge',
+    request,
+    request.operation === 'version' ? DOMAIN_PERMISSION_ACTION_TIMEOUT_MS : 30_000,
+    true,
+  ),
+);
 
 const cdpProvider = new CdpBrowserProvider({
   args: runtimeArgs,
@@ -1191,6 +1237,7 @@ function browserProvider(
 
 async function releaseBrowserControl(): Promise<BrowserReleaseResult> {
   const startedAt = Date.now();
+  await extensionCdp.close();
   const affectedTabIds = new Set<number>();
   const transports: Array<'extension' | 'cdp'> = [];
   const failures: BrowserReleaseFailure[] = [];
@@ -1381,6 +1428,11 @@ async function dispatchHostRequest(
       throw new Error('browser_manage does not accept a control session');
     const { browser, ...params } = data;
     const command = parseBrowserManageParams(params);
+    if (isCdpExportOperation(command.operation)) {
+      if (managed || controlSource !== 'local')
+        throw new Error('CDP export requires a direct local connection');
+      return { data: await manageExtensionCdp(command.operation, request.deadline) };
+    }
     if (command.operation === 'launch' || command.operation === 'attach')
       return { data: await openBrowser(command, request.deadline) };
     if (command.operation === 'close')
@@ -1448,14 +1500,22 @@ async function dispatchHostRequest(
     }
     return { data: { connected: true } };
   }
-  if (action === 'get_browser_access_url')
+  if (action === 'get_browser_access_url') {
+    const extensionAccess =
+      !data.browser &&
+      !managed &&
+      controlSource === 'local' &&
+      request.controlSessionId === undefined
+        ? getExtensionCdpBrowserAccess()
+        : null;
     return {
       data: {
         browserAccess: data.browser
           ? await getManagedBrowserAccess(data)
-          : await resolveBrowserAccess(),
+          : (extensionAccess ?? (await resolveBrowserAccess())),
       },
     };
+  }
   if (isPrivateExtensionAction(action))
     throw new Error('Internal action is not available to clients');
   if (action === 'agent_chat_run') return { data: await getAgentChatManager().runTask(data) };
@@ -1478,7 +1538,10 @@ async function dispatchHostRequest(
         providerWarnings.push(`Local CDP discovery: ${message}`);
       }
     }
-    const inventory = await listBrowserInventory(getBrowserProviderCoordinator().providerRuntimes);
+    const inventory = await listBrowserInventory(
+      getBrowserProviderCoordinator().providerRuntimes,
+      controlSource === 'local' && !managed,
+    );
     const inventoryData = appendWarnings(inventory, providerWarnings);
     const closeConnection = inventoryOnly && skipBrowserRegistration;
     if (closeConnection) scheduleInventoryExit();
@@ -1700,6 +1763,7 @@ function cleanupInstanceSocketFile(): void {
 }
 
 function cleanupAndExit(code: number): void {
+  void extensionCdp.close();
   controlSessionManager?.artifacts.disposeSync();
   cancelInventoryExit();
   // Cloud-connector child processes are intentionally NOT killed here. They run

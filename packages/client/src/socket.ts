@@ -38,6 +38,8 @@ import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import {
   browserActionResponseError,
   isBrowserCapabilityAction,
+  isCdpExportOperation,
+  normalizeControlSource,
   parseBrowserListParams,
   parseBrowserManageParams,
   parseSessionManageParams,
@@ -212,6 +214,9 @@ function supportsAction(browser: LiveBrowser, action: string, data: Record<strin
   }
   if (action === 'browser_manage') {
     switch (data.operation) {
+      case 'export_cdp':
+      case 'revoke_cdp':
+        return browser.transport === 'extension' && isConnectedBrowser(browser);
       case 'close':
         return (
           browser.transport !== 'provider' ||
@@ -469,9 +474,11 @@ export function invoke(
   const resolvedData = resolveFileRefs(data);
   Object.defineProperty(resolvedData, SESSION_OPTION, { value: options.controlSessionId });
   if (action === 'browser_manage') {
-    parseBrowserManageParams(resolvedData);
+    const { operation } = parseBrowserManageParams(resolvedData);
     if (options.controlSessionId)
       throw new Error('browser_manage does not accept a control session');
+    if (isCdpExportOperation(operation) && normalizeControlSource(controlSource) !== 'local')
+      throw new Error('CDP export requires a direct local connection');
   }
   if (action === 'session_manage') parseSessionManageParams(resolvedData);
   if (action === 'browser_list') {
@@ -796,6 +803,9 @@ async function dispatchInvoke(
       if (!isConnError(error)) throw error;
     }
   }
+
+  if (action === 'browser_manage' && isCdpExportOperation(data.operation))
+    throw new Error('CDP export requires a locally connected Mearl extension');
 
   if (action === 'browser_list') {
     try {

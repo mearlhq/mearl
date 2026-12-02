@@ -19,6 +19,7 @@ import {
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import {
   browserActionResponseError,
+  isCdpExportOperation,
   validateRequiredActionTabId,
   parseBrowserListParams,
   parseBrowserManageParams,
@@ -27,6 +28,7 @@ import {
   type BrowserListResult as BrowserListProtocolResult,
   type ControlSessionInfo,
   type BrowserSource,
+  type PluginInvocationSource,
 } from '@mearl/browser-core';
 import type { PluginInvocation, PluginInvokeOptions } from './plugins/sdk/plugin.js';
 import { invoke as invokeLocalBrowser, resolveLocalActionTarget } from './socket.js';
@@ -34,6 +36,22 @@ import { loadCloudServerConfig, loadLocalConnectorId } from './unifiedConfig.js'
 
 const RESPONSE_GRACE_MS = 1_000;
 const GLOBAL_BROWSER_PREFIX = 'mearl:';
+
+/** The Native Host authorizes the connection. The MCP browser API omits extension endpoints. */
+export async function invokeBrowserOnSurface(
+  action: string,
+  operation: unknown,
+  source: PluginInvocationSource | undefined,
+  invoke: () => Promise<any>,
+): Promise<any> {
+  if (source !== 'mcp') return invoke();
+  if (action === 'browser_manage' && isCdpExportOperation(operation))
+    throw new Error('Extension CDP access is available through the local CLI and SDK');
+  const result = await invoke();
+  if (action === 'get_browser_access_url' && result?.browserAccess?.kind === 'extension-cdp')
+    throw new Error('Extension CDP access is available through the local CLI and SDK');
+  return result;
+}
 
 export interface UnifiedInvokeOptions {
   /** Use new on the first tab_open/page_snapshot, then reuse the returned id. */
@@ -249,7 +267,10 @@ export class UnifiedClient {
       name,
       invocation,
       {
-        invoke: (action, payload, invokeOptions) => this.invoke(action, payload, invokeOptions),
+        invoke: (action, payload, invokeOptions) =>
+          invokeBrowserOnSurface(action, payload?.operation, options.source, () =>
+            this.invoke(action, payload, invokeOptions),
+          ),
         runModel: async (plugin, request, execution) => {
           const { PluginModelClient } = await import('./plugins/clients/pluginModels.js');
           const models = new PluginModelClient({ source: options.source ?? 'sdk' });
@@ -335,6 +356,10 @@ export class UnifiedClient {
       const command = parseBrowserManageParams(data);
       if (options.session || options.controlSessionId)
         throw new Error('browser_manage does not accept a control session');
+      if (isCdpExportOperation(command.operation)) {
+        if (options.connector) throw new Error('CDP export requires a direct local connection');
+        options = { ...options, local: true };
+      }
       if ((command.operation === 'close' || command.operation === 'detach') && !options.browser)
         throw new Error('Specify the browser with --browser <id|name>');
     }

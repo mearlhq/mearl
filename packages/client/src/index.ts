@@ -84,6 +84,7 @@ export type {
   BrowserActionResponse,
   BrowserCapabilities,
   BrowserCapabilityAction,
+  BrowserCdpAccess,
   BrowserCloseParams,
   BrowserCommandAction,
   BrowserInfo,

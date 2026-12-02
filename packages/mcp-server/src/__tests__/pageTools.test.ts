@@ -287,3 +287,17 @@ it.each(['sample-session', { presets: ['sample-session'], domains: ['site.exampl
     expect(result.isError).toBeUndefined();
   },
 );
+
+it('keeps CDP endpoint operations out of the MCP browser management tool', async () => {
+  const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
+  const tool = tools.find((tool: any) => tool.name === 'browser_manage');
+  const callsBefore = state.invoke.mock.calls.length;
+  for (const operation of ['export_cdp', 'revoke_cdp']) {
+    expect(tool.inputSchema.properties.operation.enum).not.toContain(operation);
+    const response = await state.handlers.get(CallToolRequestSchema)!({
+      params: { name: 'browser_manage', arguments: { operation, browser: 'mearl:local:browser' } },
+    });
+    expect(response.isError).toBe(true);
+  }
+  expect(state.invoke).toHaveBeenCalledTimes(callsBefore);
+});

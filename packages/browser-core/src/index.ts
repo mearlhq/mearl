@@ -91,6 +91,7 @@ export * from './pluginDiagnostics.js';
 
 export * from './rootWebViewDocument.js';
 export * from './extensionServiceProtocol.js';
+export * from './extensionCdpProtocol.js';
 export * from './requestStreamCapture.js';
 export * from './responseText.js';
 export * from './consumeSseResponse.js';

@@ -182,6 +182,8 @@ export type BrowserDetails = Record<string, BrowserJsonValue> & {
   headless?: boolean;
   createdAt?: string;
   cdpPort?: number;
+  /** This local extension connection can export CDP on request. */
+  cdpExport?: true;
   copiedCookies?: { domains: string[]; count: number };
   /** A discoverable browser can open native tasks; a session target belongs to one Mearl session. */
   taskSessionScope?: 'browser' | 'session';
@@ -422,7 +424,14 @@ export type BrowserManageParams =
   | { operation: 'attach'; provider: string; providerOptions?: Record<string, BrowserJsonValue> }
   | { operation: 'close'; deleteProfile?: boolean }
   | { operation: 'detach' }
-  | { operation: 'release' };
+  | { operation: 'release' }
+  | { operation: 'export_cdp' | 'revoke_cdp' };
+
+export interface BrowserCdpAccess {
+  httpUrl: string;
+  webSocketUrl: string;
+  sensitive: true;
+}
 
 export type SessionManageParams =
   | { operation: 'new'; providerOptions?: Record<string, BrowserJsonValue> }
@@ -1017,7 +1026,11 @@ export interface BrowserActionMap {
   browser_manage: {
     request: BrowserManageParams;
     response:
-      ManagedBrowserInfo | BrowserReleaseResult | { closed: boolean } | { detached: boolean };
+      | ManagedBrowserInfo
+      | BrowserReleaseResult
+      | BrowserCdpAccess
+      | { closed: boolean }
+      | { detached: boolean };
   };
   session_list: {
     request: undefined;

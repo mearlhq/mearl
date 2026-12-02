@@ -1,5 +1,9 @@
 export function getChromiumMajorVersion(): number {
-  return Number(navigator.userAgent.match(/\b(?:Chrome|Chromium)\/(\d+)/)?.[1]);
+  return Number(navigator.userAgent.match(/\b(?:HeadlessChrome|Chrome|Chromium)\/(\d+)/)?.[1]);
+}
+
+export function supportsExternalCdp(): boolean {
+  return getChromiumMajorVersion() >= 125;
 }
 
 export function assertDeviceShellSupported(): void {

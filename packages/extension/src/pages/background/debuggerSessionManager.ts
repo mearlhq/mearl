@@ -20,6 +20,7 @@ interface LeaseRecord {
 
 interface DebuggerSessionState {
   attached: boolean;
+  reserved: boolean;
   generation: number;
   nextLeaseId: number;
   leases: Map<number, LeaseRecord>;
@@ -53,6 +54,7 @@ function getSessionState(tabId: number): DebuggerSessionState {
   if (!state) {
     state = {
       attached: false,
+      reserved: false,
       generation: 0,
       nextLeaseId: 1,
       leases: new Map(),
@@ -131,6 +133,7 @@ export async function acquireDebuggerLease(
   const state = getSessionState(tabId);
 
   return runExclusive(state, async () => {
+    if (state.reserved) throw new Error(`Tab ${tabId} is controlled by an external CDP session`);
     if (!state.attached) {
       const generationBeforeAttach = state.generation;
       try {
@@ -204,6 +207,20 @@ export async function acquireDebuggerLease(
           await detachIfUnused(tabId, current);
         });
       },
+    };
+  });
+}
+
+/** Raw CDP clients own their domain enables and overrides until they detach. */
+export async function reserveDebuggerTab(tabId: number): Promise<() => void> {
+  const state = getSessionState(tabId);
+  return runExclusive(state, async () => {
+    if (sessionStates.get(tabId) !== state || state.reserved || state.attached) {
+      throw new Error(`Debugger for tab ${tabId} is already in use`);
+    }
+    state.reserved = true;
+    return () => {
+      if (sessionStates.get(tabId) === state) state.reserved = false;
     };
   });
 }
@@ -395,6 +412,7 @@ export async function releaseDebuggerSession(
   if (!state) return false;
 
   return runExclusive(state, async () => {
+    if (state.reserved) return false;
     const hadActiveSession = state.attached || state.leases.size > 0;
     if (!hadActiveSession) {
       sessionStates.delete(tabId);

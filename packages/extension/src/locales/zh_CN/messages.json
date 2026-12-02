@@ -1684,6 +1684,54 @@
   "mcpIntegration": {
     "message": "Agent 集成"
   },
+  "agentCdpDescription": {
+    "message": "供 agent-browser、Playwright 等本机工具连接。"
+  },
+  "agentCdpEndpoint": {
+    "message": "虚拟 CDP 地址"
+  },
+  "agentCdpExamples": {
+    "message": "连接示例"
+  },
+  "agentCdpConnectService": {
+    "message": "请先连接本机 Agent 服务"
+  },
+  "agentCdpChecking": {
+    "message": "正在读取 CDP 状态"
+  },
+  "agentCdpClosed": {
+    "message": "未开启"
+  },
+  "agentCdpOpen": {
+    "message": "已开启"
+  },
+  "agentCdpUnavailable": {
+    "message": "无法读取 CDP 状态，请检查扩展和本机服务版本。"
+  },
+  "agentCdpExport": {
+    "message": "开启"
+  },
+  "agentCdpExportFailed": {
+    "message": "无法开启 CDP 地址，请重试。"
+  },
+  "agentCdpRevoke": {
+    "message": "撤销"
+  },
+  "agentCdpRevokeFailed": {
+    "message": "无法撤销 CDP 地址，请重试。"
+  },
+  "agentCdpCopyFailed": {
+    "message": "无法复制 CDP 地址，请重试。"
+  },
+  "agentCdpPermissionTitle": {
+    "message": "允许 Agent 服务访问全部域名？"
+  },
+  "agentCdpPermissionDescription": {
+    "message": "同意后，本机工具可通过 CDP 操作当前浏览器中的普通网页。可在 Agent 服务设置中关闭此授权。"
+  },
+  "agentCdpBrowserDenied": {
+    "message": "Chrome 未授予全部域名权限。可以重试或拒绝。"
+  },
   "mcpConnected": {
     "message": "已连接"
   },

@@ -1,4 +1,5 @@
 import type {
+  BrowserAccessResult,
   BrowserManagementActionMap,
   BrowserLaunchParams,
   BrowserCloseParams,
@@ -22,7 +23,7 @@ interface BrowserManagerRequestMap {
     response: ManagedBrowserInfo;
   };
   close: { request: BrowserCloseParams; response: unknown };
-  access: BrowserManagementActionMap['get_browser_access_url'];
+  access: { request: { browser: string }; response: BrowserAccessResult };
   providers: BrowserProviderOperations['list'];
   configure: BrowserProviderOperations['configure'];
   launchForm: BrowserProviderOperations['launch_form'];

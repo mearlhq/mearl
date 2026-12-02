@@ -14,7 +14,7 @@ import {
   PERMISSION_REQUEST_TIMEOUT_MS,
   type DomainPermissionDecision,
 } from '../../../shared/permissionRequest';
-import { openPermissionRequestWindow } from '../permissionRequestWindow';
+import { requestPermissionInWindow } from '../permissionRequestWindow';
 
 async function requestInPopup(
   domain: string,
@@ -85,14 +85,6 @@ async function requestInPopup(
   }
 }
 
-interface PermissionDecisionMessage {
-  type: 'permission_decision';
-  requestId: string;
-  /** true = user approved and chrome.permissions.request succeeded */
-  granted: boolean;
-  origin?: string;
-}
-
 function generateRequestId(): string {
   return `pr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
@@ -122,63 +114,8 @@ export async function handleRequestPermission(
     chrome.runtime.getURL(PERMISSION_REQUEST_PAGE) +
     `?domain=${encodeURIComponent(domain.trim())}&requestId=${encodeURIComponent(requestId)}`;
 
-  // Window dimensions include the title bar and Chrome's debugger notification.
-  const win = await openPermissionRequestWindow(popupUrl, 380, 300);
-
-  if (!win?.id) {
-    throw new Error('Failed to open permission request window');
-  }
-
-  const windowId = win.id;
-
-  // Wait for the user's decision (message from popup) or timeout / window close
-  return new Promise<{ granted: boolean; domain: string; origin?: string }>(resolve => {
-    let resolved = false;
-    const timer: { id?: ReturnType<typeof setTimeout> } = {};
-
-    const cleanup = () => {
-      chrome.runtime.onMessage.removeListener(messageListener);
-      chrome.windows.onRemoved.removeListener(windowClosedListener);
-      clearTimeout(timer.id);
-    };
-
-    const done = (granted: boolean, origin?: string) => {
-      if (resolved) return;
-      resolved = true;
-      cleanup();
-      resolve(granted ? { granted: true, domain, origin } : { granted: false, domain });
-    };
-
-    const messageListener = (
-      message: unknown,
-      _sender: chrome.runtime.MessageSender,
-      sendResponse: (response?: unknown) => void,
-    ) => {
-      const msg = message as PermissionDecisionMessage;
-      if (
-        msg?.type === 'permission_decision' &&
-        msg.requestId === requestId &&
-        _sender.url === popupUrl &&
-        _sender.id === chrome.runtime.id
-      ) {
-        sendResponse({});
-        done(msg.granted, msg.origin);
-      }
-    };
-
-    const windowClosedListener = (closedWindowId: number) => {
-      if (closedWindowId === windowId) {
-        done(false, undefined);
-      }
-    };
-
-    chrome.runtime.onMessage.addListener(messageListener);
-    chrome.windows.onRemoved.addListener(windowClosedListener);
-
-    timer.id = setTimeout(() => {
-      // Close the popup if still open and resolve as denied
-      chrome.windows.remove(windowId).catch(() => {});
-      done(false);
-    }, PERMISSION_REQUEST_TIMEOUT_MS);
-  });
+  const response = await requestPermissionInWindow(popupUrl, requestId, 380, 300);
+  return response.granted
+    ? { granted: true, domain, origin: response.origin }
+    : { granted: false, domain };
 }

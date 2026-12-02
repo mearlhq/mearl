@@ -90,6 +90,44 @@ it('preserves explicit local Provider discovery and rejects ambiguous sources be
   );
 });
 
+it('routes browser_manage CDP operations directly to the local extension', async () => {
+  const { client, send } = createConnectedClient();
+  const endpoint = { httpUrl: 'http://127.0.0.1:9222/token', sensitive: true };
+  invokeLocal.mockResolvedValueOnce(endpoint).mockResolvedValueOnce({ closed: true });
+  const browser = 'mearl:local:chrome-profile';
+  await expect(
+    client.invoke('browser_manage', { operation: 'export_cdp' }, { browser }),
+  ).resolves.toEqual(endpoint);
+  await expect(
+    client.invoke('browser_manage', { operation: 'revoke_cdp' }, { browser }),
+  ).resolves.toEqual({ closed: true });
+  expect(invokeLocal.mock.calls).toEqual(
+    ['export_cdp', 'revoke_cdp'].map(operation => [
+      'browser_manage',
+      { operation },
+      expect.objectContaining({ browser: 'chrome-profile', controlSource: 'local' }),
+    ]),
+  );
+
+  for (const options of [
+    { connector: 'node-a' },
+    { browser: 'mearl:remote:node-a:chrome-profile' },
+  ]) {
+    await expect(
+      client.invoke('browser_manage', { operation: 'export_cdp' }, options),
+    ).rejects.toThrow(/local/i);
+  }
+  await expect(
+    client.invoke('browser_manage', { operation: 'revoke_cdp' }, { session: 's_abcdefgh' }),
+  ).rejects.toThrow('does not accept a control session');
+  await expect(
+    client.invoke('browser_manage', { operation: 'export_cdp', provider: 'cdp' }),
+  ).rejects.toThrow('provider is not valid');
+  expect(invokeLocal).toHaveBeenCalledTimes(2);
+  expect(send).not.toHaveBeenCalled();
+  client.disconnect();
+});
+
 describe('global browser ids', () => {
   it('decodes readable browser id separators and legacy encoded separators', () => {
     expect(decodeBrowserTarget('mearl:local:managed:account-a')).toEqual({

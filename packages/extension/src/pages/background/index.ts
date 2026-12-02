@@ -318,6 +318,10 @@ import {
 import { captureAppSimulatorScreenshot } from './appSimulatorScreenshot';
 import { deleteQuickDeviceSimulationState } from './quickDeviceSimulationState';
 import { cleanupClosedTabDeviceShell, getDeviceShellForTab } from './deviceShellRules';
+import {
+  AGENT_ALLOW_ALL_DOMAINS_STORAGE_KEY,
+  ALL_URLS_ORIGIN,
+} from '../../shared/proxyPermissions';
 
 // ==================== Agent 初始化 ====================
 
@@ -749,7 +753,8 @@ chrome.permissions.onAdded.addListener(permissions => {
   void activateContentScriptsForOrigins(origins);
 });
 
-chrome.permissions.onRemoved.addListener(() => {
+chrome.permissions.onRemoved.addListener(removed => {
+  if (removed.origins?.includes(ALL_URLS_ORIGIN)) agentBridge?.revokeCdpAccess();
   chrome.permissions.getAll(permissions => {
     if (chrome.runtime.lastError) return;
     void reconcileContentScriptsForOrigins((permissions.origins ?? []).filter(Boolean));
@@ -772,6 +777,13 @@ void initEnvSwitchRules().catch(error =>
 
 // 监听 storage 变化，实时更新
 chrome.storage.onChanged.addListener((changes, area) => {
+  if (
+    area === 'sync' &&
+    changes[AGENT_ALLOW_ALL_DOMAINS_STORAGE_KEY] &&
+    changes[AGENT_ALLOW_ALL_DOMAINS_STORAGE_KEY].newValue !== true
+  ) {
+    agentBridge?.revokeCdpAccess();
+  }
   if (
     (area === 'local' && changes[AGENT_ACCESS_PREFERENCE]) ||
     (area === 'sync' && changes.agentEnabled)
@@ -2715,8 +2727,8 @@ chrome.debugger.onEvent.addListener((source, method, params: any) => {
     if (method === 'Page.frameNavigated' && params.frame)
       updateAppProfileMainFrame(source.tabId, params.frame);
   }
-  if (method === 'Fetch.requestPaused') {
-    void handleRequestPaused(source.tabId!, params, eventSource.sessionId);
+  if (method === 'Fetch.requestPaused' && source.tabId !== undefined) {
+    void handleRequestPaused(source.tabId, params, eventSource.sessionId);
   }
 });
 

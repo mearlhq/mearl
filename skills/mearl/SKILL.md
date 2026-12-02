@@ -1,6 +1,6 @@
 ---
 name: mearl
-description: 使用 Mearl 复用浏览器登录态，操作或调试网页及已开放 CDP 的 Electron 桌面应用界面，模拟设备、时区或 App 客户端环境（含 JSBridge 与容器栈），发送 HTTP/Protocol 请求，管理本地、远端浏览器及外部浏览器或设备 Provider；也用于把网站操作或外部浏览器平台沉淀为 Mearl Skill/Provider，安装、更新或卸载 Mearl，以及排查浏览器连接和控制问题。用户未点名 Mearl、只描述这些目标时也应触发；App 客户端或容器模拟仅在明确要求时启用。
+description: 使用 Mearl 复用浏览器登录态，操作或调试网页及已开放 CDP 的 Electron 桌面应用界面，发现当前浏览器并将本机 CDP 地址交给 agent-browser、Playwright 等工具，模拟设备、时区或 App 客户端环境（含 JSBridge 与容器栈），发送 HTTP/Protocol 请求，管理本地、远端浏览器及外部浏览器或设备 Provider；也用于把网站操作或外部浏览器平台沉淀为 Mearl Skill/Provider，安装、更新或卸载 Mearl，以及排查浏览器连接和控制问题。用户未点名 Mearl、只描述这些目标时也应触发；App 客户端或容器模拟仅在明确要求时启用。
 version: "3.2.0"
 ---
 
@@ -11,6 +11,8 @@ version: "3.2.0"
 配置本机浏览器时，用 `mearl check` 验证连接。需要手动安装扩展时，运行 `npx --yes @mearl/setup extension --extract`，请用户在 `chrome://extensions/` 开启开发者模式并加载命令输出的解压目录。如果连接检查找不到浏览器，请用户在 Mearl Popup 的「设置 → 服务集成」中确认「Agent 服务」已开启，然后重新验证连接。
 
 使用 Mearl 操作浏览器、准备测试环境或调试网络。用户已指定工具或任务正在其他浏览器工具中进行时，沿用其选择，按需补充 Mearl 能力。
+
+需要让其他工具复用 Mearl 已连接的浏览器时，用 `mearl browser_list --local` 查找 `details.cdpExport: true` 的扩展连接，再读 `mearl guide cooperation` 获取、传递和撤销 CDP 地址。地址含访问令牌，只传给任务选择的本机工具。
 
 操作 Electron 桌面应用时，先读 `mearl guide browsers` 的 Electron/CDP 接入说明；应用须开放 CDP，控制范围是其渲染页面，不包括原生菜单或系统弹窗。
 

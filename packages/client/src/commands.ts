@@ -453,13 +453,14 @@ export const COMMANDS = [
   },
   {
     name: 'browser_manage',
-    description: '启动、接入、断开、关闭浏览器或释放浏览器级控制资源',
+    description: '管理浏览器实例、浏览器级控制和本机扩展的 CDP 地址',
     params: [
       {
         name: 'operation',
-        type: '"launch" | "attach" | "detach" | "close" | "release"',
+        type: '"launch" | "attach" | "detach" | "close" | "release" | "export_cdp" | "revoke_cdp"',
         required: true,
-        description: 'launch 启动，attach 接入，detach 断开接入，close 关闭，release 清理调试控制',
+        description:
+          'launch 启动，attach 接入，detach 断开接入，close 关闭，release 释放控制，export_cdp 导出地址，revoke_cdp 撤销地址',
       },
       { name: 'deleteProfile', type: 'boolean', description: '仅 close，删除持久化数据' },
       {
@@ -504,12 +505,15 @@ export const COMMANDS = [
     ],
     notes: [
       'close / detach 使用 --browser 指定目标。detach 保留浏览器进程；release 清理浏览器级调试状态并保留接入。活动会话需先用 session_manage end 结束。',
+      'export_cdp 和 revoke_cdp 限本机扩展。开启地址时按需请求「全部域名」授权，返回含访问令牌的 httpUrl 和 webSocketUrl。撤销会断开客户端。',
     ],
     examples: [
       `browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron","port":9223}}'`,
       `browser_manage --payload '{"operation":"launch","provider":"example-device","providerOptions":{}}'`,
       `browser_manage --payload '{"operation":"launch","name":"figma","userAgentMode":"desktop","copyCookieDomains":["figma.com"]}'`,
       `browser_manage --payload '{"operation":"launch","name":"with-cookies","copyCookieDomains":["example.com","sub.example.org"]}'`,
+      `browser_manage --browser '<browserId>' --payload '{"operation":"export_cdp"}'`,
+      `browser_manage --browser '<browserId>' --payload '{"operation":"revoke_cdp"}'`,
     ],
   },
   {

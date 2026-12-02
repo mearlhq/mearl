@@ -1,6 +1,7 @@
 import type {
   BrowserAccessResult,
   BrowserActionMap,
+  BrowserCdpAccess,
   BrowserJsonValue,
   BrowserProviderListResult,
   BrowserProviderLaunchForm,
@@ -13,6 +14,12 @@ import type {
   PageRecordingOptions,
 } from './browserActionProtocol.js';
 import { isAgentServiceAction, type AgentServiceActionMap } from './agentServiceProtocol.js';
+import { DOMAIN_PERMISSION_ACTION_TIMEOUT_MS } from './proxyPermissions.js';
+import type {
+  ExtensionCdpRequest,
+  ExtensionCdpTarget,
+  ExtensionCdpVersion,
+} from './extensionCdpProtocol.js';
 import type {
   BrowserEnhancementRequest,
   BrowserEnhancementResponse,
@@ -102,10 +109,17 @@ export interface BrowserManagementActionMap {
       | ({ browser: string } & Extract<
           BrowserActionMap['browser_manage']['request'],
           { operation: 'close' | 'detach' }
-        >);
+        >)
+      | Extract<
+          BrowserActionMap['browser_manage']['request'],
+          { operation: 'export_cdp' | 'revoke_cdp' }
+        >;
     response: BrowserActionMap['browser_manage']['response'];
   };
-  get_browser_access_url: { request: { browser: string }; response: BrowserAccessResult };
+  get_browser_access_url: {
+    request: { browser: string } | { browser?: undefined };
+    response: { browserAccess: BrowserAccessResult['browserAccess'] | null };
+  };
 }
 export const BROWSER_MANAGEMENT_ACTIONS = {
   browser_sessions: true,
@@ -125,7 +139,15 @@ export type BrowserManagementResponse<
     ? OperationResponse<BrowserInstanceOperations, R>
     : A extends 'browser_providers'
       ? OperationResponse<BrowserProviderOperations, R>
-      : BrowserManagementActionMap[A]['response'];
+      : A extends 'get_browser_access_url'
+        ? R extends { browser: string }
+          ? BrowserAccessResult
+          : BrowserManagementActionMap[A]['response']
+        : A extends 'browser_manage'
+          ? R extends { operation: 'export_cdp' }
+            ? BrowserCdpAccess
+            : Exclude<BrowserManagementActionMap[A]['response'], BrowserCdpAccess>
+          : BrowserManagementActionMap[A]['response'];
 
 export function isBrowserManagementAction(value: unknown): value is BrowserManagementAction {
   return typeof value === 'string' && Object.hasOwn(BROWSER_MANAGEMENT_ACTIONS, value);
@@ -186,6 +208,10 @@ export function isExtensionUiServiceAction(value: unknown): value is ExtensionUi
 }
 
 export interface HostToExtensionActionMap {
+  __cdp_bridge: {
+    request: ExtensionCdpRequest;
+    response: ExtensionCdpVersion | ExtensionCdpTarget[] | undefined;
+  };
   __provider_task_target: { request: { targetId: string }; response: { tabId: number } | null };
   __provider_task_authorize_open: { request: { url: string }; response: { authorized: true } };
   __browser_enhancement: {
@@ -260,6 +286,7 @@ export interface HostToExtensionActionMap {
   };
 }
 export const HOST_TO_EXTENSION_ACTIONS = {
+  __cdp_bridge: true,
   __provider_task_target: true,
   __provider_task_authorize_open: true,
   __browser_enhancement: true,
@@ -323,8 +350,10 @@ export function getExtensionServiceTimeout(
   if (action === 'browser_instances') return data.operation === 'detach' ? 60000 : 120000;
   if (action === 'browser_providers')
     return data.operation === 'launch_form' ? 120000 : data.operation === 'list' ? 15000 : 60000;
-  if (action === 'browser_manage')
+  if (action === 'browser_manage') {
+    if (data.operation === 'export_cdp') return DOMAIN_PERMISSION_ACTION_TIMEOUT_MS + 10_000;
     return data.operation === 'launch' || data.operation === 'attach' ? 120000 : 60000;
+  }
   if (action === 'get_browser_access_url') return 60000;
   if (action === 'toolbox_plugin_uninstall' || action === 'toolbox_page') return 120000;
   if (action === 'toolbox_tool_invoke') return 180000;

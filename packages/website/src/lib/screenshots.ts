@@ -1,33 +1,4 @@
 export const screenshots = {
-  formatter: {
-    url: 'https://img.alicdn.com/imgextra/i2/O1CN01SsRLkIKv2HE2lCRA_!!6000000005825-49-tps-1360-540.webp',
-    width: 1360,
-    height: 540,
-    en: 'Paste a URL into Data Formatter to inspect and edit its query parameters or copy a QR code for your phone.',
-    'zh-CN': '把网址粘贴到数据格式化工具，可以检查和编辑查询参数，也可以复制二维码在手机上打开。',
-  },
-  json: {
-    url: 'https://img.alicdn.com/imgextra/i3/O1CN01sBhB0M4sp0E2lCTE_!!6000000004107-49-tps-1360-668.webp',
-    width: 1360,
-    height: 668,
-    en: 'Data Formatter expands the nested JSON for a sample order, including its line items and delivery fields.',
-    'zh-CN': '数据格式化工具把示例订单的 JSON 展开成树，可以逐层查看商品和配送字段。',
-  },
-  toolOrder: {
-    url: 'https://img.alicdn.com/imgextra/i4/O1CN01yZgBEvG0g8C1mmCO_!!6000000003371-49-tps-880-480.webp',
-    width: 880,
-    height: 480,
-    en: 'In the tool order dialog, the divider places Data Formatter, Agent Chat, and Request Rules in the Popup toolbar.',
-    'zh-CN':
-      '在「调整工具顺序」中，分隔线上方的数据格式化、Agent 对话和请求规则显示在 Popup 顶部。',
-  },
-  requestRule: {
-    url: 'https://img.alicdn.com/imgextra/i2/O1CN01TZVhiUmeFdD2lCY6_!!6000000007460-49-tps-1360-970.webp',
-    width: 1360,
-    height: 970,
-    en: 'An enabled request rule adds X-Demo-Mode: staging to requests for the sample orders endpoint.',
-    'zh-CN': '这条已启用的规则为示例订单接口的请求添加 X-Demo-Mode: staging 请求头。',
-  },
   agentChart: {
     url: 'https://img.alicdn.com/imgextra/i2/O1CN01W4sZF1srJtF3KRnA_!!6000000006097-49-tps-1640-764.webp',
     width: 1640,
