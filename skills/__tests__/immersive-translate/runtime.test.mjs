@@ -28,6 +28,67 @@ function apply(batch, output='翻译内容') {
 }
 
 describe('translation document runtime', () => {
+  it.each(['codex', 'browser', 'auto'])('queues English article text on a Chinese page in %s mode', engine => {
+    const title = 'How reviewers read large changes';
+    const paragraph = 'The reviewers explain how they read and verify a large change.';
+    document.documentElement.lang = 'zh';
+    document.body.innerHTML = `<main><article><div style="display:block">${title}</div>
+      <div contenteditable="false"><div style="display:block"><span style="display:inline">${paragraph}</span></div></div>
+      <p>这段中文介绍 TypeScript 的代码审查流程。</p>
+      <p>用 <code>getComponentPropsAndDefaultConfigurationsForTestingPlatform()</code> 初始化。</p>
+      <p>本文介绍日语助词「は」的用法以及常见的句式。</p></article></main>`;
+
+    expect(start({ engine })).toMatchObject({ detected: 2, pending: 2 });
+    const batch = take();
+    expect(batch.items.map(item => item.text)).toEqual([title, paragraph]);
+    if (engine !== 'codex') expect(batch.items.map(item => item.sourceLanguage)).toEqual(['', '']);
+  });
+  it('uses each paragraph’s language on a multilingual English page', () => {
+    document.body.innerHTML = `<main><article>
+      <p>A long English paragraph that needs no translation.</p>
+      <p>日本語の記事ではレビューの流れを説明します。</p>
+      <p>한국어로 작성된 문서에서 검토 절차를 소개합니다.</p>
+      <p>这篇文章介绍如何审查一项大型代码改动。</p>
+      <p lang="fr">Cet article explique comment relire une modification importante.</p>
+    </article></main>`;
+
+    expect(start({ engine: 'browser', targetLang: 'en' }).detected).toBe(4);
+    expect(take().items.map(item => item.sourceLanguage)).toEqual(['ja', 'ko', '', 'fr']);
+  });
+  it('preserves language and script hints explicitly supplied for the content', () => {
+    document.body.innerHTML = `<main><article lang="ja-Latn"><p>Kono kiji wa rebyuu no nagare o setsumei shimasu.</p></article>
+      <article lang="yue"><p>呢篇文章會講點樣審閱一項比較大嘅程式碼改動。</p></article></main>`;
+
+    expect(start({ engine: 'browser', targetLang: 'en' }).detected).toBe(2);
+    expect(take().items.map(item => item.sourceLanguage)).toEqual(['ja-Latn', 'yue']);
+  });
+  it('reconsiders visible paragraphs when the page language becomes explicit on their article', async () => {
+    document.documentElement.lang = 'zh';
+    document.body.innerHTML = '<main><article><p>Paragraph text whose language declaration is updated.</p></article></main>';
+    start();
+    apply(take());
+    expect(document.querySelector('[data-mearl-translation]')).not.toBeNull();
+
+    document.querySelector('article').lang = 'zh';
+    await vi.advanceTimersByTimeAsync(220);
+    expect(runtime.receive({ type: 'STATE' })).toMatchObject({ detected: 0, translated: 0 });
+    expect(document.querySelector('[data-mearl-translation]')).toBeNull();
+  });
+  it('drops an obsolete translation when an inline identifier becomes code', async () => {
+    const identifier = 'getComponentPropsAndDefaultConfigurationsForTestingPlatform()';
+    document.documentElement.lang = 'zh';
+    document.body.innerHTML = `<main><p>用 <span>${identifier}</span> 初始化。</p></main>`;
+    start();
+    apply(take());
+    expect(document.querySelector('[data-mearl-translation]')).not.toBeNull();
+
+    const code = document.createElement('code');
+    code.textContent = identifier;
+    document.querySelector('p span').replaceWith(code);
+    await vi.advanceTimersByTimeAsync(220);
+    expect(runtime.receive({ type: 'STATE' })).toMatchObject({ detected: 0, translated: 0 });
+    expect(document.querySelector('[data-mearl-translation]')).toBeNull();
+  });
   it('translates complementary reading cards and block titles inside lists while keeping navigation excluded', () => {
     document.body.innerHTML='<aside><section><h2>Latest from our changelog</h2><ul><li><div><time>2 days ago</time><a id="story" style="display:flow-root" href="/post">Open source license compliance generally available</a></div></li></ul></section><nav><h2>Personal account navigation</h2><a href="/settings">Change account preferences</a></nav></aside>';
     start();const batch=take();expect(batch.items.map(item=>item.text)).toEqual(['Latest from our changelog','Open source license compliance generally available']);apply(batch,'更新内容');

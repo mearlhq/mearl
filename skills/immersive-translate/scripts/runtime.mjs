@@ -49,8 +49,11 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
   const nativeNeeded = part => document.visibilityState !== 'hidden' && parts.get(part.id) === part && part.state !== 'done' && !part.fallback?.output && inViewport(part.block.element) && text(part.block.element) === part.block.source;
   const cancelBrowserJob = () => { if (engine === 'auto' && browserJob && !browserJob.ids.some(id => { const part = parts.get(id); return part && nativeNeeded(part); })) browserJob.controller.abort(); };
   let batches = 0, skipped = 0, detected = 0, limited = 0, deferred = 0;
-  const text = element => {
-    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, { acceptNode: node => readable(node.parentElement) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT });
+  const text = (element, omitCode = false) => {
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT, { acceptNode: node => {
+      const parent = node.parentElement;
+      return readable(parent) && !(omitCode && parent.closest('code')) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+    } });
     let value = '', node;
     while ((node = walker.nextNode())) value += node.textContent;
     return value.replace(/\s+/g, ' ').trim();
@@ -129,12 +132,34 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
       ...(engine === 'auto' ? { refined: values.filter(block => block.parts.every(part => part.state === 'done')).length, refining: values.filter(block => !codexError && block.parts.some(part => ['pending','inflight'].includes(part.state))).length, warning: codexError || browserError, warningEngine: codexError ? 'codex' : browserError ? 'browser' : undefined, quickBatches } : {}), failed: failures.length, failureError: failures[0]?.parts.find(part => part.state === 'error')?.error,
       status: !enabled ? 'idle' : error ? 'error' : engine === 'auto' && document.visibilityState === 'hidden' ? 'paused' : pending ? busy || quickBusy ? 'translating' : 'queued' : engine === 'auto' && !codexError && values.some(block => block.parts.some(part => ['pending','inflight'].includes(part.state))) ? 'refining' : busy || quickBusy ? 'translating' : failures.length ? 'partial' : !blocks.size && !detected ? 'empty' : limited ? 'limited' : 'watching' };
   };
-  const sameLanguage = (element, value) => {
-    const primary = targetLang.split('-')[0], declared = element.closest('[lang]')?.lang?.split('-')[0];
-    if (declared === primary) return true;
-    if (primary !== 'zh' || /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(value)) return false;
+  const primaryLanguage = tag => tag.split('-')[0].toLowerCase();
+  const likelyScript = language => {
+    if (!language) return undefined;
+    try { return new Intl.Locale(language).maximize().script; } catch { return undefined; }
+  };
+  const languageChanged = block => {
+    const languageElement = block.element.closest('[lang]');
+    return languageElement !== block.languageElement || (languageElement?.lang || '') !== block.declared;
+  };
+  const paragraphLanguage = (value, declared, script, target) => {
+    const primary = primaryLanguage(declared);
     const letters = value.match(/\p{L}/gu)?.length ?? 0;
-    return letters > 0 && (value.match(/\p{Script=Han}/gu)?.length ?? 0) / letters > 0.65;
+    const han = value.match(/\p{Script=Han}/gu)?.length ?? 0;
+    const kana = value.match(/[\p{Script=Hiragana}\p{Script=Katakana}]/gu)?.length ?? 0;
+    const hangul = value.match(/\p{Script=Hangul}/gu)?.length ?? 0;
+    const dominant = letters * 0.65;
+    const substantialKana = kana >= 2 && kana >= letters * 0.15;
+    const expected = script === 'Latn' ? (value.match(/\p{Script=Latin}/gu)?.length ?? 0)
+      : { Hans: han, Hant: han, Hani: han, Jpan: han + kana, Kore: han + hangul, Hang: hangul, Hira: kana, Kana: kana }[script];
+    if (hangul > dominant) return primary === 'ko' ? declared : 'ko';
+    if (substantialKana && !hangul && han + kana > dominant) return primary === 'ja' ? declared : 'ja';
+    // Han alone is ambiguous. Keep a compatible declaration and leave native detection open otherwise.
+    if (!substantialKana && !hangul && han > dominant) {
+      if (expected > dominant) return declared;
+      return target === 'zh' ? 'zh' : '';
+    }
+    // A page's interface language can be inherited by foreign-language content.
+    return expected !== undefined && expected < letters * 0.15 ? '' : declared;
   };
   const split = (value, codes = []) => {
     const chunks = [];
@@ -333,6 +358,7 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
     const root = document.body;
     if (!root) return;
     const discover = dirty;
+    const reclassified = discover ? new Set() : undefined;
     if (dirty) {
       dirty = false;
       const links = [...root.querySelectorAll('a[href]')].slice(0, 2500);
@@ -381,11 +407,21 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
         while (parent && parent !== root) { leaves.delete(parent); parent = parent.parentElement; }
       }
       candidates = [];
+      const target = primaryLanguage(targetLang);
+      const pageScripts = new Map([document.documentElement, root].map(element => [element, likelyScript(element.lang)]));
       for (const element of leaves) {
         if (ignored(element) || element.closest('code,[data-mearl-translation-source]') || !visible(element)) continue;
         const source = text(element);
-        if (source.length < 12 || !/\p{L}/u.test(source) || sameLanguage(element, source)) continue;
-        candidates.push({ element, source });
+        if (source.length < 12 || !/\p{L}/u.test(source)) continue;
+        const languageElement = element.closest('[lang]'), declared = languageElement?.lang || '';
+        // A declaration in the content takes precedence over the page's language hint.
+        const scopedLanguage = declared && !pageScripts.has(languageElement);
+        const sourceLanguage = scopedLanguage || source.length > 12000 ? declared
+          : paragraphLanguage(element.querySelector('code') ? text(element, true) : source, declared, pageScripts.get(languageElement), target);
+        const existing = blocks.get(element);
+        if (existing && existing.sourceLanguage !== sourceLanguage) reclassified.add(existing);
+        if (primaryLanguage(sourceLanguage) === target) continue;
+        candidates.push({ element, source, languageElement, declared, sourceLanguage });
       }
       if (viewportObserver) {
         const next = new Set(candidates.map(candidate => candidate.element));
@@ -395,7 +431,7 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
       }
     }
     for (const block of [...blocks.values()]) {
-      if (!block.element.isConnected || text(block.element) !== block.source || ignored(block.element) || !complete(block) && !failed(block) && !block.parts.some(part => part.state === 'inflight' || part.fallback?.state === 'inflight') && !nearViewport(block.element)) remove(block);
+      if (!block.element.isConnected || text(block.element) !== block.source || ignored(block.element) || (discover && (reclassified.has(block) || languageChanged(block))) || !complete(block) && !failed(block) && !block.parts.some(part => part.state === 'inflight' || part.fallback?.state === 'inflight') && !nearViewport(block.element)) remove(block);
       else {
         if (discover) {
           const linked = linkedSource(block.element);
@@ -409,7 +445,7 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
     const distance = element => { const rect = element.getBoundingClientRect(); return rect.bottom < 0 ? -rect.bottom : Math.max(0, rect.top - innerHeight); };
     candidates.sort((a, b) => distance(a.element) - distance(b.element));
     detected = candidates.length; skipped = 0; limited = 0; deferred = 0;
-    for (const { element, source } of candidates) {
+    for (const { element, source, languageElement, declared, sourceLanguage } of candidates) {
       if (blocks.has(element)) continue;
       if (!nearViewport(element)) { deferred++; continue; }
       const codes = codeLiterals(element);
@@ -417,12 +453,12 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
       if (blocks.size >= maxParagraphs) { skipped++; limited++; continue; }
       const linked = linkedSource(element);
       if (linked.anchors.length > 64 || linked.anchors.length && (source.includes('[[mearl-link:') || source.includes('[[/mearl-link:'))) { skipped++; continue; }
-      const block = { element, source, links: linked.anchors, linkRanges: linked.ranges, parts: [], node: null };
+      const block = { element, source, languageElement, declared, sourceLanguage, links: linked.anchors, linkRanges: linked.ranges, parts: [], node: null };
       let offset = 0;
       block.parts = split(source, codes).map(value => {
         const links = linked.ranges.filter(range => range.start < offset + value.length && range.end > offset).map(range => ({ id: range.id, start: Math.max(0, range.start - offset), end: Math.min(value.length, range.end - offset) })).filter(range => value.slice(range.start, range.end).trim());
         offset += value.length;
-        return ({ id: String(++sequence), text: value, ...(engine !== 'codex' ? { sourceLanguage: element.closest('[lang]')?.lang || '' } : {}), codeLiterals: [...new Set(codes.filter(code => value.includes(code.text)).map(code => code.text))], ...(links.length ? { links } : {}), state: 'pending', ...(engine === 'auto' ? { fallback: { state: 'pending' } } : {}), block });
+        return ({ id: String(++sequence), text: value, ...(engine !== 'codex' ? { sourceLanguage } : {}), codeLiterals: [...new Set(codes.filter(code => value.includes(code.text)).map(code => code.text))], ...(links.length ? { links } : {}), state: 'pending', ...(engine === 'auto' ? { fallback: { state: 'pending' } } : {}), block });
       });
       blocks.set(element, block); block.parts.forEach(part => {
         parts.set(part.id, part);
