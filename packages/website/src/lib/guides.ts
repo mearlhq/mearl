@@ -234,7 +234,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           links: [
             { label: 'Package a workflow as a Skill', page: 'skill-plugins' },
             { label: 'CLI and SDK reference', path: 'packages/client/README.md' },
-            { label: 'MCP tools', path: 'packages/mcp-server/README.md' },
+            { label: 'MCP tools', path: 'packages/mcp-server/REFERENCE.md' },
           ],
         },
         {
@@ -252,7 +252,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
               label: 'Chrome WebMCP setup',
               url: 'https://developer.chrome.com/docs/ai/webmcp#get-started',
             },
-            { label: 'MCP tools', path: 'packages/mcp-server/README.md' },
+            { label: 'MCP tools', path: 'packages/mcp-server/REFERENCE.md' },
           ],
         },
       ],
@@ -292,7 +292,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           links: [
             { label: '把流程封装成 Skill', page: 'skill-plugins' },
             { label: 'CLI 和 SDK 参考', path: 'packages/client/README.md' },
-            { label: 'MCP 工具', path: 'packages/mcp-server/README.md' },
+            { label: 'MCP 工具', path: 'packages/mcp-server/REFERENCE.md' },
           ],
         },
         {
@@ -310,7 +310,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
               label: '在 Chrome 中启用 WebMCP',
               url: 'https://developer.chrome.com/docs/ai/webmcp#get-started',
             },
-            { label: 'MCP 工具', path: 'packages/mcp-server/README.md' },
+            { label: 'MCP 工具', path: 'packages/mcp-server/REFERENCE.md' },
           ],
         },
       ],
