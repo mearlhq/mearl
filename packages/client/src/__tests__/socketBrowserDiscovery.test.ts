@@ -239,9 +239,14 @@ describe('browser_list local inventory', () => {
       transport: 'cdp',
       status: 'connected',
     });
-    await expect(invoke('browser_cdp', { operation: 'open' })).rejects.toThrow(
-      'locally connected Mearl extension',
-    );
+    for (const operation of ['export_cdp', 'revoke_cdp']) {
+      await expect(invoke('browser_manage', { operation })).rejects.toThrow(
+        'locally connected Mearl extension',
+      );
+      expect(() => invoke('browser_manage', { operation }, { controlSource: 'cloud' })).toThrow(
+        'direct local connection',
+      );
+    }
     expect(createConnectionMock).not.toHaveBeenCalled();
     expect(spawnMock).not.toHaveBeenCalled();
   });

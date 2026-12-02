@@ -40,7 +40,7 @@ Agent 服务先完成 Native Host 管理握手，再开放页面控制，服务�
 Chrome 125 或更高版本可通过扩展接入当前浏览器配置，无需重启浏览器或开启 Chrome 的远程调试。确认当前配置已开启 Agent 服务和「全部域名」，然后用 `mearl browser_list --local` 取得扩展连接的 `browserId`。
 
 ```bash
-mearl browser_cdp --browser '<browserId>' --payload '{"operation":"open"}'
+mearl browser_manage --browser '<browserId>' --payload '{"operation":"export_cdp"}'
 agent-browser connect '<返回的 webSocketUrl>'
 ```
 
@@ -48,7 +48,7 @@ Playwright 可调用 `chromium.connectOverCDP(httpUrl)` 或传入返回的 `webS
 
 Native Host 负责本机发现、连接认证和 WebSocket。扩展负责普通网页标签页与调试会话，通过 `chrome.debugger` 转发页面命令和事件。每个标签页支持一个顶层调试会话及 Chrome 提供的子会话。浏览器级自动附着会在新标签页可调试时接入，页面脚本可以先于附着运行。下载沿用 Chrome 设置，Chrome 或 Mearl 正在调试的标签页会保留现有控制权。客户端断开时，浏览器和已有标签页会保留。
 
-使用 `mearl browser_cdp --browser '<browserId>' --payload '{"operation":"close"}'` 撤销地址并断开客户端。关闭 Agent 服务、取消「全部域名」或重新加载扩展也会结束接入。
+使用 `mearl browser_manage --browser '<browserId>' --payload '{"operation":"revoke_cdp"}'` 撤销地址并断开客户端。关闭 Agent 服务、取消「全部域名」或重新加载扩展也会结束接入。
 
 ## 开发
 

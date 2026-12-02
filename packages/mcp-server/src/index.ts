@@ -41,6 +41,7 @@ import {
 const require = createRequire(import.meta.url);
 const MCP_SERVER_VERSION = (require('../package.json') as { version: string }).version;
 const BROWSER_DEVICE_PRESET_NAMES = client.BROWSER_DEVICE_PRESET_NAMES;
+const MCP_BROWSER_MANAGE_OPERATIONS = ['launch', 'attach', 'detach', 'close', 'release'];
 
 const MCP_TOOL_ACTIONS = {
   browser_tab_checkpoint: 'tab_checkpoint',
@@ -93,7 +94,7 @@ const RUN_CODE_TOOL_NAME = 'browser_run_code' as const;
 type McpBrowserToolName = keyof typeof MCP_TOOL_ACTIONS;
 type McpToolName = McpBrowserToolName | typeof PLUGIN_INVOKE_TOOL_NAME | typeof RUN_CODE_TOOL_NAME;
 type McpMappedAction = (typeof MCP_TOOL_ACTIONS)[McpBrowserToolName];
-type McpOmittedAction = 'capture_checkpoint' | 'page_runtime' | 'browser_cdp';
+type McpOmittedAction = 'capture_checkpoint' | 'page_runtime';
 type AssertNever<T extends never> = T;
 type _UnmappedMcpActions = AssertNever<
   Exclude<client.BrowserAction, McpMappedAction | McpOmittedAction>
@@ -1218,7 +1219,7 @@ async function main() {
       inputSchema: {
         type: 'object',
         properties: {
-          operation: { type: 'string', enum: ['launch', 'attach', 'detach', 'close', 'release'] },
+          operation: { type: 'string', enum: MCP_BROWSER_MANAGE_OPERATIONS },
           browser: { type: 'string' },
           deleteProfile: { type: 'boolean' },
           name: {
@@ -2429,6 +2430,8 @@ async function main() {
         result = await invokePluginTool(args, client.invokePlugin);
       } else {
         const { session, outputPath, ...payload } = (args ?? {}) as Record<string, any>;
+        if (name === 'browser_manage' && !MCP_BROWSER_MANAGE_OPERATIONS.includes(payload.operation))
+          throw new Error('Unsupported MCP browser_manage operation');
         if (name === 'browser_page_record' && outputPath && payload.operation !== 'stop')
           throw new Error('outputPath requires operation "stop"');
         if (name === 'browser_set_mock' && payload.payloadFile) {

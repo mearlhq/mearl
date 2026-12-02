@@ -84,6 +84,7 @@ export type {
   BrowserActionResponse,
   BrowserCapabilities,
   BrowserCapabilityAction,
+  BrowserCdpAccess,
   BrowserCloseParams,
   BrowserCommandAction,
   BrowserInfo,
@@ -254,13 +255,6 @@ export function browserManage(
   options?: UnifiedInvokeOptions,
 ): Promise<Protocol.BrowserActionResponse<'browser_manage'>> {
   return invoke('browser_manage', params, options);
-}
-
-export function browserCdp(
-  params: Protocol.BrowserActionRequest<'browser_cdp'>,
-  options?: UnifiedInvokeOptions,
-): Promise<Protocol.BrowserActionResponse<'browser_cdp'>> {
-  return invoke('browser_cdp', params, options);
 }
 
 export function sessionList(

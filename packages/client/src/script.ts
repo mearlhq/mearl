@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
 import { isBrowserCommandAction } from '@mearl/browser-core/browserActionProtocol';
 import { exportArtifact } from './artifacts.js';
-import { UnifiedClient, type UnifiedInvokeOptions } from './unified.js';
+import { assertCdpExportSurface, UnifiedClient, type UnifiedInvokeOptions } from './unified.js';
 import { loadCloudServerConfig } from './unifiedConfig.js';
 import { stopPluginProcessTree } from './plugins/runtime/pluginProcessTree.js';
 import { SCRIPT_WORKER_PATH } from './runtimePaths.js';
@@ -89,6 +89,7 @@ export async function executeScript(
     overrides: UnifiedInvokeOptions = {},
   ) => {
     controller.signal.throwIfAborted();
+    assertCdpExportSurface(action, payload.operation, source);
     const managesSession = action === 'session_manage';
     const sessionOverride = managesSession ? payload.sessionId : undefined;
     const inheritsSession =

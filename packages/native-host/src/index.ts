@@ -36,9 +36,9 @@ import { Utf8LineBuffer } from './socketLines.js';
 import {
   getDomainPermissionFailure,
   isAgentServiceAction,
+  isCdpExportOperation,
   isExtensionBrowserAction,
   parseBrowserManageParams,
-  parseBrowserCdpOperation,
   parseSessionManageParams,
   resolveSessionManageId,
   type BrowserManageParams,
@@ -1268,17 +1268,6 @@ async function dispatchHostRequest(
   const { action, data = {} } = request;
   assertBrowserRequestDeadline(request.deadline);
   const controlSource = normalizeControlSource(request.controlSource);
-  if (action === 'browser_cdp') {
-    if (managed || controlSource !== 'local' || request.controlSessionId !== undefined)
-      throw new Error('CDP export requires a direct local connection');
-    if (isDaemonMode || !extensionProvider.connected || !extensionProvider.discoveryAllowed)
-      throw new Error('CDP export requires a locally connected Mearl extension');
-    const operation = parseBrowserCdpOperation(data);
-    return {
-      data:
-        operation === 'open' ? await extensionCdp.open() : { closed: await extensionCdp.close() },
-    };
-  }
   if (action === '__provider_task_extension') {
     return {
       data: await (taskExtension ??= new ProviderTaskExtension(
@@ -1402,6 +1391,18 @@ async function dispatchHostRequest(
       throw new Error('browser_manage does not accept a control session');
     const { browser, ...params } = data;
     const command = parseBrowserManageParams(params);
+    if (isCdpExportOperation(command.operation)) {
+      if (managed || controlSource !== 'local')
+        throw new Error('CDP export requires a direct local connection');
+      if (isDaemonMode || !extensionProvider.connected || !extensionProvider.discoveryAllowed)
+        throw new Error('CDP export requires a locally connected Mearl extension');
+      return {
+        data:
+          command.operation === 'export_cdp'
+            ? await extensionCdp.open()
+            : { closed: await extensionCdp.close() },
+      };
+    }
     if (command.operation === 'launch' || command.operation === 'attach')
       return { data: await openBrowser(command, request.deadline) };
     if (command.operation === 'close')

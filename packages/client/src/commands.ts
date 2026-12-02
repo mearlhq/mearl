@@ -452,33 +452,15 @@ export const COMMANDS = [
     examples: ['browser_list', 'browser_list --local'],
   },
   {
-    name: 'browser_cdp',
-    description: '为已连接的本机 Mearl 扩展开启或关闭 CDP 地址',
-    params: [
-      {
-        name: 'operation',
-        type: '"open" | "close"',
-        required: true,
-        description: 'open 返回仅供本机使用的 HTTP 和 WebSocket 地址，close 撤销地址并断开客户端',
-      },
-    ],
-    examples: [
-      `browser_cdp --browser '<browserId>' --payload '{"operation":"open"}'`,
-      `browser_cdp --browser '<browserId>' --payload '{"operation":"close"}'`,
-    ],
-    notes: [
-      '需要开启扩展的 Agent 服务和全域授权。地址含访问令牌，同一地址一次接入一个 CDP 客户端。',
-    ],
-  },
-  {
     name: 'browser_manage',
-    description: '启动、接入、断开、关闭浏览器或释放浏览器级控制资源',
+    description: '管理浏览器实例、浏览器级控制和本机扩展的 CDP 地址',
     params: [
       {
         name: 'operation',
-        type: '"launch" | "attach" | "detach" | "close" | "release"',
+        type: '"launch" | "attach" | "detach" | "close" | "release" | "export_cdp" | "revoke_cdp"',
         required: true,
-        description: 'launch 启动，attach 接入，detach 断开接入，close 关闭，release 清理调试控制',
+        description:
+          'launch 启动，attach 接入，detach 断开接入，close 关闭，release 释放控制，export_cdp 导出地址，revoke_cdp 撤销地址',
       },
       { name: 'deleteProfile', type: 'boolean', description: '仅 close，删除持久化数据' },
       {
@@ -523,12 +505,15 @@ export const COMMANDS = [
     ],
     notes: [
       'close / detach 使用 --browser 指定目标。detach 保留浏览器进程；release 清理浏览器级调试状态并保留接入。活动会话需先用 session_manage end 结束。',
+      'export_cdp 和 revoke_cdp 限本机扩展。导出需要开启 Agent 服务和「全部域名」，返回带访问令牌的 httpUrl 和 webSocketUrl。撤销会断开客户端。',
     ],
     examples: [
       `browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron","port":9223}}'`,
       `browser_manage --payload '{"operation":"launch","provider":"example-device","providerOptions":{}}'`,
       `browser_manage --payload '{"operation":"launch","name":"figma","userAgentMode":"desktop","copyCookieDomains":["figma.com"]}'`,
       `browser_manage --payload '{"operation":"launch","name":"with-cookies","copyCookieDomains":["example.com","sub.example.org"]}'`,
+      `browser_manage --browser '<browserId>' --payload '{"operation":"export_cdp"}'`,
+      `browser_manage --browser '<browserId>' --payload '{"operation":"revoke_cdp"}'`,
     ],
   },
   {

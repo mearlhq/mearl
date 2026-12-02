@@ -56,6 +56,46 @@ afterEach(() => {
 });
 
 describe('agent script execution', () => {
+  it('keeps CDP export operations out of the MCP script SDK', async () => {
+    const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
+    const result = await executeScript(`await mearl.browserManage({ operation: 'export_cdp' });`, {
+      source: 'mcp',
+    });
+    expect(result).toMatchObject({
+      success: false,
+      error: { message: expect.stringContaining('local CLI and SDK') },
+    });
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same CDP export boundary for the browser API of MCP plugins', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mearl-cdp-plugin-'));
+    vi.stubEnv('MEARL_PLUGIN_DIR', join(directory, 'registry'));
+    const client = new UnifiedClient();
+    try {
+      const entry = join(directory, 'plugin.mjs');
+      await writeFile(
+        entry,
+        `export default app => app.command('export', () =>
+        app.invoke('browser_manage', { operation: 'export_cdp' }), 'Export endpoint');`,
+      );
+      registerPlugin('cdp-fixture', entry);
+      const endpoint = { httpUrl: 'http://127.0.0.1:9222/token', sensitive: true };
+      const invoke = vi.spyOn(client, 'invoke').mockResolvedValue(endpoint);
+      const invocation = { command: 'export', input: {} };
+      await expect(
+        client.invokePlugin('cdp-fixture', invocation, { source: 'mcp' }),
+      ).rejects.toThrow('local CLI and SDK');
+      expect(invoke).not.toHaveBeenCalled();
+      await expect(
+        client.invokePlugin('cdp-fixture', invocation, { source: 'sdk' }),
+      ).resolves.toEqual(endpoint);
+    } finally {
+      client.disconnect();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
   it('shares CLI help and inspects local values without a browser call', async () => {
     const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});

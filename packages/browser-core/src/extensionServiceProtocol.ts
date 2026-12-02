@@ -1,6 +1,7 @@
 import type {
   BrowserAccessResult,
   BrowserActionMap,
+  BrowserCdpAccess,
   BrowserJsonValue,
   BrowserProviderListResult,
   BrowserProviderLaunchForm,
@@ -108,7 +109,7 @@ export interface BrowserManagementActionMap {
           BrowserActionMap['browser_manage']['request'],
           { operation: 'close' | 'detach' }
         >);
-    response: BrowserActionMap['browser_manage']['response'];
+    response: Exclude<BrowserActionMap['browser_manage']['response'], BrowserCdpAccess>;
   };
   get_browser_access_url: { request: { browser: string }; response: BrowserAccessResult };
 }

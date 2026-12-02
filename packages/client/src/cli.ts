@@ -70,7 +70,7 @@ const CATEGORIES: { title: string; names: string[] }[] = [
   },
   {
     title: '浏览器',
-    names: ['browser_list', 'browser_manage', 'browser_cdp'],
+    names: ['browser_list', 'browser_manage'],
   },
   {
     title: '控制会话',

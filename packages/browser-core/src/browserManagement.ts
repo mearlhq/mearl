@@ -11,6 +11,10 @@ function allow(data: Record<string, unknown>, keys: string[]) {
   if (extra) throw new Error(`${extra} is not valid for operation "${data.operation}"`);
 }
 
+export function isCdpExportOperation(operation: unknown): operation is 'export_cdp' | 'revoke_cdp' {
+  return operation === 'export_cdp' || operation === 'revoke_cdp';
+}
+
 export function parseBrowserManageParams(value: unknown): BrowserManageParams {
   const data = record(value);
   switch (data.operation) {
@@ -39,10 +43,14 @@ export function parseBrowserManageParams(value: unknown): BrowserManageParams {
       break;
     case 'detach':
     case 'release':
+    case 'export_cdp':
+    case 'revoke_cdp':
       allow(data, []);
       break;
     default:
-      throw new Error('browser_manage requires launch, attach, detach, close or release');
+      throw new Error(
+        'browser_manage requires launch, attach, detach, close, release, export_cdp or revoke_cdp',
+      );
   }
   if (data.provider !== undefined && (typeof data.provider !== 'string' || !data.provider.trim()))
     throw new Error('provider must be a nonempty string');

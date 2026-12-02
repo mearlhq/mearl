@@ -5,24 +5,6 @@ export interface ExtensionCdpCommand {
   sessionId?: string;
 }
 
-export interface BrowserCdpAccess {
-  httpUrl: string;
-  webSocketUrl: string;
-  sensitive: true;
-}
-
-export function parseBrowserCdpOperation(data: unknown): 'open' | 'close' {
-  if (
-    !data ||
-    typeof data !== 'object' ||
-    !('operation' in data) ||
-    (data.operation !== 'open' && data.operation !== 'close') ||
-    Object.keys(data).length !== 1
-  )
-    throw new Error('browser_cdp expects operation "open" or "close"');
-  return data.operation;
-}
-
 export type ExtensionCdpMessage =
   | { id: number; result: unknown; sessionId?: string }
   | { id: number; error: { code: number; message: string; data?: unknown }; sessionId?: string }

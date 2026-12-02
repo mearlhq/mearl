@@ -1,5 +1,4 @@
 import type { BrowserCapabilityCatalog } from './browserCapabilities.js';
-import type { BrowserCdpAccess } from './extensionCdpProtocol.js';
 import type { PageCallToolParams } from './pageWebMcp.js';
 
 export interface GetCapabilitiesParams {
@@ -423,7 +422,14 @@ export type BrowserManageParams =
   | { operation: 'attach'; provider: string; providerOptions?: Record<string, BrowserJsonValue> }
   | { operation: 'close'; deleteProfile?: boolean }
   | { operation: 'detach' }
-  | { operation: 'release' };
+  | { operation: 'release' }
+  | { operation: 'export_cdp' | 'revoke_cdp' };
+
+export interface BrowserCdpAccess {
+  httpUrl: string;
+  webSocketUrl: string;
+  sensitive: true;
+}
 
 export type SessionManageParams =
   | { operation: 'new'; providerOptions?: Record<string, BrowserJsonValue> }
@@ -1018,11 +1024,11 @@ export interface BrowserActionMap {
   browser_manage: {
     request: BrowserManageParams;
     response:
-      ManagedBrowserInfo | BrowserReleaseResult | { closed: boolean } | { detached: boolean };
-  };
-  browser_cdp: {
-    request: { operation: 'open' | 'close' };
-    response: BrowserCdpAccess | { closed: boolean };
+      | ManagedBrowserInfo
+      | BrowserReleaseResult
+      | BrowserCdpAccess
+      | { closed: boolean }
+      | { detached: boolean };
   };
   session_list: {
     request: undefined;
@@ -1078,7 +1084,6 @@ export type ExtensionBrowserAction = Exclude<
   BrowserCommandAction,
   | 'browser_list'
   | 'browser_manage'
-  | 'browser_cdp'
   | 'session_list'
   | 'session_manage'
   | 'page_download'
@@ -1184,7 +1189,6 @@ export const BROWSER_ACTIONS = {
   browser_list: true,
   browser_select_browser: true,
   browser_manage: true,
-  browser_cdp: true,
   session_list: true,
   session_manage: true,
   page_download: true,
@@ -1232,7 +1236,6 @@ export const BROWSER_COMMAND_ACTIONS = {
   send_request: true,
   browser_list: true,
   browser_manage: true,
-  browser_cdp: true,
   session_list: true,
   session_manage: true,
   page_download: true,
