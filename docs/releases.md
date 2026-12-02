@@ -30,7 +30,7 @@ Beta 是迭代制品。Action 查询所有公开包的 npm 版本，在源码目
 
 ### PageRuntime 与 Ego 的发布顺序
 
-移除 `@mearl/native-host/external-page-host` 是公开 API 的破坏性变更，随核心的主版本正式发布。在双语发布说明中标注受影响的导入路径，并链接到 [Native Host 迁移说明](../packages/native-host/README.md#从-external-page-host-迁移)。确认 npm 已提供包含 `page-runtime` 导出的正式制品后，再更新 Ego Provider 的 `@mearl/native-host` 开发依赖与锁文件，验证干净构建和隔离 Space 的交接后发布 Ego。
+Mearl 3.3.0 移除了公开入口 `@mearl/native-host/external-page-host`。直接使用旧路径的调用方需要在升级前按 [Native Host 迁移说明](../packages/native-host/README.md#从-external-page-host-迁移) 更新导入和页面授权。确认 npm 已提供包含 `page-runtime` 导出的正式制品后，再更新 Ego Provider 的 `@mearl/native-host` 开发依赖与锁文件，验证干净构建和隔离 Space 的交接后发布 Ego。
 
 ### 自动补丁版
 

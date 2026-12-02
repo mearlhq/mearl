@@ -30,7 +30,7 @@ Manually select `stable` on `main`. Run `pnpm bump <version>`, then review and c
 
 ### Releasing PageRuntime and Ego
 
-Removing `@mearl/native-host/external-page-host` breaks a public API. Ship the change in a stable major core release. Identify the removed import in both languages of the release notes and link to the [Native Host migration guide](../packages/native-host/README.en.md#migrating-from-external-page-host). Once npm serves the stable package with the `page-runtime` export, update Ego's `@mearl/native-host` development dependency and lockfile. Verify a clean build and isolated Space handoff before publishing Ego.
+Mearl 3.3.0 removes the public `@mearl/native-host/external-page-host` entry point. Callers that import this path must update their imports and page authorization before upgrading, as described in the [Native Host migration guide](../packages/native-host/README.en.md#migrating-from-external-page-host). Once npm serves the stable package with the `page-runtime` export, update Ego's `@mearl/native-host` development dependency and lockfile. Verify a clean build and isolated Space handoff before publishing Ego.
 
 ### Automatic patch releases
 
