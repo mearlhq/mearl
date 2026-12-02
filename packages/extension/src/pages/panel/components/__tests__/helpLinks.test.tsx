@@ -1,5 +1,5 @@
 // @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 const mocks = vi.hoisted(() => ({ settings: {} as any }));
@@ -123,18 +123,20 @@ it('opens, copies and revokes the current profile CDP endpoint inside Agent Inte
   fireEvent.click(screen.getByRole('button', { name: 'CDP' }));
   expect(screen.getByText('agent-browser', { exact: true })).toBeInTheDocument();
   expect(screen.getByText('Playwright', { exact: true })).toBeInTheDocument();
-  fireEvent.click(await screen.findByRole('button', { name: 'agentCdpExport' }));
-  expect(await screen.findByText(url)).toBeVisible();
+  const titleRow = within(screen.getByText('agentCdpEndpoint').parentElement!);
+  fireEvent.click(await titleRow.findByRole('button', { name: 'agentCdpExport' }));
+  const address = await screen.findByText(url);
+  expect(address).toBeVisible();
   currentUrl = rotatedUrl;
-  fireEvent.click(screen.getByRole('button', { name: 'copy' }));
+  fireEvent.click(within(address.parentElement!).getByRole('button', { name: 'copy' }));
   await waitFor(() => expect(writeText).toHaveBeenCalledWith(rotatedUrl));
   expect(screen.getByText(rotatedUrl)).toBeVisible();
-  const revoke = screen.getByRole('button', { name: 'agentCdpRevoke' });
+  const revoke = titleRow.getByRole('button', { name: 'agentCdpRevoke' });
   expect(revoke).toBeDisabled();
   await act(async () => clipboardWrite.resolve());
   expect(revoke).toBeEnabled();
   fireEvent.click(revoke);
-  await screen.findByRole('button', { name: 'agentCdpExport' });
+  await titleRow.findByRole('button', { name: 'agentCdpExport' });
   expect(screen.queryByText(rotatedUrl)).not.toBeInTheDocument();
   expect(
     (send.mock.calls as unknown as Array<[{ action: string }]>)

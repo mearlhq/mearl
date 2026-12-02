@@ -105,9 +105,45 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
     <div className="space-y-2.5 text-xs">
       <p className="text-text-secondary">{t('agentCdpDescription')}</p>
       <div className="space-y-2">
-        <p className="flex min-h-5 items-center font-medium text-text-primary">
-          {t('agentCdpEndpoint')}
-        </p>
+        <div className="flex min-h-6 items-center justify-between gap-2">
+          <p className="font-medium text-text-primary">{t('agentCdpEndpoint')}</p>
+          {agentConnected && status === 'closed' && (
+            <Button
+              size="sm"
+              type="button"
+              className="shrink-0"
+              loading={operation === 'export_cdp'}
+              onClick={() => void perform('export_cdp')}
+            >
+              {t('agentCdpExport')}
+            </Button>
+          )}
+          {url && (
+            <Button
+              size="sm"
+              type="button"
+              className="shrink-0"
+              loading={operation === 'revoke_cdp'}
+              disabled={operation === 'copy'}
+              onClick={() => void perform('revoke_cdp')}
+            >
+              {t('agentCdpRevoke')}
+            </Button>
+          )}
+          {agentConnected && status === 'unavailable' && (
+            <Button
+              size="sm"
+              type="button"
+              className="shrink-0"
+              onClick={() => {
+                setEndpoint({ status: 'loading' });
+                void refresh();
+              }}
+            >
+              {t('retry')}
+            </Button>
+          )}
+        </div>
         <div className="flex min-h-10 items-center justify-between gap-2 rounded border border-border bg-bg-primary px-2.5 py-1.5">
           <p
             className={url ? 'sr-only' : 'min-w-0 flex-1 break-words text-text-secondary'}
@@ -116,48 +152,15 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
             {statusText}
           </p>
           {url && (
-            <code className="min-w-0 flex-1 break-all font-mono text-text-primary">{url}</code>
-          )}
-          {agentConnected && status === 'closed' && (
-            <Button
-              size="sm"
-              type="button"
-              loading={operation === 'export_cdp'}
-              onClick={() => void perform('export_cdp')}
-            >
-              {t('agentCdpExport')}
-            </Button>
-          )}
-          {url && (
-            <div className="flex shrink-0 items-center gap-1.5">
+            <>
+              <code className="min-w-0 flex-1 break-all font-mono text-text-primary">{url}</code>
               <CopyButton
                 copy={() => perform('copy')}
                 size="sm"
                 iconOnly
                 disabled={operation !== null}
               />
-              <Button
-                size="sm"
-                type="button"
-                loading={operation === 'revoke_cdp'}
-                disabled={operation === 'copy'}
-                onClick={() => void perform('revoke_cdp')}
-              >
-                {t('agentCdpRevoke')}
-              </Button>
-            </div>
-          )}
-          {agentConnected && status === 'unavailable' && (
-            <Button
-              size="sm"
-              type="button"
-              onClick={() => {
-                setEndpoint({ status: 'loading' });
-                void refresh();
-              }}
-            >
-              {t('retry')}
-            </Button>
+            </>
           )}
         </div>
         {error && (
