@@ -131,8 +131,12 @@ async function verifyExtension(chromePath, fixture, env, expectedVersion) {
     }
     if (child.pid && child.exitCode === null && child.signalCode === null) {
       const exited = once(child, 'exit');
-      child.kill('SIGKILL');
-      await exited;
+      const forceExit = setTimeout(() => child.kill('SIGKILL'), 5000);
+      try {
+        await exited;
+      } finally {
+        clearTimeout(forceExit);
+      }
     }
   }
 }
@@ -239,7 +243,7 @@ async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, ta
     await verifyExtension(chrome, extension, upgrade, version);
     console.log('PASS: Setup upgraded ' + legacyVersion + ', preserved both extension IDs, and Chrome reached the new Native Host');
   } finally {
-    await rm(directory, { recursive: true, force: true });
+    await rm(directory, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 }
 
