@@ -282,7 +282,11 @@ export function installTranslation(host, createBrowserTranslation, createFloatin
           try { if (original.hasAttribute('href')) destination = new URL(original.getAttribute('href'), document.baseURI); } catch { /* Malformed destinations remain plain text. */ }
           if (destination && ['http:', 'https:', 'mailto:', 'tel:', 'ftp:'].includes(destination.protocol)) {
             anchor.href = destination.href;
-            for (const attribute of ['target', 'rel', 'title', 'hreflang', 'download', 'referrerpolicy', 'class']) if (original.hasAttribute(attribute)) anchor.setAttribute(attribute, original.getAttribute(attribute));
+            for (const attribute of ['target', 'rel', 'title', 'hreflang', 'download', 'referrerpolicy']) if (original.hasAttribute(attribute)) anchor.setAttribute(attribute, original.getAttribute(attribute));
+            // Keep translated links legible under site-wide link styles and retain the browser focus ring.
+            anchor.style.setProperty('color', 'inherit', 'important');
+            anchor.style.setProperty('text-decoration', 'underline', 'important');
+            anchor.style.setProperty('outline', 'revert', 'important');
             fragment.append(anchor); container = anchor;
           }
         }

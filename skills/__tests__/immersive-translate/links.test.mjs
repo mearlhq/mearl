@@ -21,14 +21,17 @@ const node=()=>document.querySelector('[data-mearl-translation]');
 
 it('preserves translated inline links through native preview, Codex confirmation and display changes',()=>{
   const original=document.querySelector('p a');original.target='_blank';original.rel='noreferrer';original.className='article-link';original.setAttribute('onclick','throw new Error("must not copy handlers")');
+  document.head.innerHTML='<style>.article-link{color:black}a{outline:none}</style>';
+  original.style.color='white';
   const batch=start();expect(batch.items[0]).toMatchObject({text:'Learn more about configuring push rulesets.',links:[{id:0,start:17,end:42}]});
   runtime.receive({type:'TAKE',lane:'browser',generation:batch.generation});
   apply(batch,'详细了解'+wrapped(0,'如何配置推送规则集')+'。','browser');
-  const preview=node(),link=preview.querySelector('a');expect(link.textContent).toBe('如何配置推送规则集');expect(link.href).toBe(original.href);expect(link.target).toBe('_blank');expect(link.rel).toBe('noreferrer');expect(link.className).toBe('article-link');expect(link.hasAttribute('style')).toBe(false);expect(link.hasAttribute('onclick')).toBe(false);
+  const preview=node(),link=preview.querySelector('a');expect(link.textContent).toBe('如何配置推送规则集');expect(link.href).toBe(original.href);expect(link.target).toBe('_blank');expect(link.rel).toBe('noreferrer');expect(link.hasAttribute('class')).toBe(false);expect(link.hasAttribute('onclick')).toBe(false);
+  expect(link.style.color).toBe('inherit');expect(link.style.textDecoration).toBe('underline');expect(link.style.outline).toBe('revert');
   expect(preview.style.textDecoration).toContain('dashed');const color=preview.style.color;
   apply(batch,'详细了解'+wrapped(0,'配置推送规则集')+'。');expect(node().style.color).toBe(color);expect(node().style.textDecoration).not.toContain('dashed');expect(node().querySelector('a').href).toBe(original.href);
-  runtime.receive({type:'DISPLAY',mode:'translated'});expect(original.style.display).toBe('none');expect(node().querySelector('a').getAttribute('style')).toBeNull();
-  runtime.receive({type:'DISPLAY',mode:'bilingual'});expect(original.style.display).not.toBe('none');expect(document.querySelector('p a')).toBe(original);
+  runtime.receive({type:'DISPLAY',mode:'translated'});expect(original.style.display).toBe('none');expect(node().querySelector('a').style.color).toBe('inherit');
+  runtime.receive({type:'DISPLAY',mode:'bilingual'});expect(original.style.display).not.toBe('none');expect(document.querySelector('p a')).toBe(original);expect(original.style.color).toBe('white');
 });
 it('keeps repeated labels mapped to their own destinations, permits reordering and renders code safely inside links',()=>{
   document.body.innerHTML='<main><p>Use <a href="/first"><code>rules()</code></a> or <a href="/second">rules()</a> to continue reading.</p></main>';
