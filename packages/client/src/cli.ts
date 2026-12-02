@@ -16,16 +16,14 @@ import { COMMANDS, COMMAND_MAP } from './commands.js';
 import { formatCommandHelp } from './commandHelp.js';
 import { CLIENT_VERSION } from './socket.js';
 import { UnifiedClient } from './unified.js';
+import { findOfficialPlugin, listOfficialPluginNames } from './plugins/officialPluginCatalog.js';
 import {
   findPluginEntry,
   findPluginRegistration,
-  findOfficialPlugin,
   listPluginNames,
-  listOfficialPluginNames,
-  loadRegisteredPlugin,
   PluginError,
-  type PluginProgress,
-} from './plugins/sdk/plugin.js';
+} from './plugins/pluginRegistry.js';
+import type { PluginProgress } from './plugins/sdk/plugin.js';
 import { resolveServer } from './unifiedConfig.js';
 import type { InstalledProviderManifest, ProviderInputSchema } from '@mearl/provider';
 
@@ -387,6 +385,7 @@ function printProviderHelp(
 async function sameNamePluginHelp(commandName: string, name: string): Promise<string | undefined> {
   try {
     if (!findPluginEntry(name)) return undefined;
+    const { loadRegisteredPlugin } = await import('./plugins/sdk/plugin.js');
     const plugin = await loadRegisteredPlugin(name, {
       async invoke() {
         throw new Error('生成插件帮助时不能调用宿主能力');
@@ -631,6 +630,7 @@ async function runPluginCli(args: string[], commandName: string): Promise<number
   }
   let client: UnifiedClient | undefined;
   try {
+    const { loadRegisteredPlugin } = await import('./plugins/sdk/plugin.js');
     const invokeOptions = {
       ...(parsed.timeoutOption ? { timeoutSec: parsed.timeoutSec } : {}),
       ...(parsed.browser ? { browser: parsed.browser } : {}),
