@@ -10,8 +10,6 @@ const t = siteCopy[locale];
 <p>{t.quickLead}</p>
 <CodeBlock {locale} id="agent-prompt" command={t.agentPrompt} label={t.promptLabel} prompt />
 <p class="docs-follow-up" id="result"><strong>{t.quickResult}</strong> {t.quickResultLead}</p>
-<details class="docs-disclosure">
-  <summary>{t.terminalExample}</summary>
-  <p>{t.terminalLead}</p>
-  <CodeBlock {locale} id="quick-command" command={firstTask} label="Shell" />
-</details>
+<h3>{t.terminalExample}</h3>
+<p>{t.terminalLead}</p>
+<CodeBlock {locale} id="quick-command" command={firstTask} label="Shell" />

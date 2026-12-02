@@ -32,8 +32,12 @@ export const chromeStoreUrl = `https://chromewebstore.google.com/detail/mearl/${
 export const releaseLine = extensionPackage.version.split('.').slice(0, 2).join('.');
 export const setupCommand = 'npx @mearl/setup';
 export const firstTask = `mearl run <<'JS'
-const tab = await mearl.tabOpen({ url: 'https://example.com' });
-const page = await mearl.pageSnapshot({ tabId: tab.tabId });
+const { tabId } = await mearl
+  .tabOpen({
+    url: 'https://example.com',
+  });
+const page = await mearl
+  .pageSnapshot({ tabId });
 console.log(page.snapshot);
 JS`;
 

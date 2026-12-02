@@ -28,7 +28,7 @@ const t = siteCopy[locale];
       </nav>
     </aside>
     <article class="docs-article">
-      {topics.length > 0 && <details class="docs-toc-mobile">
+      {topics.length > 0 && page !== 'quick-start' && <details class="docs-toc-mobile">
         <summary>{t.onPage}</summary>
         <nav aria-label={t.onPage}>
           {topics.map(topic => <a href={`#${topic.id}`}>{topic.label}</a>)}

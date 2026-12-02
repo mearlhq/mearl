@@ -39,10 +39,7 @@ const browser = await chromium
   <section class="docs-section" id="mearl-integration">
     <h2>{copy.integrationTitle}</h2>
     <p>{copy.integrationText}</p>
-    <p>{copy.integrationSetup}</p>
-    <div class="docs-guide-links">
-      <a href={sitePath(locale, 'installation') + '#agent'}>{copy.integrationLink}<ArrowRight size={14} aria-hidden="true" /></a>
-    </div>
+    <p>{copy.integrationSetup}{' '}<a href={sitePath(locale, 'installation') + '#agent'}>{t.setupGuide}</a></p>
     <h3 id="agent-chat">{copy.chatTitle}</h3>
     <p>{copy.chatText}</p>
     <ProductScreenshot screenshot="agentChart" {locale} />

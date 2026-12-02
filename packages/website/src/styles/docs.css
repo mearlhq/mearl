@@ -129,6 +129,8 @@
 .docs-section { margin-top: 35px; padding-top: 27px; border-top: 1px solid var(--docs-border); }
 .docs-detail + .docs-section { border-top: 0; padding-top: 0; }
 .docs-section h2, .docs-markdown h2 { margin: 0 0 10px; color: var(--docs-title); font-size: clamp(22px, 3.3cqw, 29px); line-height: 1.25; letter-spacing: -.025em; }
+.docs-section > h3, .docs-install-option > h3 { margin: 0 0 8px; color: var(--docs-title); font-size: 19px; line-height: 1.4; }
+.docs-section > h3 { margin-top: 24px; }
 .docs-section > p { margin-bottom: 16px; }
 .docs-section > .docs-follow-up { margin-top: 12px; }
 .docs-figure { margin: 16px 0 0; }
@@ -154,15 +156,10 @@
 .docs-zip-version { font-size: 11px; }
 .docs-install-note { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 .docs-next { margin-top: 15px; }
-.docs-disclosure { margin-top: 15px; }
-.docs-disclosure summary { color: var(--blue); cursor: pointer; width: fit-content; font-weight: 600; }
-.docs-disclosure summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-.docs-disclosure[open] summary { margin-bottom: 10px; }
 .docs-guide-list { padding-inline-start: 20px; }
 .docs-guide-list li + li { margin-top: 7px; }
-.docs-install-option { margin-top: 28px; }
-.docs-install-option + .docs-install-option { padding-top: 25px; border-top: 1px solid var(--docs-border); }
-.docs-install-option h3 { margin: 0 0 8px; color: var(--docs-title); font-size: 19px; line-height: 1.4; }
+.docs-install-option { margin-top: 24px; }
+.docs-install-option + .docs-install-option { margin-top: 32px; }
 .docs-install-option > p { margin: 0 0 14px; }
 .docs-install-option > .docs-install-note { margin: 8px 0 0; }
 .docs-guide-links { display: flex; flex-wrap: wrap; gap: 6px 17px; margin-top: 14px; }
@@ -238,8 +235,11 @@
     border-radius: 6px;
     background: var(--docs-panel);
   }
-  .docs-toc-mobile summary { cursor: pointer; padding: 7px 12px; color: var(--docs-title); font-size: 13px; }
+  .docs-toc-mobile > :is(p, summary) { margin: 0; padding: 7px 12px; color: var(--docs-title); font-size: 13px; }
+  .docs-toc-mobile > summary { cursor: pointer; }
   .docs-toc-mobile nav { display: grid; gap: 6px; padding: 0 12px 10px; font-size: 13px; }
+  .docs-quick-topics { margin: 16px 0 0; }
+  .docs-quick-topics nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 850px) {
   .docs-grid { grid-template-columns: minmax(0, 1fr); max-width: 740px; }

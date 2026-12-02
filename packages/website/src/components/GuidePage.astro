@@ -42,7 +42,15 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
       <a href="#agent">{t.agentInstall}<ArrowRight size={14} aria-hidden="true" /></a>
       <a href="#browsers">{t.browserInstall}<ArrowRight size={14} aria-hidden="true" /></a>
     </div>}
-    {quick && <div class="docs-guide-links"><a href={sitePath(locale, 'installation')}>{t.setupGuide}<ArrowRight size={14} aria-hidden="true" /></a></div>}
+    {quick && <>
+      <div class="docs-guide-links"><a href={sitePath(locale, 'installation')}>{t.setupGuide}<ArrowRight size={14} aria-hidden="true" /></a></div>
+      <div class="docs-toc-mobile docs-quick-topics">
+        <p>{t.onPage}</p>
+        <nav aria-label={t.onPage}>
+          {topics.map(topic => <a href={`#${topic.id}`}>{topic.label}</a>)}
+        </nav>
+      </div>
+    </>}
   </header>
 
   {guide?.routes && <div class="docs-topic-grid docs-task-grid">
@@ -166,15 +174,13 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
         <p class="docs-follow-up">{t.quickNote} <a href={docPath(locale, 'packages/client/README.md')}>{t.cli}</a> · <a href={docPath(locale, 'packages/mcp-server/README.md')}>{t.mcp}</a></p>
       </section>
       <section class="docs-section" id="connect">
-        <details class="docs-disclosure">
-          <summary>{t.quickTroubleshoot}</summary>
-          <p>{t.quickTroubleshootLead}</p>
-          <CodeBlock {locale} id="quick-browser-list" command="mearl browser_list" label="Shell" />
-          <div class="docs-guide-links">
-            <a href={sitePath(locale, 'installation') + '#verify'}>{t.verifySetup}<ArrowRight size={14} aria-hidden="true" /></a>
-            <a href={sitePath(locale, 'installation') + '#mcp'}>{t.installMcp}<ArrowRight size={14} aria-hidden="true" /></a>
-          </div>
-        </details>
+        <h2>{t.quickTroubleshoot}</h2>
+        <p>{t.quickTroubleshootLead}</p>
+        <CodeBlock {locale} id="quick-browser-list" command="mearl browser_list" label="Shell" />
+        <div class="docs-guide-links">
+          <a href={sitePath(locale, 'installation') + '#verify'}>{t.verifySetup}<ArrowRight size={14} aria-hidden="true" /></a>
+          <a href={sitePath(locale, 'installation') + '#mcp'}>{t.installMcp}<ArrowRight size={14} aria-hidden="true" /></a>
+        </div>
       </section>
     </>
   )}

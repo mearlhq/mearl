@@ -7,7 +7,6 @@ export const extensionCopy = {
       'Through Skills, MCP, or the Mearl CLI, an agent can read page snapshots, click and type, and inspect requests and console logs. For example, ask the agent to reproduce a failed refresh in a signed-in orders tab and compare the page message with the network response.',
     integrationSetup:
       'Install the extension and start the local Mearl service. In the extension, confirm that Agent Integration shows a connection.',
-    integrationLink: 'Set up Mearl and connect Chrome',
     cdpTitle: 'Connect your tools via Virtual CDP',
     cdpEntry: 'Connect your existing Playwright or agent-browser scripts to this Chrome profile.',
     cdpText:
@@ -39,7 +38,6 @@ export const extensionCopy = {
     integrationText:
       'Agent 可以通过 Skills、MCP 或 Mearl CLI 读取网页快照、点击和输入，并查询网络请求与控制台日志。例如，让 Agent 在已登录的订单页复现刷新失败，再对照页面提示和接口响应查找原因。',
     integrationSetup: '安装扩展并启动 Mearl 本机服务，在扩展的「Agent 集成」里确认已连接。',
-    integrationLink: '安装并连接 Mearl',
     cdpTitle: '通过虚拟 CDP 连接浏览器',
     cdpEntry: '复用已有的 Playwright 或 agent-browser 脚本。',
     cdpText:
