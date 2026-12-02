@@ -1,6 +1,6 @@
 // @vitest-environment-options {"settings":{"disableIframePageLoading":true}}
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 const mocks = vi.hoisted(() => ({ settings: {} as any }));
 vi.mock('../../utils/browserUiSettings', () => ({
@@ -31,12 +31,14 @@ vi.mock('../modal/Modal', () => ({
 }));
 import { SettingsModal } from '../SettingsModal';
 import { AgentStatusModal } from '../AgentStatusModal';
+import { AGENT_INTEGRATION_MODE_STORAGE_KEY } from '../../../../shared/constants';
 beforeEach(() => {
   mocks.settings = {};
   localStorage.clear();
   chrome.runtime.getURL = vi.fn(() => 'about:blank');
   vi.mocked(chrome.runtime.sendMessage).mockResolvedValue({ success: true });
 });
+afterEach(() => vi.restoreAllMocks());
 it.each([undefined, 'https://docs.example.test/manual'])(
   'keeps the settings manual link and permits an installed destination %s',
   manual => {
@@ -83,7 +85,17 @@ it('uses the preset registry for both setup display and copy', async () => {
   expect(writeText).toHaveBeenCalledWith(command);
 });
 
+it('falls back to Skills on Chrome 124 if CDP was the last selected tab', () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome/124.0.0.0');
+  localStorage.setItem(AGENT_INTEGRATION_MODE_STORAGE_KEY, 'cdp');
+  render(<AgentStatusModal isOpen agentConnected onClose={() => {}} />);
+  expect(screen.queryByRole('button', { name: 'CDP' })).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-pressed', 'true');
+  expect(screen.getByRole('button', { name: 'MCP' })).toBeInTheDocument();
+});
+
 it('opens, copies and revokes the current profile CDP endpoint inside Agent Integration', async () => {
+  vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome/125.0.0.0');
   const url = 'ws://127.0.0.1:41239/private-token/devtools/browser/browser';
   const writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });

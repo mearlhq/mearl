@@ -127,7 +127,8 @@ import { startExtensionNavigationObserver } from './agentHandlers/navigationObse
 import { isAgentActionAllowedByInternalBoundary } from './agentMessageTrust';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
 import { openToolboxToolTab } from '../../shared/toolboxTab';
-import { ExternalCdpBridge, supportsExternalCdp } from './externalCdpBridge';
+import { supportsExternalCdp } from '../../shared/chromiumVersion';
+import { ExternalCdpBridge } from './externalCdpBridge';
 
 type InternalBrowserAction =
   keyof HostToExtensionActionMap | 'get_browser_info' | '__toolbox_open' | '__extension_reload';

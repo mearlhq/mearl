@@ -17,6 +17,7 @@ import { getConfig, updateConfig } from '../utils/config';
 import { showToast } from '../utils/toast';
 import { useBrowserUiSettings, useSetupManagement } from '../utils/browserUiSettings';
 import { extractCloudConnectorUrl } from '../utils/cloudConnectorInput';
+import { supportsExternalCdp } from '../../../shared/chromiumVersion';
 
 interface AgentStatusModalProps {
   isOpen: boolean;
@@ -118,10 +119,11 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
     ? `${MCP_SETUP_BASE_COMMAND} --id=${extensionId}`
     : MCP_SETUP_BASE_COMMAND;
   const [skillSetupMode, setSkillSetupMode] = useState<'cli' | 'agent' | 'cloud'>('cli');
+  const cdpSupported = supportsExternalCdp();
   const [integrationMode, setIntegrationMode] = useState<IntegrationMode>(() => {
     try {
       const saved = localStorage.getItem(AGENT_INTEGRATION_MODE_STORAGE_KEY);
-      return saved === 'mcp' || saved === 'cdp' ? saved : 'skills';
+      return saved === 'mcp' || (saved === 'cdp' && cdpSupported) ? saved : 'skills';
     } catch {
       return 'skills';
     }
@@ -243,22 +245,24 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
 
         {/* 集成方式切换标签页 */}
         <div className="flex items-center border-b border-border bg-bg-secondary px-2">
-          {INTEGRATION_MODES.map(([mode, label]) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={integrationMode === mode}
-              onClick={() => handleModeChange(mode)}
-              className={clsx(
-                'px-3 py-2 text-xs font-medium border-b-2 transition-colors',
-                integrationMode === mode
-                  ? 'border-blue-500 text-text-primary'
-                  : 'border-transparent text-text-secondary hover:text-text-primary',
-              )}
-            >
-              {label}
-            </button>
-          ))}
+          {INTEGRATION_MODES.filter(([mode]) => mode !== 'cdp' || cdpSupported).map(
+            ([mode, label]) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={integrationMode === mode}
+                onClick={() => handleModeChange(mode)}
+                className={clsx(
+                  'px-3 py-2 text-xs font-medium border-b-2 transition-colors',
+                  integrationMode === mode
+                    ? 'border-blue-500 text-text-primary'
+                    : 'border-transparent text-text-secondary hover:text-text-primary',
+                )}
+              >
+                {label}
+              </button>
+            ),
+          )}
         </div>
 
         <ModalContent>

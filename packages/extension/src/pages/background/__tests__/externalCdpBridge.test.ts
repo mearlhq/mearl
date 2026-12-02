@@ -22,7 +22,6 @@ vi.mock('../../../shared/proxyPermissions', () => ({
   getAgentAllowAllDomains: getAllowAll,
   setAgentAllowAllDomains: setAllowAll,
 }));
-vi.mock('../../../shared/chromiumVersion', () => ({ getChromiumMajorVersion: () => 125 }));
 vi.mock('../permissionRequestWindow', () => ({ requestPermissionInWindow: requestPermission }));
 
 describe('CDP relay authorization', () => {

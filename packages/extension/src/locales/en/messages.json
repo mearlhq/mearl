@@ -1692,7 +1692,13 @@
     "message": "Agent Integration"
   },
   "agentCdpDescription": {
-    "message": "Connect local tools such as agent-browser and Playwright to this browser profile."
+    "message": "Use this browser with agent-browser or Playwright."
+  },
+  "agentCdpEndpoint": {
+    "message": "Local CDP endpoint"
+  },
+  "agentCdpExamples": {
+    "message": "Connection examples"
   },
   "agentCdpConnectService": {
     "message": "Connect the local Agent service first"
@@ -1701,25 +1707,25 @@
     "message": "Checking CDP status"
   },
   "agentCdpClosed": {
-    "message": "CDP endpoint is off"
+    "message": "Off"
   },
   "agentCdpOpen": {
-    "message": "Local CDP endpoint is available"
+    "message": "On"
   },
   "agentCdpUnavailable": {
     "message": "CDP status is unavailable. Check the extension and local service versions."
   },
   "agentCdpExport": {
-    "message": "Enable CDP endpoint"
+    "message": "Enable"
   },
   "agentCdpExportFailed": {
     "message": "Could not enable the CDP endpoint. Try again."
   },
   "agentCdpCopy": {
-    "message": "Copy WebSocket URL"
+    "message": "Copy URL"
   },
   "agentCdpRevoke": {
-    "message": "Revoke endpoint"
+    "message": "Revoke"
   },
   "agentCdpRevokeFailed": {
     "message": "Could not revoke the CDP endpoint. Try again."
@@ -1729,9 +1735,6 @@
   },
   "agentCdpCopyFailed": {
     "message": "Could not copy the CDP URL. Try again."
-  },
-  "agentCdpRequirements": {
-    "message": "Requires Chrome 125+. Enable the endpoint to request All domains access if needed. One local client can connect at a time."
   },
   "agentCdpPermissionTitle": {
     "message": "Allow the Agent service to access all domains?"

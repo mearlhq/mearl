@@ -15,13 +15,9 @@ import {
   PERMISSION_REQUEST_PAGE,
   PERMISSION_REQUEST_TIMEOUT_MS,
 } from '../../shared/permissionRequest';
-import { getChromiumMajorVersion } from '../../shared/chromiumVersion';
+import { supportsExternalCdp } from '../../shared/chromiumVersion';
 import { requestPermissionInWindow } from './permissionRequestWindow';
 import { ExternalCdpSession, externalCdpTargets, externalCdpVersion } from './externalCdpSession';
-
-export function supportsExternalCdp(): boolean {
-  return getChromiumMajorVersion() >= 125;
-}
 
 async function hasCdpAgentPermission(): Promise<boolean> {
   return (

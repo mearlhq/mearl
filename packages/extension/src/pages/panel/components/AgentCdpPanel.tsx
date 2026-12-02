@@ -85,71 +85,74 @@ export function AgentCdpPanel({ agentConnected }: { agentConnected: boolean }) {
   else if (status === 'unavailable') statusText = t('agentCdpUnavailable');
 
   return (
-    <div className="max-w-lg space-y-3 text-xs">
+    <div className="space-y-2.5 text-xs">
       <p className="text-text-secondary">{t('agentCdpDescription')}</p>
-      <div className="space-y-2 rounded border border-border bg-bg-primary p-2.5">
-        <p className="font-medium text-text-primary" role="status">
-          {statusText}
+      <div className="space-y-2">
+        <p className="flex min-h-5 items-center font-medium text-text-primary">
+          {t('agentCdpEndpoint')}
         </p>
-        {agentConnected && status === 'closed' && (
-          <Button
-            variant="primary"
-            type="button"
-            loading={operation === 'export_cdp'}
-            onClick={() => void perform('export_cdp')}
-          >
-            {t('agentCdpExport')}
-          </Button>
-        )}
-        {agentConnected && status === 'open' && (
-          <div className="flex flex-wrap gap-2">
+        <div className="flex min-h-10 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded border border-border bg-bg-primary px-2.5 py-1.5">
+          <p className="min-w-0 flex-1 break-words text-text-secondary" role="status">
+            {statusText}
+          </p>
+          {agentConnected && status === 'closed' && (
             <Button
-              variant="primary"
+              size="sm"
               type="button"
-              loading={operation === 'copy'}
-              disabled={operation === 'revoke_cdp'}
-              onClick={() => void perform('copy')}
+              loading={operation === 'export_cdp'}
+              onClick={() => void perform('export_cdp')}
             >
-              {t('agentCdpCopy')}
+              {t('agentCdpExport')}
             </Button>
+          )}
+          {agentConnected && status === 'open' && (
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                size="sm"
+                type="button"
+                loading={operation === 'copy'}
+                disabled={operation === 'revoke_cdp'}
+                onClick={() => void perform('copy')}
+              >
+                {t('agentCdpCopy')}
+              </Button>
+              <Button
+                size="sm"
+                type="button"
+                loading={operation === 'revoke_cdp'}
+                disabled={operation === 'copy'}
+                onClick={() => void perform('revoke_cdp')}
+              >
+                {t('agentCdpRevoke')}
+              </Button>
+            </div>
+          )}
+          {agentConnected && status === 'unavailable' && (
             <Button
+              size="sm"
               type="button"
-              loading={operation === 'revoke_cdp'}
-              disabled={operation === 'copy'}
-              onClick={() => void perform('revoke_cdp')}
+              onClick={() => {
+                setStatus('loading');
+                void refresh();
+              }}
             >
-              {t('agentCdpRevoke')}
+              {t('retry')}
             </Button>
-          </div>
-        )}
-        {agentConnected && status === 'unavailable' && (
-          <Button
-            type="button"
-            onClick={() => {
-              setStatus('loading');
-              void refresh();
-            }}
-          >
-            {t('retry')}
-          </Button>
-        )}
+          )}
+        </div>
         {error && (
           <p role="alert" className="break-words text-red-600 dark:text-red-400">
             {error}
           </p>
         )}
       </div>
-      <p className="text-text-secondary">{t('agentCdpRequirements')}</p>
-      {agentConnected && status === 'open' && (
-        <div className="space-y-1 font-mono text-text-secondary">
-          <p>
-            <code>agent-browser connect &lt;URL&gt;</code>
-          </p>
-          <p>
-            <code>chromium.connectOverCDP(url)</code>
-          </p>
+      <div className="space-y-2">
+        <p className="font-medium text-text-primary">{t('agentCdpExamples')}</p>
+        <div className="space-y-1 rounded border border-border bg-bg-primary p-2.5 font-mono text-text-primary">
+          <code className="block break-words">agent-browser connect &lt;URL&gt;</code>
+          <code className="block break-words">chromium.connectOverCDP(url)</code>
         </div>
-      )}
+      </div>
     </div>
   );
 }
