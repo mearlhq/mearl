@@ -28,6 +28,10 @@ Beta 是迭代制品。Action 查询所有公开包的 npm 版本，在源码目
 
 正式版在 `main` 手动选择 `stable`。先运行 `pnpm bump <version>`，审核并提交一致的版本文件。工作流使用提交中的正式版本。npm 使用 `latest` 标签。
 
+### PageRuntime 与 Ego 的发布顺序
+
+移除 `@mearl/native-host/external-page-host` 是公开 API 的破坏性变更，随核心的主版本正式发布。在双语发布说明中标注受影响的导入路径，并链接到 [Native Host 迁移说明](../packages/native-host/README.md#从-external-page-host-迁移)。确认 npm 已提供包含 `page-runtime` 导出的正式制品后，再更新 Ego Provider 的 `@mearl/native-host` 开发依赖与锁文件，验证干净构建和隔离 Space 的交接后发布 Ego。
+
 ### 自动补丁版
 
 在 `main` 手动选择 `patch`。工作流核对公开 npm 包版本和 Git 标签，在最新正式版本线上选择已占用的最大正式版本加一个 patch。候选版本须与源码的主版本和次版本一致，且补丁号至少达到源码版本。例如，源码和最新正式版均为 3.0.0 时选择 3.0.1。若要开启新的主版本或次版本，请使用 `stable` 通道。
@@ -52,6 +56,10 @@ GitHub 扩展附件的下载权限由仓库可见性决定。开发验证可加�
 
 `stable` 和 `patch` 完成 npm 与 GitHub Release 发布后，自动提交该标签下 `skills/<name>/SKILL.md` 对应的全部 Skill。工作流保留各 Skill 的资源，在临时副本中加入 SkillHub 字段并统一为发行版本。提交后在 SkillHub「我的 Skill」查看审核状态。失败可重跑该 job，或手动用同一标签补发。平台确认同账号的同版本已在审核或已通过时，工作流会跳过该项。
 
+## Native Host 安装验收
+
+Linux CI 使用候选 npm tarball，开启 npm 生命周期脚本，在独立目录验证纯装包、进程内 CDP、桌面 Unix socket、显式注册后的 Chrome 扩展握手和已有安装的 Setup 升级。构建后可用 `node scripts/verify-native-host-installation.mjs --chrome <Chrome for Testing 路径>` 在 macOS 或 Linux 复跑。已有同版 tarball 时，可通过 `--tarballs <npm 制品目录>` 使用现成制品。发布制品另检查 Native Host 的 npm 安装钩子。
+
 ## Windows 发行包回查
 
-`.github/workflows/windows-smoke.yml` 通过 GitHub Actions 手动运行，读取 npm 当前 beta，安装对应的官方运行包和同版 GitHub 扩展 ZIP。临时 Windows runner 使用独立 Chrome for Testing 配置，核验 Native Messaging 注册、Chrome/Native Host 同版连接、CLI 命名管道往返与注册清理，并保存 `windows-runtime-smoke` 证据附件。它检查已发布制品，不代替候选源码 CI、完整 Windows UI 或第三方服务验收。
+通过 `gh workflow run windows-smoke.yml --ref main -f version=<已发布的完整-beta-版本>` 手动验收指定版本。临时 Windows runner 开启 npm 生命周期脚本安装官方运行包，检查纯装包未写入注册，再用 `mearl-native-host --init` 显式注册。流程使用同版 GitHub 扩展 ZIP 和独立 Chrome for Testing 配置，核验 Skills 与 MCP 握手、CLI 命名管道往返和注册清理，并保存 `windows-runtime-smoke` 证据附件。该流程服务于发行包回查，候选源码 CI、完整 Windows UI 和第三方服务仍各自验收。

@@ -8,16 +8,19 @@ import { formatReleaseNotes, packRelease, pendingPackages, prepareRelease, relea
 const temporary = [];
 afterEach(async () => { await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
 const git = (directory, ...args) => execFileSync('git', args, { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-async function fixture() {
+async function fixture(nativeHostScripts) {
   const directory = await mkdtemp(resolve(tmpdir(), 'mearl-ci-release-'));
   temporary.push(directory);
   const source = resolve(directory, 'source');
-  for (const folder of ['packages/client', 'packages/mcp-server', 'packages/extension', 'packages/cloud', 'packages/website/public', 'skills/example']) await mkdir(resolve(source, folder), { recursive: true });
+  for (const folder of ['packages/client', 'packages/mcp-server', 'packages/native-host', 'packages/extension', 'packages/cloud', 'packages/website/public', 'skills/example']) await mkdir(resolve(source, folder), { recursive: true });
   const version = '3.0.0-beta.1';
   const repository = { type: 'git', url: 'git+https://github.com/mearlhq/mearl.git' };
   await writeFile(resolve(source, 'package.json'), JSON.stringify({ name: 'release-fixture', private: true, version }));
-  for (const name of ['client', 'mcp-server']) {
-    await writeFile(resolve(source, `packages/${name}/package.json`), JSON.stringify({ name: `@mearl/${name}`, version, repository, files: ['index.js'] }));
+  for (const name of ['client', 'mcp-server', 'native-host']) {
+    await writeFile(resolve(source, `packages/${name}/package.json`), JSON.stringify({
+      name: `@mearl/${name}`, version, repository, files: ['index.js'],
+      ...(name === 'native-host' && nativeHostScripts && { scripts: nativeHostScripts }),
+    }));
     await writeFile(resolve(source, `packages/${name}/index.js`), 'export const value = true;\n');
   }
   await writeFile(resolve(source, 'packages/extension/package.json'), JSON.stringify({ name: 'extension', private: true, version }));
@@ -48,7 +51,7 @@ it.each([
   await mkdir(extension);
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ manifest_version: 3, version: chromeVersion, version_name: version }));
   const release = await packRelease(workspace, output, channel, env);
-  expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/mcp-server']);
+  expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/mcp-server', '@mearl/native-host']);
   expect(release.assets.map(value => value.file).sort()).toEqual(['LICENSE', `mearl-chrome-v${version}.zip`]);
   const checked = await verifyRelease(source, output, channel, env);
   expect(checked.args).toContain(`--publish-branch=${branch}`);
@@ -58,6 +61,17 @@ it.each([
   const file = resolve(output, release.packages[0].file);
   await writeFile(file, Buffer.concat([await readFile(file), Buffer.from('tampered')]));
   await expect(verifyRelease(source, output, channel, env)).rejects.toThrow('integrity mismatch');
+});
+
+it('rejects a Native Host artifact that would run a script during npm installation', async () => {
+  const { source, workspace, output, env } = await fixture({ postinstall: 'node index.js --init' });
+  const version = '3.0.0-beta.2';
+  await prepareRelease(source, workspace, version, 'beta', env);
+  const extension = resolve(workspace, 'packages/extension/dist_chrome');
+  await mkdir(extension);
+  await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ version_name: version }));
+  await packRelease(workspace, output, 'beta', env);
+  await expect(verifyRelease(source, output, 'beta', env)).rejects.toThrow('without npm installation hooks');
 });
 
 it('rejects dirty sources, nested build directories, wrong workflow identity and uncommitted stable versions', async () => {

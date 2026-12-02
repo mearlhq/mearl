@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -10,12 +10,17 @@ import {
 import { ensurePluginRuntime, PLUGIN_RUNTIME_VERSION } from '../pluginRuntime.js';
 import { OFFICIAL_NPM_REGISTRY } from '../npmRegistry.js';
 import type { CommandRunner } from '@mearl/daemon-core';
+import { readNativeHostRegistration } from '@mearl/client/native-host';
 
 vi.mock('../packageManager.js', async importOriginal => ({
   ...(await importOriginal<typeof import('../packageManager.js')>()),
   detectCliPackage: vi.fn(),
   detectGlobalPackage: vi.fn(),
   resolveInvokingPackageManager: vi.fn(),
+}));
+vi.mock('@mearl/client/native-host', async importOriginal => ({
+  ...(await importOriginal<typeof import('@mearl/client/native-host')>()),
+  readNativeHostRegistration: vi.fn(),
 }));
 let directory: string;
 const installed = new Map<string, NonNullable<ReturnType<typeof detectCliPackage>>>();
@@ -46,6 +51,7 @@ beforeEach(() => {
   vi.mocked(detectCliPackage).mockImplementation(name => installed.get(name) ?? null);
   vi.mocked(detectGlobalPackage).mockReturnValue(null);
   vi.mocked(resolveInvokingPackageManager).mockReturnValue({ manager: 'npm', command: 'npm' });
+  vi.mocked(readNativeHostRegistration).mockReset().mockReturnValue(undefined);
   vi.spyOn(console, 'error').mockImplementation(() => {});
   putPackage('client');
   putPackage('native-host');
@@ -88,6 +94,35 @@ it('updates only an old native host with its package manager, verifies it, then 
       expect.any(Object),
     ],
     [join(directory, 'mearl-native-host'), ['--init', '--mode', 'skills'], expect.any(Object)],
+  ]);
+});
+
+it('refreshes both registrations owned by an older host reached through a global wrapper', async () => {
+  putPackage('native-host', '1.0.0');
+  const previous = installed.get('@mearl/native-host')!;
+  const oldEntry = join(previous.packageRoot, 'dist', 'index.js');
+  mkdirSync(join(previous.packageRoot, 'dist'));
+  writeFileSync(oldEntry, '');
+  const linkedRoot = join(directory, 'native-host-link');
+  symlinkSync(previous.packageRoot, linkedRoot, 'junction');
+  installed.set('@mearl/native-host', { ...previous, packageRoot: linkedRoot });
+  vi.mocked(readNativeHostRegistration).mockImplementation(mode => ({
+    hostPath: oldEntry,
+    extensionId: mode === 'skills' ? 'a'.repeat(32) : 'b'.repeat(32),
+  }));
+  const runner = vi.fn<CommandRunner>(async (_command, args) => {
+    if (args[0] === 'install') {
+      rmSync(linkedRoot, { recursive: true });
+      rmSync(previous.packageRoot, { recursive: true });
+      putPackage('native-host');
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  });
+  await ensurePluginRuntime(runner);
+  expect(runner.mock.calls.map(([, args]) => args)).toEqual([
+    ['install', '-g', `@mearl/native-host@${PLUGIN_RUNTIME_VERSION}`],
+    ['--init', '--mode', 'skills', '--extension-id', 'a'.repeat(32)],
+    ['--init', '--mode', 'mcp', '--extension-id', 'b'.repeat(32)],
   ]);
 });
 

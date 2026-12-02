@@ -37,9 +37,14 @@ export async function withCdpFrameTarget<T>(
   try {
     return await callback(session.client.createChildSession(sessionId));
   } finally {
-    const detach = () => session.client.sendCommand('Target.detachFromTarget', { sessionId }).catch(() => {});
-    if (getCdpPageDialogs(session).pending) deferCdpDialogCleanup(session, () => { void detach(); });
-    else await detach();
+    const detach = () =>
+      session.client.sendCommand('Target.detachFromTarget', { sessionId }).catch(() => {});
+    const cleanup = session.actionCleanup?.(detach) ?? detach;
+    if (getCdpPageDialogs(session).pending)
+      deferCdpDialogCleanup(session, () => {
+        void cleanup();
+      });
+    else await cleanup();
   }
 }
 

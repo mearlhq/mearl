@@ -28,6 +28,10 @@ Publishing uses npm's trusted `publish.yml` OIDC identity. Validated tarballs ar
 
 Manually select `stable` on `main`. Run `pnpm bump <version>`, then review and commit the synchronized version files. The workflow uses the committed stable version. npm uses `latest`.
 
+### Releasing PageRuntime and Ego
+
+Removing `@mearl/native-host/external-page-host` breaks a public API. Ship the change in a stable major core release. Identify the removed import in both languages of the release notes and link to the [Native Host migration guide](../packages/native-host/README.en.md#migrating-from-external-page-host). Once npm serves the stable package with the `page-runtime` export, update Ego's `@mearl/native-host` development dependency and lockfile. Verify a clean build and isolated Space handoff before publishing Ego.
+
 ### Automatic patch releases
 
 Manually select `patch` on `main`. The workflow checks public npm package versions and Git tags, then increments the highest occupied patch on the latest stable release line. The candidate must match the source's major and minor and match or advance its patch number. For example, when the source and latest stable release are 3.0.0, the workflow selects 3.0.1. Use `stable` to start a new major or minor release line.
@@ -52,6 +56,10 @@ Create a personal API key in [SkillHub API Keys](https://skillhub.cn/dashboard/k
 
 After npm publishing and GitHub Release creation, `stable` and `patch` automatically submit every Skill with a `skills/<name>/SKILL.md` in that tag. The workflow preserves each Skill's resources and adds SkillHub metadata and the release version in temporary copies. Check review status under **My Skills** on SkillHub. If submission fails, rerun the job or manually submit the same tag. The workflow skips a version when SkillHub confirms it is already under review or approved for the same account.
 
+## Native Host installation smoke checks
+
+Linux CI installs candidate npm tarballs with lifecycle scripts enabled in an isolated environment. It checks package-only installation, in-process CDP, desktop Unix socket IPC, the Chrome extension handshake after explicit registration, and a Setup upgrade of an existing installation. After building, run `node scripts/verify-native-host-installation.mjs --chrome <Chrome for Testing path>` on macOS or Linux to reproduce the checks. Pass `--tarballs <npm artifact directory>` to reuse archives of the same version. Release verification also checks the Native Host artifact for npm installation hooks.
+
 ## Windows release smoke checks
 
-Manually run `.github/workflows/windows-smoke.yml` through GitHub Actions. It reads npm's current beta and installs official runtime packages and the matching GitHub extension ZIP. A temporary Windows runner uses a separate Chrome for Testing profile to verify Native Messaging registration, matching Chrome/Native Host versions, CLI named-pipe round trips, and registration cleanup, then saves a `windows-runtime-smoke` evidence artifact. It checks published artifacts and does not replace candidate-source CI, full Windows UI validation, or third-party service acceptance.
+Run `gh workflow run windows-smoke.yml --ref main -f version=<exact-published-beta-version>` to verify a specific release. A temporary Windows runner installs official runtime packages with npm lifecycle scripts enabled, checks that the package-only installation wrote no registration, and explicitly registers with `mearl-native-host --init`. It uses the matching GitHub extension ZIP in a separate Chrome for Testing profile to check the Skills and MCP handshakes, CLI named-pipe round trips, and registration cleanup. It saves evidence as the `windows-runtime-smoke` artifact. Candidate-source CI, full Windows UI, and third-party services have their own acceptance checks.

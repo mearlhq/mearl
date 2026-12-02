@@ -2,17 +2,39 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Mearl's Native Messaging Host bridges the Chrome extension and local socket services.
+Mearl's local host serves IPC for the CLI, SDK, and Providers. The standalone CDP host owns browser connections and target discovery. Extensions connect to the local host over a separate Native Messaging frame protocol.
 
 The extension starts this process through `chrome.runtime.connectNative()`. Hosts interact with browsers through Extension or CDP and serve callers such as `@mearl/client` over local IPC: Unix sockets on macOS/Linux and named pipes on Windows. Cloud Connector uses the same host connection.
 
 ## Dynamic capabilities
 
-Independent browser Providers can reuse page operations, device shells, root WebViews and installed App host services through `createExternalPageHost` from `@mearl/native-host/external-page-host`. Supply an attached target's flattened CDP session ID, a `CdpTransport`, and an ownership check. The module neither discovers browsers nor claims tabs or starts Native Messaging. `invoke` accepts only supported page actions. Call `suspend()` when control is lost to abort the current host authorization lease; a subsequent invocation renews it only after the control check succeeds. `dispose()` cancels host requests and releases the connection; clear App and device emulation through `invoke` first when a normal page is wanted. The transport must enforce native browser control on every send. Real authorization uses installed capability controllers and still requires user approval.
+In-process callers use `createPageRuntime({ protocol: 'cdp', transport, targetId, tabId, url, assertControl })` from `@mearl/native-host/page-runtime` to operate an authorized CDP page. The desktop CDP host shares the same page executor, App Profile and JSBridge logic, capture, and cleanup.
+
+- The caller connects to the browser, selects an authorized target, and throws from `assertControl` when control is unavailable. The transport enforces native browser authorization on send. Pass the same `CdpTransport` object for pages on one connection. The transport keeps request IDs distinct from those of any other CDP clients on the wire.
+- The runtime creates a dedicated flattened CDP session and rejects duplicate runtimes for the same browser target in the process. `invoke(action, data, { signal })` runs supported page actions with local cancellation. Cancellation stops waiting and further CDP sends. A command already sent to the browser may have taken effect.
+- Call `suspend()` on revocation to cancel page actions and host bridge requests. The next invocation checks regained control before renewing its lease. `dispose()` releases the runtime's resources. While authorized it clears emulation, reloads the document when needed, and detaches its session. After revocation it performs local cleanup. The caller retains ownership of the browser connection and tabs. Bridge capabilities that require real authorization still use the user authorization flow.
+
+After building, run `node scripts/verify-page-runtime.mjs [Chrome executable]` to test both entry points on Chrome with the same synthetic App Profile and JSBridge. The fixture uses a temporary Chrome profile, a loopback server, and temporary Unix sockets.
 
 Hosts provide browser control, device simulation, plugin execution, and default analytics parsing. Node capability packages supply declared hook handlers; see [Node capabilities](../../docs/node-capabilities.en.md) for resources, activation, and rollback. Setup and web installation share the [installation host](../../docs/preset-installation.en.md) coordinator.
 
+### Migrating from external-page-host
+
+`@mearl/native-host/external-page-host` was a public package subpath and has been removed. On upgrade, existing imports fail with `ERR_PACKAGE_PATH_NOT_EXPORTED` at runtime and fail to resolve in TypeScript. Providers built with the old entry point can continue to use their existing artifacts. Migrate the callers before rebuilding against a newer Native Host.
+
+- Import `createPageRuntime` and `CdpTransport` from `@mearl/native-host/page-runtime` and supply `protocol: 'cdp'`. Replace explicit `ExternalPageHostOptions` annotations with `CdpPageRuntimeOptions`. Remove the caller's `Target.attachToTarget` call and the `sessionId` option. The runtime opens a dedicated session for the authorized `targetId`.
+- Reuse one transport object across pages on the same browser connection. Move connection shutdown from the former `CdpTransport.close()` hook to the connection owner's lifecycle and use the function returned by `subscribe` to remove listeners. Call `dispose()` to release one page runtime. While authorized, it clears the emulation it installed and reloads the page if needed. Call `suspend()` when control is lost.
+- Use `CDP_PAGE_CAPTURE_ACTIONS` to advertise capture support in place of `EXTERNAL_PAGE_CAPTURE_ACTIONS`.
+
 ## Installation and registration
+
+| Connection | Required installation |
+| --- | --- |
+| In-process CDP | Run `npm install @mearl/native-host`, then pass an authorized CDP connection to `createPageRuntime`. |
+| Desktop host IPC | The CLI, MCP, and client SDK use the local host over a Unix socket or a Windows named pipe. The desktop CDP host can attach directly to a debugging endpoint. |
+| Chrome extension | Register Native Messaging through local Setup installation or update, the MCP configuration wizard, or the `--init` command below. |
+
+Installing or upgrading `@mearl/native-host` with npm leaves extension registration untouched. Use Setup update or explicit initialization to refresh an existing registration.
 
 After building core, run `node scripts/verify-extension-agent-coordination.mjs` from the repository root to verify real Native Messaging handshakes, stale acknowledgement rejection, profile isolation, and focus events after access is disabled. It uses temporary HOME and socket directories, does not connect to user browsers, and cleans up its processes and files. Unit tests separately cover native application matching, event coalescing, and closing access on coordination failures.
 

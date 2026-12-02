@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Use `@3` to select the latest stable 3.x installer and install matching runtime and extension versions.
-
 One-time installation, updates, removal, and configuration for Mearl environments. No global setup installation is needed:
+
+`npx @mearl/setup` uses npm's stable release channel. For prerelease testing, specify a prerelease version or `@beta`.
 
 Run `node --version` before installation to verify Node.js >= 20.18.0.
 In Windows PowerShell, use `npx.cmd`, for example `npx.cmd @mearl/setup`.
@@ -32,6 +32,16 @@ Browser Providers install and evolve independently. After installation, run `mea
 configuration, and launch arguments.
 
 Install optional cloud protocols through a preset before selecting `--cloud-mode <id>`. See [`@mearl/plugin-qoder`](../plugin-qoder/README.en.md) for Qoder pairing; setup does not include or install it by default.
+
+## Choose a connection path
+
+| Connection | Installation and access |
+| --- | --- |
+| In-process CDP | Install `@mearl/native-host` and pass an authorized CDP connection to `createPageRuntime`. Installing the npm package leaves Native Messaging registration untouched. This path uses the caller's CDP connection. |
+| Desktop host IPC | The CLI, MCP, and client SDK reach the local host over a Unix socket or a Windows named pipe. The host can attach to a CDP endpoint or launch a managed browser independently of extension registration. Check it with `mearl check --local`. |
+| Chrome extension | Local Setup installs and updates explicitly register Skills mode. Updates also refresh any existing MCP registration owned by the same local Native Host installation and preserve recognized extension IDs. The MCP configuration wizard registers extension access. Run `mearl-native-host --init` for manual registration. Reopen or reload the extension after repair. |
+
+See [Native Host](../native-host/README.en.md) for the in-process API and manual registration options.
 
 ## Install App Profiles
 

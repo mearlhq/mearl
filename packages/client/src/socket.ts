@@ -1040,20 +1040,13 @@ const EXTENSION_INSTALL_URL =
   'https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm';
 
 function formatConnectError(error: NodeJS.ErrnoException, socketPath: string): string {
-  const installHint = `如果尚未安装浏览器插件，请先前往: ${EXTENSION_INSTALL_URL}`;
-
   if (error.code === 'ENOENT') {
     return [
       `未找到 Socket: ${socketPath}`,
-      'native host 自动拉起失败。先运行 mearl check --local；缺少命令时运行 npx @mearl/setup --local --yes。',
-      '',
-      '【方式一：浏览器插件模式】',
-      `1. 确认已安装 Mearl 浏览器插件（${EXTENSION_INSTALL_URL}）`,
-      '2. 确认已执行 Native Messaging 初始化（安装 @mearl/native-host 时会自动完成）',
-      '3. 确认 Chrome 浏览器正在运行，如仍无法连接可在 chrome://extensions 重新加载插件',
-      '',
-      '【方式二：CDP Provider】',
-      '  在 Chrome 或 Electron 启用远程调试后运行 mearl guide browsers 查看接入命令。',
+      '这是 CLI、MCP 或客户端 SDK 的桌面宿主 IPC。先运行 mearl check --local。',
+      '使用桌面 CDP 时，在 Chrome 或 Electron 开启远程调试，再按 mearl guide browsers 接入。',
+      `使用扩展时，安装 Mearl 扩展（${EXTENSION_INSTALL_URL}），运行 mearl-native-host --init 并重新打开扩展。Setup 安装和 MCP 配置也会注册扩展接入。`,
+      '如果本机缺少 CLI 或宿主命令，运行 npx @mearl/setup --local --yes。createPageRuntime 进程内直连 CDP 无需本机 IPC 或扩展注册。',
     ].join('\n');
   }
 
@@ -1061,9 +1054,7 @@ function formatConnectError(error: NodeJS.ErrnoException, socketPath: string): s
     return [
       `Socket 连接被拒绝: ${socketPath}`,
       '已尝试处理 stale socket，但 native host 自动恢复仍失败。请运行 mearl check --local 定位故障。',
-      '请确认 Chrome 浏览器正在运行，可尝试在 chrome://extensions 重新加载插件。',
-      '',
-      installHint,
+      '桌面 CDP 请确认调试端点仍可用。扩展接入请确认 Chrome 正在运行，可在 chrome://extensions 重新加载扩展。',
     ].join('\n');
   }
 
@@ -1076,7 +1067,9 @@ function formatConnectError(error: NodeJS.ErrnoException, socketPath: string): s
     ].join('\n');
   }
 
-  return [`Socket 连接失败: ${error.message}`, '', installHint].join('\n');
+  return [`Socket 连接失败: ${error.message}`, '运行 mearl check --local 检查桌面宿主 IPC。'].join(
+    '\n',
+  );
 }
 
 /** Error message when an explicit --browser selector matches no live browser. */

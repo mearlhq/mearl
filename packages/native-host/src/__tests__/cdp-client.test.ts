@@ -15,10 +15,8 @@ describe('CdpClient', () => {
     let disconnect!: () => void;
     const sent: any[] = [];
     const unsubscribe = vi.fn();
-    const close = vi.fn();
     const client = CdpClient.fromTransport({
       identity: 'ego:9',
-      close,
       subscribe(onMessage, onClose) {
         receive = onMessage;
         disconnect = onClose;

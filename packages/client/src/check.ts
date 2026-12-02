@@ -444,7 +444,8 @@ export async function runUnifiedCheck(
         status: 'error',
         label: 'No connected browser',
         details: [
-          'Open Chrome with the Mearl extension, start a managed browser, or attach an existing browser with a Provider.',
+          'For desktop IPC, start a managed browser or attach an existing browser using a Provider.',
+          'For Chrome extension access, register Native Messaging through Setup, MCP configuration or `mearl-native-host --init`, then reopen the extension.',
           ...(!options.local && connectors.length > 0
             ? [
                 'Connectors are connected but expose no ready browser. On the browser machine, run `mearl check --local`; use `mearl connector_list` for versions and heartbeat details.',

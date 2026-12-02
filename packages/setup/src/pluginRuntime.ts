@@ -10,6 +10,7 @@ import {
 import { prependCommandPath, runCommand, type CommandRunner } from '@mearl/daemon-core';
 import { compareMearlReleaseVersions, isMearlReleaseVersion } from './version.js';
 import { packageRegistryEnvironment } from './npmRegistry.js';
+import { nativeHostRegistrationCommands, ownedNativeHostExtensionIds } from './nativeHost.js';
 
 const require = createRequire(import.meta.url);
 export const PLUGIN_RUNTIME_VERSION: string = require('../package.json').version;
@@ -37,6 +38,10 @@ export async function ensurePluginRuntime(runner: CommandRunner = runCommand): P
       return { installed, version, current, ready: current && supported };
     };
     const before = inspect();
+    const extensionIds =
+      packageName === '@mearl/native-host'
+        ? ownedNativeHostExtensionIds(before.installed?.packageRoot, process.env)
+        : {};
     let ready = before;
     if (!before.ready) {
       if (
@@ -72,11 +77,13 @@ export async function ensurePluginRuntime(runner: CommandRunner = runCommand): P
     }
     if (packageName === '@mearl/native-host') {
       const executable = ready.installed!.executable;
-      const initialized = await runner(executable, ['--init', '--mode', 'skills'], {
-        env: prependCommandPath(executable),
-      });
-      if (initialized.code !== 0)
-        throw new Error(`native-host 初始化失败 (exit ${initialized.code})，插件尚未注册。`);
+      for (const { mode, args } of nativeHostRegistrationCommands(extensionIds)) {
+        const initialized = await runner(executable, args, { env: prependCommandPath(executable) });
+        if (initialized.code !== 0)
+          throw new Error(
+            `native-host ${mode} 初始化失败 (exit ${initialized.code})，插件尚未注册。`,
+          );
+      }
     }
   }
 }

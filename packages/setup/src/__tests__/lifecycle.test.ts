@@ -5,7 +5,7 @@ beforeEach(() => {
 });
 import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { runMearlLifecycle, type MearlLifecycleDependencies } from '../lifecycle.js';
 import {
@@ -435,6 +435,54 @@ describe('runMearlLifecycle', () => {
       deps.runSkillOperation.mock.invocationCallOrder[0]!,
     );
   });
+
+  it.each([true, false])(
+    'refreshes registered origins after a package move (owns MCP: %s)',
+    async ownsMcp => {
+      const previous = detectedPackage('local', 'pnpm');
+      const updated = {
+        ...previous,
+        packageRoot: previous.packageRoot + '-new',
+        executable: '/tools/new/bin/mearl-native-host',
+      };
+      const previousEntry = resolve(previous.packageRoot, 'dist', 'index.js');
+      const deps = dependencies(new Map([['local', previous]]));
+      const skillsId = 'a'.repeat(32);
+      const mcpId = 'b'.repeat(32);
+      const readRegistration = vi.fn((mode: 'skills' | 'mcp') =>
+        mode === 'skills'
+          ? { hostPath: previousEntry, extensionId: skillsId }
+          : {
+              hostPath: ownsMcp ? previousEntry : resolve('/other/mcp/index.js'),
+              extensionId: mcpId,
+            },
+      );
+      deps.detectPackage.mockImplementation(name =>
+        name === '@mearl/native-host' ? updated : null,
+      );
+
+      await expect(
+        runMearlLifecycle(
+          { operation: 'update', profiles: ['local'], skipSkill: true },
+          {
+            ...deps,
+            readNativeHostRegistration: readRegistration,
+          },
+        ),
+      ).resolves.toBe(true);
+
+      const registrations = deps.runCommand.mock.calls.filter(([, args]) => args[0] === '--init');
+      expect(registrations.map(([command, args]) => [command, args])).toEqual([
+        [updated.executable, ['--init', '--mode', 'skills', '--extension-id', skillsId]],
+        ...(ownsMcp
+          ? [[updated.executable, ['--init', '--mode', 'mcp', '--extension-id', mcpId]]]
+          : []),
+      ]);
+      expect(readRegistration.mock.invocationCallOrder[1]).toBeLessThan(
+        deps.runCommand.mock.invocationCallOrder[0]!,
+      );
+    },
+  );
 
   it('fails setup when the configured skill batch throws', async () => {
     const deps = dependencies(new Map());
@@ -1273,7 +1321,7 @@ describe('runMearlLifecycle', () => {
 
     expect(deps.writeLine).toHaveBeenCalledWith('Cannot write browser configuration');
     expect(deps.writeLine).toHaveBeenCalledWith(
-      'Browser connection: configuration failed (exit 1).',
+      'Chrome extension registration (skills) failed (exit 1).',
     );
     expect(deps.runSkillOperation).not.toHaveBeenCalled();
   });

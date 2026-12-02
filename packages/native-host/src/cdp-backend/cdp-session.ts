@@ -11,12 +11,12 @@ import http from 'node:http';
 import { NodePageRuntimeStore, type PageRuntimeOwner } from '../page-runtime-store.js';
 import { dirname } from 'node:path';
 import { ensureDir, readRecord, writeRecord, processIdentity } from '@mearl/daemon-core';
-import type { ResolvedEmulationConfig } from '@mearl/browser-core';
-import { CdpClient, CdpChildSession } from './client.js';
-import { createBuffers, setupBufferListeners, type CdpBuffers } from './buffers.js';
+import type { ControlSource, ResolvedEmulationConfig } from '@mearl/browser-core';
+import { CdpClient, type CdpChildSession } from './client.js';
+import type { CdpBuffers } from './buffers.js';
 import { discoverTargets, readDevToolsActivePort, type CdpTarget } from './discover.js';
-import { initializePageSession } from './page-session-initializers.js';
-import { getCdpPageDialogs, monitorCdpPageDialogs } from './page-dialogs.js';
+import type { PageAction } from './action-registry.js';
+import { CdpPageRuntime, CdpTargetAlreadyOwnedError } from './page-runtime.js';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,6 +24,8 @@ export interface PageSession {
   /** External owners check their native task lease before host-side effects. */
   assertHostControl?: () => Promise<void>;
   hostSignal?: AbortSignal;
+  actionSignal?(): AbortSignal;
+  actionCleanup?<T>(run: () => Promise<T>): () => Promise<T>;
   pendingHostRequests?: number;
   onHostRequestActivity?: (active: boolean) => void;
   tabId: number;
@@ -90,13 +92,9 @@ export class CdpSession {
   private runtimeBrowserOwner?: Omit<PageRuntimeOwner, 'target'>;
   private browserClientPromise: Promise<CdpClient> | null = null;
   private browserConnectedListeners = new Set<() => void>();
-  private pageSessions = new Map<string, PageSession>(); // targetId → PageSession
+  private pageSessions = new Map<string, CdpPageRuntime>();
   private pageSessionPromises = new Map<string, Promise<PageSession>>();
   private pageSessionInitializers = new Set<(session: PageSession) => Promise<void>>();
-  private pageInitialization = new WeakMap<
-    PageSession,
-    { monitor?: Promise<void>; buffers?: Promise<void>; ready: boolean; pending?: Promise<void> }
-  >();
   /** Virtual tabId counter → CDP targetId */
   private tabIdMap = new Map<number, string>();
   private nextTabId = 1000;
@@ -166,7 +164,7 @@ export class CdpSession {
 
     if (targetId) {
       const existing = this.pageSessions.get(targetId);
-      if (existing && !existing.client.closed) return this.preparePageSession(existing);
+      if (existing && !existing.closed) return this.preparePageSession(existing.page);
       const pending = this.pageSessionPromises.get(targetId);
       if (pending) return pending;
     }
@@ -185,7 +183,7 @@ export class CdpSession {
     }
 
     const existing = this.pageSessions.get(target.id);
-    if (existing && !existing.client.closed) return this.preparePageSession(existing);
+    if (existing && !existing.closed) return this.preparePageSession(existing.page);
     const pending = this.pageSessionPromises.get(target.id);
     if (pending) return pending;
 
@@ -350,7 +348,7 @@ export class CdpSession {
           break;
         }
       }
-      this.pageSessions.delete(params.targetId);
+      this.pageSessions.get(params.targetId)?.abandon();
       try {
         new NodePageRuntimeStore().release({ browser: client.identity, target: params.targetId });
       } catch (error) {
@@ -362,138 +360,79 @@ export class CdpSession {
   }
 
   private async createPageSession(target: CdpTarget): Promise<PageSession> {
-    // Prefer Target.attachToTarget (multiplexed over browser WS) — this works when
-    // Chrome is started via chrome://inspect, where direct /devtools/page/... connections
-    // return 403. Fall back to direct WS connection for --remote-debugging-port mode.
-    let client: CdpClient | CdpChildSession;
+    let tabId = [...this.tabIdMap].find(([, targetId]) => targetId === target.id)?.[0];
+    tabId ??= await this.ensureTargetRegistered(target.id);
+    let runtime: CdpPageRuntime;
+    let directClient: CdpClient | undefined;
+    const options = (owner: Omit<PageRuntimeOwner, 'target'>) => ({
+      tabId,
+      targetId: target.id,
+      url: target.url,
+      runtimeOwner: { ...owner, target: target.id },
+      initializers: this.pageSessionInitializers,
+      onClose: () => {
+        if (this.pageSessions.get(target.id) === runtime) this.pageSessions.delete(target.id);
+        directClient?.close();
+      },
+    });
     try {
       const browser = await this.getBrowserClient();
-      const { sessionId } = await browser.sendCommand(
-        'Target.attachToTarget',
-        { targetId: target.id, flatten: true },
-        5000,
+      runtime = await CdpPageRuntime.attach(
+        browser,
+        options(this.runtimeBrowserOwner ?? { browser: browser.identity }),
       );
-      client = browser.createChildSession(sessionId);
     } catch (error) {
+      if (error instanceof CdpTargetAlreadyOwnedError) throw error;
       if (this.isRemote()) {
         throw new Error(
           `Failed to attach to remote CDP target ${target.id}: ${error instanceof Error ? error.message : String(error)}`,
           { cause: error },
         );
       }
-      // Direct connection fallback (e.g. --remote-debugging-port with no security)
-      client = await CdpClient.connect(target.webSocketDebuggerUrl);
-    }
-    let tabId: number | undefined;
-    for (const [virtualId, registeredTargetId] of this.tabIdMap) {
-      if (registeredTargetId === target.id) {
-        tabId = virtualId;
-        break;
-      }
-    }
-    if (tabId === undefined) {
-      tabId = await this.ensureTargetRegistered(target.id);
-    }
-    const buffers = createBuffers(tabId);
-    const session: PageSession = {
-      tabId,
-      client,
-      buffers,
-      targetId: target.id,
-      runtimeOwner: {
-        ...(this.runtimeBrowserOwner ?? {
-          browser:
-            client instanceof CdpClient
-              ? client.identity
-              : (await this.getBrowserClient()).identity,
-        }),
-        target: target.id,
-      },
-      url: target.url,
-    };
-
-    this.pageSessions.set(target.id, session);
-    this.pageInitialization.set(session, { ready: false });
-    const stopDialogMonitor = monitorCdpPageDialogs(session);
-
-    client.on('Inspector.detached', () => {
-      this.pageSessions.delete(target.id);
-    });
-
-    try {
-      const state = this.pageInitialization.get(session)!;
-      state.monitor = client.sendCommand('Page.enable', {}, 5000);
-      await getCdpPageDialogs(session).command(() => state.monitor!);
-      await this.preparePageSession(session);
-    } catch (error) {
-      if (getCdpPageDialogs(session).pending) return session;
-      stopDialogMonitor();
-      this.pageSessions.delete(target.id);
-      if (client instanceof CdpChildSession) {
-        await (
-          await this.getBrowserClient()
-        )
-          .sendCommand('Target.detachFromTarget', { sessionId: client.sessionId }, 5000)
-          .catch(() => {});
-      }
-      client.close();
-      if (error instanceof Error && error.message === 'CDP command timeout: Page.enable') {
-        throw new Error(
-          'Page monitoring could not start. A native dialog opened before attachment may block Chrome; close it manually, then retry.',
-          { cause: error },
+      // Some local DevTools endpoints accept only a direct page socket.
+      directClient = await CdpClient.connect(target.webSocketDebuggerUrl);
+      try {
+        runtime = await CdpPageRuntime.attach(
+          directClient,
+          options(this.runtimeBrowserOwner ?? { browser: directClient.identity }),
+          true,
         );
+      } catch (directError) {
+        directClient.close();
+        throw directError;
       }
+    }
+    this.pageSessions.set(target.id, runtime);
+    try {
+      return await runtime.prepare();
+    } catch (error) {
+      await runtime.dispose();
       throw error;
     }
-
-    return session;
   }
 
   private async preparePageSession(session: PageSession): Promise<PageSession> {
-    const dialogs = getCdpPageDialogs(session);
-    const state = this.pageInitialization.get(session);
-    if (!state || state.ready || dialogs.pending) return session;
-    try {
-      if (state.monitor) await dialogs.command(() => state.monitor!);
-    } catch (error) {
-      if (dialogs.pending) return session;
-      throw error;
-    }
-    if (dialogs.pending) return session;
-    if (!state.pending) {
-      const initialize = async () => {
-        state.buffers ??= setupBufferListeners(session.client, session.buffers);
-        await dialogs.command(() => state.buffers!);
-        if (dialogs.pending) return;
-        await initializePageSession(session);
-        dialogs.assertCanDispatch();
-        for (const initializer of this.pageSessionInitializers) {
-          dialogs.assertCanDispatch();
-          await initializer(session);
-        }
-        dialogs.assertCanDispatch();
-        if (!dialogs.pending) state.ready = true;
-      };
-      state.pending = dialogs.execute(initialize, false).finally(() => {
-        state.pending = undefined;
-      });
-    }
-    try {
-      await dialogs.command(() => state.pending!);
-    } catch (error) {
-      if (!dialogs.pending) {
-        if (!dialogs.busy && (error as { code?: string })?.code === 'DIALOG_PENDING')
-          return this.preparePageSession(session);
-        throw error;
-      }
-    }
-    return session;
+    const runtime = this.pageSessions.get(session.targetId);
+    if (runtime?.page !== session) throw new Error('Page runtime is closed');
+    return runtime.prepare();
+  }
+
+  invokePage(
+    session: PageSession,
+    entry: PageAction,
+    data: Record<string, unknown>,
+    source: ControlSource,
+    deadline?: number,
+  ): Promise<any> {
+    const runtime = this.pageSessions.get(session.targetId);
+    if (runtime?.page !== session) throw new Error('Page runtime is closed');
+    return runtime.invoke(entry, data, source, { decorate: true, deadline });
   }
 
   private async getOrCreatePageSession(target: CdpTarget): Promise<PageSession> {
     const existing = this.pageSessions.get(target.id);
-    if (existing && !existing.client.closed && !this.pageSessionPromises.has(target.id))
-      return existing;
+    if (existing && !existing.closed && !this.pageSessionPromises.has(target.id))
+      return existing.page;
     let pending = this.pageSessionPromises.get(target.id);
     if (!pending) {
       pending = this.createPageSession(target);
@@ -695,12 +634,18 @@ export class CdpSession {
   hasActiveConnections(): boolean {
     return (
       (this.browserClient !== null && !this.browserClient.closed) ||
-      Array.from(this.pageSessions.values()).some(session => !session.client.closed)
+      Array.from(this.pageSessions.values()).some(runtime => !runtime.closed)
     );
   }
 
   listOpenPageSessions(): PageSession[] {
-    return Array.from(this.pageSessions.values()).filter(session => !session.client.closed);
+    return Array.from(this.pageSessions.values())
+      .filter(runtime => !runtime.closed)
+      .map(runtime => runtime.page);
+  }
+
+  async releasePages(): Promise<void> {
+    await Promise.all(Array.from(this.pageSessions.values(), runtime => runtime.dispose(true)));
   }
 
   listRegisteredTabIds(targetIds?: ReadonlySet<string>): number[] {
@@ -712,9 +657,7 @@ export class CdpSession {
   close(): void {
     this.browserClient?.close();
     this.browserClient = null;
-    for (const session of this.pageSessions.values()) {
-      session.client.close();
-    }
+    for (const runtime of this.pageSessions.values()) runtime.abandon();
     this.pageSessions.clear();
     this.pageSessionPromises.clear();
     this.tabIdMap.clear();

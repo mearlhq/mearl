@@ -3,11 +3,50 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import {
   MEARL_NATIVE_HOST_NAMES,
+  readNativeHostRegistration,
   resolveNativeHostDirectory,
   type NativeHostIntegrationMode,
 } from '@mearl/client/native-host';
 
 export { MEARL_NATIVE_HOST_NAMES, resolveNativeHostDirectory, type NativeHostIntegrationMode };
+
+export type NativeHostExtensionIds = Partial<Record<NativeHostIntegrationMode, string>>;
+
+function registrationPath(filePath: string): string {
+  try {
+    return fs.realpathSync(filePath);
+  } catch {
+    return path.resolve(filePath);
+  }
+}
+
+// Read registrations before npm can replace the launcher's versioned package path.
+export function ownedNativeHostExtensionIds(
+  packageRoot: string | undefined,
+  env: NodeJS.ProcessEnv,
+  readRegistration = readNativeHostRegistration,
+): NativeHostExtensionIds {
+  const extensionIds: NativeHostExtensionIds = {};
+  if (!packageRoot) return extensionIds;
+  const entry = registrationPath(path.join(packageRoot, 'dist', 'index.js'));
+  for (const mode of ['skills', 'mcp'] as const) {
+    const registration = readRegistration(mode, { env });
+    if (registration && registrationPath(registration.hostPath) === entry) {
+      extensionIds[mode] = registration.extensionId;
+    }
+  }
+  return extensionIds;
+}
+
+export function nativeHostRegistrationCommands(extensionIds: NativeHostExtensionIds) {
+  const modes = extensionIds.mcp ? (['skills', 'mcp'] as const) : (['skills'] as const);
+  return modes.map(mode => {
+    const args = ['--init', '--mode', mode];
+    const extensionId = extensionIds[mode];
+    if (extensionId) args.push('--extension-id', extensionId);
+    return { mode, args };
+  });
+}
 
 export interface NativeHostCleanupOptions {
   mode?: NativeHostIntegrationMode | 'both';

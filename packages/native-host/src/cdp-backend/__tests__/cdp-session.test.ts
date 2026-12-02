@@ -9,6 +9,42 @@ import { readRecord } from '@mearl/daemon-core';
 afterEach(() => vi.restoreAllMocks());
 
 describe('CDP session reuse', () => {
+  it('uses the local page WebSocket when the browser WebSocket is unavailable', async () => {
+    const pageUrl = 'ws://localhost/devtools/page/target-a';
+    const pageTarget = {
+      id: 'target-a',
+      url: 'https://example.test',
+      webSocketDebuggerUrl: pageUrl,
+    };
+    let receive: (message: string) => void;
+    const client = CdpClient.fromTransport({
+      identity: 'page-only-connection',
+      subscribe(listener) {
+        receive = listener;
+        return () => {};
+      },
+      send(message) {
+        const { id } = JSON.parse(message);
+        queueMicrotask(() => receive(JSON.stringify({ id, result: {} })));
+      },
+    });
+    const browser = new CdpSession();
+    const internals = browser as unknown as { findDefaultPageTarget(): Promise<typeof pageTarget> };
+    vi.spyOn(internals, 'findDefaultPageTarget').mockResolvedValue(pageTarget);
+    vi.spyOn(browser, 'getBrowserClient').mockRejectedValue(
+      new Error('Browser WebSocket unavailable'),
+    );
+    const connect = vi.spyOn(CdpClient, 'connect').mockResolvedValue(client);
+    try {
+      const page = await browser.getPageSession();
+      expect(page.runtimeOwner).toEqual({ browser: client.identity, target: 'target-a' });
+      expect(connect).toHaveBeenCalledExactlyOnceWith(pageUrl);
+    } finally {
+      browser.close();
+    }
+    expect(client.closed).toBe(true);
+  });
+
   it('restores target IDs before discovery after a host restart and separates browser lifetimes', async () => {
     const directory = mkdtempSync(join(tmpdir(), 'mearl-cdp-targets-'));
     const targetRegistryFile = join(directory, 'targets.json');
@@ -74,11 +110,11 @@ describe('CDP session reuse', () => {
       client: { closed: false },
     } as PageSession;
     const internals = session as unknown as {
-      pageSessions: Map<string, PageSession>;
+      pageSessions: Map<string, { page: PageSession; prepare: () => Promise<PageSession> }>;
       findDefaultPageTarget: ReturnType<typeof vi.fn>;
       createPageSession: ReturnType<typeof vi.fn>;
     };
-    internals.pageSessions.set('target-a', page);
+    internals.pageSessions.set('target-a', { page, prepare: async () => page });
     internals.findDefaultPageTarget = vi.fn().mockResolvedValue({ id: 'target-a' });
     internals.createPageSession = vi.fn();
 
@@ -136,17 +172,30 @@ describe('CDP session reuse', () => {
 
 it('does not publish the browser connection before asynchronous reference initialization completes', async () => {
   let inventoryReady!: (value: unknown) => void;
-  const inventory = new Promise(resolve => { inventoryReady = resolve; });
-  const client = { identity: 'a'.repeat(64), closed: false, close: vi.fn(), on: vi.fn(), sendCommand: vi.fn(() => inventory) };
+  const inventory = new Promise(resolve => {
+    inventoryReady = resolve;
+  });
+  const client = {
+    identity: 'a'.repeat(64),
+    closed: false,
+    close: vi.fn(),
+    on: vi.fn(),
+    sendCommand: vi.fn(() => inventory),
+  };
   vi.spyOn(CdpClient, 'connect').mockResolvedValue(client as any);
   const session = new CdpSession({ endpointUrl: 'ws://localhost/devtools/browser/test' });
   const first = session.getBrowserClient();
   await vi.waitFor(() => expect(client.sendCommand).toHaveBeenCalledWith('Target.getTargets'));
   let published = false;
-  const second = session.getBrowserClient().then(value => { published = true; return value; });
-  await Promise.resolve(); expect(published).toBe(false);
+  const second = session.getBrowserClient().then(value => {
+    published = true;
+    return value;
+  });
+  await Promise.resolve();
+  expect(published).toBe(false);
   inventoryReady({ targetInfos: [] });
-  expect(await first).toBe(client); expect(await second).toBe(client);
+  expect(await first).toBe(client);
+  expect(await second).toBe(client);
   expect(client.on).toHaveBeenCalledWith('Target.targetDestroyed', expect.any(Function));
   session.close();
 });

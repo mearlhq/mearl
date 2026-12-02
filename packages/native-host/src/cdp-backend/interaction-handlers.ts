@@ -1,3 +1,4 @@
+import { setTimeout as delay } from 'node:timers/promises';
 import { sendCdpPageCommand } from './page-dialogs.js';
 /**
  * CDP page interaction handlers.
@@ -994,9 +995,10 @@ export async function cdpPagePress(session: PageSession, data: PagePressParams):
 export async function cdpPageWait(session: PageSession, data: PageWaitParams): Promise<any> {
   const options = resolvePageWaitInput(data);
   const startedAt = Date.now();
+  const signal = session.actionSignal?.();
 
   if (options.mode === 'time') {
-    await new Promise(resolve => setTimeout(resolve, options.time));
+    await delay(options.time, undefined, { signal });
     return { success: true, waited: true, elapsed: options.time, mode: options.mode };
   }
 
@@ -1028,7 +1030,7 @@ export async function cdpPageWait(session: PageSession, data: PageWaitParams): P
         value,
       };
     }
-    await new Promise(resolve => setTimeout(resolve, options.interval));
+    await delay(options.interval, undefined, { signal });
   }
 
   if (options.mode === 'selector') {

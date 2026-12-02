@@ -25,14 +25,18 @@ jobs:
       - run: pnpm check:skills
       - run: pnpm check:preset-browser
       - run: pnpm check:core-browser
-      - name: Smoke test the built Chrome extension
+      - name: Prepare Chrome for Testing
         run: |
           url=$(curl --fail --silent --show-error --retry 3 https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json | jq --exit-status --raw-output '.channels.Stable.downloads.chrome[] | select(.platform == "linux64").url')
           curl --fail --silent --show-error --retry 3 "$url" -o "$RUNNER_TEMP/chrome-for-testing.zip"
           unzip -q "$RUNNER_TEMP/chrome-for-testing.zip" -d "$RUNNER_TEMP/chrome-for-testing"
           chrome_dir="$RUNNER_TEMP/chrome-for-testing/chrome-linux64"
           sudo install -o root -g root -m 4755 "$chrome_dir/chrome_sandbox" "$RUNNER_TEMP/chrome-sandbox"
-          CHROME_DEVEL_SANDBOX="$RUNNER_TEMP/chrome-sandbox" node scripts/smoke-chrome-extension.mjs "$chrome_dir/chrome"
+          printf 'SMOKE_CHROME=%s\nCHROME_DEVEL_SANDBOX=%s\n' "$chrome_dir/chrome" "$RUNNER_TEMP/chrome-sandbox" >> "$GITHUB_ENV"
+      - name: Smoke test the built Chrome extension
+        run: node scripts/smoke-chrome-extension.mjs "$SMOKE_CHROME"
+      - name: Verify candidate npm installation, Chromium and Setup upgrade
+        run: node scripts/verify-native-host-installation.mjs --chrome "$SMOKE_CHROME"
       - run: pnpm test --maxWorkers=2
 
   windows-commands:

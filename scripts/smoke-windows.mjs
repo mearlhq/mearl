@@ -22,7 +22,8 @@ const profile = join(directory, 'profile');
 await mkdir(profile, { recursive: true });
 const require = createRequire(join(runtime, 'package.json'));
 const nativePath = require.resolve('@mearl/native-host');
-const { installNativeHost, uninstallNativeHost, resolveHostDir } = await import(pathToFileURL(nativePath));
+const nativeCommand = require.resolve('@mearl/native-host/runtime');
+const { uninstallNativeHost, resolveHostDir } = await import(pathToFileURL(nativePath));
 const manifest = JSON.parse(await readFile(join(extension, 'manifest.json'), 'utf8'));
 assert.equal(manifest.version_name, version);
 for (const name of ['setup', 'native-host', 'client']) {
@@ -31,7 +32,10 @@ for (const name of ['setup', 'native-host', 'client']) {
 }
 const extensionId = 'aoehhjnofngknnjefamjbplchbolghkm';
 const hosts = ['ai.mearl.skills', 'ai.mearl.mcp'];
-const proof = { version, platform: process.platform, registration: false, chromeHandshake: false, cliTransport: false, cleanup: false };
+const proof = {
+  version, platform: process.platform, packageInstallWithoutRegistration: false,
+  registration: false, chromeHandshake: false, mcpHandshake: false, cliTransport: false, cleanup: false,
+};
 let chrome;
 let cdp;
 let installationAttempted = false;
@@ -44,7 +48,7 @@ function cli(...args) {
 }
 
 try {
-  // Refuse to overwrite existing registrations, even if this script is run on a reused runner.
+  // npm lifecycle scripts have run. A package-only install must leave these paths untouched.
   for (const host of hosts) {
     const query = spawn('reg', ['query', `HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts\\${host}`], { stdio: 'ignore' });
     assert.notEqual((await once(query, 'exit'))[0], 0, `Existing registration: ${host}`);
@@ -53,8 +57,9 @@ try {
     assert.equal(existsSync(join(resolveHostDir(), `${host}.json`)), false, `Existing manifest: ${host}`);
     assert.equal(existsSync(join(resolveHostDir(), `${host}-launcher.cmd`)), false, `Existing launcher: ${host}`);
   }
+  proof.packageInstallWithoutRegistration = true;
   installationAttempted = true;
-  assert.equal(await installNativeHost({ silent: true }), true);
+  execFileSync(process.execPath, [nativeCommand, '--init'], { timeout: 30_000, stdio: 'inherit' });
   for (const host of hosts) {
     const file = join(resolveHostDir(), `${host}.json`);
     const registered = JSON.parse(await readFile(file, 'utf8'));
@@ -98,6 +103,31 @@ try {
   const tabs = cli('tab_list', '--browser', connected[0].browserId);
   assert.ok(Array.isArray(tabs.tabs) && tabs.tabs.length > 0, 'CLI did not receive Chrome tabs');
   proof.cliTransport = true;
+  const mcp = await cdp.call('Runtime.evaluate', {
+    expression: `(new Promise(resolve => {
+      const port = chrome.runtime.connectNative('ai.mearl.mcp');
+      const timeout = setTimeout(() => {
+        resolve({ error: 'MCP Native Messaging handshake timed out' });
+        port.disconnect();
+      }, 5000);
+      port.onDisconnect.addListener(() => {
+        clearTimeout(timeout);
+        resolve({ error: chrome.runtime.lastError?.message ?? 'MCP Native Messaging closed' });
+      });
+      port.onMessage.addListener(message => {
+        if (message.type !== 'pong') return;
+        clearTimeout(timeout);
+        resolve({ version: message.version });
+        port.disconnect();
+      });
+      port.postMessage({ type: 'ping', version: chrome.runtime.getManifest().version_name,
+        browserId: 'windows-smoke-mcp', browserName: 'Smoke test', checkForUpdates: false, agentAccessProtocol: 1 });
+    }))`,
+    awaitPromise: true, returnByValue: true,
+  }, sessionId);
+  assert.ok(!mcp.exceptionDetails, mcp.exceptionDetails?.text);
+  assert.equal(mcp.result.value?.version, version, mcp.result.value?.error);
+  proof.mcpHandshake = true;
 } catch (error) {
   failures.push(error);
 } finally {
@@ -129,7 +159,8 @@ try {
     }
     proof.cleanup = removed;
   }
-  proof.passed = failures.length === 0 && proof.registration && proof.chromeHandshake && proof.cliTransport && proof.cleanup;
+  proof.passed = failures.length === 0 && proof.packageInstallWithoutRegistration && proof.registration &&
+    proof.chromeHandshake && proof.mcpHandshake && proof.cliTransport && proof.cleanup;
   if (failures.length) proof.errors = failures.map(error => error.message);
   await writeFile(join(directory, 'proof.json'), JSON.stringify(proof, null, 2) + '\n');
   console.log(JSON.stringify(proof));

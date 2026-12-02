@@ -98,11 +98,15 @@ client 会自动拉起 native host 并重试。自动恢复失败时按错误提
 
 **使用浏览器插件模式：**
 
-确认 Chrome 已打开并等待扩展建联；仍失败时打开 DevTools 的 Mearl 面板触发连接。开发版扩展使用其实际扩展 ID 初始化 native host，再重新执行命令。
+确认 Chrome 已打开并等待扩展建联。仅安装 npm 包时，扩展注册保持原状。用 Setup 或 MCP 配置向导注册，也可手动运行 `mearl-native-host --init`。开发版扩展传入 `--extension-id '<实际扩展 ID>'`，然后重载扩展。
 
-**使用 CDP 模式：**
+**桌面宿主通过 CDP 控制：**
 
 在 Chrome 开启调试并允许授权，通过 [CDP Provider](./api-browser-setup.md#electron-cdp) 接入，再用 `mearl check --browser '<browserId>'` 验证连接。
+
+**使用 Node API 进程内直连 CDP：**
+
+`createPageRuntime` 使用调用方提供的已授权 CDP 传输。检查传入的连接和目标即可。这条路径无需本机 IPC 或扩展注册。
 
 <a id="econnrefused"></a>
 
@@ -146,7 +150,7 @@ client 会处理当前用户的 stale socket 并尝试恢复 native host；恢�
 
 1. 执行 Agent 侧输出的完整连接命令，把浏览器接入远程控制链路。
 
-2. 浏览器端仍需满足 [本机控制](#local) 的前置条件（native host 已初始化、浏览器插件或 CDP 已建联），否则 connector 无法连到本地 socket。相关报错（EACCES / ENOENT / ECONNREFUSED）参考上文本机排查步骤。
+2. 浏览器端需通过桌面 CDP 接入，或让已注册 Native Messaging 的扩展完成握手，connector 才能通过本机 IPC 使用目标浏览器。相关报错（EACCES / ENOENT / ECONNREFUSED）参考上文[本机控制](#local)的排查步骤。
 
 <a id="cloud-issues"></a>
 

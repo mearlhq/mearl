@@ -5,6 +5,7 @@ import { homedir } from 'node:os';
 import { createInterface } from 'node:readline/promises';
 import { stdin as input, stdout as output } from 'node:process';
 import { listPluginNames } from '@mearl/client/plugin';
+import type { readNativeHostRegistration } from '@mearl/client/native-host';
 import { listInstalledProviders } from '@mearl/provider/host';
 import { runGlobalMearlSkillOperation } from './skills.js';
 import {
@@ -24,7 +25,12 @@ import {
   type DetectedMearlProfiles,
   type MearlProfile,
 } from './profiles.js';
-import { uninstallNativeHostArtifacts } from './nativeHost.js';
+import {
+  nativeHostRegistrationCommands,
+  ownedNativeHostExtensionIds,
+  uninstallNativeHostArtifacts,
+  type NativeHostExtensionIds,
+} from './nativeHost.js';
 import {
   executableNames,
   prependCommandPath,
@@ -113,6 +119,7 @@ export interface MearlLifecycleDependencies {
   prepareSkills?: () => Promise<void>;
   cleanupRuntime?: typeof cleanupUninstalledRuntime;
   cleanupNativeHost?: typeof uninstallNativeHostArtifacts;
+  readNativeHostRegistration?: typeof readNativeHostRegistration;
   confirm?: (message: string) => Promise<boolean>;
   detectPackage?: typeof detectGlobalPackage;
   detectProfiles?: (
@@ -221,6 +228,7 @@ async function runHook(
   writeLine: (line: string) => void,
   yes: boolean,
   cloudMode?: MearlLifecycleOptions['cloudMode'],
+  localExtensionIds: NativeHostExtensionIds = {},
 ): Promise<boolean> {
   let executable: string | null;
   let args: string[];
@@ -230,8 +238,23 @@ async function runHook(
   ];
 
   if (profile === 'local' && operation !== 'uninstall') {
-    executable = detected.executable;
-    args = ['--init', '--mode', 'skills'];
+    for (const { mode, args } of nativeHostRegistrationCommands(localExtensionIds)) {
+      const result = await runLifecycleCommand(
+        runner,
+        detected.executable,
+        args,
+        env,
+        'Chrome extension registration',
+        writeLine,
+        true,
+      );
+      if (!result) return false;
+      if (result.code !== 0) {
+        writeLine(`Chrome extension registration (${mode}) failed (exit ${result.code}).`);
+        return false;
+      }
+    }
+    return true;
   } else if (profile === 'mcp' && operation === 'uninstall') {
     executable = siblingExecutable(detected.executable, 'mearl-mcp-uninstall', existsSync);
     args = ['--managed-by-setup', ...(yes ? ['--yes'] : [])];
@@ -287,15 +310,7 @@ async function runHook(
     writeLine(`${label}: command not found.`);
     return false;
   }
-  const result = await runLifecycleCommand(
-    runner,
-    executable,
-    args,
-    hookEnv,
-    label,
-    writeLine,
-    profile === 'local',
-  );
+  const result = await runLifecycleCommand(runner, executable, args, hookEnv, label, writeLine);
   if (!result) return false;
   if (result.code !== 0) {
     writeLine(`${label}: configuration failed (exit ${result.code}).`);
@@ -599,6 +614,15 @@ async function executeLifecycle(
         )
       : [];
 
+  const localExtensionIds =
+    options.operation !== 'uninstall' && lifecycleSelected.includes('local')
+      ? ownedNativeHostExtensionIds(
+          detected.get('local')?.packageRoot,
+          env,
+          dependencies.readNativeHostRegistration,
+        )
+      : {};
+
   if (selectedUsesClient && options.operation !== 'uninstall') {
     const clientInstallation =
       autoUpdateClient ??
@@ -708,6 +732,7 @@ async function executeLifecycle(
           writeLine,
           options.yes === true,
           options.cloudMode,
+          localExtensionIds,
         ))
       ) {
         packagesOk = false;

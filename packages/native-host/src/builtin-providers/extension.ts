@@ -21,6 +21,7 @@ import {
 } from '../browser-identity.js';
 import { registerBrowser, touchFocus, unregisterBrowser } from '../browser-registry.js';
 import { watchExtensionDiscovery } from '../extension-discovery.js';
+import { startExtensionNativeMessaging } from '../extension-native-messaging.js';
 import {
   hasRunActionsSendRequestFiles,
   hasSendRequestFiles,
@@ -61,7 +62,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   private uploadTransfer = false;
   private record?: Parameters<typeof registerBrowser>[0];
   private agentAllowed = false;
-  private buffer = Buffer.alloc(0);
+  private messaging?: ReturnType<typeof startExtensionNativeMessaging>;
   private readonly pending = new Map<
     string,
     {
@@ -113,34 +114,22 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   }
 
   start(): void {
-    process.stdin.on('readable', () => {
-      let chunk: Buffer | null;
-      while ((chunk = process.stdin.read()) !== null) {
-        this.buffer = Buffer.concat([this.buffer, chunk]);
-        this.processMessages();
-      }
-    });
-    process.stdin.on('end', () => {
-      this.options.log('Extension disconnected (stdin end)');
-      this.options.onDisconnect(0);
-    });
-    process.stdin.on('error', (error: Error) => {
-      this.options.log('stdin error:', String(error));
-      this.options.onDisconnect(1);
+    this.messaging ??= startExtensionNativeMessaging({
+      onMessage: message => this.handleMessage(message),
+      onDisconnect: this.options.onDisconnect,
+      log: this.options.log,
     });
   }
 
   dispose(): void {
+    this.messaging?.dispose();
+    this.messaging = undefined;
     this.discovery.close();
     if (this.record) unregisterBrowser();
   }
 
   send(message: Record<string, any>): void {
-    const json = JSON.stringify(message);
-    const header = Buffer.alloc(4);
-    header.writeUInt32LE(Buffer.byteLength(json, 'utf-8'), 0);
-    process.stdout.write(header);
-    process.stdout.write(json);
+    this.messaging?.send(message);
   }
 
   async request(
@@ -412,20 +401,5 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     if (isExtensionUiServiceAction(message.action) || message.action === 'preset_installation')
       this.assertRpcVersion(message.rpcVersion);
     return this.options.onRequest(message, response => this.send(response));
-  }
-
-  private processMessages(): void {
-    while (this.buffer.length >= 4) {
-      const length = this.buffer.readUInt32LE(0);
-      if (this.buffer.length < 4 + length) return;
-
-      const jsonBytes = this.buffer.subarray(4, 4 + length);
-      this.buffer = this.buffer.subarray(4 + length);
-      try {
-        this.handleMessage(JSON.parse(jsonBytes.toString('utf-8')));
-      } catch (error) {
-        this.options.log('Failed to parse extension message:', String(error));
-      }
-    }
   }
 }

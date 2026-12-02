@@ -47,7 +47,7 @@ describe('offline Native Messaging diagnostics', () => {
       expect(diagnostics).toHaveLength(1);
       expect(diagnostics[0].label).toContain(MEARL_NATIVE_HOST_NAMES[mode]);
       expect(diagnostics[0].details.join('\n')).toContain(oldNode);
-      expect(diagnostics[0].details.join('\n')).toContain('mearl-native-host init');
+      expect(diagnostics[0].details.join('\n')).toContain('mearl-native-host --init');
     },
   );
 

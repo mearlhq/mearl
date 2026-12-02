@@ -162,6 +162,10 @@ export async function verifyRelease(directory, output, channel, env = process.en
   for (const item of release.packages) {
     const manifest = JSON.parse(run('tar', ['-xOf', resolve(output, item.file), 'package/package.json'], directory).toString());
     if (manifest.name !== item.name || manifest.version !== release.version || manifest.private) throw new Error('Packed package metadata differs from release');
+    if (manifest.name === '@mearl/native-host' &&
+        ['preinstall', 'install', 'postinstall'].some(name => Object.hasOwn(manifest.scripts ?? {}, name))) {
+      throw new Error('The Native Host tarball must install without npm installation hooks');
+    }
     packed.push(manifest);
   }
   const expected = (await manifests(directory)).filter(({ value }) => !value.private).map(({ value }) => value.name).sort();

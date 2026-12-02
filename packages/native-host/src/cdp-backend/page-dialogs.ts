@@ -3,7 +3,10 @@ import type { PageSession } from './cdp-session.js';
 import type { CdpClient, CdpChildSession } from './client.js';
 
 type Client = CdpClient | CdpChildSession;
-const states = new WeakMap<PageSession, { dialogs: PageDialogState; owner?: Client; cleanup: Set<() => void> }>();
+const states = new WeakMap<
+  PageSession,
+  { dialogs: PageDialogState; owner?: Client; cleanup: Set<() => void> }
+>();
 
 export function getCdpPageDialogs(session: PageSession): PageDialogState {
   let state = states.get(session);
@@ -47,7 +50,9 @@ export function monitorCdpPageDialogs(session: PageSession, client = session.cli
       dialogs.invalidate();
     }),
   ];
-  return () => { for (const dispose of remove) dispose(); };
+  return () => {
+    for (const dispose of remove) dispose();
+  };
 }
 
 /** Only page execution goes through this gate; lifecycle and Fetch cleanup remain independent. */
@@ -61,12 +66,17 @@ export function sendCdpPageCommand(
 ): Promise<any> {
   const send = () => {
     onDispatch?.();
-    return timeoutMs === undefined ? client.sendCommand(method, params) : client.sendCommand(method, params, timeoutMs);
+    return timeoutMs === undefined
+      ? client.sendCommand(method, params)
+      : client.sendCommand(method, params, timeoutMs);
   };
-  const release = (method === 'Input.dispatchKeyEvent' && params.type === 'keyUp') ||
+  const release =
+    (method === 'Input.dispatchKeyEvent' && params.type === 'keyUp') ||
     (method === 'Input.dispatchMouseEvent' && params.type === 'mouseReleased') ||
     (method === 'Input.dispatchTouchEvent' && params.type === 'touchEnd');
-  return release ? send() : getCdpPageDialogs(session).command(send);
+  return release
+    ? (session.actionCleanup?.(send) ?? send)()
+    : getCdpPageDialogs(session).command(send);
 }
 
 export function snapshotCdpPageDialog(session: PageSession, data: any): any {
@@ -76,6 +86,11 @@ export function snapshotCdpPageDialog(session: PageSession, data: any): any {
 
 export function pressCdpPageDialog(session: PageSession, data: any): Promise<any> {
   const state = states.get(session);
-  if (!state?.owner) return Promise.reject(new Error('page_press: dialogId is stale or no native dialog is open. Run page_snapshot.'));
-  return state.dialogs.press(data, params => state.owner!.sendCommand('Page.handleJavaScriptDialog', params, 5000));
+  if (!state?.owner)
+    return Promise.reject(
+      new Error('page_press: dialogId is stale or no native dialog is open. Run page_snapshot.'),
+    );
+  return state.dialogs.press(data, params =>
+    state.owner!.sendCommand('Page.handleJavaScriptDialog', params, 5000),
+  );
 }

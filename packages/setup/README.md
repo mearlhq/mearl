@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-使用 `@3` 选择最新稳定 3.x 安装器，并配套安装同版的运行包和扩展。
-
 Mearl 环境的一次性安装、更新、卸载与配置工具。无需先全局安装 setup：
+
+`npx @mearl/setup` 使用 npm 的稳定发行通道。测试预发行版时指定相应的预发行版本或 `@beta`。
 
 安装前用 `node --version` 确认 Node.js >= 20.18.0。
 在 Windows PowerShell 中使用 `npx.cmd`，例如 `npx.cmd @mearl/setup`。
@@ -32,6 +32,16 @@ npx @mearl/setup preset <update|status|uninstall>
 配置和启动参数。
 
 可选云协议先通过 Preset 安装对应集成，再用 `--cloud-mode <id>` 选择。Qoder 配对见 [`@mearl/plugin-qoder`](../plugin-qoder/README.md)；setup 不默认包含或安装它。
+
+## 选择接入方式
+
+| 接入方式 | 安装与连接 |
+| --- | --- |
+| Node 进程内 CDP | 安装 `@mearl/native-host`，把调用方已授权的 CDP 连接传给 `createPageRuntime`。安装 npm 包不会写 Native Messaging 注册。这条路径使用调用方的 CDP 连接。 |
+| 桌面宿主 IPC | CLI、MCP 和客户端 SDK 通过本机 Unix socket 或 Windows 命名管道访问宿主。桌面 CDP 由宿主连接调试端点或启动托管浏览器，独立于扩展注册。用 `mearl check --local` 检查。 |
+| Chrome 扩展 | Setup 本机安装或更新显式注册 Skills 模式。更新也会刷新指向同一本机 Native Host 安装的已有 MCP 注册，并保留已识别的扩展 ID。MCP 配置向导注册扩展接入，手动配置用 `mearl-native-host --init`。修复后重新打开或重载扩展。 |
+
+进程内接口与手工注册选项见 [Native Host](../native-host/README.md)。
 
 ## 安装 Profile
 

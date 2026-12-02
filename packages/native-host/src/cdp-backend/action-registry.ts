@@ -94,6 +94,18 @@ export async function dispatchCdpAction(
   // page-level: resolve PageSession from tabId in data
   const tabId: number | undefined = typeof data?.tabId === 'number' ? data.tabId : undefined;
   const pageSession = await cdpSession.getPageSession(tabId);
+  return cdpSession.invokePage(pageSession, entry, data, controlSource, deadline);
+}
+
+export async function executeCdpPageAction(
+  pageSession: PageSession,
+  entry: PageAction,
+  data: any,
+  controlSource: ControlSource,
+  options: { decorate?: boolean; deadline?: number } = {},
+): Promise<any> {
+  const { name: action } = entry;
+  const { decorate, deadline } = options;
   assertBrowserRequestDeadline(deadline);
   if (action === 'page_snapshot') {
     const dialog = snapshotCdpPageDialog(pageSession, data);
@@ -103,12 +115,12 @@ export async function dispatchCdpAction(
     return pressCdpPageDialog(pageSession, data);
   if (action === 'page_press' && data?.promptText !== undefined)
     throw new Error('page_press: promptText requires dialogId.');
-  // 任何页面级动作都视为对页面的操控，同步受控标识（favicon 替换）
   const dialogs = getCdpPageDialogs(pageSession);
   return dialogs.execute(async () => {
-    await dialogs.command(() => ensureControlledIndicator(pageSession, controlSource));
+    if (decorate)
+      await dialogs.command(() => ensureControlledIndicator(pageSession, controlSource));
     assertBrowserRequestDeadline(deadline);
-    if (action === 'page_snapshot' || action === 'page_navigate') {
+    if (decorate && (action === 'page_snapshot' || action === 'page_navigate')) {
       const observation = watchCdpWebMcp(pageSession);
       const snapshot = action === 'page_snapshot';
       const full = snapshot && data.includeWebMcp === 'full';

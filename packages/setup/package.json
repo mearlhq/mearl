@@ -1,6 +1,6 @@
 {
   "name": "@mearl/setup",
-  "version": "3.2.0",
+  "version": "3.3.0-beta.0",
   "description": "One-shot environment setup and configuration for Mearl",
   "type": "module",
   "main": "dist/index.js",

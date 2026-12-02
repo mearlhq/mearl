@@ -59,8 +59,8 @@ const builds = await Promise.all([
   }),
   esbuild.build({
     ...sharedOptions,
-    entryPoints: [resolve(__dirname, 'src/external-page-host.ts')],
-    outfile: resolve(__dirname, 'dist/external-page-host.js'),
+    entryPoints: [resolve(__dirname, 'src/page-runtime.ts')],
+    outfile: resolve(__dirname, 'dist/page-runtime.js'),
   }),
   esbuild.build({
     ...sharedOptions,

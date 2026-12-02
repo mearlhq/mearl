@@ -161,7 +161,7 @@ export async function installNativeHost(options: InstallOptions = {}): Promise<b
   try {
     const hostDir = resolveHostDir();
 
-    // Skip if manifest already exists (used by postinstall to avoid re-running)
+    // An explicit request can preserve an existing registration.
     if (skipIfExists) {
       const manifestPath = path.join(hostDir, `${hostName}.json`);
       if (fs.existsSync(manifestPath)) {
@@ -370,7 +370,7 @@ export async function runCli(argv: string[]): Promise<number> {
 
   if (success) {
     console.error(`
-✅ Installation complete!
+✅ Chrome extension registration complete!
 
 Next steps:
 1. Ensure Chrome is running (the extension auto-connects to native host)

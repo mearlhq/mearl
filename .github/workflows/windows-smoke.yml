@@ -2,6 +2,11 @@ name: Published runtime on Windows
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Exact published Mearl beta version (including beta number)
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -17,13 +22,15 @@ jobs:
           node-version: '24'
       - name: Install one published beta from the official registry
         shell: pwsh
+        env:
+          SMOKE_VERSION: ${{ inputs.version }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $version = (Invoke-RestMethod 'https://registry.npmjs.org/@mearl%2fsetup/beta').version
+          $version = $env:SMOKE_VERSION
           if ($version -notmatch '^\d+\.\d+\.\d+-beta\.\d+$') { throw "Unexpected beta: $version" }
           $runtime = Join-Path $env:RUNNER_TEMP 'mearl runtime'
           New-Item -ItemType Directory -Force $runtime | Out-Null
-          npm install --prefix $runtime --ignore-scripts --no-audit --no-fund --registry=https://registry.npmjs.org --@mearl:registry=https://registry.npmjs.org "@mearl/setup@$version" "@mearl/native-host@$version"
+          npm install --prefix $runtime --ignore-scripts=false --foreground-scripts --no-audit --no-fund --registry=https://registry.npmjs.org --@mearl:registry=https://registry.npmjs.org "@mearl/setup@$version" "@mearl/native-host@$version"
           if ($LASTEXITCODE -ne 0) { throw 'Runtime installation failed' }
           "SMOKE_VERSION=$version" >> $env:GITHUB_ENV
           "SMOKE_RUNTIME=$runtime" >> $env:GITHUB_ENV

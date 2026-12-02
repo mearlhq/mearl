@@ -20,7 +20,7 @@ import { ExtensionCdpRelay } from './extension-cdp-relay.js';
 import { providerRequestTimeoutMs } from './provider-request-timeout.js';
 import { readProviderControlHost } from '@mearl/provider/host';
 
-import net from 'node:net';
+import type { Server } from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -32,10 +32,9 @@ import {
   removeStaleSocket,
 } from '@mearl/daemon-core';
 import { ensureInstalledProvidersRunning } from '@mearl/provider/runtime';
-import { Utf8LineBuffer } from './socketLines.js';
+import { createHostIpc, isSocketConnectionRefused, type HostDispatchResult } from './host-ipc.js';
 import {
   DOMAIN_PERMISSION_ACTION_TIMEOUT_MS,
-  getDomainPermissionFailure,
   isAgentServiceAction,
   isCdpExportOperation,
   isExtensionBrowserAction,
@@ -255,10 +254,6 @@ const INSTANCE_SOCKET_PATH = socketPathFor(`-${process.pid}`);
 
 const INVENTORY_IDLE_EXIT_MS = 1000;
 const ATTACH_REQUEST_IDLE_EXIT_MS = 10_000;
-const MAX_SOCKET_BUFFER_SIZE = 64 * 1024 * 1024;
-
-/** Ensure the version-mismatch warning is sent to clients at most once per native-host process. */
-let versionWarningEmitted = false;
 
 const EXTENSION_INSTALL_URL =
   'https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm';
@@ -465,9 +460,9 @@ function buildVersionWarning(clientVersion: string | undefined): string | null {
 }
 
 /** Server bound to this process's unique instance socket (primary endpoint). */
-let socketServer: ReturnType<typeof net.createServer> | null = null;
+let socketServer: Server | null = null;
 /** Server bound to the legacy well-known socket, when we managed to acquire it. */
-let legacyServer: ReturnType<typeof net.createServer> | null = null;
+let legacyServer: Server | null = null;
 let legacyBind: Promise<void> | undefined;
 let inventoryExitTimer: ReturnType<typeof setTimeout> | null = null;
 function cancelInventoryExit(): void {
@@ -1290,18 +1285,12 @@ async function releaseBrowserControl(): Promise<BrowserReleaseResult> {
   }
 }
 
-interface HostActionResult {
-  data: any;
-  closeConnection?: boolean;
-  closeHost?: boolean;
-}
-
 /** Structured dispatch is shared by Socket requests and scoped browser operations. */
 async function dispatchHostRequest(
   request: any,
   managed = false,
   trustedUpload?: true,
-): Promise<HostActionResult> {
+): Promise<HostDispatchResult> {
   const { action, data = {} } = request;
   assertBrowserRequestDeadline(request.deadline);
   const controlSource = normalizeControlSource(request.controlSource);
@@ -1579,123 +1568,16 @@ async function dispatchHostRequest(
   }
 }
 
-async function handleSocketRequest(socket: net.Socket, line: string): Promise<void> {
-  let request: any;
-  try {
-    request = JSON.parse(line);
-  } catch {
-    socket.write(
-      JSON.stringify({ id: '', success: false, error: `Invalid JSON request: ${line}` }) + '\n',
-    );
-    return;
-  }
-  const id = request.id ?? '';
-  try {
+const listenOn = createHostIpc({
+  async dispatch(request) {
     const result = await dispatchHostRequest(request);
-    const response: Record<string, any> = { id, success: true, data: result.data };
-    if (!versionWarningEmitted) {
-      const warning = buildVersionWarning(request.version);
-      if (warning) {
-        versionWarningEmitted = true;
-        response.versionWarning = warning;
-      }
-    }
-    const encoded = JSON.stringify(response) + '\n';
-    if (result.closeHost || result.data?.[CLOSED_OWN_MANAGED_HOST]) {
-      // A closing host owns the response socket until the receipt has been flushed.
-      let shuttingDown = false;
-      const shutdown = () => {
-        if (shuttingDown) return;
-        shuttingDown = true;
-        socket.off('close', shutdown);
-        shutdownWithDeadline();
-      };
-      if (socket.destroyed) shutdown();
-      else {
-        socket.once('close', shutdown);
-        socket.end(encoded, shutdown);
-      }
-    } else if (result.closeConnection) socket.end(encoded);
-    else socket.write(encoded);
-  } catch (error) {
-    const errorDetails = getDomainPermissionFailure(error);
-    socket.write(
-      JSON.stringify({
-        id,
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-        ...(errorDetails ? { errorDetails } : {}),
-      }) + '\n',
-    );
-  }
-}
-
-async function handleSocketLine(socket: net.Socket, line: string): Promise<void> {
-  await handleSocketRequest(socket, line);
-}
-
-/** Shared connection handler used by both the instance and legacy sockets. */
-function onSocketConnection(socket: net.Socket): void {
-  const lineBuffer = new Utf8LineBuffer(MAX_SOCKET_BUFFER_SIZE);
-
-  socket.on('data', (chunk: Buffer) => {
-    const result = lineBuffer.push(chunk);
-    if (result.overflow) {
-      log(`socket request exceeded ${MAX_SOCKET_BUFFER_SIZE} bytes; closing connection`);
-      socket.destroy();
-      return;
-    }
-
-    for (const line of result.lines) {
-      if (!line.trim()) {
-        continue;
-      }
-
-      handleSocketLine(socket, line);
-    }
-  });
-
-  socket.on('error', (error: Error) => {
-    log('socket error:', String(error));
-  });
-}
-
-function isSocketConnectionRefused(socketPath: string): Promise<boolean> {
-  return new Promise(resolve => {
-    const client = net.createConnection(socketPath);
-    const done = (refused: boolean): void => {
-      clearTimeout(timer);
-      client.destroy();
-      resolve(refused);
-    };
-    const timer = setTimeout(() => done(false), 500);
-    client.once('connect', () => done(false));
-    client.once('error', (error: NodeJS.ErrnoException) => done(error.code === 'ECONNREFUSED'));
-  });
-}
-
-/** Create and bind a socket server; resolves once it is listening, rejects on bind error. */
-function listenOn(socketPath: string): Promise<ReturnType<typeof net.createServer>> {
-  return new Promise((resolve, reject) => {
-    const server = net.createServer(onSocketConnection);
-    server.once('error', reject);
-    server.listen(socketPath, () => {
-      if (process.platform !== 'win32') {
-        try {
-          fs.chmodSync(socketPath, 0o600);
-        } catch (error) {
-          server.close();
-          reject(error);
-          return;
-        }
-      }
-      server.removeListener('error', reject);
-      server.on('error', (error: Error) => log('socket server error:', String(error)));
-      log(`listening on ${socketPath}`);
-      resolve(server);
-    });
-  });
-}
+    if (result.data?.[CLOSED_OWN_MANAGED_HOST]) result.closeHost = true;
+    return result;
+  },
+  versionWarning: buildVersionWarning,
+  shutdown: shutdownWithDeadline,
+  log,
+});
 
 /**
  * Also own the legacy well-known socket for pre-registry clients — but never

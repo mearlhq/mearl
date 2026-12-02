@@ -6,10 +6,10 @@ import { EventEmitter } from 'node:events';
 
 /** External browser owners supply a control-checked native CDP channel. */
 export interface CdpTransport {
+  /** Stable for one browser lifetime, including across reconnects to that browser. */
   identity: string;
   send(message: string): void;
   subscribe(receive: (message: string) => void, closed: () => void): () => void;
-  close(): void;
 }
 interface CdpConnection {
   url: string;
@@ -24,8 +24,11 @@ type EventCallback = (params: any) => void;
 interface PendingRequest {
   resolve: (r: any) => void;
   reject: (e: Error) => void;
-  timer: ReturnType<typeof setTimeout>;
-  sessionId?: string;
+}
+
+export interface CdpCommandScope {
+  signal(): AbortSignal;
+  listen(remove: () => void): () => void;
 }
 
 export class CdpChildSession {
@@ -34,23 +37,33 @@ export class CdpChildSession {
   }
   constructor(
     private readonly parent: CdpClient,
-    readonly sessionId: string,
+    readonly sessionId?: string,
+    private readonly scope?: CdpCommandScope,
   ) {}
 
   sendCommand(method: string, params?: Record<string, any>, timeoutMs = 30000): Promise<any> {
-    return this.parent.sendCommandInSession(this.sessionId, method, params, timeoutMs);
+    return this.parent.sendCommandInSession(
+      this.sessionId,
+      method,
+      params,
+      timeoutMs,
+      this.scope?.signal(),
+    );
   }
 
   on(method: string, callback: EventCallback): () => void {
-    return this.parent.onSession(this.sessionId, method, callback);
+    const remove = this.sessionId
+      ? this.parent.onSession(this.sessionId, method, callback)
+      : this.parent.on(method, callback);
+    return this.scope?.listen(remove) ?? remove;
   }
 
   createChildSession(sessionId: string): CdpChildSession {
-    return this.parent.createChildSession(sessionId);
+    return this.parent.createChildSession(sessionId, this.scope);
   }
 
   get closed(): boolean {
-    return this.parent.closed;
+    return this.parent.closed || this.scope?.signal().aborted === true;
   }
 
   close(): void {
@@ -68,6 +81,7 @@ export class CdpClient {
   private eventHandlers = new Map<string, Set<EventCallback>>();
   private sessionEventHandlers = new Map<string, Map<string, Set<EventCallback>>>();
   private _closed = false;
+  private closeListeners = new Set<() => void>();
   private defaultContexts = new Map<string, Map<string, number>>();
 
   /** Contexts emitted before a page subsystem starts listening remain available for reconnection. */
@@ -75,13 +89,16 @@ export class CdpClient {
     return new Map(this.defaultContexts.get(sessionId));
   }
 
-  private constructor(private readonly socket: CdpConnection) {
+  private constructor(
+    private readonly socket: CdpConnection,
+    private readonly allocateId = () => this.nextId++,
+  ) {
     socket.on('message', data => this.consumeMessage(data));
     socket.on('close', () => this.handleClosed());
     socket.on('error', () => this.handleClosed());
   }
 
-  static fromTransport(transport: CdpTransport): CdpClient {
+  static fromTransport(transport: CdpTransport, allocateId?: () => number): CdpClient {
     const events = new EventEmitter();
     let closed = false;
     let unsubscribe = () => {};
@@ -103,12 +120,11 @@ export class CdpClient {
         if (!closed) {
           closed = true;
           unsubscribe();
-          transport.close();
           events.emit('close');
         }
       },
     };
-    const client = new CdpClient(socket);
+    const client = new CdpClient(socket, allocateId);
     unsubscribe = transport.subscribe(
       message => events.emit('message', Buffer.from(message)),
       () => {
@@ -117,6 +133,7 @@ export class CdpClient {
         events.emit('close');
       },
     );
+    if (closed) unsubscribe();
     return client;
   }
 
@@ -160,17 +177,18 @@ export class CdpClient {
     });
   }
 
-  createChildSession(sessionId: string): CdpChildSession {
-    return new CdpChildSession(this, sessionId);
+  createChildSession(sessionId?: string, scope?: CdpCommandScope): CdpChildSession {
+    return new CdpChildSession(this, sessionId, scope);
   }
 
   sendCommandInSession(
-    sessionId: string,
+    sessionId: string | undefined,
     method: string,
     params?: Record<string, any>,
     timeoutMs = 30000,
+    signal?: AbortSignal,
   ): Promise<any> {
-    return this.sendRequest(method, params, timeoutMs, sessionId);
+    return this.sendRequest(method, params, timeoutMs, sessionId, signal);
   }
 
   onSession(sessionId: string, method: string, callback: EventCallback): () => void {
@@ -180,7 +198,13 @@ export class CdpClient {
     const sessionMap = this.sessionEventHandlers.get(sessionId)!;
     if (!sessionMap.has(method)) sessionMap.set(method, new Set());
     sessionMap.get(method)!.add(callback);
-    return () => sessionMap.get(method)?.delete(callback);
+    return () => {
+      const handlers = sessionMap.get(method);
+      handlers?.delete(callback);
+      if (!handlers?.size) sessionMap.delete(method);
+      if (!sessionMap.size && this.sessionEventHandlers.get(sessionId) === sessionMap)
+        this.sessionEventHandlers.delete(sessionId);
+    };
   }
 
   sendCommand(method: string, params?: Record<string, any>, timeoutMs = 30000): Promise<any> {
@@ -190,15 +214,22 @@ export class CdpClient {
   on(method: string, callback: EventCallback): () => void {
     if (!this.eventHandlers.has(method)) this.eventHandlers.set(method, new Set());
     this.eventHandlers.get(method)!.add(callback);
-    return () => this.eventHandlers.get(method)?.delete(callback);
+    return () => {
+      const handlers = this.eventHandlers.get(method);
+      handlers?.delete(callback);
+      if (!handlers?.size) this.eventHandlers.delete(method);
+    };
   }
 
   close(): void {
     if (this._closed) return;
-    this._closed = true;
     this.socket.terminate();
-    this.defaultContexts.clear();
-    this.rejectPending('CDP connection closed');
+    this.handleClosed();
+  }
+
+  onClosed(listener: () => void): () => void {
+    this.closeListeners.add(listener);
+    return () => this.closeListeners.delete(listener);
   }
 
   get closed(): boolean {
@@ -210,27 +241,46 @@ export class CdpClient {
     params: Record<string, any> | undefined,
     timeoutMs: number,
     sessionId?: string,
+    signal?: AbortSignal,
   ): Promise<any> {
     return new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
       if (this._closed || this.socket.readyState !== WebSocket.OPEN) {
         reject(new Error('CDP client is closed'));
         return;
       }
 
-      const id = this.nextId++;
-      const timer = setTimeout(() => {
+      const id = this.allocateId();
+      const cleanup = () => {
+        clearTimeout(timer);
         this.pending.delete(id);
+        signal?.removeEventListener('abort', abort);
+      };
+      const abort = () => {
+        cleanup();
+        reject(signal?.reason);
+      };
+      const timer = setTimeout(() => {
+        cleanup();
         reject(new Error(`CDP command timeout: ${method}`));
       }, timeoutMs);
-      this.pending.set(id, { resolve, reject, timer, sessionId });
+      this.pending.set(id, {
+        resolve: result => {
+          cleanup();
+          resolve(result);
+        },
+        reject: error => {
+          cleanup();
+          reject(error);
+        },
+      });
+      signal?.addEventListener('abort', abort, { once: true });
       this.socket.send(
         JSON.stringify({ id, method, params: params ?? {}, ...(sessionId ? { sessionId } : {}) }),
         error => {
           if (!error) return;
           const pending = this.pending.get(id);
           if (!pending) return;
-          clearTimeout(pending.timer);
-          this.pending.delete(id);
           pending.reject(error);
         },
       );
@@ -254,8 +304,6 @@ export class CdpClient {
     if (msg.id !== undefined) {
       const pending = this.pending.get(msg.id);
       if (!pending) return;
-      clearTimeout(pending.timer);
-      this.pending.delete(msg.id);
       if (msg.error) {
         pending.reject(new Error(msg.error.message ?? JSON.stringify(msg.error)));
       } else {
@@ -300,13 +348,19 @@ export class CdpClient {
     this._closed = true;
     this.defaultContexts.clear();
     this.rejectPending('CDP connection closed');
+    this.eventHandlers.clear();
+    this.sessionEventHandlers.clear();
+    for (const listener of this.closeListeners) {
+      try {
+        listener();
+      } catch (error) {
+        console.warn('[cdp] Connection cleanup failed', error);
+      }
+    }
+    this.closeListeners.clear();
   }
 
   private rejectPending(message: string): void {
-    for (const [id, pending] of this.pending) {
-      clearTimeout(pending.timer);
-      pending.reject(new Error(message));
-      this.pending.delete(id);
-    }
+    for (const pending of this.pending.values()) pending.reject(new Error(message));
   }
 }

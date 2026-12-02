@@ -16,6 +16,8 @@ npx @mearl/setup --mcp
 
 Select your MCP client and restart it when setup is complete. Supported clients include VSCode Copilot, Claude Code, Cursor, Qoder, Codex, OpenCode, Pi, and DeepSeek Harness.
 
+The configuration wizard explicitly registers Chrome extension access through Native Messaging. The MCP server uses desktop host IPC and can also use a browser attached through desktop CDP. Installing the npm runtime packages leaves extension registration untouched.
+
 ## Verify the connection
 
 Keep the browser running and ask your agent to list browsers and their connection status with Mearl. Your browser should appear as `connected`. If the connection fails, run `mearl check` to diagnose it.

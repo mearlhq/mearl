@@ -2,17 +2,39 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Mearl 的 Native Messaging Host —— 桥接 Chrome 扩展与本地 socket 服务。
+Mearl 的本机宿主提供 CLI、SDK 和 Provider 使用的本机 IPC。独立 CDP 宿主管理浏览器连接和目标发现。扩展通过独立的 Native Messaging 帧协议接入本机宿主。
 
 浏览器扩展通过 `chrome.runtime.connectNative()` 启动本进程。宿主通过扩展或 CDP 与浏览器交互，通过本地 IPC 连接 `@mearl/client` 等调用方：macOS/Linux 使用 Unix socket，Windows 使用命名管道。Cloud Connector 使用同一宿主连接。
 
 ## 动态能力
 
-独立浏览器 Provider 可通过 `@mearl/native-host/external-page-host` 的 `createExternalPageHost` 复用页面操作、设备外壳、根 WebView 与已安装 App 宿主服务。调用方提供已关联目标的扁平 CDP session ID、`CdpTransport` 和控制权检查；模块不发现浏览器、不认领标签页、不启动 Native Messaging。`invoke` 仅执行允许的页面动作。失去控制权时调用 `suspend()`，中止当前宿主授权租约；控制权恢复且检查通过后，下次调用建立新租约。`dispose()` 取消宿主请求并释放连接；需要恢复普通页面时先通过 `invoke` 清除 App 和设备模拟。传输必须在每次发送时执行浏览器原生控制校验。真实授权使用已安装能力的控制器，仍需用户批准。
+进程内调用方通过 `@mearl/native-host/page-runtime` 的 `createPageRuntime({ protocol: 'cdp', transport, targetId, tabId, url, assertControl })` 在已授权的 CDP 页面上执行操作。桌面 CDP 宿主复用同一个页面执行器和 App Profile、JSBridge、采集及清理逻辑。
+
+- 调用方负责建立浏览器连接、选择已授权的目标，并在 `assertControl` 失败时抛出错误。传输层负责在发送时执行浏览器原生授权。同一连接上的多个页面传入同一个 `CdpTransport` 对象。传输需要为连接上其他 CDP 调用者隔离请求 ID。
+- Runtime 为目标创建专用扁平 CDP session，并拒绝同一进程内针对同一浏览器目标的重复 runtime。`invoke(action, data, { signal })` 支持页面动作与本地取消。取消会停止等待以及后续 CDP 发送，已经送达浏览器的命令可能已生效。
+- 权限撤销时调用 `suspend()`，以取消页面动作和宿主 Bridge 请求。控制权恢复后，下次调用会重新校验并建立新租约。`dispose()` 释放 runtime 自己的资源。有权限时清理模拟、必要时重载页面，再 detach 自己的 session。撤权后仅做本地清理。浏览器连接和标签页继续由调用方管理。需要真实授权的 Bridge 能力仍走用户授权流程。
+
+构建后运行 `node scripts/verify-page-runtime.mjs [Chrome可执行文件]`，可用同一个合成 App 和 JSBridge 在 Chrome 上验证进程内入口和桌面 IPC。脚本使用临时 Chrome 配置、本机回环服务器和临时 Unix socket。
 
 宿主提供浏览器控制、设备模拟、插件执行和默认埋点解析。Node 能力包通过声明的 hook 提供处理器，资源、激活与回滚合同见 [Node 能力包](../../docs/node-capabilities.md)。Setup 与网页安装桥共用 [安装宿主](../../docs/preset-installation.md) 的协调流程。
 
+### 从 external-page-host 迁移
+
+`@mearl/native-host/external-page-host` 是已移除的公开子路径。升级后，原有导入会在运行时出现 `ERR_PACKAGE_PATH_NOT_EXPORTED`，TypeScript 构建也将无法解析该路径。使用旧入口构建的 Provider 可继续使用原制品。重新构建或升级其 Native Host 依赖前，先迁移调用方。
+
+- 从 `@mearl/native-host/page-runtime` 导入 `createPageRuntime` 和 `CdpTransport`，传入 `protocol: 'cdp'`。原来显式声明 `ExternalPageHostOptions` 的调用方改用 `CdpPageRuntimeOptions`。删除自行执行的 `Target.attachToTarget` 和传入的 `sessionId`，由 Runtime 为已经授权的 `targetId` 建立专用 session。
+- 同一条浏览器连接上的页面复用同一个 transport。将原来由 `CdpTransport.close()` 执行的连接关闭移到连接所有者的生命周期中，使用 `subscribe` 返回的退订函数移除监听。释放页面 Runtime 时调用 `dispose()`。有权限时它会清理自己安装的模拟，必要时重新加载页面。失去控制时调用 `suspend()`。
+- 如需声明采集能力，将 `EXTERNAL_PAGE_CAPTURE_ACTIONS` 更新为 `CDP_PAGE_CAPTURE_ACTIONS`。
+
 ## 安装与注册
+
+| 接入方式 | 所需安装 |
+| --- | --- |
+| 进程内 CDP | `npm install @mearl/native-host` 后调用 `createPageRuntime`，传入已授权的 CDP 连接。 |
+| 桌面宿主 IPC | CLI、MCP 和客户端 SDK 通过本机 Unix socket 或 Windows 命名管道使用宿主。桌面 CDP 可直接接入调试端点。 |
+| Chrome 扩展 | 通过 Setup 本机安装或更新、MCP 配置向导，或者下方的 `--init` 命令注册 Native Messaging。 |
+
+npm 安装和升级 `@mearl/native-host` 本身不会创建或覆盖扩展注册。现有扩展接入可通过 Setup 更新或显式初始化刷新。
 
 核心构建完成后，可在仓库根目录运行 `node scripts/verify-extension-agent-coordination.mjs`，在临时 HOME 与 socket 目录验证真实 Native Messaging 握手、过期确认拒绝、浏览器配置隔离及关闭后的焦点事件。脚本不连接用户浏览器，结束后清理临时进程与文件。Provider 的原生应用匹配、事件合并与故障关闭另由单元测试覆盖。
 

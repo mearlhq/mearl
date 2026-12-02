@@ -6,12 +6,6 @@
  */
 
 import type { CdpSession } from './cdp-session.js';
-import { releaseControlledIndicator } from './controlled-indicator.js';
-import { clearCdpMockState } from './mock-handlers.js';
-import { clearCdpAppProfile } from './app-profile-handlers.js';
-import { clearCdpDeviceShell } from './device-shell.js';
-import { clearCdpFetchInterceptionState } from './fetch-interceptor.js';
-import { clearCdpNetworkControlState } from './network-control.js';
 import { clearCdpRuleState } from './rule-handlers.js';
 
 export interface CdpReleaseResult {
@@ -26,22 +20,8 @@ export async function releaseCdpControl(session: CdpSession): Promise<CdpRelease
   const affectedTabIds = session.listRegisteredTabIds(targetIds).sort((a, b) => a - b);
   const hadActiveControl = session.hasActiveConnections();
 
-  await Promise.allSettled(
-    pageSessions.map(async pageSession => {
-      const [, deviceShell] = await Promise.allSettled([
-        clearCdpAppProfile(pageSession, false),
-        clearCdpDeviceShell(pageSession),
-        releaseControlledIndicator(pageSession),
-      ]);
-      if (deviceShell.status === 'fulfilled' && deviceShell.value) {
-        await pageSession.client.sendCommand('Page.reload', {}).catch(() => {});
-      }
-    }),
-  );
-  clearCdpMockState();
-  clearCdpNetworkControlState(pageSessions);
+  await session.releasePages();
   clearCdpRuleState(session);
-  clearCdpFetchInterceptionState(pageSessions);
   session.close();
 
   return {

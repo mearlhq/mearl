@@ -74,6 +74,38 @@ function readLauncherMetadata(content: string): NativeHostLauncherMetadata | nul
   return { version: 1, nodePaths: [nodePath], hostPath };
 }
 
+/** Read the extension ID and runtime owner of a registration created by Mearl. */
+export function readNativeHostRegistration(
+  mode: NativeHostIntegrationMode,
+  options: NativeHostDirectoryOptions = {},
+): { extensionId: string; hostPath: string } | undefined {
+  try {
+    const hostDir = resolveNativeHostDirectory(options);
+    const hostName = MEARL_NATIVE_HOST_NAMES[mode];
+    const suffix = (options.platform ?? process.platform) === 'win32' ? 'cmd' : 'sh';
+    const launcher = path.join(hostDir, `${hostName}-launcher.${suffix}`);
+    const manifest = JSON.parse(fs.readFileSync(path.join(hostDir, `${hostName}.json`), 'utf8'));
+    if (
+      manifest.name !== hostName ||
+      manifest.type !== 'stdio' ||
+      manifest.path !== launcher ||
+      !Array.isArray(manifest.allowed_origins) ||
+      manifest.allowed_origins.length !== 1
+    )
+      return undefined;
+    const origin = manifest.allowed_origins[0];
+    const extensionId =
+      typeof origin === 'string'
+        ? /^chrome-extension:\/\/([a-z]{32})\/$/.exec(origin)?.[1]
+        : undefined;
+    if (!extensionId) return undefined;
+    const metadata = readLauncherMetadata(fs.readFileSync(launcher, 'utf8'));
+    if (metadata) return { extensionId, hostPath: metadata.hostPath };
+  } catch {
+    // Missing or unrecognized registrations cannot establish ownership.
+  }
+}
+
 /** Inspect registrations even when Chrome cannot start the native host. Never execute launchers. */
 export function inspectNativeHostInstallation(
   options: NativeHostDirectoryOptions & { hostDir?: string } = {},
@@ -131,7 +163,7 @@ export function inspectNativeHostInstallation(
         details: [
           ...details,
           `Registration: ${manifestPath}`,
-          'Run `mearl-native-host init` with a working Node.js, then reopen the extension. If the runtime package is missing, run `npx @mearl/setup update --local`.',
+          'This registration is for Chrome extension access. Repair it with `mearl-native-host --init` using a working Node.js, then reopen the extension. If the runtime is missing, run `npx @mearl/setup update --local` first.',
         ],
       });
     }

@@ -16,6 +16,8 @@ npx @mearl/setup --mcp
 
 选择你的 MCP 客户端，完成后重启客户端。支持 VSCode Copilot、Claude Code、Cursor、Qoder、Codex、OpenCode、Pi 和 DeepSeek Harness。
 
+配置向导会显式准备 Chrome 扩展的 Native Messaging 接入。MCP 服务仍通过桌面宿主 IPC 访问浏览器，也可使用已接入的桌面 CDP 浏览器。仅安装 npm 运行包时，扩展注册保持原状。
+
 ## 确认连接
 
 保持目标浏览器运行，请 Agent 用 Mearl 列出浏览器及连接状态。目标浏览器应显示为 `connected`。连接异常时，运行 `mearl check` 检查本机连接。

@@ -1,6 +1,6 @@
 {
   "name": "@mearl/native-host",
-  "version": "3.2.0",
+  "version": "3.3.0-beta.0",
   "description": "Native Messaging Host for Mearl — bridges Chrome Extension and local socket server",
   "type": "module",
   "engines": {
@@ -14,9 +14,9 @@
       "default": "./dist/install.js"
     },
     "./runtime": "./dist/index.js",
-    "./external-page-host": {
-      "types": "./dist/external-page-host.d.ts",
-      "import": "./dist/external-page-host.js"
+    "./page-runtime": {
+      "types": "./dist/page-runtime.d.ts",
+      "import": "./dist/page-runtime.js"
     },
     "./capabilities": {
       "types": "./dist/node-capabilities.d.ts",
@@ -32,7 +32,7 @@
     "dist/install.js",
     "dist/install.d.ts",
     "dist/node-capabilities.js",
-    "dist/external-page-host.js",
+    "dist/page-runtime.js",
     "dist/**/*.d.ts",
     "dist/THIRD_PARTY_NOTICES.txt"
   ],
@@ -40,8 +40,7 @@
     "build": "rm -rf dist/ && node build.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "prepublishOnly": "pnpm build",
-    "postinstall": "node dist/index.js --init || true"
+    "prepublishOnly": "pnpm build"
   },
   "keywords": [
     "mearl",
