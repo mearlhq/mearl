@@ -1,7 +1,9 @@
 import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
+import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
 import {
+  DAEMON_HOME,
   claimRecord,
   ensureDir,
   hashKey,
@@ -34,7 +36,6 @@ import { assertProviderProtocolVersion, isProviderControlSessionModes } from './
 export const INSTALLED_PROVIDERS_SUBDIR = 'providers/installed';
 export const LIVE_PROVIDERS_SUBDIR = 'providers/live';
 export const STARTING_PROVIDERS_SUBDIR = 'providers/starting';
-export const PROVIDER_SOCKETS_SUBDIR = 'providers/sockets';
 export const PROVIDER_DATA_SUBDIR = 'providers/data';
 export const BROWSERS_SUBDIR = 'browsers';
 export const PROVIDER_START_TOKEN_ENV = 'MEARL_PROVIDER_START_TOKEN';
@@ -115,7 +116,8 @@ export function providerBrowserKey(providerId: string, browserId: string): strin
 export function providerSocketPath(providerId: string): string {
   const suffix = hashKey(providerId);
   if (process.platform === 'win32') return `\\\\.\\pipe\\mearl-provider-${suffix}`;
-  return join(keyedDir(PROVIDER_SOCKETS_SUBDIR), `${suffix}.sock`);
+  // Provider records can live on a shared home mount that cannot bind a Unix socket.
+  return join(tmpdir(), `mearl-p-${hashKey(DAEMON_HOME)}`, `${suffix}.sock`);
 }
 
 /** Persistent private data directory owned by one installed provider. */

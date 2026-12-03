@@ -1,6 +1,6 @@
 import net from 'node:net';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, rmSync } from 'node:fs';
+import { chmodSync, lstatSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { ensureDir } from '@mearl/daemon-core';
 import { isProviderAction } from './actions.js';
@@ -340,8 +340,23 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
         if (competing) {
           throw new Error(`Provider ${providerId} is already running (pid ${competing.pid})`);
         }
+        if (process.platform !== 'win32') {
+          const directory = dirname(socketPath);
+          ensureDir(directory);
+          if (!options.socketPath) {
+            const info = lstatSync(directory);
+            if (
+              !info.isDirectory() ||
+              info.uid !== process.getuid?.() ||
+              (info.mode & 0o077) !== 0
+            ) {
+              throw new Error(
+                `Provider socket directory must be a private directory owned by this user: ${directory}`,
+              );
+            }
+          }
+        }
         removeStaleProviderSocket(providerId, socketPath);
-        if (process.platform !== 'win32') ensureDir(dirname(socketPath));
         server = net.createServer(handleConnection);
         await new Promise<void>((resolve, reject) => {
           server!.once('error', reject);
@@ -363,7 +378,6 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
           await new Promise<void>(resolve => active.close(() => resolve()));
         }
         unpublishLiveProvider(providerId);
-        if (process.platform !== 'win32') rmSync(socketPath, { force: true });
         releaseProviderStart(providerId, startToken);
         activeProviderIds.delete(providerId);
         state = 'idle';
@@ -398,7 +412,6 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
         unpublishProviderBrowsers(browserIds);
         browserIds.clear();
         browsers = [];
-        if (process.platform !== 'win32') rmSync(socketPath, { force: true });
         unpublishLiveProvider(descriptor.providerId);
       })().finally(() => {
         activeProviderIds.delete(descriptor.providerId);

@@ -1,7 +1,7 @@
 import net from 'node:net';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   MEARL_PROVIDER_PROTOCOL_VERSION,
@@ -98,6 +98,29 @@ function fixtureDefinition(
 }
 
 describe('@mearl/provider', () => {
+  it.skipIf(process.platform === 'win32')(
+    'listens on a private socket in the local runtime directory',
+    async () => {
+      const server = createProviderServer({ definition: fixtureDefinition(uniqueId('socket')) });
+      activeServers.push(server);
+      const directory = dirname(server.socketPath);
+      expect(dirname(directory)).toBe(tmpdir());
+
+      await server.start();
+      expect(statSync(directory).mode & 0o777).toBe(0o700);
+      expect(statSync(server.socketPath).isSocket()).toBe(true);
+      await expect(
+        request(server.socketPath, {
+          id: 'probe',
+          action: 'browser_launch',
+          data: { code: 'fixture' },
+        }),
+      ).resolves.toMatchObject({ success: true });
+      await server.stop();
+      expect(existsSync(server.socketPath)).toBe(false);
+    },
+  );
+
   it('validates external lifecycle support and retention before calling the Provider', async () => {
     const browser = {
       browserId: 'space',
