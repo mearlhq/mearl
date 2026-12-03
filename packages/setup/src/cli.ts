@@ -23,6 +23,8 @@ import {
 } from './provider.js';
 import { runPresetCommand } from './preset.js';
 import { prepareSetupPreset } from './setupPreset.js';
+import { OFFICIAL_NPM_REGISTRY } from './npmRegistry.js';
+import type { SetupSkillPolicy } from './skills.js';
 
 import { SETUP_VERSION, SETUP_COMMAND } from './setupVersion.js';
 export { SETUP_VERSION } from './setupVersion.js';
@@ -54,6 +56,11 @@ interface ParsedArgs {
 }
 
 export interface SetupCliDependencies {
+  distribution?: SetupSkillPolicy & {
+    env: NodeJS.ProcessEnv;
+    defaultPresetSource?: string;
+    registryOverride?: string;
+  };
   installProfile?: typeof installProfile;
   preparePreset?: typeof prepareSetupPreset;
   runPreset?: typeof runPresetCommand;
@@ -67,6 +74,18 @@ export interface SetupCliDependencies {
   runLifecycle?: typeof runMearlLifecycle;
   uninstallProvider?: typeof uninstallProviderPackage;
   updateProvider?: typeof updateProviderPackage;
+}
+
+function explicitRegistry(distribution: SetupCliDependencies['distribution']): string | undefined {
+  if (distribution) return distribution.registryOverride;
+  const registry =
+    process.env.MEARL_SETUP_REGISTRY ??
+    process.env.npm_config_registry ??
+    process.env.NPM_CONFIG_REGISTRY;
+  return !process.env.MEARL_SETUP_REGISTRY &&
+    (registry === OFFICIAL_NPM_REGISTRY || registry === OFFICIAL_NPM_REGISTRY.slice(0, -1))
+    ? undefined
+    : registry;
 }
 
 interface LifecycleCommandOptions {
@@ -405,8 +424,24 @@ async function runSetupLifecycle(
           },
         };
   const lifecycle = dependencies.runLifecycle ?? runMearlLifecycle;
-  const defaultPresetSource = process.env.MEARL_SETUP_DEFAULT_PRESET;
-  const configured = defaultPresetSource ? { ...options, defaultPresetSource } : options;
+  const distribution = dependencies.distribution;
+  const defaultPresetSource =
+    distribution?.defaultPresetSource ?? process.env.MEARL_SETUP_DEFAULT_PRESET;
+  const registry = explicitRegistry(distribution);
+  const configured = {
+    ...options,
+    ...(defaultPresetSource ? { defaultPresetSource } : {}),
+    ...(registry ? { registry } : {}),
+    ...(distribution
+      ? {
+          env: distribution.env,
+          skillPolicy: {
+            skillBackend: distribution.skillBackend,
+            skillSource: distribution.skillSource,
+          },
+        }
+      : {}),
+  };
   const ok = callback ? await lifecycle(configured, callback) : await lifecycle(configured);
   if (!ok) return 1;
   if (!preset) {
@@ -524,7 +559,16 @@ export async function main(
   if (parsed.operation === 'plugin') {
     try {
       if (parsed.pluginInstallArgs) {
-        return await (dependencies.installPlugins ?? installPlugins)(parsed.pluginInstallArgs);
+        const install = dependencies.installPlugins ?? installPlugins;
+        const distribution = dependencies.distribution;
+        const registry = explicitRegistry(distribution);
+        return distribution || registry
+          ? await install(parsed.pluginInstallArgs, undefined, {
+              env: distribution?.env,
+              skillBackend: distribution?.skillBackend,
+              registry,
+            })
+          : await install(parsed.pluginInstallArgs);
       }
       if (parsed.pluginEnsureName) {
         const result = await (dependencies.ensureOfficialPlugin ?? ensureOfficialPlugin)(
@@ -538,9 +582,14 @@ export async function main(
         return 0;
       }
       if (parsed.pluginUninstallName) {
-        const result = await (dependencies.uninstallPlugin ?? uninstallPlugin)(
-          parsed.pluginUninstallName,
-        );
+        const uninstall = dependencies.uninstallPlugin ?? uninstallPlugin;
+        const distribution = dependencies.distribution;
+        const result = distribution
+          ? await uninstall(parsed.pluginUninstallName, undefined, {
+              env: distribution.env,
+              skillBackend: distribution.skillBackend,
+            })
+          : await uninstall(parsed.pluginUninstallName);
         if (!result.removed) {
           console.error(`Plugin ${parsed.pluginUninstallName} is not registered.`);
         } else if (result.skillName) {
@@ -576,12 +625,18 @@ export async function main(
   if (parsed.operation === 'provider') {
     try {
       const target = parsed.providerTarget!;
-      const result =
+      const operation =
         parsed.providerCommand === 'install'
-          ? await (dependencies.installProvider ?? installProviderPackage)(target)
+          ? (dependencies.installProvider ?? installProviderPackage)
           : parsed.providerCommand === 'update'
-            ? await (dependencies.updateProvider ?? updateProviderPackage)(target)
-            : await (dependencies.uninstallProvider ?? uninstallProviderPackage)(target);
+            ? (dependencies.updateProvider ?? updateProviderPackage)
+            : (dependencies.uninstallProvider ?? uninstallProviderPackage);
+      const distribution = dependencies.distribution;
+      const registry = explicitRegistry(distribution);
+      const result =
+        parsed.providerCommand !== 'uninstall' && (distribution || registry)
+          ? await operation(target, { env: distribution?.env, registry })
+          : await operation(target);
       const verb =
         parsed.providerCommand === 'uninstall'
           ? 'uninstalled'

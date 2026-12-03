@@ -4,15 +4,19 @@ import { clsx } from 'clsx';
 import { Link2 } from 'lucide-react';
 import { BROWSER_REQUEST_UI_CHANGED } from '../../../shared/browserRequestUi';
 import type { InstallationOpening } from '../../../shared/installation';
-import { PRESET_MANAGEMENT_ACTION, type InstalledPreset } from '../../../shared/presetAutoUpdate';
+import {
+  PRESET_MANAGEMENT_ACTION,
+  type InstalledPreset,
+  type PresetAutoUpdateResult,
+} from '../../../shared/presetAutoUpdate';
 import { t } from '../../panel/utils/i18n';
 import { showToast } from '../../panel/utils/toast';
 import { Installation } from '../../installation/Installation';
 import { Button } from './Button';
 
 async function request<T>(
-  operation: 'status' | 'install-available' | 'install',
-  options?: { inline: true; presetId?: string; source?: string },
+  operation: 'status' | 'install-available' | 'install' | 'update',
+  options?: { inline?: true; presetId?: string; source?: string },
 ): Promise<T> {
   const response = await chrome.runtime.sendMessage({
     action: PRESET_MANAGEMENT_ACTION,
@@ -128,6 +132,49 @@ export function InstalledPresets() {
     }
   }
 
+  async function updatePreset(presetId: string, source: string, trigger: HTMLButtonElement) {
+    setOpening(true);
+    try {
+      const result = await request<PresetAutoUpdateResult>('update', { presetId, source });
+      if (result.status === 'permission-required') {
+        showToast(t('presetManagementUpdatePermission'), 'info', 5000, {
+          label: t('presetInstallAllow'),
+          onClick: () => {
+            void openInstall(trigger, { source });
+          },
+        });
+      } else if (result.status === 'waiting-native') {
+        showToast(t('presetInstallNativeSync'), 'info');
+      } else if (result.error === 'INSTALLATION_SYNC_PENDING') {
+        showToast(t('presetInstallLocalIncomplete'), 'info', 5000, {
+          label: t('presetInstallLocalRetry'),
+          onClick: () => {
+            void openInstall(trigger, { source });
+          },
+        });
+      } else if (result.status === 'updated' || result.status === 'current') {
+        showToast(
+          t(result.status === 'updated' ? 'presetManagementUpdated' : 'presetManagementCurrent'),
+          'success',
+        );
+        void request<InstalledPreset[]>('status')
+          .then(result => {
+            if (Array.isArray(result)) {
+              setPresets(result);
+              setStatusFailed(false);
+            }
+          })
+          .catch(() => {});
+      } else {
+        showToast(t('presetManagementUpdateFailed'), 'error');
+      }
+    } catch {
+      showToast(t('presetManagementUpdateFailed'), 'error');
+    } finally {
+      setOpening(false);
+    }
+  }
+
   const currentPreset = presets?.[0];
   const installedSource = currentPreset?.source;
   const source = sourceDraft ?? (installedSource?.startsWith('https://') ? installedSource : '');
@@ -210,7 +257,10 @@ export function InstalledPresets() {
                 onSubmit={event => {
                   event.preventDefault();
                   const trigger = event.currentTarget.querySelector<HTMLButtonElement>('button');
-                  if (trigger && !opening && canSubmit)
+                  if (!trigger || opening || !canSubmit) return;
+                  if (currentPreset && sourceUrl && sourceUrl === installedSource) {
+                    void updatePreset(currentPreset.id, sourceUrl, trigger);
+                  } else {
                     void openInstall(
                       trigger,
                       sourceUrl
@@ -219,6 +269,7 @@ export function InstalledPresets() {
                           ? { presetId: currentPreset.id }
                           : {},
                     );
+                  }
                 }}
               >
                 <div className="relative flex min-w-0 flex-1">
@@ -239,7 +290,7 @@ export function InstalledPresets() {
                 </div>
                 <Button
                   type="submit"
-                  className="min-w-16 shrink-0"
+                  className="min-w-16 shrink-0 aria-busy:disabled:opacity-100"
                   disabled={opening || !canSubmit}
                   loading={opening}
                 >

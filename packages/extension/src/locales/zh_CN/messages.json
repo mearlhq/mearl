@@ -3520,5 +3520,17 @@
   },
   "presetManagementUpdate": {
     "message": "更新"
+  },
+  "presetManagementUpdated": {
+    "message": "Preset 已更新"
+  },
+  "presetManagementCurrent": {
+    "message": "当前已是最新版本"
+  },
+  "presetManagementUpdateFailed": {
+    "message": "更新 Preset 失败，请重试"
+  },
+  "presetManagementUpdatePermission": {
+    "message": "更新 Preset 需要站点授权"
   }
 }

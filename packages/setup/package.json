@@ -6,6 +6,10 @@
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "exports": {
+    "./cli": {
+      "types": "./dist/cli.d.ts",
+      "import": "./dist/cli.js"
+    },
     "./npm-registry": {
       "types": "./dist/npmRegistry.d.ts",
       "import": "./dist/npmRegistry.js"

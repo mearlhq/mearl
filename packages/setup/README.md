@@ -58,11 +58,11 @@ npx @mearl/setup profile install https://example.com/profiles/bundle.json
 一个命令安装 skill 并注册它的 CLI、SDK 和 MCP 能力：
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --github --skill browser-tab-manager
+npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager
 mearl tabs summary
 ```
 
-指定 `--skill <名称>` 时，安装器自动采用当前 Skills 管理器的默认选项。需要指定 Agent 时可传 `--agent <标识>`，需要交互选择时可省略 `--skill`。安装使用全局共享目录。默认由 `npx` 按当前 Node.js 版本解析 `skills`。公共 CLI 的默认 symlink 和复制模式都可注册；复制模式通过 list --global --json 确认本次成功结果对应的 canonical path，不猜测目录，也不扫描其他 Skills。自定义 CLI 可通过 MEARL_SKILLS_PATH 指定。参数不接受截断后置选项的 -- 分隔符。
+指定 `--skill <名称>` 时，安装器自动采用公开 setup 所用 Skills 工具的默认选项。需要指定 Agent 时可传 `--agent <标识>`，需要交互选择时可省略 `--skill`。安装使用全局共享目录。公开入口用 `npx` 解析 `skills`，仓库简写默认走 GitHub。可传完整仓库 URL 指定来源，或用 `npx --registry=<地址> @mearl/setup` 为本次安装指定 npm 源。公共 CLI 的默认 symlink 和复制模式都可注册；复制模式通过 list --global --json 确认本次成功结果对应的 canonical path，不猜测目录，也不扫描其他 Skills。自定义 CLI 可通过 MEARL_SKILLS_PATH 指定。参数不接受截断后置选项的 -- 分隔符。
 
 安装宿主提供的本地插件目录决定哪些组件由 Preset 管理。install/update 维护目录中的托管注册，保留用户自行注册的插件。卸载最后一个依赖环境时移除托管插件与 Mearl Skill；其他环境需要时保留。配置准备、宿主同步和实际安装状态共用 [安装合同](../../docs/preset-installation.md)。
 
@@ -122,14 +122,14 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
-安装参数接受包名、版本或 dist-tag；更新和卸载可使用 providerId 或完整包名。核心 @mearl 包固定使用公共 npm registry；其余 scope 沿用调用方的包管理器配置。安装沿用启动 setup 的包管理器，
+安装参数接受包名、版本或 dist-tag；更新和卸载可使用 providerId 或完整包名。核心 @mearl 包默认使用公共 npm registry；其余 scope 沿用调用方的包管理器配置。安装沿用启动 setup 的包管理器，
 更新和卸载沿用当前 Provider 的原包管理器。Provider 登记只保存
 经过校验的包名、安装目录和包内入口；不接受包自行注入启动命令、参数、工作目录或环境变量。
 卸载仅在包管理器成功移除包后清除登记，以便失败时可以重试。
 
 ## 行为
 
-- Mearl 自有 npm 包的安装和更新固定使用 `https://registry.npmjs.org/`，与最新版本查询使用同一来源；第三方包沿用当前包管理器的源配置。
+- Mearl 自有 npm 包的安装和更新默认使用 `https://registry.npmjs.org/`，与最新版本查询使用同一来源；第三方包沿用当前包管理器的源配置。
 - `install` 可以省略；直接执行 `npx @mearl/setup` 等同于 `npx @mearl/setup install`。
   以选项开头时也默认安装，例如 `npx @mearl/setup --cloud --yes`。
 - `install` 未指定环境时默认 `--local`。

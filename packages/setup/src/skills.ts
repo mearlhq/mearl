@@ -6,6 +6,7 @@ import { inspectGlobalSkill, readTrackedSkillSources } from './skillSources.js';
 import type { PluginCatalogSelection } from '@mearl/client/plugin';
 import type { ResolvedComponent } from '@mearl/preset';
 import { PresetInstallationStore } from './presetStore.js';
+import { OFFICIAL_NPM_REGISTRY } from './npmRegistry.js';
 import {
   findExecutable,
   isExecutable,
@@ -30,6 +31,21 @@ export interface ResolveSkillsOptions {
   existsSync?: (filePath: string) => boolean;
   platform?: NodeJS.Platform;
   processExecPath?: string;
+}
+
+export interface SetupSkillBackend {
+  id: string;
+  cli: SkillsCli['run'];
+  normalizeSource?: (source: string, sourceType?: string) => string;
+  readSources?: typeof readTrackedSkillSources;
+}
+
+export interface SetupSkillPolicy {
+  skillBackend?: (host: {
+    env: Readonly<NodeJS.ProcessEnv>;
+    runCommand: CommandRunner;
+  }) => SetupSkillBackend;
+  skillSource?: string;
 }
 
 export function stripAnsi(value: string): string {
@@ -73,7 +89,16 @@ export function resolveSkillsInvocation(
   return {
     command: npx,
     argsPrefix: ['-y', `--package=${SKILLS_CLI_PACKAGE}`, '--', 'skills'],
-    env: npmExecEnvironment(prependNodePath(prependCommandPath(npx, env), processExecPath)),
+    env: npmExecEnvironment(
+      prependNodePath(
+        prependCommandPath(npx, {
+          ...env,
+          npm_config_registry:
+            env.npm_config_registry ?? env.NPM_CONFIG_REGISTRY ?? OFFICIAL_NPM_REGISTRY,
+        }),
+        processExecPath,
+      ),
+    ),
   };
 }
 
@@ -90,14 +115,24 @@ export interface SkillsCli {
 
 /** Only the selected manager module is needed; browser and Provider factories stay in their hosts. */
 export async function captureSkillsCli(
-  options: ResolveSkillsOptions & { runCommand?: CommandRunner } = {},
+  options: ResolveSkillsOptions &
+    SetupSkillPolicy & {
+      runCommand?: CommandRunner;
+      selection?: 'entry' | 'mearl';
+    } = {},
 ): Promise<SkillsCli | undefined> {
   const env = options.env ?? process.env;
   const runner = options.runCommand ?? runCommand;
+  if (options.selection === 'entry') return entrySkillsCli(options, runner, env);
   const directory = env.MEARL_CAPABILITY_DIR || path.join(homedir(), '.mearl', 'capabilities');
   const current = await new PresetInstallationStore({ directory }).current({
     verifyResources: false,
   });
+  const managedSkills = Object.fromEntries(
+    Object.entries(current.preset?.skills ?? {}).filter(([, entry]) => entry.enabled !== false),
+  );
+  if (options.selection === 'mearl' && !managedSkills.mearl)
+    return entrySkillsCli(options, runner, env);
   const registry = new NodeCapabilityRegistry(
     { env: Object.freeze({ ...env }), runCommand: runner },
     directory,
@@ -114,9 +149,6 @@ export async function captureSkillsCli(
   const selection = current.rawHash
     ? { path: path.resolve(directory, 'active-node.json'), sha256: current.rawHash }
     : undefined;
-  const managedSkills = Object.fromEntries(
-    Object.entries(current.preset?.skills ?? {}).filter(([, entry]) => entry.enabled !== false),
-  );
   const backend = registry.get<
     () =>
       | {
@@ -180,6 +212,36 @@ export async function captureSkillsCli(
   };
 }
 
+function entrySkillsCli(
+  options: ResolveSkillsOptions & SetupSkillPolicy,
+  runner: CommandRunner,
+  env: NodeJS.ProcessEnv,
+): SkillsCli | undefined {
+  const backend = options.skillBackend?.({ env, runCommand: runner });
+  const readSources: typeof readTrackedSkillSources = (scope, cwd, settings) =>
+    readTrackedSkillSources(scope, cwd, { ...settings, env });
+  const invocation = backend ? undefined : resolveSkillsInvocation(options);
+  if (!backend && !invocation) return;
+  return {
+    id: backend?.id ?? SKILLS_CLI_PACKAGE,
+    managedSkills: {},
+    inspectGlobal: (source, name, version, inspection) =>
+      inspectGlobalSkill(source, name, version, {
+        ...inspection,
+        externalManager: backend !== undefined,
+        normalizeSource: backend?.normalizeSource,
+        readSources: backend?.readSources ?? readSources,
+      }),
+    run: backend
+      ? (args, settings) => backend.cli(args, settings)
+      : (args, settings) =>
+          runner(invocation!.command, [...invocation!.argsPrefix, ...args], {
+            ...settings,
+            env: invocation!.env,
+          }),
+  };
+}
+
 export interface InstalledSkill {
   name: string;
   path: string;
@@ -220,17 +282,18 @@ export type MearlSkillOperation = 'install' | 'update' | 'uninstall';
 
 export async function runGlobalMearlSkillOperation(
   operation: MearlSkillOperation,
-  options: ResolveSkillsOptions & {
-    runCommand?: CommandRunner;
-    yes?: boolean;
-    writeLine?: (line: string) => void;
-  } = {},
+  options: ResolveSkillsOptions &
+    SetupSkillPolicy & {
+      runCommand?: CommandRunner;
+      yes?: boolean;
+      writeLine?: (line: string) => void;
+    } = {},
 ): Promise<boolean> {
   const runner = options.runCommand ?? runCommand;
   const writeLine = options.writeLine ?? (line => console.error(line));
   let cli: SkillsCli | undefined;
   try {
-    cli = await captureSkillsCli({ ...options, runCommand: runner });
+    cli = await captureSkillsCli({ ...options, runCommand: runner, selection: 'mearl' });
   } catch (error) {
     writeLine(`Skill: ${error instanceof Error ? error.message : String(error)}`);
     return false;
@@ -284,7 +347,14 @@ export async function runGlobalMearlSkillOperation(
       return null;
     }
   };
-  const installArgs = ['add', MEARL_SKILL_SOURCE, '--skill', 'mearl', '--global', '--yes'];
+  const installArgs = [
+    'add',
+    options.skillSource ?? MEARL_SKILL_SOURCE,
+    '--skill',
+    'mearl',
+    '--global',
+    '--yes',
+  ];
   if (operation === 'install') {
     writeLine('Installing the Mearl Skill...');
     const installed = await run(installArgs, options.yes === true);

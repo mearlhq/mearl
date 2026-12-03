@@ -1138,7 +1138,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         await chrome.storage.session.remove(key);
       }
     },
-    async autoUpdate(): Promise<PresetAutoUpdateResult> {
+    async autoUpdate(expected?: { id: string; source: string }): Promise<PresetAutoUpdateResult> {
       if (running.size) return { status: 'skipped' };
       const accepted = await registry().captureInstallationSelection();
       const browser = await registry().installationStatus();
@@ -1146,8 +1146,22 @@ export function createInstallationService(dependencies: InstallationDependencies
       const id = browser.presetId ?? (native?.selection ? native.id : undefined);
       const source = browser.presetSource ?? (native?.selection ? native.source : undefined);
       if (!id || !source) return { status: 'skipped' };
-      const config = await configuration();
-      const preset = trustedInstallationPreset(config, id, source);
+      if (expected && (expected.id !== id || expected.source !== source))
+        return { status: 'skipped' };
+      const config = expected ? undefined : await configuration();
+      let preset = config && trustedInstallationPreset(config, id, source);
+      if (expected) {
+        try {
+          preset = (await loadManualPreset(source)).presets?.[id];
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            error.message.startsWith('INSTALLATION_MANIFEST_PERMISSION_REQUIRED')
+          )
+            return { status: 'permission-required', id, source };
+          throw error;
+        }
+      }
       if (!preset) return { status: 'untrusted', id, source };
       const attached = native?.selection != null && native.id === id && native.source === source;
       if (
@@ -1168,6 +1182,7 @@ export function createInstallationService(dependencies: InstallationDependencies
           (await presetPermissionPromptActive(browser.installationRevision))
         )
           return { status: 'permission-required', id, source, origins };
+        if (!config) return { status: 'permission-required', id, source, origins };
         const notice = JSON.stringify({ id, source, origins });
         const key = 'presetAutoUpdatePermissionNotice';
         if ((await chrome.storage.local.get(key))[key] !== notice) {
@@ -1180,7 +1195,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         id: crypto.randomUUID(),
         presetId: id,
         preset,
-        configuration: JSON.stringify(config),
+        ...(config ? { configuration: JSON.stringify(config) } : { manualSource: true }),
         expires: now() + SESSION_LIFETIME,
         selection: accepted,
         automatic: true,

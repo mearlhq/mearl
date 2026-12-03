@@ -51,7 +51,7 @@ Select a card title for instructions. To install a Skill, use the ID at the bott
 Use Mearl setup to install a Skill and register its plugin. This example installs Format Converter:
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --github --skill format-converter --yes
+npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
 ```
 
 The Toolbox and Node plugins require compatible local Mearl components. Image compression uploads images to TinyPNG. You can pin a Skill version by specifying a release tag in the installation source.
@@ -61,7 +61,7 @@ The Toolbox and Node plugins require compatible local Mearl components. Image co
 Open the terminal page in a connected browser. After installation, use `mearl tab_list` to find the tab ID, then discover terminal panes on the page and in iframes.
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --github --skill web-terminal --yes
+npx @mearl/setup plugin install mearlhq/mearl --skill web-terminal --yes
 mearl tab_list
 mearl terminal discover 12345
 ```

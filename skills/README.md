@@ -51,7 +51,7 @@
 用 Mearl setup 安装 Skill 并注册插件，例如安装格式转换：
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --github --skill format-converter --yes
+npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
 ```
 
 工具箱和 Node 插件需要兼容的 Mearl 本地组件。图片压缩会把图片上传到 TinyPNG。安装来源可指定发行标签，以固定 Skill 版本。
@@ -61,7 +61,7 @@ npx @mearl/setup plugin install mearlhq/mearl --github --skill format-converter 
 在已连接的浏览器里打开终端页面。安装后，用 `mearl tab_list` 找到标签页 ID，再发现页面及 iframe 中的终端面板。
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --github --skill web-terminal --yes
+npx @mearl/setup plugin install mearlhq/mearl --skill web-terminal --yes
 mearl tab_list
 mearl terminal discover 12345
 ```

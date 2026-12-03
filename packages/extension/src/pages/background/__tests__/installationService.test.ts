@@ -1409,6 +1409,7 @@ describe('trusted automatic preset updates', () => {
       }),
     } as any;
   });
+  afterEach(() => vi.unstubAllGlobals());
   const installed = () => {
     selection.activeRevision = 'a'.repeat(64);
     status = {
@@ -1453,6 +1454,49 @@ describe('trusted automatic preset updates', () => {
     installed();
     status.presetSource = 'https://other.example.test/presets/team.json';
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'untrusted' });
+    expect(f.install).not.toHaveBeenCalled();
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+  it('only updates the saved source on behalf of a settings button', async () => {
+    installed();
+    const f = make();
+    const { source } = config.presets!.team;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json({ schemaVersion: 1, id: 'team', version: '1.0.1' })),
+    );
+    expect(
+      await f.service.autoUpdate({ id: 'team', source: 'https://other.example.test/team.json' }),
+    ).toEqual({ status: 'skipped' });
+    expect(f.install).not.toHaveBeenCalled();
+    expect(await f.service.autoUpdate({ id: 'team', source })).toMatchObject({ status: 'current' });
+    expect(f.install).toHaveBeenCalledOnce();
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+  });
+  it('reports additional manifest permissions for a settings update without opening a tab', async () => {
+    installed();
+    const f = make();
+    const { source } = config.presets!.team;
+    const newOrigin = 'https://new.example.org/*';
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          schemaVersion: 1,
+          id: 'team',
+          version: '1.0.1',
+          permissions: { origins: [newOrigin] },
+        }),
+      ),
+    );
+    vi.mocked(chrome.permissions.contains).mockImplementation(
+      async ({ origins }) => !origins?.includes(newOrigin),
+    );
+
+    expect(await f.service.autoUpdate({ id: 'team', source })).toMatchObject({
+      status: 'permission-required',
+      origins: [newOrigin],
+    });
     expect(f.install).not.toHaveBeenCalled();
     expect(chrome.tabs.create).not.toHaveBeenCalled();
   });

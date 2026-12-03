@@ -16,7 +16,10 @@ const require = createRequire(import.meta.url);
 export const PLUGIN_RUNTIME_VERSION: string = require('../package.json').version;
 
 /** 插件使用当前 setup 同版本的运行时；已安装的更高版本保持不动。 */
-export async function ensurePluginRuntime(runner: CommandRunner = runCommand): Promise<void> {
+export async function ensurePluginRuntime(
+  runner: CommandRunner = runCommand,
+  registry?: string,
+): Promise<void> {
   for (const [packageName, bin] of [
     ['@mearl/client', 'mearl'],
     ['@mearl/native-host', 'mearl-native-host'],
@@ -63,7 +66,7 @@ export async function ensurePluginRuntime(runner: CommandRunner = runCommand): P
       const result = await runner(command.command, command.args, {
         env: prependCommandPath(
           command.command,
-          packageRegistryEnvironment(packageName, process.env),
+          packageRegistryEnvironment(packageName, process.env, registry),
         ),
       });
       if (result.code !== 0)

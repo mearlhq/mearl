@@ -28,11 +28,14 @@ import {
 import { preserveSkillDisabled } from './skillSources.js';
 import { claimPresetInstallation } from './presetInstallationLease.js';
 import { ensurePluginRuntime } from './pluginRuntime.js';
+import { packageRegistryEnvironment } from './npmRegistry.js';
 import {
   captureSkillsCli,
   parseInstalledSkills,
+  SKILLS_CLI_PACKAGE,
   stripAnsi,
   type InstalledSkill,
+  type SetupSkillPolicy,
 } from './skills.js';
 import { runCommand, withOwnedCommands, type CommandRunner } from '@mearl/daemon-core';
 
@@ -209,15 +212,19 @@ function projectSkill(entry: string, managedBy?: string): SkillLocation | undefi
 export async function uninstallPlugin(
   name: string,
   runner: CommandRunner = runCommand,
-  options: { preserveRegistrationsOutsideManager?: string; env?: NodeJS.ProcessEnv } = {},
+  options: {
+    preserveRegistrationsOutsideManager?: string;
+    env?: NodeJS.ProcessEnv;
+    skillBackend?: SetupSkillPolicy['skillBackend'];
+  } = {},
 ): Promise<PluginUninstallResult> {
   assertPluginName(name);
   const entry = findPluginEntry(name);
   if (!entry) return { removed: false, unregisteredNames: [] };
 
   const entryMissing = !existsSync(entry);
-  const managedSkill =
-    projectSkill(entry, findPluginRegistration(name)?.managedBy) ?? globalSkill(entry);
+  const managedBy = findPluginRegistration(name)?.managedBy;
+  const managedSkill = projectSkill(entry, managedBy) ?? globalSkill(entry);
   if (!managedSkill) {
     unregisterPlugin(name);
     return {
@@ -249,8 +256,22 @@ export async function uninstallPlugin(
     unregisterPlugin(name);
     return { removed: true, unregisteredNames: [name] };
   }
-  const cli = await captureSkillsCli({ env: options.env, runCommand: runner });
+  const cliOptions = { env: options.env, runCommand: runner };
+  const entryCli =
+    managedBy === OFFICIAL_PLUGIN_MANAGER
+      ? undefined
+      : await captureSkillsCli({
+          ...cliOptions,
+          selection: 'entry',
+          ...(managedBy ? { skillBackend: options.skillBackend } : {}),
+        });
+  const cli =
+    !managedBy || entryCli?.id === managedBy ? entryCli : await captureSkillsCli(cliOptions);
   if (!cli) throw new Error('未找到 skills 或 npx，插件注册已保留。');
+  if (managedBy && managedBy !== OFFICIAL_PLUGIN_MANAGER && cli.id !== managedBy)
+    throw new Error(
+      `此插件由 ${managedBy} 安装，请使用对应的 setup 入口或 Preset 卸载。插件注册已保留。`,
+    );
   let placeholderCreated = false;
   if (!existsSync(skillDirectory)) {
     mkdirSync(dirname(skillDirectory), { recursive: true, mode: 0o700 });
@@ -355,12 +376,23 @@ export async function installPlugins(
     expectedSkill?: string;
     expectedPluginName?: string;
     confirm?: () => void | Promise<void>;
+    skillBackend?: SetupSkillPolicy['skillBackend'];
+    usePresetManager?: boolean;
+    registry?: string;
   } = {},
 ): Promise<number> {
   if (args.includes('--')) {
     throw new Error('plugin install 不支持 -- 参数分隔符，以确保全局安装选项生效。');
   }
-  const cli = await captureSkillsCli({ env: options.env, runCommand: runner });
+  const cli = await captureSkillsCli({
+    env: options.registry
+      ? packageRegistryEnvironment(SKILLS_CLI_PACKAGE, options.env ?? process.env, options.registry)
+      : options.env,
+    runCommand: runner,
+    skillBackend: options.skillBackend,
+    selection:
+      options.selection || options.expectedSkill || options.usePresetManager ? undefined : 'entry',
+  });
   if (!cli) throw new Error('未找到 skills 或 npx，请检查 Node.js 安装。');
   if (
     options.selection &&
@@ -489,7 +521,8 @@ export async function installPlugins(
     );
     return 0;
   }
-  await ensurePluginRuntime(runner);
+  if (options.registry) await ensurePluginRuntime(runner, options.registry);
+  else await ensurePluginRuntime(runner);
   for (const [
     name,
     { entry, description, toolbox, appProfiles, profileSources, hasPublicCommands, setup },

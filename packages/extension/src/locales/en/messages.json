@@ -3528,5 +3528,17 @@
   },
   "presetManagementUpdate": {
     "message": "Update"
+  },
+  "presetManagementUpdated": {
+    "message": "Preset updated"
+  },
+  "presetManagementCurrent": {
+    "message": "Preset is already up to date"
+  },
+  "presetManagementUpdateFailed": {
+    "message": "Couldn't update the preset. Try again."
+  },
+  "presetManagementUpdatePermission": {
+    "message": "Updating this preset requires site access"
   }
 }

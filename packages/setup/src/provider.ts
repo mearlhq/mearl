@@ -31,6 +31,8 @@ interface ProviderPackageSpec {
 }
 
 export interface ProviderSetupDependencies {
+  env?: NodeJS.ProcessEnv;
+  registry?: string;
   existsSync?: (filePath: string) => boolean;
   listProviders?: typeof listInstalledProviders;
   registerPackage?: typeof registerProviderPackage;
@@ -61,10 +63,17 @@ export function inspectProviderPackage(manifest: InstalledProviderManifest): boo
     if (!stat.isFile() || stat.size > 1024 * 1024) return false;
     const metadata = JSON.parse(readFileSync(file, 'utf8'));
     const provider = metadata.mearl?.provider;
-    return metadata.name === manifest.packageName && metadata.version === manifest.version &&
-      provider?.providerId === manifest.providerId && provider.protocolVersion === manifest.protocolVersion &&
-      typeof provider.entry === 'string' && resolve(manifest.packageRoot, provider.entry) === manifest.entryPath;
-  } catch { return false; }
+    return (
+      metadata.name === manifest.packageName &&
+      metadata.version === manifest.version &&
+      provider?.providerId === manifest.providerId &&
+      provider.protocolVersion === manifest.protocolVersion &&
+      typeof provider.entry === 'string' &&
+      resolve(manifest.packageRoot, provider.entry) === manifest.entryPath
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function stopProviderBeforePackageChange(providerId: string): Promise<void> {
@@ -171,9 +180,11 @@ async function runPackageCommand(
   target: string,
   runner: CommandRunner,
   env: NodeJS.ProcessEnv,
+  registry?: string,
 ): Promise<void> {
   const command = buildGlobalPackageCommand(installation, operation, [packageName], target);
-  const commandEnv = operation === 'uninstall' ? env : packageRegistryEnvironment(packageName, env);
+  const commandEnv =
+    operation === 'uninstall' ? env : packageRegistryEnvironment(packageName, env, registry);
   const result = await runner(command.command, command.args, {
     env: prependCommandPath(command.command, commandEnv),
     tee: true,
@@ -188,12 +199,23 @@ export async function installProviderPackage(
   dependencies: ProviderSetupDependencies = {},
 ): Promise<ProviderSetupResult> {
   const { packageName, target } = parseProviderPackageSpec(packageSpec);
-  const env = process.env;
+  const env = dependencies.env ?? process.env;
   const runner = dependencies.runCommand ?? runCommand;
   const installation = providerManager(env, dependencies);
-  const previous = (dependencies.listProviders ?? listInstalledProviders)().filter(provider => provider.packageName === packageName);
-  for (const provider of previous) await (dependencies.stopProvider ?? stopProviderBeforePackageChange)(provider.providerId);
-  await runPackageCommand(installation, 'install', packageName, target, runner, env);
+  const previous = (dependencies.listProviders ?? listInstalledProviders)().filter(
+    provider => provider.packageName === packageName,
+  );
+  for (const provider of previous)
+    await (dependencies.stopProvider ?? stopProviderBeforePackageChange)(provider.providerId);
+  await runPackageCommand(
+    installation,
+    'install',
+    packageName,
+    target,
+    runner,
+    env,
+    dependencies.registry,
+  );
   const packageRoot = await (dependencies.resolvePackageRoot ?? resolveGlobalProviderPackageRoot)(
     installation,
     packageName,
@@ -215,7 +237,7 @@ export async function updateProviderPackage(
 ): Promise<ProviderSetupResult> {
   const listProviders = dependencies.listProviders ?? listInstalledProviders;
   const current = findRegisteredProvider(selector, listProviders);
-  const env = process.env;
+  const env = dependencies.env ?? process.env;
   const runner = dependencies.runCommand ?? runCommand;
   const detectedManager =
     (dependencies.resolvePackageManager ?? resolvePackageManagerInstallation)(
@@ -224,7 +246,15 @@ export async function updateProviderPackage(
     ) ?? undefined;
   const installation = providerManager(env, dependencies, detectedManager);
   await (dependencies.stopProvider ?? stopProviderBeforePackageChange)(current.providerId);
-  await runPackageCommand(installation, 'update', current.packageName, 'latest', runner, env);
+  await runPackageCommand(
+    installation,
+    'update',
+    current.packageName,
+    'latest',
+    runner,
+    env,
+    dependencies.registry,
+  );
   const manifest = (dependencies.registerPackage ?? registerProviderPackage)(current.packageRoot);
   return { manifest, manager: installation.manager };
 }

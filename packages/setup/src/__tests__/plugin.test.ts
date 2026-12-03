@@ -678,6 +678,78 @@ it('keeps a user alias and shared Skill source during managed uninstall', async 
   expect(existsSync(sharedEntry)).toBe(true);
 });
 
+it.each([undefined, 'alternate-skills'])(
+  'removes a standalone Skill with its entry tool (%s) without loading the active preset',
+  async managedBy => {
+    const managedEntry = installSkill('sample');
+    registerPlugin('sample', managedEntry, undefined, { managedBy });
+    const folder = join(directory, 'capabilities');
+    mkdirSync(folder);
+    writeFileSync(join(folder, 'active-node.json'), 'invalid preset selection');
+    const tool = join(directory, 'skills');
+    writeFileSync(tool, '', { mode: 0o700 });
+    const runner = vi.fn(async (_command: string, _args: string[]) => {
+      rmSync(join(directory, '.agents', 'skills', 'sample'), { recursive: true, force: true });
+      return { code: 0, stdout: '', stderr: '' };
+    });
+
+    expect(
+      (
+        await uninstallPlugin('sample', runner, {
+          env: { MEARL_CAPABILITY_DIR: folder, MEARL_SKILLS_PATH: tool },
+          skillBackend: ({ runCommand }) => ({
+            id: 'alternate-skills',
+            cli: (args, settings) => runCommand('alternate-skills', args, settings),
+          }),
+        })
+      ).removed,
+    ).toBe(true);
+    expect(runner).toHaveBeenCalledWith(
+      managedBy ?? tool,
+      ['remove', 'sample', '--global', '--yes'],
+      expect.objectContaining({ tee: true }),
+    );
+  },
+);
+
+it('passes an explicit registry to the standalone Skill installer', async () => {
+  const tool = join(directory, 'skills');
+  writeFileSync(tool, '', { mode: 0o700 });
+  const runner = vi.fn(async () => ({ code: 0, stdout: '', stderr: '' }));
+  const registry = 'https://registry.example.test/';
+  await installPlugins(['https://example.test/skills', '--list'], runner, {
+    env: { MEARL_SKILLS_PATH: tool },
+    registry,
+  });
+  expect(runner).toHaveBeenCalledWith(
+    tool,
+    expect.arrayContaining(['--list']),
+    expect.objectContaining({
+      env: expect.objectContaining({
+        npm_config_registry: registry,
+        NPM_CONFIG_REGISTRY: registry,
+      }),
+    }),
+  );
+});
+
+it('keeps a Skill and its registration when the recorded installer is unavailable', async () => {
+  const managedEntry = installSkill('sample');
+  registerPlugin('sample', managedEntry, undefined, { managedBy: 'alternate-skills' });
+  const tool = join(directory, 'skills');
+  writeFileSync(tool, '', { mode: 0o700 });
+  const runner = vi.fn();
+
+  await expect(
+    uninstallPlugin('sample', runner, {
+      env: { MEARL_SKILLS_PATH: tool },
+    }),
+  ).rejects.toThrow('alternate-skills');
+  expect(runner).not.toHaveBeenCalled();
+  expect(findPluginEntry('sample')).toBe(managedEntry);
+  expect(existsSync(managedEntry)).toBe(true);
+});
+
 it('does not replace a user registration in a managed multi-Skill install', async () => {
   registerPlugin('sample', entry);
   const runner = vi.fn(async () => {
@@ -727,7 +799,9 @@ it('keeps plugin installation, registration and removal on the locally selected 
     return { code: 0, stdout: '', stderr: '' };
   });
   expect(
-    await installPlugins(['https://github.com/example/skills', '--skill', 'sample'], runner),
+    await installPlugins(['https://github.com/example/skills', '--skill', 'sample'], runner, {
+      usePresetManager: true,
+    }),
   ).toBe(0);
   expect(findPluginRegistration('sample')?.managedBy).toBe('workspace-skills');
   expect(runner).toHaveBeenCalledWith(

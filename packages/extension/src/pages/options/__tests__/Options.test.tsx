@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import Options from '../Options';
 import { ToastContainer } from '../../panel/components/ToastContainer';
@@ -172,8 +172,47 @@ describe('Options settings', () => {
       source,
     });
   });
+  it('updates the current source with a stable loading button and reports the result in a toast', async () => {
+    const source = 'https://example.test/team.json';
+    const preset = { id: 'team', version: '1.0.0', source, browserRevision: 'a'.repeat(64) };
+    const response = Promise.withResolvers<{ success: true; data: { status: 'updated' } }>();
+    let current = preset;
+    const previous = vi.mocked(chrome.runtime.sendMessage).getMockImplementation()!;
+    vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message, ...args) => {
+      const request = message as { action?: string; operation?: string } | undefined;
+      if (request?.action !== PRESET_MANAGEMENT_ACTION) return previous(message, ...args);
+      if (request.operation === 'update') return response.promise;
+      return { success: true, data: [current] };
+    });
+    render(
+      <>
+        <Options />
+        <ToastContainer />
+      </>,
+    );
+    expect(await screen.findByText('v1.0.0')).toBeVisible();
+    const button = screen.getByRole('button', { name: 'presetManagementUpdate' });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeDisabled();
+    expect(button).toHaveTextContent('presetManagementUpdate');
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
+      action: PRESET_MANAGEMENT_ACTION,
+      operation: 'update',
+      presetId: 'team',
+      source,
+    });
+    await act(async () => {
+      current = { ...preset, version: '1.1.0' };
+      response.resolve({ success: true, data: { status: 'updated' } });
+    });
+    expect(await screen.findByText('presetManagementUpdated')).toBeInTheDocument();
+    expect(await screen.findByText('v1.1.0')).toBeVisible();
+    expect(button).toBeEnabled();
+  });
+
   it.each([
-    ['https://example.test/team.json', undefined, 'https://example.test/team.json'],
     [
       'https://example.test/team.json',
       'https://example.test/updated.json',
@@ -182,7 +221,7 @@ describe('Options settings', () => {
     ['https://example.test/team.json', '', ''],
     ['file:///tmp/team.json', undefined, ''],
   ])(
-    'requires confirmation to update %s with a link override of %s',
+    'requires confirmation to switch the source of %s to %s',
     async (installedSource, editedSource, expectedSource) => {
       window.history.replaceState({}, '', '?iframe=1&tabId=7');
       const preset = {

@@ -7,7 +7,11 @@ import { stdin as input, stdout as output } from 'node:process';
 import { listPluginNames } from '@mearl/client/plugin';
 import type { readNativeHostRegistration } from '@mearl/client/native-host';
 import { listInstalledProviders } from '@mearl/provider/host';
-import { runGlobalMearlSkillOperation } from './skills.js';
+import {
+  runGlobalMearlSkillOperation,
+  SKILLS_CLI_PACKAGE,
+  type SetupSkillPolicy,
+} from './skills.js';
 import {
   buildGlobalPackageCommand,
   detectGlobalPackage,
@@ -96,6 +100,8 @@ export interface MearlLifecycleOptions {
   presetSource?: string;
   /** Distribution default used only when neither local nor browser selection exists. */
   defaultPresetSource?: string;
+  skillPolicy?: SetupSkillPolicy;
+  registry?: string;
   operation: MearlLifecycleOperation;
   cloudMode?: string;
   /** Remove all plugins and Providers, and delete local data when no environment remains. */
@@ -197,6 +203,7 @@ async function runPackageOperation(
   env: NodeJS.ProcessEnv,
   label: string,
   writeLine: (line: string) => void,
+  registry?: string,
 ): Promise<{ command: GlobalPackageCommand; ok: boolean }> {
   const command = buildGlobalPackageCommand(installation, operation, packages, targetLine);
   const result = await runLifecycleCommand(
@@ -205,7 +212,10 @@ async function runPackageOperation(
     command.args,
     operation === 'uninstall'
       ? env
-      : packages.reduce((childEnv, name) => packageRegistryEnvironment(name, childEnv), env),
+      : packages.reduce(
+          (childEnv, name) => packageRegistryEnvironment(name, childEnv, registry),
+          env,
+        ),
     label,
     writeLine,
     true,
@@ -411,7 +421,11 @@ async function executeLifecycle(
   acceptPreset: (revision: string) => Promise<void>,
   packageSelector: () => string,
 ): Promise<boolean> {
-  const env = options.env ?? process.env;
+  const env = packageRegistryEnvironment(
+    SKILLS_CLI_PACKAGE,
+    options.env ?? process.env,
+    options.registry,
+  );
   const writeLine = dependencies.writeLine ?? (line => console.error(line));
   const existsSync = dependencies.existsSync ?? fs.existsSync;
   const runner = dependencies.runCommand ?? runCommand;
@@ -639,6 +653,7 @@ async function executeLifecycle(
       env,
       'Mearl CLI',
       writeLine,
+      options.registry,
     );
     if (!sharedClient.ok) {
       writeLine('Mearl setup incomplete. Review the messages above.');
@@ -702,6 +717,7 @@ async function executeLifecycle(
       env,
       `Mearl ${config.label} packages`,
       writeLine,
+      options.registry,
     );
     if (!packageResult.ok) {
       packagesOk = false;
@@ -766,7 +782,12 @@ async function executeLifecycle(
       const name = pendingPlugins.values().next().value!;
       pendingPlugins.delete(name);
       try {
-        const result = await removePlugin(name, runner);
+        const result = options.skillPolicy?.skillBackend
+          ? await removePlugin(name, runner, {
+              env,
+              skillBackend: options.skillPolicy.skillBackend,
+            })
+          : await removePlugin(name, runner);
         for (const removedName of result.unregisteredNames) pendingPlugins.delete(removedName);
         if (result.removed) {
           writeLine(`CLI plugin ${name}: uninstalled.`);
@@ -858,6 +879,7 @@ async function executeLifecycle(
           includeMearlSkill: true,
           runCommand: runner,
           writeLine,
+          ...(options.skillPolicy ? { skillPolicy: options.skillPolicy } : {}),
         });
         if (result === 'uninstalled') runStandaloneSkill = false;
         else if (result === 'failed') {
@@ -871,6 +893,7 @@ async function executeLifecycle(
           mearlSkillOperation: options.operation,
           runCommand: runner,
           writeLine,
+          ...(options.skillPolicy ? { skillPolicy: options.skillPolicy } : {}),
         });
         if (result === 'installed') runStandaloneSkill = false;
         else if (result === 'failed') {
@@ -899,6 +922,7 @@ async function executeLifecycle(
             yes: options.yes,
             writeLine,
             runCommand: runner,
+            ...options.skillPolicy,
           });
         }
       } else if (runStandaloneSkill) {
@@ -907,6 +931,7 @@ async function executeLifecycle(
           yes: options.yes,
           writeLine,
           runCommand: runner,
+          ...options.skillPolicy,
         });
       }
     } catch (error) {

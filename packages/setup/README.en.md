@@ -58,11 +58,11 @@ In the extension's quick settings, open the App selector, choose **Add App emula
 Install a Skill and register its CLI, SDK, and MCP capabilities with one command:
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --github --skill browser-tab-manager
+npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager
 mearl tabs summary
 ```
 
-When you specify `--skill <name>`, Setup accepts the selected Skills manager's defaults. Use `--agent <id>` to target a specific agent, or omit `--skill` to choose interactively. Installation uses the global shared directory. By default, `npx` resolves `skills` for the current Node.js version. Both default symlink and copy modes support registration. Copy mode uses list --global --json to confirm the canonical path for this successful install, without guessing directories or scanning other Skills. Set MEARL_SKILLS_PATH for a custom CLI. Arguments reject the -- separator, which would truncate trailing options.
+When you specify `--skill <name>`, Setup accepts the selected Skills manager's defaults. Use `--agent <id>` to target a specific agent, or omit `--skill` to choose interactively. Installation uses the global shared directory. The public entry uses `npx` to resolve `skills` and treats repository shorthand as GitHub. Pass a full source URL to select a repository, or use `npx --registry=<url> @mearl/setup` to select an npm registry for the invocation. Both default symlink and copy modes support registration. Copy mode uses list --global --json to confirm the canonical path for this successful install, without guessing directories or scanning other Skills. Set MEARL_SKILLS_PATH for a custom CLI. Arguments reject the -- separator, which would truncate trailing options.
 
 The installation host's local plugin catalog determines preset-managed capabilities. install/update maintains managed registrations and preserves user registrations. Removing the last dependent environment removes managed plugins and the Mearl Skill; other dependent environments retain them. Configuration preparation, host synchronization, and actual status share the [installation contract](../../docs/preset-installation.en.md).
 

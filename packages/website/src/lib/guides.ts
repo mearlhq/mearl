@@ -43,8 +43,7 @@ const skillCreatorInstall =
   'npx skills add https://github.com/mearlhq/mearl --skill mearl-skill-creator --global';
 const registerReportPlugin = `npx @mearl/setup plugin ./skills/report-export
 mearl report-export --help`;
-const adapterSetup =
-  'npx @mearl/setup plugin install mearlhq/mearl --github --skill mearl-bbrowser';
+const adapterSetup = 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-bbrowser';
 const adapterUpdate = 'mearl bbrowser site update';
 const adapterCommands = `mearl bbrowser site search bilibili
 mearl bbrowser site info bilibili/popular

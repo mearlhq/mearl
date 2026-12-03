@@ -971,6 +971,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           return installationService.installedPresets();
         case 'install-available':
           return installationService.canInstallPresets();
+        case 'update':
+          if (typeof message.presetId !== 'string' || typeof message.source !== 'string')
+            throw new Error('INVALID_INSTALLATION_REQUEST');
+          return installationService.autoUpdate({ id: message.presetId, source: message.source });
         case 'install':
           return installationService.openPresetSelector(
             sender,
