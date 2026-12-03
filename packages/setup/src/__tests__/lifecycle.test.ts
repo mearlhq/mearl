@@ -1478,13 +1478,14 @@ it.each([false, true])(
 it.each([false, true])(
   'uses the distribution default only when no browser selection was adopted (skipSkill=%s)',
   async skipSkill => {
-    setupRelease.SETUP_VERSION = '3.0.0-beta.5';
+    setupRelease.SETUP_VERSION = '3.0.1';
     const deps = dependencies(new Map());
     deps.detectPackage = vi.fn(() => detectedPackage('local'));
+    const defaultPresetSetup = { package: '@team/setup', version: 'latest', runtime: '>=3 <4' };
     const activate = vi.fn(async () => ({ revision: 'a'.repeat(64), ready: true }) as any);
     deps.preparePreset.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
       deps.readManagement.mockResolvedValue({
-        setup: undefined,
+        setup: defaultPresetSetup,
         source: undefined,
         revision: 'a'.repeat(64),
       });
@@ -1495,6 +1496,7 @@ it.each([false, true])(
         {
           operation: 'install',
           defaultPresetSource: 'https://default.example.test/preset.json',
+          defaultPresetSetup,
           skipSkill,
         },
         deps,
@@ -1506,10 +1508,31 @@ it.each([false, true])(
     expect(deps.prepareBrowserPreset.mock.invocationCallOrder[0]).toBeLessThan(
       deps.preparePreset.mock.invocationCallOrder[1],
     );
+    const packageTargets = deps.runCommand.mock.calls.flatMap(([, args]) => args);
+    expect(packageTargets).toContain('@mearl/client@>=3 <4');
+    expect(packageTargets).toContain('@mearl/native-host@>=3 <4');
     expect(activate).toHaveBeenCalledOnce();
     if (skipSkill) expect(deps.runSkillOperation).not.toHaveBeenCalled();
   },
 );
+
+it('checks an explicit version against the distribution default before installing a fresh runtime', async () => {
+  setupRelease.SETUP_VERSION = '3.0.1';
+  const deps = dependencies(new Map());
+  expect(
+    await runMearlLifecycle(
+      {
+        operation: 'install',
+        defaultPresetSource: 'https://default.example.test/preset.json',
+        defaultPresetSetup: { package: '@team/setup', version: 'latest', runtime: '>=3 <4' },
+        targetVersion: '4.0.0',
+      },
+      deps,
+    ),
+  ).toBe(false);
+  expect(deps.runCommand).not.toHaveBeenCalled();
+  expect(deps.writeLine).toHaveBeenCalledWith(expect.stringContaining('SETUP_RUNTIME_CONFLICT'));
+});
 
 it.each([false, true])(
   'stops before fallback defaults or Skills if browser preset discovery fails (skipSkill=%s)',
@@ -1621,7 +1644,10 @@ it('stops a second lifecycle operation while the first owns the shared lease', a
     rmSync(directory, { recursive: true, force: true });
   }
 });
-it('pins a managed stable installation to the verified installer version instead of latest', async () => {
+it.each([
+  { targetVersion: undefined, expected: '>=3.0.0 <3.0.10' },
+  { targetVersion: '3.0.2', expected: '3.0.2' },
+])('uses $expected for a stable preset installation', async ({ targetVersion, expected }) => {
   setupRelease.SETUP_VERSION = '3.0.1';
   const deps = dependencies(new Map([['local', detectedPackage('local')]]));
   deps.readManagement.mockResolvedValue({
@@ -1629,10 +1655,27 @@ it('pins a managed stable installation to the verified installer version instead
     source: 'https://example.test/preset.json',
     revision: 'a'.repeat(64),
   });
-  expect(await runMearlLifecycle({ operation: 'update' }, deps)).toBe(true);
-  expect(deps.runCommand).toHaveBeenCalledWith(
-    expect.any(String),
-    ['install', '-g', '@mearl/client@3.0.1'],
-    expect.any(Object),
+  expect(await runMearlLifecycle({ operation: 'update', targetVersion }, deps)).toBe(true);
+  for (const name of ['client', 'native-host']) {
+    expect(deps.runCommand).toHaveBeenCalledWith(
+      expect.any(String),
+      ['install', '-g', `@mearl/${name}@${expected}`],
+      expect.any(Object),
+    );
+  }
+});
+
+it('rejects an explicit version outside the preset range before installing packages', async () => {
+  setupRelease.SETUP_VERSION = '3.0.1';
+  const deps = dependencies(new Map([['local', detectedPackage('local')]]));
+  deps.readManagement.mockResolvedValue({
+    setup: { package: '@team/setup', version: 'latest', runtime: '>=3 <4' },
+    source: 'https://example.test/preset.json',
+    revision: 'a'.repeat(64),
+  });
+  expect(await runMearlLifecycle({ operation: 'install', targetVersion: '4.0.0' }, deps)).toBe(
+    false,
   );
+  expect(deps.runCommand).not.toHaveBeenCalled();
+  expect(deps.writeLine).toHaveBeenCalledWith(expect.stringContaining('SETUP_RUNTIME_CONFLICT'));
 });

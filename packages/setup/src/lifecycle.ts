@@ -47,9 +47,10 @@ import {
   readInstallationManagement,
   setupManagementCommand,
   setupRuntimeCompatible,
+  type SetupManagement,
 } from '@mearl/daemon-core/installation';
 import { claimPresetInstallation } from './presetInstallationLease.js';
-import { isMearlReleaseLine, mearlPackageSelector } from './version.js';
+import { isMearlReleaseLine, isMearlReleaseVersion, mearlPackageSelector } from './version.js';
 import { installManagedPlugins, uninstallManagedPlugins } from './managedPlugins.js';
 import { uninstallPlugin } from './plugin.js';
 import { uninstallProviderPackage } from './provider.js';
@@ -100,6 +101,7 @@ export interface MearlLifecycleOptions {
   presetSource?: string;
   /** Distribution default used only when neither local nor browser selection exists. */
   defaultPresetSource?: string;
+  defaultPresetSetup?: SetupManagement;
   skillPolicy?: SetupSkillPolicy;
   registry?: string;
   operation: MearlLifecycleOperation;
@@ -111,6 +113,7 @@ export interface MearlLifecycleOptions {
   profiles?: MearlProfile[];
   yes?: boolean;
   targetLine?: string;
+  targetVersion?: string;
   skipSkill?: boolean;
   env?: NodeJS.ProcessEnv;
 }
@@ -346,9 +349,27 @@ export async function runMearlLifecycle(
   options: MearlLifecycleOptions,
   dependencies: MearlLifecycleDependencies = {},
 ): Promise<boolean> {
-  if (options.targetLine && !isMearlReleaseLine(options.targetLine)) {
+  if (options.targetLine !== undefined && !isMearlReleaseLine(options.targetLine)) {
     throw new Error('targetLine must be a valid Mearl release line such as 2.3.x');
   }
+  if (options.targetVersion !== undefined && !isMearlReleaseVersion(options.targetVersion)) {
+    throw new Error('targetVersion must be a valid Mearl version such as 3.3.2');
+  }
+  if (options.targetLine && options.targetVersion) {
+    throw new Error('targetLine and targetVersion cannot be combined');
+  }
+  const explicitTarget = options.targetVersion ?? options.targetLine;
+  if (options.operation === 'uninstall' && explicitTarget) {
+    throw new Error('Runtime version selection is not available for uninstall');
+  }
+  // A distribution can supply the default before the native host can discover a browser preset.
+  const defaultSetup =
+    options.operation !== 'uninstall' &&
+    options.defaultPresetSource &&
+    !options.presetSource &&
+    (!explicitTarget || Number(explicitTarget.split('.')[0]) >= 3)
+      ? options.defaultPresetSetup
+      : undefined;
   const writeLine = dependencies.writeLine ?? (line => console.error(line));
   let lease: ReturnType<typeof claimPresetInstallation> | undefined;
   try {
@@ -370,23 +391,22 @@ export async function runMearlLifecycle(
             directory: (options.env ?? process.env).MEARL_CAPABILITY_DIR,
           });
     let acceptedRevision = (await readManagement()).revision;
-    let selector = mearlPackageSelector(SETUP_VERSION, options.targetLine);
+    let selector = mearlPackageSelector(SETUP_VERSION, explicitTarget);
     const assertManagement = async (expected = acceptedRevision) => {
       const { setup, revision } = await readManagement();
       if (revision !== expected)
         throw new Error('PRESET_SELECTION_CHANGED: The selected preset changed during setup.');
+      const effectiveSetup = setup ?? (revision === undefined ? defaultSetup : undefined);
       if (
-        setup &&
+        effectiveSetup &&
         options.operation !== 'uninstall' &&
-        !setupRuntimeCompatible(setup, SETUP_VERSION, options.targetLine)
+        !setupRuntimeCompatible(effectiveSetup, SETUP_VERSION, explicitTarget)
       ) {
         throw new Error(
-          `SETUP_RUNTIME_CONFLICT: The selected preset requires ${setup.runtime}. Use ${setupManagementCommand(setup)} ${options.operation}.`,
+          `SETUP_RUNTIME_CONFLICT: The selected preset requires ${effectiveSetup.runtime}. Use ${setupManagementCommand(effectiveSetup)} ${options.operation}.`,
         );
       }
-      selector = setup?.runtime
-        ? (options.targetLine ?? SETUP_VERSION)
-        : mearlPackageSelector(SETUP_VERSION, options.targetLine);
+      selector = mearlPackageSelector(SETUP_VERSION, explicitTarget, effectiveSetup?.runtime);
     };
     await assertManagement();
     const runner = dependencies.runCommand ?? runCommand;
@@ -572,10 +592,11 @@ async function executeLifecycle(
       : null;
   const detectedClient =
     detectedClientCandidate?.packageName === UNIFIED_CLIENT ? detectedClientCandidate : null;
+  const explicitTarget = options.targetVersion ?? options.targetLine;
   const preparesPreset =
     options.operation !== 'uninstall' &&
     !dependencies.prepareSkills &&
-    (!options.targetLine || Number(options.targetLine.split('.')[0]) >= 3);
+    (!explicitTarget || Number(explicitTarget.split('.')[0]) >= 3);
   const selectsInitialPreset =
     preparesPreset && !env.MEARL_AUTO_UPDATE_CLIENT_ROOT && !env.MEARL_AUTO_UPDATE_PROFILES;
   let stagedPreset: StagedPresetInstallation | undefined;
@@ -870,7 +891,7 @@ async function executeLifecycle(
     selectedUsesClient &&
     options.skipSkill !== true &&
     ((options.operation === 'uninstall' && remainingSkillProfiles.length === 0) ||
-      (options.operation !== 'uninstall' && options.targetLine === undefined && !stagedPreset))
+      (options.operation !== 'uninstall' && explicitTarget === undefined && !stagedPreset))
   ) {
     try {
       if (options.operation === 'uninstall') {

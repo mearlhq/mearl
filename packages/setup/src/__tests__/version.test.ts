@@ -48,5 +48,6 @@ it('keeps beta setup on an exact release and preserves explicit release-line sel
   const { mearlPackageSelector } = await import('../version.js');
   expect(mearlPackageSelector('3.0.0-beta.0')).toBe('3.0.0-beta.0');
   expect(mearlPackageSelector('3.0.0')).toBe('latest');
+  expect(mearlPackageSelector('3.0.0', undefined, '')).toBe('latest');
   expect(mearlPackageSelector('3.0.0-beta.0', '2.22.x')).toBe('2.22.x');
 });

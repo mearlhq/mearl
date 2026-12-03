@@ -112,8 +112,14 @@ export function compareMearlReleaseVersions(leftVersion: string, rightVersion: s
   return 0;
 }
 
-/** Explicit release lines win; beta setup keeps all runtime packages on its own release. */
-export function mearlPackageSelector(setupVersion: string, targetLine?: string): string {
-  if (targetLine) return targetLine;
-  return parseMearlReleaseVersion(setupVersion)?.channel === 'beta' ? setupVersion : 'latest';
+/** Stable packages resolve within the preset range; beta setup tracks its own release. */
+export function mearlPackageSelector(
+  setupVersion: string,
+  target?: string,
+  presetRange?: string,
+): string {
+  if (target) return target;
+  return parseMearlReleaseVersion(setupVersion)?.channel === 'beta'
+    ? setupVersion
+    : presetRange || 'latest';
 }

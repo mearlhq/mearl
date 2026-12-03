@@ -428,6 +428,24 @@ describe('parseSetupArgs', () => {
     );
   });
 
+  it('accepts an exact runtime version independently of the installer version', async () => {
+    const runLifecycle = vi.fn().mockResolvedValue(true);
+    await expect(
+      main(['update', '--target-version', '3.3.2'], false, { runLifecycle }),
+    ).resolves.toBe(0);
+    expect(runLifecycle).toHaveBeenCalledWith(
+      expect.objectContaining({ targetVersion: '3.3.2' }),
+      expect.any(Object),
+    );
+    expect(() => parseSetupArgs(['--target-version', 'latest'])).toThrow('--target-version');
+    expect(() => parseSetupArgs(['uninstall', '--target-version', '3.3.2'])).toThrow(
+      '--target-version',
+    );
+    expect(() =>
+      parseSetupArgs(['install', '--target-version', '3.3.2', '--target-line', '3.3.x']),
+    ).toThrow('cannot be combined');
+  });
+
   it('accepts composable environment profiles', () => {
     expect(parseSetupArgs(['update', '--local', '--cloud'])).toMatchObject({
       operation: 'update',

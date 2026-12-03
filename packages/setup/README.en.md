@@ -6,6 +6,8 @@ One-time installation, updates, removal, and configuration for Mearl environment
 
 `npx @mearl/setup` uses npm's stable release channel. For prerelease testing, specify a prerelease version or `@beta`.
 
+Stable installs and updates let the package manager resolve within the runtime range declared by the preset, or use `latest` when there is no range. Use `--target-version 3.3.2` for an exact runtime version or `--target-line 3.3.x` to follow a release line. The requested version or line must fit the preset range. Beta setup defaults to runtime packages from its own release.
+
 Run `node --version` before installation to verify Node.js >= 20.18.0.
 In Windows PowerShell, use `npx.cmd`, for example `npx.cmd @mearl/setup`.
 
@@ -122,17 +124,17 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
-Install accepts package names, versions, and dist-tags; update/remove accept providerId or full package name. Core @mearl packages always use public npm; other scopes follow caller package-manager settings. Installation uses the package manager launching setup;
+Install accepts package names, versions, and dist-tags; update/remove accept providerId or full package name. Installation uses the package manager launching setup;
 updates and removal reuse the Provider's original manager. Records contain only
 validated package names, installation directories, and package-local entries. Packages cannot inject launch commands, arguments, working directories, or environment variables.
 Registration clears only after successful package removal, allowing retries.
 
 ## Behavior
 
-- Mearl-owned npm packages install and update from `https://registry.npmjs.org/`, matching version queries. Third-party packages use current manager registry settings.
 - `install` is optional: `npx @mearl/setup` equals `npx @mearl/setup install`.
   An initial option also implies installation, such as `npx @mearl/setup --cloud --yes`.
 - `install` defaults to `--local` when no environment is specified.
+- Mearl-owned npm packages use the configured `@mearl:registry`, with `https://registry.npmjs.org/` as the default. Third-party packages follow the package manager's registry configuration. Set `MEARL_SETUP_REGISTRY` to explicitly select a registry for this invocation.
 - `-h` / `--help` shows help; `-v` / `--version` shows setup's version.
 - Without environment flags, `update` and `uninstall` detect
   `mearl-native-host`, `mearl-cloud-server`, and `mearl-mcp-server` in the current `PATH` and may process

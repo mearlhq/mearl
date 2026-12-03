@@ -1,19 +1,26 @@
 export const OFFICIAL_NPM_REGISTRY = 'https://registry.npmjs.org/';
 
-/** Use the public default for core packages unless the setup invocation specifies a registry. */
+/** Keep scoped user configuration ahead of a package manager's default registry. */
 export function packageRegistryEnvironment(
   packageName: string,
   env: NodeJS.ProcessEnv,
-  override?: string,
+  defaultRegistry?: string,
 ): NodeJS.ProcessEnv {
   const scope = packageName.split('/')[0];
-  const registry = override ?? (scope === '@mearl' ? OFFICIAL_NPM_REGISTRY : undefined);
+  const scopedKey = `npm_config_${scope}:registry`;
+  const publicOverride = scope === '@mearl' ? env.MEARL_SETUP_PUBLIC_REGISTRY : undefined;
+  const explicitOverride = publicOverride ?? env.MEARL_SETUP_REGISTRY;
+  const registry =
+    explicitOverride ??
+    (scope === '@mearl'
+      ? (env[scopedKey] ?? defaultRegistry ?? OFFICIAL_NPM_REGISTRY)
+      : defaultRegistry);
   if (!registry) return env;
   return {
     ...env,
     npm_config_registry: registry,
     NPM_CONFIG_REGISTRY: registry,
     BUN_CONFIG_REGISTRY: registry,
-    ...(scope.startsWith('@') ? { [`npm_config_${scope}:registry`]: registry } : {}),
+    ...(explicitOverride && scope.startsWith('@') ? { [scopedKey]: explicitOverride } : {}),
   };
 }

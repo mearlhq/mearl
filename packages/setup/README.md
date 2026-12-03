@@ -6,6 +6,8 @@ Mearl 环境的一次性安装、更新、卸载与配置工具。无需先全�
 
 `npx @mearl/setup` 使用 npm 的稳定发行通道。测试预发行版时指定相应的预发行版本或 `@beta`。
 
+稳定版安装和更新由包管理器在 preset 声明的运行时范围内解析版本。没有范围时使用 `latest`。可用 `--target-version 3.3.2` 指定具体运行时版本，或用 `--target-line 3.3.x` 跟随一个版本线。指定的版本或版本线必须符合 preset 的范围。Beta 安装器默认安装与自身同版的运行包。
+
 安装前用 `node --version` 确认 Node.js >= 20.18.0。
 在 Windows PowerShell 中使用 `npx.cmd`，例如 `npx.cmd @mearl/setup`。
 
@@ -122,14 +124,14 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
-安装参数接受包名、版本或 dist-tag；更新和卸载可使用 providerId 或完整包名。核心 @mearl 包默认使用公共 npm registry；其余 scope 沿用调用方的包管理器配置。安装沿用启动 setup 的包管理器，
+安装参数接受包名、版本或 dist-tag；更新和卸载可使用 providerId 或完整包名。安装沿用启动 setup 的包管理器，
 更新和卸载沿用当前 Provider 的原包管理器。Provider 登记只保存
 经过校验的包名、安装目录和包内入口；不接受包自行注入启动命令、参数、工作目录或环境变量。
 卸载仅在包管理器成功移除包后清除登记，以便失败时可以重试。
 
 ## 行为
 
-- Mearl 自有 npm 包的安装和更新默认使用 `https://registry.npmjs.org/`，与最新版本查询使用同一来源；第三方包沿用当前包管理器的源配置。
+- Mearl 自有 npm 包优先使用用户配置的 `@mearl:registry`，缺省使用 `https://registry.npmjs.org/`。第三方包沿用包管理器的源配置。`MEARL_SETUP_REGISTRY` 可显式指定本次安装使用的源。
 - `install` 可以省略；直接执行 `npx @mearl/setup` 等同于 `npx @mearl/setup install`。
   以选项开头时也默认安装，例如 `npx @mearl/setup --cloud --yes`。
 - `install` 未指定环境时默认 `--local`。

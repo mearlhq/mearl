@@ -3,6 +3,7 @@
 import { Command, CommanderError } from 'commander';
 import { invoke, listLiveBrowsers } from '@mearl/client/local';
 import { parseProfileSource } from '@mearl/preset/bundles';
+import type { SetupManagement } from '@mearl/preset';
 import {
   downloadMearlBrowserExtension,
   installMearlBrowserExtension,
@@ -14,7 +15,7 @@ import {
   type MearlLifecycleOptions,
 } from './lifecycle.js';
 import type { MearlProfile } from './profiles.js';
-import { isMearlReleaseLine } from './version.js';
+import { isMearlReleaseLine, isMearlReleaseVersion } from './version.js';
 import { ensureOfficialPlugin, installPlugins, setupPlugin, uninstallPlugin } from './plugin.js';
 import {
   installProviderPackage,
@@ -51,6 +52,7 @@ interface ParsedArgs {
   profiles?: MearlProfile[];
   skipSkill: boolean;
   targetLine?: string;
+  targetVersion?: string;
   version?: boolean;
   yes: boolean;
 }
@@ -59,6 +61,7 @@ export interface SetupCliDependencies {
   distribution?: SetupSkillPolicy & {
     env: NodeJS.ProcessEnv;
     defaultPresetSource?: string;
+    defaultPresetSetup?: SetupManagement;
     registryOverride?: string;
   };
   installProfile?: typeof installProfile;
@@ -98,6 +101,7 @@ interface LifecycleCommandOptions {
   skipSkill?: boolean;
   preset?: string;
   targetLine?: string;
+  targetVersion?: string;
   yes?: boolean;
 }
 
@@ -251,6 +255,7 @@ export function parseSetupArgs(argv: string[]): ParsedArgs {
       .option('--cloud-mode <id>')
       .option('--mcp')
       .option('--target-line <major.minor.x>')
+      .option('--target-version <version>')
       .option('--skip-skill')
       .option('--preset <source>')
       .option('-y, --yes')
@@ -261,8 +266,14 @@ export function parseSetupArgs(argv: string[]): ParsedArgs {
 
       if (options.cloudMode !== undefined && !/^[a-z][a-z0-9-]{0,63}$/.test(options.cloudMode))
         throw new Error('--cloud-mode requires a valid installed mode ID');
-      if (options.targetLine && !isMearlReleaseLine(options.targetLine)) {
+      if (options.targetLine !== undefined && !isMearlReleaseLine(options.targetLine)) {
         throw new Error('--target-line requires a valid Mearl release line such as 2.3.x');
+      }
+      if (options.targetVersion !== undefined && !isMearlReleaseVersion(options.targetVersion)) {
+        throw new Error('--target-version requires a valid Mearl version such as 3.3.2');
+      }
+      if (options.targetLine && options.targetVersion) {
+        throw new Error('--target-line and --target-version cannot be combined');
       }
       if (operation === 'uninstall' && options.preset)
         throw new Error('--preset is not available for uninstall');
@@ -270,6 +281,9 @@ export function parseSetupArgs(argv: string[]): ParsedArgs {
         throw new Error('--preset requires a source');
       if (operation === 'uninstall' && options.targetLine) {
         throw new Error('--target-line is not available for uninstall');
+      }
+      if (operation === 'uninstall' && options.targetVersion) {
+        throw new Error('--target-version is not available for uninstall');
       }
       const profiles: MearlProfile[] = [];
       if (options.local) profiles.push('local');
@@ -285,6 +299,7 @@ export function parseSetupArgs(argv: string[]): ParsedArgs {
         ...(options.full ? { full: true } : {}),
         skipSkill: options.skipSkill === true,
         targetLine: options.targetLine,
+        ...(options.targetVersion ? { targetVersion: options.targetVersion } : {}),
         ...(options.preset ? { presetSource: options.preset } : {}),
         yes: options.yes === true || options.nonInteractive === true,
       };
@@ -377,6 +392,7 @@ Environment options:
   --cloud-mode <id>                Manage cloud packages using an installed mode
   --mcp                           Manage @mearl/mcp-server and its configuration
   --target-line <major.minor.x>   Use the latest packages in one release line
+  --target-version <version>      Install or update to one exact Mearl runtime version
   --preset <source>               Apply a Preset after installing or updating the environment
   --skip-skill                    Keep the independently managed Mearl Skill unchanged
 
@@ -431,6 +447,9 @@ async function runSetupLifecycle(
   const configured = {
     ...options,
     ...(defaultPresetSource ? { defaultPresetSource } : {}),
+    ...(distribution?.defaultPresetSetup
+      ? { defaultPresetSetup: distribution.defaultPresetSetup }
+      : {}),
     ...(registry ? { registry } : {}),
     ...(distribution
       ? {
@@ -750,6 +769,7 @@ export async function main(
       full: parsed.full,
       skipSkill: parsed.skipSkill,
       targetLine: parsed.targetLine,
+      ...(parsed.targetVersion ? { targetVersion: parsed.targetVersion } : {}),
       yes: parsed.yes || (!interactiveTerminal && parsed.operation === 'install'),
       ...(parsed.presetSource ? { presetSource: parsed.presetSource } : {}),
     };
