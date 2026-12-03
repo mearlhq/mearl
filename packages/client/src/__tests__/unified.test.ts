@@ -111,51 +111,6 @@ it('preserves explicit local Provider discovery and rejects ambiguous sources be
   );
 });
 
-it.each(['export_cdp', 'revoke_cdp'])(
-  'rejects retired browser management operation %s before dispatch',
-  async operation => {
-    const { client, send } = createConnectedClient();
-    try {
-      await expect(client.invoke('browser_manage', { operation })).rejects.toThrow(
-        'browser_manage requires launch, attach, detach, close or release',
-      );
-      expect(invokeLocal).not.toHaveBeenCalled();
-      expect(send).not.toHaveBeenCalled();
-    } finally {
-      client.disconnect();
-    }
-  },
-);
-
-it('drops retired extension inventory metadata while retaining native CDP details', async () => {
-  invokeLocal.mockResolvedValueOnce({
-    browsers: [
-      {
-        browserId: 'chrome-profile',
-        name: 'Chrome',
-        transport: 'extension',
-        status: 'connected',
-        details: { cdpExport: true },
-      },
-      {
-        browserId: 'cdp:9222',
-        name: 'Electron',
-        transport: 'cdp',
-        status: 'connected',
-        details: { cdpPort: 9222 },
-      },
-    ],
-  });
-  const client = new UnifiedClient();
-  try {
-    const { browsers } = await client.invoke('browser_list', {}, { local: true });
-    expect(browsers[0]).not.toHaveProperty('details');
-    expect(browsers[1].details).toEqual({ cdpPort: 9222 });
-  } finally {
-    client.disconnect();
-  }
-});
-
 describe('global browser ids', () => {
   it('decodes readable browser id separators and legacy encoded separators', () => {
     expect(decodeBrowserTarget('mearl:local:managed:account-a')).toEqual({

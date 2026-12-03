@@ -116,12 +116,6 @@ function decorateBrowser(
   routes: BrowserRoutes,
 ): BrowserRecord {
   const safeBrowser = omitTransientBrowserSecrets(browser);
-  // The extension host may still advertise CDP export during a phased upgrade.
-  if (safeBrowser.transport === 'extension' && safeBrowser.details?.cdpExport === true) {
-    const { cdpExport: _retired, ...details } = safeBrowser.details;
-    if (Object.keys(details).length) safeBrowser.details = details;
-    else delete safeBrowser.details;
-  }
   return {
     ...safeBrowser,
     browserId: routes.remember(browserTarget(String(browser.browserId), source)),

@@ -1005,19 +1005,7 @@ async function invokeOnce(
           }
 
           if (response.success) {
-            // An older Native Host may still return an extension endpoint after a client upgrade.
-            if (
-              action === 'get_browser_access_url' &&
-              response.data?.browserAccess?.kind === 'extension-cdp'
-            ) {
-              settle(
-                new Error(
-                  'This Native Host returned a retired extension browser access URL. Update Mearl or reload the extension.',
-                ),
-              );
-            } else {
-              settle(null, response.data);
-            }
+            settle(null, response.data);
           } else if (
             action === 'browser_manage' &&
             data.operation === 'attach' &&

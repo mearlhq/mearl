@@ -226,39 +226,6 @@ describe('browser_list local inventory', () => {
     expect(spawnMock).not.toHaveBeenCalled();
   });
 
-  it('rejects a virtual CDP URL from an older host and preserves native browser access', async () => {
-    const browserAccess = { kind: 'extension-cdp', url: 'ws://127.0.0.1:9222/private-token' };
-    createConnectionMock.mockReset().mockImplementation(() => {
-      const socket = new EventEmitter() as MockSocket;
-      socket.end = vi.fn();
-      socket.write = vi.fn((line: string) => {
-        const { id } = JSON.parse(line);
-        queueMicrotask(() => {
-          socket.emit(
-            'data',
-            Buffer.from(`${JSON.stringify({ id, success: true, data: { browserAccess } })}\n`),
-          );
-        });
-      });
-      queueMicrotask(() => socket.emit('connect'));
-      return socket;
-    });
-    const options = { socketPath: '/tmp/pinned-host.sock' };
-    const retired = expect(invoke('get_browser_access_url', {}, options)).rejects.toThrow(
-      'returned a retired extension browser access URL',
-    );
-    await vi.runAllTimersAsync();
-    await retired;
-
-    browserAccess.kind = 'cdp';
-    browserAccess.url = 'ws://127.0.0.1:9222/devtools/browser/native';
-    const native = expect(invoke('get_browser_access_url', {}, options)).resolves.toEqual({
-      browserAccess,
-    });
-    await vi.runAllTimersAsync();
-    await native;
-  });
-
   it('loads inventory from a connected managed CDP browser', async () => {
     liveBrowsers.push({
       pid: 84,

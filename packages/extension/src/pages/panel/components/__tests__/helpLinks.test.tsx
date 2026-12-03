@@ -31,7 +31,6 @@ vi.mock('../modal/Modal', () => ({
 }));
 import { SettingsModal } from '../SettingsModal';
 import { AgentStatusModal } from '../AgentStatusModal';
-import { AGENT_INTEGRATION_MODE_STORAGE_KEY } from '../../../../shared/constants';
 beforeEach(() => {
   mocks.settings = {};
   localStorage.clear();
@@ -83,12 +82,4 @@ it('uses the preset registry for both setup display and copy', async () => {
   expect(code).toBeInTheDocument();
   fireEvent.click(code.parentElement!.querySelector('button')!);
   expect(writeText).toHaveBeenCalledWith(command);
-});
-
-it('falls back to Skills when the retired CDP tab was last selected', () => {
-  localStorage.setItem(AGENT_INTEGRATION_MODE_STORAGE_KEY, 'cdp');
-  render(<AgentStatusModal isOpen agentConnected onClose={() => {}} />);
-  expect(screen.queryByRole('button', { name: 'CDP' })).not.toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Skills' })).toHaveAttribute('aria-pressed', 'true');
-  expect(screen.getByRole('button', { name: 'MCP' })).toBeInTheDocument();
 });

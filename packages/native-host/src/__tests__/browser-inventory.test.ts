@@ -52,15 +52,6 @@ function providerBrowser(
 }
 
 describe('browser inventory', () => {
-  it('omits retired CDP metadata from an older extension route', () => {
-    const route = connectedBrowser({
-      details: { cdpExport: true, webSocketUrl: 'ws://127.0.0.1:9222/private-token' },
-    });
-    const inventory = mergeBrowserInventory([route], []);
-    expect(inventory.browsers[0]).toMatchObject({ transport: 'extension', status: 'connected' });
-    expect(inventory.browsers[0]).not.toHaveProperty('details');
-  });
-
   it('registers a discovered CDP browser only after connectivity succeeds', async () => {
     const availablePublish = vi.fn(() => true);
     const availableMonitor = vi.fn();
