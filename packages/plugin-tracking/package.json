@@ -1,6 +1,6 @@
 {
   "name": "@mearl/plugin-tracking",
-  "version": "3.3.2",
+  "version": "3.4.0",
   "description": "Optional Aplus, RUM and ARMS tracking capability for Mearl",
   "type": "module",
   "license": "Apache-2.0",
