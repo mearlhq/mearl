@@ -42,16 +42,16 @@ describe('control session routing', () => {
     const first = await client.invoke('page_screenshot', { tabId: 7 }, { session: 'new' });
     expect(first.session).toEqual({
       sessionId: id,
-      browserId: 'mearl:local:provider:fixture:a',
+      browserId: expect.stringMatching(/^b_[0-9a-f]{15}$/),
       transport: 'provider',
     });
     await client.invoke(
       'session_manage',
       { operation: 'end' },
-      { session: first.session.sessionId },
+      { session: first.session.sessionId, browser: first.session.browserId },
     );
     expect(invokeLocal.mock.calls[1]![2]).toMatchObject({
-      browser: 'provider:fixture:a',
+      browser: 'mearl:local:provider:fixture:a',
       controlSessionId: id,
     });
   });
@@ -78,12 +78,12 @@ describe('control session routing', () => {
     expect(invokeLocal.mock.calls[0]![2]).toMatchObject({ controlSessionId: 'new' });
     expect(first.session).toMatchObject({
       sessionId: id,
-      browserId: 'mearl:local:chrome:a',
+      browserId: expect.stringMatching(/^b_[0-9a-f]{15}$/),
       transport: 'extension',
     });
     await client.invoke('page_snapshot', { tabId: 12 }, { session: first.session.sessionId });
     expect(invokeLocal.mock.calls[1]![2]).toMatchObject({
-      browser: 'chrome:a',
+      browser: 'mearl:local:chrome:a',
       controlSessionId: id,
     });
     expect(invokeLocal.mock.calls.map(call => call[0])).toEqual(['tab_open', 'page_snapshot']);
@@ -120,11 +120,72 @@ describe('control session routing', () => {
       },
     );
     expect(JSON.parse(send.mock.calls[2]![0])).toMatchObject({
-      connector: 'node-a',
-      browser: 'chrome',
+      connector: { id: 'node-a' },
+      browser: 'mearl:remote:node-a:chrome',
       controlSessionId: 's_Aa1_-xYz',
       data: { tabId: 1 },
     });
+    client.disconnect();
+  });
+
+  it('reuses a remote session when its short browser ID selects the same route', async () => {
+    const client = new UnifiedClient({ serverUrl: 'ws://127.0.0.1:8081' });
+    const id = 's_Aa1_-xYz';
+    const session = { sessionId: id, browserId: 'chrome', transport: 'extension' };
+    const send = vi.fn((line: string) => {
+      const request = JSON.parse(line);
+      queueMicrotask(() =>
+        (client as any).handleResponse({
+          id: request.id,
+          success: true,
+          data: { session },
+        }),
+      );
+    });
+    (client as any).ws = { readyState: 1, send, close: vi.fn() };
+    const created = await client.invoke(
+      'page_snapshot',
+      { tabId: 1 },
+      {
+        browser: 'mearl:remote:node-a:chrome',
+        session: 'new',
+      },
+    );
+    await client.invoke(
+      'page_snapshot',
+      { tabId: 1 },
+      {
+        browser: created.session.browserId,
+        session: id,
+      },
+    );
+    expect(send.mock.calls.map(([line]) => JSON.parse(line).action)).toEqual([
+      'page_snapshot',
+      'page_snapshot',
+    ]);
+    client.disconnect();
+  });
+
+  it('resolves a scoped session through its exact connector before dispatching a page action', async () => {
+    const client = new UnifiedClient({ serverUrl: 'ws://127.0.0.1:8081' });
+    const send = mockCloudRequests(client, () => null);
+    await expect(
+      client.invoke(
+        'page_snapshot',
+        { tabId: 1 },
+        {
+          browser: 'mearl:remote:node-a:chrome',
+          session: 's_Aa1_-xYz',
+        },
+      ),
+    ).rejects.toThrow('CONTROL_SESSION_NOT_FOUND');
+    expect(send).toHaveBeenCalledOnce();
+    expect(JSON.parse(send.mock.calls[0]![0])).toMatchObject({
+      action: '__control_session_resolve',
+      browser: 'mearl:remote:node-a:chrome',
+      connector: { id: 'node-a' },
+    });
+    expect(invokeLocal).not.toHaveBeenCalled();
     client.disconnect();
   });
 
@@ -143,8 +204,8 @@ describe('control session routing', () => {
       await client.invoke('page_snapshot', { tabId: 1 }, { session: 's_Aa1_-xYz' });
       expect(JSON.parse(send.mock.calls[2]![0])).toMatchObject({
         action: 'page_snapshot',
-        connector: 'node-a',
-        browser: 'chrome',
+        connector: { id: 'node-a' },
+        browser: 'mearl:remote:node-a:chrome',
       });
       client.disconnect();
     },
@@ -167,7 +228,7 @@ describe('control session routing', () => {
     expect(
       invokeLocal.mock.calls.filter(call => call[0] === '__control_session_resolve'),
     ).toHaveLength(2);
-    expect(invokeLocal.mock.calls.at(-1)![2]).toMatchObject({ browser: 'chrome' });
+    expect(invokeLocal.mock.calls.at(-1)![2]).toMatchObject({ browser: 'mearl:local:chrome' });
     client.disconnect();
   });
 
@@ -180,7 +241,7 @@ describe('control session routing', () => {
     const client = new UnifiedClient({ serverUrl: 'ws://127.0.0.1:8081' });
     const send = mockCloudRequests(client, () => session);
     await client.invoke('page_snapshot', { tabId: 1 }, { session: session.sessionId });
-    expect(invokeLocal.mock.calls.at(-1)![2]).toMatchObject({ browser: 'chrome' });
+    expect(invokeLocal.mock.calls.at(-1)![2]).toMatchObject({ browser: 'mearl:local:chrome' });
     expect(send.mock.calls.map(call => JSON.parse(call[0]).action)).toEqual([
       'connector_list',
       '__control_session_resolve',
@@ -219,7 +280,7 @@ describe('control session routing', () => {
     const client = new UnifiedClient({ serverUrl: 'ws://127.0.0.1:8081' });
     vi.spyOn(client, 'listConnectors').mockRejectedValue(new Error('Cloud unavailable'));
     await client.invoke('page_snapshot', { tabId: 1 }, { session: 's_Aa1_-xYz' });
-    expect(invokeLocal.mock.calls.at(-1)![2]).toMatchObject({ browser: 'chrome' });
+    expect(invokeLocal.mock.calls.at(-1)![2]).toMatchObject({ browser: 'mearl:local:chrome' });
     client.disconnect();
   });
 
@@ -243,7 +304,7 @@ describe('control session routing', () => {
         { controlSource: 'local' },
       ]);
       expect(invokeLocal.mock.calls[2]![2]).toMatchObject({
-        browser: 'chrome:a',
+        browser: 'mearl:local:chrome:a',
         controlSessionId: session.sessionId,
       });
     },

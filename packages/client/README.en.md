@@ -25,7 +25,9 @@ Run `mearl guide` for the core workflow in this version. Use `mearl guide --list
 
 This package maintains its bundled guides in `guides/`, copies them to `dist/guides/` at build time, and checks them with `pnpm check:skills`. CLI output converts local document links into guide commands. `skills/mearl/` distributes a compact `SKILL.md`. MCP-only clients use the current tool descriptions and schemas.
 
-A unified browser SDK and CLI discovering browsers on this machine and all connectors under configured cloud-server instances. Global `browserId` from `browser_list` selects local Socket or cloud WebSocket routing automatically.
+A unified browser SDK and CLI for browsers on this machine and configured cloud connectors. `browser_list` and launch or attach results from `browser_manage` return a `b_…` browser ID. Pass that ID to `--browser` for subsequent commands, including detach. The client routes each operation to the correct local or remote host.
+
+Use a client and Native Host that support short IDs. Remote operations also require compatible Cloud Server and Cloud Connector versions.
 
 Use type-safe named methods such as `getRequests` and `sendRequest`, or the flexible low-level `invoke(action, payload)`.
 

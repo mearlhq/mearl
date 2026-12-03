@@ -1,12 +1,16 @@
 import type { CloudConnectorInfo, CloudConnectorListResult } from '@mearl/cloud-types';
 import { inspectNativeHostInstallation, type NativeHostDiagnostic } from './nativeHost.js';
+import { isShortBrowserId } from './browserRoutes.js';
+import { GLOBAL_BROWSER_PREFIX } from './browserTarget.js';
 import type {
   BrowserCapabilities,
   BrowserProviderIdentity,
   BrowserProviderOperation,
+  BrowserSource,
 } from '@mearl/browser-core';
 import {
   UnifiedClient,
+  decodeBrowserTarget,
   normalizeBrowserSelector,
   type UnifiedClientOptions,
   type UnifiedInvokeOptions,
@@ -51,6 +55,7 @@ interface BrowserInfo {
   originalBrowserId?: string;
   originalName?: string;
   status: string;
+  source?: BrowserSource;
   type?: string;
   provider?: BrowserProviderIdentity;
   ownership?: 'owned' | 'attached';
@@ -222,6 +227,16 @@ function redactServerUrl(serverUrl: string): string {
 
 function browserMatches(browser: BrowserInfo, selector: string): boolean {
   const normalized = normalizeBrowserSelector(selector);
+  if (isShortBrowserId(normalized)) return browser.browserId === normalized;
+  if (normalized.startsWith(GLOBAL_BROWSER_PREFIX)) {
+    const target = decodeBrowserTarget(selector.trim());
+    const route = decodeBrowserTarget(browser.browserId);
+    return (
+      target !== undefined &&
+      target.browser === (browser.originalBrowserId ?? route?.browser) &&
+      target.connector === (browser.source?.connectorId ?? route?.connector)
+    );
+  }
   return (
     browser.browserId.toLowerCase() === normalized ||
     browser.originalBrowserId?.toLowerCase() === normalized ||
@@ -232,8 +247,13 @@ function browserMatches(browser: BrowserInfo, selector: string): boolean {
 
 function findBrowsers(browsers: BrowserInfo[], selector: string): BrowserInfo[] {
   const exact = browsers.filter(browser => browserMatches(browser, selector));
-  if (exact.length > 0) return exact;
   const normalized = normalizeBrowserSelector(selector);
+  if (
+    exact.length > 0 ||
+    isShortBrowserId(normalized) ||
+    normalized.startsWith(GLOBAL_BROWSER_PREFIX)
+  )
+    return exact;
   return browsers.filter(
     browser =>
       browser.browserId.toLowerCase().includes(normalized) ||
@@ -244,6 +264,7 @@ function findBrowsers(browsers: BrowserInfo[], selector: string): BrowserInfo[] 
 }
 
 function shortBrowserId(browserId: string): string {
+  if (isShortBrowserId(browserId)) return browserId;
   const parts = browserId.split(':');
   const raw = decodeURIComponent(parts.at(-1) ?? browserId);
   return raw.length > 12 ? `${raw.slice(0, 8)}…` : raw;

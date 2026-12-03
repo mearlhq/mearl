@@ -172,6 +172,25 @@ describe('BrowserProviderCoordinator', () => {
     });
   });
 
+  it('does not close a browser by name when a pinned instance is unavailable', async () => {
+    const fixture = runtime('fixture', [
+      {
+        browserId: 'managed:fixture:replacement',
+        name: 'managed:fixture:removed',
+      },
+    ]);
+    const coordinator = new BrowserProviderCoordinator([fixture] as any);
+    await expect(coordinator.close('mearl:local:managed:fixture:removed', true)).rejects.toThrow(
+      'Provider browser not found',
+    );
+    expect(fixture.close).not.toHaveBeenCalled();
+    await coordinator.close('mearl:local:managed:fixture:replacement', true);
+    expect(fixture.close).toHaveBeenCalledWith({
+      browserId: 'managed:fixture:replacement',
+      deleteData: true,
+    });
+  });
+
   it('maps lifecycle operations through a built-in runtime', async () => {
     const browser = {
       browserId: 'managed:fixture:browser-a',

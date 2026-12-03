@@ -12,7 +12,12 @@ describe('CloudServer request routing', () => {
     options: {
       id: string;
       fromLocal: boolean;
-      connector?: { connectorId: string; name: string; version?: string };
+      connector?: {
+        connectorId: string;
+        name: string;
+        version?: string;
+        pinnedBrowserTargets?: true;
+      };
     },
   ): void {
     (server as any).connections.set(ws, {
@@ -100,6 +105,47 @@ describe('CloudServer request routing', () => {
 
     expect(idleAgent.send).not.toHaveBeenCalled();
     expect(connector.send).toHaveBeenCalledOnce();
+  });
+
+  it('never forwards a pinned request to a similarly named or unsupported connector', () => {
+    const server = new CloudServer();
+    const agent = { readyState: 1, send: vi.fn(), close: vi.fn() };
+    const alternate = { readyState: 1, send: vi.fn(), close: vi.fn() };
+    const outdated = { readyState: 1, send: vi.fn(), close: vi.fn() };
+    addConnection(server, agent, { id: 'agent', fromLocal: true });
+    addConnection(server, alternate, {
+      id: 'alternate',
+      fromLocal: false,
+      connector: {
+        connectorId: 'original-alternate',
+        name: 'original',
+        pinnedBrowserTargets: true,
+      },
+    });
+    addConnection(server, outdated, {
+      id: 'old',
+      fromLocal: false,
+      connector: { connectorId: 'older', name: 'Older connector' },
+    });
+    for (const [id, message] of [
+      ['original', 'offline'],
+      ['older', 'Update Cloud Connector'],
+    ]) {
+      (server as any).handleRequest(agent, {
+        id,
+        connector: { id },
+        browser: `mearl:remote:${id}:provider:fixture:device`,
+        action: 'page_eval',
+        data: { tabId: 1, expression: 'privateFixtureAction()' },
+      });
+      expect(JSON.parse(agent.send.mock.lastCall![0])).toMatchObject({
+        id,
+        success: false,
+        error: expect.stringContaining(message),
+      });
+    }
+    expect(alternate.send).not.toHaveBeenCalled();
+    expect(outdated.send).not.toHaveBeenCalled();
   });
 
   it('does not expose a transient public connection as a legacy connector', () => {

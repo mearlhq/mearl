@@ -28,6 +28,7 @@ import {
 } from '@mearl/provider';
 import { readLiveProvider, ensureInstalledProvidersRunning } from '@mearl/provider/runtime';
 import { resolveFileRefs } from './fileRefs.js';
+import { decodeBrowserTarget, encodeBrowserTarget } from './browserTarget.js';
 import {
   listLiveBrowsers,
   findBrowser,
@@ -70,6 +71,8 @@ function toControlSourceWireValue(source: CompatibleControlSource): ControlSourc
 const SESSION_OPTION = Symbol('control-session');
 
 export interface InvokeOptions {
+  /** Identity of the connector receiving a browser target over the cloud transport. */
+  connectorId?: string;
   controlSessionId?: string;
   /** Pin a known local endpoint for a sequence of transport requests. */
   socketPath?: string;
@@ -428,6 +431,12 @@ export function invoke(
   data: Record<string, any> = {},
   options: InvokeOptions = {},
 ): Promise<any> {
+  const target = decodeBrowserTarget(options.browser);
+  if (target?.connector) {
+    if (target.connector !== options.connectorId)
+      return Promise.reject(new Error('The browser belongs to a different cloud connector'));
+    options = { ...options, browser: encodeBrowserTarget({ browser: target.browser }) };
+  }
   if (action === '__resolve_action_target') {
     if (!isBrowserCapabilityAction(data.action))
       return Promise.reject(new Error('Invalid browser capability action'));
@@ -717,6 +726,8 @@ async function dispatchInvoke(
   socketPath?: string,
   deadline?: number,
 ): Promise<any> {
+  const pinnedTarget = decodeBrowserTarget(selector);
+  if (pinnedTarget?.connector) throw new Error('An IPC browser target must be local to this host');
   const opensBrowser =
     action === 'browser_manage' && (data.operation === 'launch' || data.operation === 'attach');
   const instanceOperation =
@@ -727,7 +738,7 @@ async function dispatchInvoke(
     invokeOnce(
       action,
       action === 'browser_manage' && data.operation === 'close' && target?.transport !== 'provider'
-        ? { ...data, browser: target?.browserId ?? selector }
+        ? { ...data, browser: pinnedTarget ? selector : (target?.browserId ?? selector) }
         : data,
       timeoutSec,
       path,

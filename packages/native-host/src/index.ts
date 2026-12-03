@@ -19,6 +19,7 @@ import { requestBrowserSocket } from './browser-socket-request.js';
 import { ExtensionCdpRelay } from './extension-cdp-relay.js';
 import { providerRequestTimeoutMs } from './provider-request-timeout.js';
 import { readProviderControlHost } from '@mearl/provider/host';
+import { decodeBrowserTarget } from '@mearl/client';
 
 import type { Server } from 'node:net';
 import fs from 'node:fs';
@@ -763,7 +764,11 @@ async function closeBrowser(
       return requestBrowserSocket(
         owner.socketPath,
         'browser_manage',
-        { operation: 'close', browser: localBrowserId, deleteProfile },
+        {
+          operation: 'close',
+          browser: decodeBrowserTarget(selector) ? selector : localBrowserId,
+          deleteProfile,
+        },
         NATIVE_HOST_VERSION,
         undefined,
         localBrowserId,

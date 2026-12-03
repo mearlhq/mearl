@@ -74,6 +74,7 @@ interface ClientConnection {
     connectorId: string;
     name: string;
     version?: string;
+    pinnedBrowserTargets?: true;
   };
   /** True when the connection arrived on the loopback-only agent listener. */
   fromLocal: boolean;
@@ -355,11 +356,7 @@ export class CloudServer {
   private handleMessage(
     ws: WebSocket,
     message:
-      | CloudMessage
-      | CloudResponse
-      | HeartbeatMessage
-      | AgentHelloMessage
-      | ConnectorHelloMessage,
+      CloudMessage | CloudResponse | HeartbeatMessage | AgentHelloMessage | ConnectorHelloMessage,
   ): void {
     const conn = this.connections.get(ws);
     if (!conn) return;
@@ -432,6 +429,7 @@ export class CloudServer {
       connectorId: message.connectorId,
       name: message.name,
       ...(message.version ? { version: message.version } : {}),
+      ...(message.pinnedBrowserTargets ? { pinnedBrowserTargets: true } : {}),
     };
     console.log(
       `[CloudServer] Connector registered: ${message.name} (${message.connectorId}, v${message.version ?? 'unknown'})`,
@@ -542,6 +540,7 @@ export class CloudServer {
       connectorId: conn.connector?.connectorId ?? conn.id,
       name: conn.connector?.name ?? `legacy-${conn.id.slice(-8)}`,
       ...(conn.connector?.version ? { version: conn.connector.version } : {}),
+      ...(conn.connector?.pinnedBrowserTargets ? { pinnedBrowserTargets: true } : {}),
       connectedAt: new Date(conn.connectedAt).toISOString(),
       lastHeartbeatAt: new Date(conn.lastHeartbeat).toISOString(),
       pendingRequests,
@@ -580,9 +579,16 @@ export class CloudServer {
   }
 
   private resolveConnector(
-    selector: string | undefined,
+    selector: CloudMessage['connector'],
   ): { ws: WebSocketType; info: CloudConnectorInfo } | { error: string } {
     const connectors = this.getConnectorConnections();
+    if (typeof selector === 'object') {
+      const match = connectors.find(({ info }) => info.connectorId === selector.id);
+      if (!match) return { error: `Cloud connector "${selector.id}" is offline.` };
+      if (!match.info.pinnedBrowserTargets)
+        return { error: `Update Cloud Connector "${selector.id}" to use short browser IDs.` };
+      return match;
+    }
     if (connectors.length === 0) return { error: 'No local connector available' };
     const available = connectors.map(({ info }) => `${info.name} [${info.connectorId}]`).join(', ');
 

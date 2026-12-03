@@ -288,6 +288,7 @@ export class CloudConnector {
       const client = await import('@mearl/client/local');
       const result = await client.invoke(action, data, {
         browser,
+        connectorId: this.identity.connectorId,
         timeoutSec: timeoutSec ?? resolveActionTimeoutSec(action, data, 15),
         controlSource: 'remote',
         ...(request.controlSessionId ? { controlSessionId: request.controlSessionId } : {}),
@@ -334,6 +335,7 @@ export class CloudConnector {
         type: 'connector_hello',
         connectorId: this.identity.connectorId,
         name: this.identity.name,
+        pinnedBrowserTargets: true,
         ...(CLOUD_CONNECTOR_VERSION === 'unknown' ? {} : { version: CLOUD_CONNECTOR_VERSION }),
       };
       this.ws.send(JSON.stringify(message) + '\n');

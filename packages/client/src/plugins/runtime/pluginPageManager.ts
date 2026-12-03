@@ -13,6 +13,8 @@ import type { PluginRevision } from './pluginRevision.js';
 import { findPluginRegistration } from '../sdk/plugin.js';
 import type { PluginOptions } from '../sdk/plugin.js';
 import { UnifiedClient, decodeBrowserTarget } from '../../unified.js';
+import { resolveServer } from '../../unifiedConfig.js';
+import { isShortBrowserId } from '../../browserRoutes.js';
 import { pluginHostPaths } from './pluginHostPaths.js';
 import { serializePluginExecutionError, pluginExecutionError } from './pluginExecutorProtocol.js';
 import { isPluginTaskActive } from '@mearl/browser-core';
@@ -408,8 +410,11 @@ export class PluginPageManager {
         )
       )
         throw new Error('Invalid plugin page routing options');
-      if (bridge.scope.bridge === 'service' && !decodeBrowserTarget(options.browser))
-        throw new Error('Plugin pages require a stable browser ID');
+      if (bridge.scope.bridge === 'service' && !isShortBrowserId(options.browser)) {
+        const target = decodeBrowserTarget(options.browser);
+        if (!target || target.connector)
+          throw new Error('Plugin pages require a stable browser ID');
+      }
       if (
         !execution ||
         !isAbsolute(execution.cwd) ||
@@ -421,7 +426,8 @@ export class PluginPageManager {
         throw new Error('Invalid plugin page execution context');
     }
     if (operation === 'activation' && input.enabled !== true) {
-      const client = bridge.scope.bridge === 'service' ? new UnifiedClient() : undefined;
+      const client =
+        bridge.scope.bridge === 'service' ? new UnifiedClient(resolveServer()) : undefined;
       try {
         return client
           ? await client.invoke('page_runtime', { ...input, plugin }, options)
@@ -439,7 +445,8 @@ export class PluginPageManager {
         );
       const release = this.tasks.pinRevision(revision);
       let retained = false;
-      const client = bridge.scope.bridge === 'service' ? new UnifiedClient() : undefined;
+      const client =
+        bridge.scope.bridge === 'service' ? new UnifiedClient(resolveServer()) : undefined;
       const invoke = (data: Record<string, unknown>) =>
         client
           ? client.invoke('page_runtime', data, options)
@@ -507,7 +514,10 @@ export class PluginPageManager {
             !lstatSync(directory, { throwIfNoEntry: false })?.isDirectory() ||
             !lstatSync(file, { throwIfNoEntry: false })?.isFile()
           )
-            throw failure('PLUGIN_PAGE_URL_NOT_ALLOWED', 'Local preview must be a regular file in the plugin preview directory');
+            throw failure(
+              'PLUGIN_PAGE_URL_NOT_ALLOWED',
+              'Local preview must be a regular file in the plugin preview directory',
+            );
         }
         const existing = [...this.instances.values()].find(
           item =>

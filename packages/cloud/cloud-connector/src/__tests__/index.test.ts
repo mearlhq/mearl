@@ -29,14 +29,19 @@ describe('CloudConnector', () => {
       id: 'request-1',
       action: 'browser_launch',
       data: { name: 'account-a' },
-      browser: 'control',
+      browser: 'mearl:remote:node-a:control',
       timeoutSec: 90,
     });
 
     expect(invoke).toHaveBeenCalledWith(
       'browser_launch',
       { name: 'account-a' },
-      { browser: 'control', timeoutSec: 90, controlSource: 'remote' },
+      {
+        browser: 'mearl:remote:node-a:control',
+        connectorId: 'node-a',
+        timeoutSec: 90,
+        controlSource: 'remote',
+      },
     );
     expect(JSON.parse(send.mock.calls[0][0])).toMatchObject({
       id: 'request-1',

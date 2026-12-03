@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 const { invokeLocal, loadLocalConnectorId, resolveLocalActionTarget } = vi.hoisted(() => ({
   invokeLocal: vi.fn(),
@@ -14,9 +17,24 @@ vi.mock('../socket.js', () => ({
 vi.mock('../unifiedConfig.js', () => ({
   loadCloudServerConfig: vi.fn(() => null),
   loadLocalConnectorId,
+  resolveServer: vi.fn(() => ({ serverUrl: 'ws://127.0.0.1:9091/ws' })),
 }));
 
+vi.mock('@mearl/daemon-core', async importOriginal => {
+  const core = await importOriginal<typeof import('@mearl/daemon-core')>();
+  return {
+    ...core,
+    keyedConfigFile: (subdir: string, key: string) =>
+      subdir === 'browser-routes'
+        ? join(routeDirectory, `${key}.json`)
+        : core.keyedConfigFile(subdir, key),
+  };
+});
+
 import { UnifiedClient, decodeBrowserTarget } from '../unified.js';
+
+let routeDirectory: string;
+const shortBrowserId = expect.stringMatching(/^b_[a-f0-9]{15}$/);
 
 const CONNECTOR = {
   connectorId: 'node-a',
@@ -24,6 +42,7 @@ const CONNECTOR = {
   connectedAt: '2026-01-01T00:00:00.000Z',
   lastHeartbeatAt: '2026-01-01T00:00:00.000Z',
   pendingRequests: 0,
+  pinnedBrowserTargets: true,
 };
 
 function createConnectedClient() {
@@ -53,6 +72,7 @@ function respond(
 }
 
 beforeEach(() => {
+  routeDirectory = mkdtempSync(join(tmpdir(), 'mearl-browser-routes-'));
   vi.stubEnv('MEARL_BROWSER', '');
   invokeLocal.mockReset();
   resolveLocalActionTarget.mockReset().mockReturnValue(undefined);
@@ -61,6 +81,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  rmSync(routeDirectory, { recursive: true, force: true });
   vi.unstubAllEnvs();
 });
 
@@ -105,7 +126,7 @@ it('routes browser_manage CDP operations directly to the local extension', async
     ['export_cdp', 'revoke_cdp'].map(operation => [
       'browser_manage',
       { operation },
-      expect.objectContaining({ browser: 'chrome-profile', controlSource: 'local' }),
+      expect.objectContaining({ browser: 'mearl:local:chrome-profile', controlSource: 'local' }),
     ]),
   );
 
@@ -210,7 +231,7 @@ describe('UnifiedClient browser routing', () => {
         providerOptions: {},
       }),
     ).resolves.toEqual({
-      browserId: 'mearl:local:provider:example-device:pairing_fixture',
+      browserId: shortBrowserId,
       originalBrowserId: 'provider:example-device:pairing_fixture',
       originalName: '真机',
       name: '[this machine] 真机',
@@ -242,19 +263,27 @@ describe('UnifiedClient browser routing', () => {
     });
     const client = new UnifiedClient();
 
-    await expect(client.invoke('browser_list')).resolves.toMatchObject({
+    const listing = await client.invoke('browser_list');
+    expect(listing).toMatchObject({
       count: 1,
       connectedCount: 1,
-      defaultBrowserId: 'mearl:local:managed:account-a',
+      defaultBrowserId: shortBrowserId,
       warnings: ['provider fixture: did not become ready'],
       browsers: [
         {
-          browserId: 'mearl:local:managed:account-a',
+          browserId: shortBrowserId,
           originalBrowserId: 'managed:account-a',
           name: '[this machine] account-a',
           source: { kind: 'local' },
         },
       ],
+    });
+    expect(listing.defaultBrowserId).toBe(listing.browsers[0].browserId);
+    invokeLocal.mockResolvedValueOnce({ tabs: [] });
+    const next = new UnifiedClient({ defaultBrowser: listing.defaultBrowserId });
+    await expect(next.invoke('tab_list')).resolves.toEqual({ tabs: [] });
+    expect(invokeLocal.mock.lastCall?.[2]).toMatchObject({
+      browser: 'mearl:local:managed:account-a',
     });
   });
 
@@ -280,10 +309,108 @@ describe('UnifiedClient browser routing', () => {
       }),
     ).resolves.toEqual({
       selected: {
-        browserId: 'mearl:local:managed:account-a',
+        browserId: shortBrowserId,
         name: '[this machine] account-a',
       },
     });
+  });
+
+  it('shares an attached browser ID across calls and rebuilds a missing route by exact ID', async () => {
+    const raw = { browserId: 'provider:fixture:phone', name: 'Phone', status: 'connected' };
+    invokeLocal
+      .mockResolvedValueOnce(raw)
+      .mockResolvedValueOnce({ browsers: [raw], defaultBrowserId: raw.browserId })
+      .mockResolvedValueOnce({ detached: true });
+    const client = new UnifiedClient();
+    const attached = await client.invoke(
+      'browser_manage',
+      { operation: 'attach', provider: 'fixture', providerOptions: {} },
+      { local: true },
+    );
+    expect(attached.browserId).toEqual(shortBrowserId);
+    rmSync(join(routeDirectory, `${attached.browserId}.json`));
+    const fresh = new UnifiedClient();
+    await expect(
+      fresh.invoke(
+        'browser_manage',
+        { operation: 'detach' },
+        { browser: attached.browserId, local: true },
+      ),
+    ).resolves.toEqual({ detached: true });
+    expect(invokeLocal.mock.calls.map(([action]) => action)).toEqual([
+      'browser_manage',
+      'browser_list',
+      'browser_manage',
+    ]);
+    expect(invokeLocal.mock.lastCall?.[2]).toMatchObject({
+      browser: `mearl:local:${raw.browserId}`,
+    });
+  });
+
+  it('does not fall back to names or another target for an unknown short ID', async () => {
+    const browser = 'b_0123456789abcde';
+    invokeLocal.mockResolvedValueOnce({
+      browsers: [{ browserId: 'chrome', name: browser, status: 'connected' }],
+      defaultBrowserId: 'chrome',
+    });
+    await expect(new UnifiedClient().invoke('tab_list', {}, { browser })).rejects.toThrow(
+      `No browser matches "${browser}"`,
+    );
+    expect(invokeLocal.mock.calls.map(([action]) => action)).toEqual(['browser_list']);
+  });
+
+  it('does not select a different browser by name after a qualified route disappears', async () => {
+    const browser = 'mearl:local:removed';
+    invokeLocal.mockResolvedValueOnce({
+      browsers: [{ browserId: 'other', name: `Browser ${browser}`, status: 'connected' }],
+      defaultBrowserId: 'other',
+    });
+    await expect(new UnifiedClient().invoke('browser_select_browser', { browser })).rejects.toThrow(
+      'No connected browser matches',
+    );
+  });
+
+  it('keeps the originating browser pinned after staging a file with a short ID', async () => {
+    const raw = 'managed:file-upload';
+    const filePath = join(routeDirectory, 'upload.txt');
+    writeFileSync(filePath, 'fixture');
+    invokeLocal.mockImplementation(async (action, _payload, options) => {
+      expect(options.browser).toBe(`mearl:local:${raw}`);
+      if (action === '__artifact_init')
+        return { browserId: raw, artifact: { artifactId: 'fixture' } };
+      if (action === 'page_upload') return { uploaded: true };
+      return {};
+    });
+    const client = new UnifiedClient();
+    await expect(
+      client.invoke(
+        'page_upload',
+        { tabId: 3, selector: 'input[type=file]', files: [{ filePath }] },
+        { browser: 'mearl:local:managed:file-upload' },
+      ),
+    ).resolves.toEqual({ uploaded: true });
+    expect(invokeLocal.mock.calls.map(([action]) => action)).toEqual([
+      '__artifact_init',
+      '__artifact_write',
+      '__artifact_complete',
+      'page_upload',
+      '__artifact_remove',
+    ]);
+  });
+
+  it('rejects handing a plugin page to a service configured for another cloud server', async () => {
+    const { client, send } = createConnectedClient();
+    await expect(
+      client.invoke(
+        'plugin_page',
+        { plugin: 'fixture', operation: 'attach' },
+        {
+          browser: 'mearl:remote:node-a:fixture',
+        },
+      ),
+    ).rejects.toThrow('Configure the same Cloud Server');
+    expect(send).not.toHaveBeenCalled();
+    client.disconnect();
   });
 
   it('lists this machine and every connector, then routes the returned ids', async () => {
@@ -316,16 +443,16 @@ describe('UnifiedClient browser routing', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(messageAt(send, 1)).toMatchObject({
       action: 'browser_list',
-      connector: 'node-a',
+      connector: { id: 'node-a' },
     });
     respond(client, send, 1, {
       count: 1,
       connectedCount: 1,
-      defaultBrowserId: 'example-cloud:session-a',
+      defaultBrowserId: 'local-chrome',
       installedProviders: [{ id: 'ego', name: 'Ego Lite', builtin: false }],
       browsers: [
         {
-          browserId: 'example-cloud:session-a',
+          browserId: 'local-chrome',
           name: 'cloud-browser',
           status: 'connected',
           type: 'managed',
@@ -353,9 +480,10 @@ describe('UnifiedClient browser routing', () => {
       ],
     });
     expect(listing.browsers.map((browser: any) => browser.browserId)).toEqual([
-      'mearl:local:local-chrome',
-      'mearl:remote:node-a:example-cloud:session-a',
+      shortBrowserId,
+      shortBrowserId,
     ]);
+    expect(listing.browsers[0].browserId).not.toBe(listing.browsers[1].browserId);
     expect(listing.browsers[1]).toMatchObject({
       name: '[work-mac] cloud-browser',
       provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
@@ -369,23 +497,25 @@ describe('UnifiedClient browser routing', () => {
     expect(invokeLocal).toHaveBeenLastCalledWith(
       'get_logs',
       { tabId: 7 },
-      expect.objectContaining({ browser: 'local-chrome', controlSource: 'local' }),
+      expect.objectContaining({ browser: 'mearl:local:local-chrome', controlSource: 'local' }),
     );
 
-    const remotePromise = client.invoke(
+    const next = createConnectedClient();
+    const remotePromise = next.client.invoke(
       'get_logs',
       { tabId: 7 },
       { browser: listing.browsers[1].browserId },
     );
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
-    expect(messageAt(send, 2)).toMatchObject({
+    await vi.waitFor(() => expect(next.send).toHaveBeenCalledTimes(1));
+    expect(messageAt(next.send, 0)).toMatchObject({
       action: 'get_logs',
       data: { tabId: 7 },
-      browser: 'example-cloud:session-a',
-      connector: 'node-a',
+      browser: 'mearl:remote:node-a:local-chrome',
+      connector: { id: 'node-a' },
     });
-    respond(client, send, 2, [{ source: 'remote' }]);
+    respond(next.client, next.send, 0, [{ source: 'remote' }]);
     await expect(remotePromise).resolves.toEqual([{ source: 'remote' }]);
+    expect(next.send).toHaveBeenCalledTimes(1);
   });
 
   it('keeps external Provider launch and close on the selected browser host', async () => {
@@ -406,7 +536,7 @@ describe('UnifiedClient browser routing', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
     expect(messageAt(send, 1)).toMatchObject({
       action: 'browser_manage',
-      connector: 'node-a',
+      connector: { id: 'node-a' },
       data: {
         operation: 'launch',
         provider: 'example-cloud',
@@ -424,7 +554,7 @@ describe('UnifiedClient browser routing', () => {
 
     const launched = await launchPromise;
     expect(launched).toMatchObject({
-      browserId: 'mearl:remote:node-a:example-cloud:session-a',
+      browserId: shortBrowserId,
       originalBrowserId: 'example-cloud:session-a',
       provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
       source: { kind: 'remote', connectorId: 'node-a', connectorName: 'work-mac' },
@@ -438,8 +568,8 @@ describe('UnifiedClient browser routing', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
     expect(messageAt(send, 2)).toMatchObject({
       action: 'browser_manage',
-      connector: 'node-a',
-      browser: 'example-cloud:session-a',
+      connector: { id: 'node-a' },
+      browser: 'mearl:remote:node-a:example-cloud:session-a',
       data: { operation: 'close' },
     });
     respond(client, send, 2, { closed: true });
@@ -455,14 +585,17 @@ describe('UnifiedClient browser routing', () => {
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
     respond(client, send, 0, { connectors: [CONNECTOR] });
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    expect(messageAt(send, 1)).toMatchObject({ action: 'session_list', connector: 'node-a' });
+    expect(messageAt(send, 1)).toMatchObject({
+      action: 'session_list',
+      connector: { id: 'node-a' },
+    });
     respond(client, send, 1, {
       sessions: [{ sessionId: 's_ijklmnop', browserId: 'remote-chrome' }],
     });
     await expect(pending).resolves.toEqual({
       sessions: [
-        { sessionId: 's_abcdefgh', browserId: 'mearl:local:local-chrome' },
-        { sessionId: 's_ijklmnop', browserId: 'mearl:remote:node-a:remote-chrome' },
+        { sessionId: 's_abcdefgh', browserId: shortBrowserId },
+        { sessionId: 's_ijklmnop', browserId: shortBrowserId },
       ],
     });
   });
@@ -491,8 +624,8 @@ describe('UnifiedClient browser routing', () => {
     expect(messageAt(send, 2)).toMatchObject({
       action: 'get_logs',
       data: { tabId: 7 },
-      browser: 'remote-chrome',
-      connector: 'node-a',
+      browser: 'mearl:remote:node-a:remote-chrome',
+      connector: { id: 'node-a' },
     });
     respond(client, send, 2, [{ source: 'remote' }]);
 
@@ -513,7 +646,7 @@ describe('UnifiedClient browser routing', () => {
     await expect(
       client.invoke('browser_select_browser', { browser: 'Chrome' }, { local: true }),
     ).resolves.toMatchObject({
-      selected: { browserId: 'mearl:local:local-chrome' },
+      selected: { browserId: shortBrowserId },
     });
     expect(invokeLocal).toHaveBeenCalledWith(
       'browser_list',
@@ -541,7 +674,7 @@ describe('UnifiedClient browser routing', () => {
 
     await expect(listPromise).resolves.toMatchObject({
       count: 1,
-      browsers: [{ browserId: 'mearl:local:extension-a' }],
+      browsers: [{ browserId: shortBrowserId }],
     });
     expect(send).toHaveBeenCalledTimes(1);
   });
@@ -595,7 +728,7 @@ it('transmits large page_eval arguments with the same browser and frame on every
   for (const [, payload, options] of invokeLocal.mock.calls) {
     expect(payload).toMatchObject({ tabId: 7, frameId: 'frame-a' });
     expect(payload).not.toHaveProperty('args');
-    expect(options).toMatchObject({ browser: 'chrome' });
+    expect(options).toMatchObject({ browser: 'mearl:local:chrome' });
   }
   expect(pageWindow).toEqual({});
 });
@@ -614,7 +747,7 @@ it('resolves an implicit browser once before transferring and cleans the same br
         ],
       };
     expect(action).toBe('page_eval');
-    expect(options.browser).toBe('a');
+    expect(options.browser).toBe('mearl:local:a');
     if (!changed) {
       changed = true;
       (client as any).defaultBrowser = 'mearl:local:b';
@@ -651,7 +784,7 @@ it('filters an unsupported Provider when choosing the implicit target for large 
           { browserId: 'chrome', name: 'Chrome', status: 'connected', transport: 'extension' },
         ],
       };
-    expect(options.browser).toBe('chrome');
+    expect(options.browser).toBe('mearl:local:chrome');
     return { result: new Function('window', `return ${payload.expression}`)(pageWindow) };
   });
   await expect(
@@ -692,7 +825,7 @@ it('uses a supported Provider route without requiring capabilities in browser_li
   const pageWindow = {};
   invokeLocal.mockImplementation(async (action, payload, options) => {
     expect(action).toBe('page_eval');
-    expect(options.browser).toBe('provider:phone');
+    expect(options.browser).toBe('mearl:local:provider:phone');
     return { result: new Function('window', `return ${payload.expression}`)(pageWindow) };
   });
   await expect(
@@ -713,13 +846,13 @@ it('pins the connector action-aware target before sending any argument chunks', 
     let data;
     if (message.action === 'connector_list') data = { connectors: [CONNECTOR] };
     else if (message.action === '__resolve_action_target') {
-      expect(message).toMatchObject({ connector: 'node-a', data: { action: 'page_eval' } });
+      expect(message).toMatchObject({ connector: { id: 'node-a' }, data: { action: 'page_eval' } });
       data = { browser: 'provider:phone' };
     } else {
       expect(message).toMatchObject({
         action: 'page_eval',
-        connector: 'node-a',
-        browser: 'provider:phone',
+        connector: { id: 'node-a' },
+        browser: 'mearl:remote:node-a:provider:phone',
       });
       data = { result: new Function('window', `return ${message.data.expression}`)(pageWindow) };
     }

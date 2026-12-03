@@ -5,6 +5,7 @@ import type {
   BrowserProviderDefinition,
   BrowserProviderListResult,
 } from '@mearl/browser-core';
+import { decodeBrowserTarget } from '@mearl/client';
 import { providerBrowserInfo, providerIdentity } from './browser-inventory.js';
 import type {
   JsonObject,
@@ -198,7 +199,7 @@ export class BrowserProviderCoordinator {
     return runtime ? runtime.getLaunchForm(request) : getProviderLaunchForm(providerId, request);
   }
 
-  private async findRuntimeBrowsers(selector: string): Promise<RuntimeBrowser[]> {
+  private async findRuntimeBrowsers(selector: string, exactId: boolean): Promise<RuntimeBrowser[]> {
     const normalized = selector.trim().toLowerCase();
     const entries = (
       await Promise.all(
@@ -207,6 +208,7 @@ export class BrowserProviderCoordinator {
         ),
       )
     ).flat();
+    if (exactId) return entries.filter(entry => entry.browser.browserId === selector);
     const exact = entries.filter(entry => entry.browser.browserId.toLowerCase() === normalized);
     return exact.length > 0
       ? exact
@@ -216,8 +218,11 @@ export class BrowserProviderCoordinator {
   private async requireOne(
     selector: string,
   ): Promise<RuntimeBrowser | { external: NonNullable<ReturnType<typeof findProviderBrowser>> }> {
-    const matches = await this.findRuntimeBrowsers(selector);
-    const external = findProviderBrowser(selector);
+    const target = decodeBrowserTarget(selector);
+    if (target?.connector) throw new Error('The browser belongs to a different host');
+    const browser = target?.browser ?? selector;
+    const matches = await this.findRuntimeBrowsers(browser, Boolean(target));
+    const external = findProviderBrowser(browser, Boolean(target));
     if (matches.length + Number(Boolean(external)) > 1) {
       throw new Error(
         `Browser name is ambiguous: ${selector}. Use the full browserId from browser_list.`,

@@ -32,10 +32,18 @@ import {
 } from '@mearl/browser-core';
 import type { PluginInvocation, PluginInvokeOptions } from './plugins/sdk/plugin.js';
 import { invoke as invokeLocalBrowser, resolveLocalActionTarget } from './socket.js';
-import { loadCloudServerConfig, loadLocalConnectorId } from './unifiedConfig.js';
+import { loadCloudServerConfig, loadLocalConnectorId, resolveServer } from './unifiedConfig.js';
+import { BrowserRoutes, isShortBrowserId } from './browserRoutes.js';
+import {
+  decodeBrowserTarget,
+  encodeBrowserTarget,
+  GLOBAL_BROWSER_PREFIX,
+  type BrowserTarget,
+} from './browserTarget.js';
+
+export { decodeBrowserTarget } from './browserTarget.js';
 
 const RESPONSE_GRACE_MS = 1_000;
-const GLOBAL_BROWSER_PREFIX = 'mearl:';
 
 /** The Native Host authorizes the connection. The MCP browser API omits extension endpoints. */
 export async function invokeBrowserOnSurface(
@@ -82,18 +90,13 @@ interface PinnedPageEvalOptions extends UnifiedInvokeOptions {
   socketPath?: string;
 }
 
-interface BrowserTarget {
-  browser: string;
-  connector?: string;
-}
-
 interface BrowserRecord {
   browserId: string;
   name: string;
-  originalBrowserId?: string;
-  originalName?: string;
+  originalBrowserId: string;
+  originalName: string;
   status: string;
-  source?: BrowserSource;
+  source: BrowserSource;
   [key: string]: any;
 }
 
@@ -106,11 +109,10 @@ interface RemoteBrowserListing {
   listing: any;
 }
 
-function encodeBrowserTarget(target: BrowserTarget): string {
-  const browser = encodeURIComponent(target.browser).replace(/%3A/g, ':');
-  return target.connector
-    ? `${GLOBAL_BROWSER_PREFIX}remote:${encodeURIComponent(target.connector)}:${browser}`
-    : `${GLOBAL_BROWSER_PREFIX}local:${browser}`;
+function cloudConnectorSelector(
+  connector: Pick<CloudConnectorInfo, 'connectorId' | 'pinnedBrowserTargets'>,
+): CloudMessage['connector'] {
+  return connector.pinnedBrowserTargets ? { id: connector.connectorId } : connector.connectorId;
 }
 
 function omitTransientBrowserSecrets(browser: Record<string, any>): Record<string, any> {
@@ -119,28 +121,6 @@ function omitTransientBrowserSecrets(browser: Record<string, any>): Record<strin
     if (/accessUrl$/i.test(key)) delete safeBrowser[key];
   }
   return safeBrowser;
-}
-
-export function decodeBrowserTarget(selector: string | undefined): BrowserTarget | undefined {
-  if (!selector?.startsWith(GLOBAL_BROWSER_PREFIX)) return undefined;
-  try {
-    const target = selector.slice(GLOBAL_BROWSER_PREFIX.length);
-    if (target.startsWith('local:')) {
-      const browser = decodeURIComponent(target.slice('local:'.length));
-      return browser ? { browser } : undefined;
-    }
-    if (target.startsWith('remote:')) {
-      const remoteTarget = target.slice('remote:'.length);
-      const separator = remoteTarget.indexOf(':');
-      if (separator < 0) return undefined;
-      const connector = decodeURIComponent(remoteTarget.slice(0, separator));
-      const browser = decodeURIComponent(remoteTarget.slice(separator + 1));
-      return connector && browser ? { connector, browser } : undefined;
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
 }
 
 export function normalizeBrowserSelector(selector: string): string {
@@ -154,16 +134,25 @@ interface ControlSessionTarget {
   transport: 'extension' | 'cdp' | 'provider';
 }
 
-function decorateBrowser(browser: Record<string, any>, source: BrowserSource): BrowserRecord {
+function browserTarget(browser: string, source: BrowserSource): BrowserTarget {
+  return { browser, ...(source.connectorId ? { connector: source.connectorId } : {}) };
+}
+
+function routeBrowser(browser: BrowserRecord): string {
+  return encodeBrowserTarget(browserTarget(browser.originalBrowserId, browser.source));
+}
+
+function decorateBrowser(
+  browser: Record<string, any>,
+  source: BrowserSource,
+  routes: BrowserRoutes,
+): BrowserRecord {
   const safeBrowser = omitTransientBrowserSecrets(browser);
   const originalBrowserId = String(browser.browserId);
   const originalName = String(browser.name);
   return {
     ...safeBrowser,
-    browserId: encodeBrowserTarget({
-      browser: originalBrowserId,
-      ...(source.connectorId ? { connector: source.connectorId } : {}),
-    }),
+    browserId: routes.remember(browserTarget(originalBrowserId, source)),
     name:
       source.kind === 'local'
         ? `[this machine] ${originalName}`
@@ -177,11 +166,19 @@ function decorateBrowser(browser: Record<string, any>, source: BrowserSource): B
 
 function browserMatches(browser: BrowserRecord, selector: string): boolean {
   const normalized = normalizeBrowserSelector(selector);
+  if (isShortBrowserId(normalized)) return browser.browserId === normalized;
+  if (normalized.startsWith(GLOBAL_BROWSER_PREFIX)) {
+    const target = decodeBrowserTarget(selector.trim());
+    return (
+      target?.browser === browser.originalBrowserId &&
+      target.connector === browser.source.connectorId
+    );
+  }
   return (
     browser.browserId.toLowerCase() === normalized ||
-    browser.originalBrowserId?.toLowerCase() === normalized ||
+    browser.originalBrowserId.toLowerCase() === normalized ||
     browser.name.toLowerCase() === normalized ||
-    browser.originalName?.toLowerCase() === normalized
+    browser.originalName.toLowerCase() === normalized
   );
 }
 
@@ -195,8 +192,14 @@ function findBrowsers(
     ? browsers.filter(browser => browser.status === 'connected')
     : browsers;
   const exact = candidates.filter(browser => browserMatches(browser, selector));
-  if (exact.length > 0 || exactOnly) return exact;
   const normalized = normalizeBrowserSelector(selector);
+  if (
+    exact.length > 0 ||
+    exactOnly ||
+    isShortBrowserId(normalized) ||
+    normalized.startsWith(GLOBAL_BROWSER_PREFIX)
+  )
+    return exact;
   return candidates.filter(
     browser =>
       browser.browserId.toLowerCase().includes(normalized) ||
@@ -212,6 +215,7 @@ function errorMessage(error: unknown): string {
 
 export class UnifiedClient {
   private readonly requestDeadline?: number;
+  private readonly routes: BrowserRoutes;
   private readonly controlSessions = new Map<string, ControlSessionTarget>();
   private readonly options: {
     serverUrl?: string;
@@ -237,6 +241,7 @@ export class UnifiedClient {
 
   constructor(options: UnifiedClientOptions = {}) {
     this.requestDeadline = options.requestDeadline;
+    this.routes = new BrowserRoutes(options.serverUrl);
     this.options = {
       ...(options.serverUrl ? { serverUrl: options.serverUrl } : {}),
       connectTimeoutSec: options.connectTimeoutSec ?? DEFAULT_CONNECT_TIMEOUT,
@@ -346,6 +351,14 @@ export class UnifiedClient {
         const pinned = ['attach', 'activation'].includes(data.operation)
           ? await this.pinBrowserTarget(options)
           : options;
+        if (
+          isShortBrowserId(pinned.browser) &&
+          this.routes.get(pinned.browser)?.connector &&
+          resolveServer().serverUrl !== this.options.serverUrl
+        )
+          throw new Error(
+            'Configure the same Cloud Server for the plugin page service and the caller.',
+          );
         return await pages.call(String(data.plugin ?? ''), data.operation, data, pinned);
       } finally {
         pages.disconnect();
@@ -367,7 +380,7 @@ export class UnifiedClient {
       if (options.session || options.controlSessionId)
         throw new Error('session_list does not accept a session override');
       if (Object.keys(data).length) throw new Error('session_list does not accept a payload');
-      return this.listSessions(options);
+      return this.listSessions(await this.resolveBrowserOptions(options));
     }
     if (action === 'session_manage') {
       const command = parseSessionManageParams(data);
@@ -390,6 +403,12 @@ export class UnifiedClient {
           options = { ...options, session: id };
         }
       }
+    }
+    if (!['browser_list', 'connector_list', 'browser_select_browser'].includes(action)) {
+      validateRequiredActionTabId(action, data);
+      const defaultBrowser =
+        !options.session || options.session === 'new' ? this.defaultBrowser : undefined;
+      options = await this.resolveBrowserOptions(options, defaultBrowser);
     }
     if (options.session && options.session !== 'new') {
       const session = await this.resolveControlSession(options.session, options);
@@ -455,8 +474,8 @@ export class UnifiedClient {
         for (const file of data.files) {
           if (file.filePath) {
             const uploaded = await stageFile(this, file.filePath, options);
-            options = uploaded.options;
             temporary.push(uploaded.artifactId);
+            options = await this.resolveBrowserOptions(uploaded.options);
             staged.push({ artifactId: uploaded.artifactId });
           } else staged.push(file);
         }
@@ -478,8 +497,10 @@ export class UnifiedClient {
   }
 
   async pinBrowserTarget(options: UnifiedInvokeOptions = {}): Promise<UnifiedInvokeOptions> {
+    options = await this.resolveBrowserOptions(options, this.defaultBrowser);
     const selector = options.browser ?? this.defaultBrowser;
-    if (decodeBrowserTarget(selector)) return { ...options, browser: selector };
+    const pinnedTarget = decodeBrowserTarget(selector);
+    if (pinnedTarget) return { ...options, browser: this.routes.remember(pinnedTarget) };
     const listing = (await this.invoke(
       'browser_list',
       {},
@@ -497,9 +518,33 @@ export class UnifiedClient {
     const target = matches.length ? matches : selector ? [] : connected;
     if (target.length !== 1)
       throw new Error('Plugin pages require an explicit, connected and unambiguous browser target');
-    const pinned = { ...options, browser: target[0].browserId };
+    const pinned = { ...options, browser: target[0]!.browserId };
     delete pinned.connector;
     return pinned;
+  }
+
+  private async resolveBrowserOptions(
+    options: UnifiedInvokeOptions,
+    defaultBrowser?: string,
+  ): Promise<UnifiedInvokeOptions> {
+    const selector = (options.browser ?? defaultBrowser)?.trim().toLowerCase();
+    if (!isShortBrowserId(selector)) return options;
+    const cached = this.routes.get(selector);
+    if (cached) return { ...options, browser: encodeBrowserTarget(cached) };
+    const timeoutSec = options.timeoutSec ?? this.options.requestTimeoutSec;
+    const listing = options.local
+      ? await this.listLocalBrowsers(timeoutSec)
+      : options.connector
+        ? await this.listConnectorBrowsers(options.connector, timeoutSec)
+        : await this.listAllBrowsers(timeoutSec);
+    const matches = findBrowsers(listing.browsers, selector, false, true);
+    if (matches.length !== 1)
+      throw new Error(
+        matches.length
+          ? `Browser ID is ambiguous: ${selector}`
+          : `No browser matches "${selector}". Run \`mearl browser_list\`.`,
+      );
+    return { ...options, browser: routeBrowser(matches[0]!) };
   }
 
   private async pinPageEvalTarget(
@@ -525,7 +570,7 @@ export class UnifiedClient {
         { action: 'page_eval', data },
         timeoutSec,
         undefined,
-        connector.connectorId,
+        cloudConnectorSelector(connector),
       );
       if (!resolved?.browser)
         throw new Error(
@@ -559,7 +604,7 @@ export class UnifiedClient {
         'Large page_eval arguments require a unique connected browser. Pass --browser <global-id>.',
       );
     const browser = candidates[0]!;
-    const pinned = { ...options, browser: browser.browserId };
+    const pinned = { ...options, browser: routeBrowser(browser) };
     delete pinned.connector;
     return pinned;
   }
@@ -614,23 +659,19 @@ export class UnifiedClient {
     const defaultTarget = options.browser ? undefined : decodeBrowserTarget(this.defaultBrowser);
     const target = optionTarget ?? defaultTarget;
     const connector = target?.connector ?? options.connector ?? this.defaultConnector;
-    const browser =
-      optionTarget?.browser ??
-      defaultTarget?.browser ??
-      (options.browser && !optionTarget ? options.browser : undefined) ??
-      (this.defaultBrowser && !defaultTarget ? this.defaultBrowser : undefined);
+    const browser = target ? encodeBrowserTarget(target) : (options.browser ?? this.defaultBrowser);
 
     if (target && !target.connector) {
       if (options.connector) {
         throw new Error('A local browser cannot be used together with --connector.');
       }
-      return this.invokeLocal(action, data, timeoutSec, target.browser, options.controlSessionId);
+      return this.invokeLocal(action, data, timeoutSec, browser, options.controlSessionId);
     }
     if (connector) {
       const selected =
-        target?.connector && !options.connector && !this.defaultConnector
+        target?.connector && !options.connector
           ? { connectorId: target.connector, name: target.connector }
-          : await this.resolveConnector(connector, timeoutSec);
+          : await this.resolveConnector(options.connector ?? connector, timeoutSec);
       if (target?.connector && selected.connectorId !== target.connector) {
         throw new Error('The selected browser belongs to a different cloud connector.');
       }
@@ -686,8 +727,7 @@ export class UnifiedClient {
     if (optionTarget?.connector || defaultTarget?.connector) {
       throw new Error('A remote browser cannot be used together with --local.');
     }
-    const browser =
-      optionTarget?.browser ?? defaultTarget?.browser ?? options.browser ?? this.defaultBrowser;
+    const browser = options.browser ?? this.defaultBrowser;
     return this.invokeLocal(action, data, timeoutSec, browser, options.controlSessionId);
   }
 
@@ -775,11 +815,14 @@ export class UnifiedClient {
       if (matches.length === 0) {
         throw new Error(`No browser matches "${selector}". Run \`mearl browser_list\`.`);
       }
-      return matches[0]!.browserId;
+      return routeBrowser(matches[0]!);
     }
-    if (listing.defaultBrowserId) return listing.defaultBrowserId;
+    const defaultBrowser = listing.browsers.find(
+      browser => browser.browserId === listing.defaultBrowserId,
+    );
+    if (defaultBrowser) return routeBrowser(defaultBrowser);
     const connected = listing.browsers.filter(browser => browser.status === 'connected');
-    if (connected.length === 1) return connected[0]!.browserId;
+    if (connected.length === 1) return routeBrowser(connected[0]!);
     if (connected.length > 1) {
       throw new Error(
         'Multiple browsers are connected and there is no unique default. Pass --browser <global-id>.',
@@ -842,7 +885,7 @@ export class UnifiedClient {
     const rawBrowsers: Record<string, any>[] = Array.isArray(result?.browsers)
       ? result.browsers
       : [];
-    const browsers = rawBrowsers.map(browser => decorateBrowser(browser, source));
+    const browsers = rawBrowsers.map(browser => decorateBrowser(browser, source, this.routes));
     const providers: BrowserListResult['installedProviders'] = result?.installedProviders;
     const installedProviders = Array.isArray(providers)
       ? providers.map(provider => ({ ...provider, source }))
@@ -855,10 +898,7 @@ export class UnifiedClient {
       connectedCount: browsers.filter(browser => browser.status === 'connected').length,
       defaultBrowserId:
         typeof result?.defaultBrowserId === 'string'
-          ? encodeBrowserTarget({
-              browser: result.defaultBrowserId,
-              ...(source.connectorId ? { connector: source.connectorId } : {}),
-            })
+          ? this.routes.remember(browserTarget(result.defaultBrowserId, source))
           : null,
       browsers,
       ...(installedProviders.length ? { installedProviders } : {}),
@@ -886,15 +926,23 @@ export class UnifiedClient {
       {},
       timeoutSec,
       undefined,
-      connector.connectorId,
+      cloudConnectorSelector(connector),
     );
-    return this.applyConfiguredDefault(
-      this.decorateListing(result, {
-        kind: 'remote',
-        connectorId: connector.connectorId,
-        connectorName: connector.name,
-      }),
-    );
+    return this.applyConfiguredDefault(this.decorateConnectorListing(result, connector));
+  }
+
+  private decorateConnectorListing(listing: any, connector: CloudConnectorInfo): BrowserListResult {
+    const result = this.decorateListing(listing, {
+      kind: 'remote',
+      connectorId: connector.connectorId,
+      connectorName: connector.name,
+    });
+    if (result.browsers.length && !connector.pinnedBrowserTargets)
+      result.warnings = [
+        ...(result.warnings ?? []),
+        `${connector.name}: Update Cloud Server and Cloud Connector to use short browser IDs.`,
+      ];
+    return result;
   }
 
   private async listSessions(options: UnifiedInvokeOptions): Promise<{
@@ -907,6 +955,7 @@ export class UnifiedClient {
       throw new Error('Use either --local or a remote connector');
     if (target && !target.connector && options.connector)
       throw new Error('A local browser cannot be used together with --connector.');
+    const browser = options.browser;
     const connector = target?.connector ?? options.connector;
     if (connector) {
       const selected =
@@ -915,16 +964,10 @@ export class UnifiedClient {
           : await this.resolveConnector(options.connector ?? connector, timeoutSec);
       if (target?.connector && target.connector !== selected.connectorId)
         throw new Error('The selected browser belongs to a different cloud connector.');
-      return this.invokeRemote(
-        'session_list',
-        {},
-        timeoutSec,
-        target?.browser ?? options.browser,
-        selected,
-      );
+      return this.invokeRemote('session_list', {}, timeoutSec, browser, selected);
     }
     if (options.local || target || !this.options.serverUrl)
-      return this.invokeLocal('session_list', {}, timeoutSec, target?.browser ?? options.browser);
+      return this.invokeLocal('session_list', {}, timeoutSec, browser);
     if (options.browser) {
       const browser = await this.resolveUnifiedBrowser(options.browser, timeoutSec, true);
       if (!browser) throw new Error('No browser matches the session list filter');
@@ -987,7 +1030,7 @@ export class UnifiedClient {
           {},
           timeoutSec,
           undefined,
-          connector.connectorId,
+          cloudConnectorSelector(connector),
         ),
       })),
     );
@@ -1002,13 +1045,7 @@ export class UnifiedClient {
     const listings: BrowserListResult[] = [];
     if (localResult) listings.push(this.decorateListing(localResult, { kind: 'local' }));
     for (const { connector, listing } of remoteListings) {
-      listings.push(
-        this.decorateListing(listing, {
-          kind: 'remote',
-          connectorId: connector.connectorId,
-          connectorName: connector.name,
-        }),
-      );
+      listings.push(this.decorateConnectorListing(listing, connector));
     }
     for (const listing of listings) warnings.push(...(listing.warnings ?? []));
     const browsers = listings.flatMap(listing => listing.browsers);
@@ -1059,7 +1096,7 @@ export class UnifiedClient {
     data: Record<string, any>,
     timeoutSec: number,
     browser: string | undefined,
-    connector: Pick<CloudConnectorInfo, 'connectorId' | 'name'>,
+    connector: Pick<CloudConnectorInfo, 'connectorId' | 'name' | 'pinnedBrowserTargets'>,
     controlSessionId?: string,
   ): Promise<any> {
     const result = await this.requestRemote(
@@ -1067,7 +1104,7 @@ export class UnifiedClient {
       data,
       timeoutSec,
       browser,
-      connector.connectorId,
+      cloudConnectorSelector(connector),
       controlSessionId,
     );
     return this.decorateActionResult(action, result, {
@@ -1079,13 +1116,11 @@ export class UnifiedClient {
 
   private decorateActionResult(action: string, result: any, source: BrowserSource): any {
     if (result?.session?.sessionId) {
-      const browserId = encodeBrowserTarget({
-        browser: result.session.browserId,
-        ...(source.connectorId ? { connector: source.connectorId } : {}),
-      });
+      const target = browserTarget(result.session.browserId, source);
+      const route = encodeBrowserTarget(target);
       if (action !== '__control_session_resolve') {
         this.controlSessions.set(result.session.sessionId, {
-          browser: browserId,
+          browser: route,
           id: result.session.sessionId,
           transport: result.session.transport,
         });
@@ -1094,7 +1129,7 @@ export class UnifiedClient {
         ...result,
         session: {
           ...result.session,
-          browserId,
+          browserId: action === '__control_session_resolve' ? route : this.routes.remember(target),
         },
       };
     }
@@ -1104,10 +1139,7 @@ export class UnifiedClient {
     ) {
       result = {
         ...result,
-        browserId: encodeBrowserTarget({
-          browser: result.browserId,
-          ...(source.connectorId ? { connector: source.connectorId } : {}),
-        }),
+        browserId: this.routes.remember(browserTarget(result.browserId, source)),
       };
     }
     const artifactKey = action === 'page_record' ? 'recording' : 'download';
@@ -1117,10 +1149,7 @@ export class UnifiedClient {
         ...result,
         [artifactKey]: {
           ...artifact,
-          browserId: encodeBrowserTarget({
-            browser: artifact.browserId,
-            ...(source.connectorId ? { connector: source.connectorId } : {}),
-          }),
+          browserId: this.routes.remember(browserTarget(artifact.browserId, source)),
         },
       };
     if (action === 'session_list' && Array.isArray(result?.sessions)) {
@@ -1128,22 +1157,16 @@ export class UnifiedClient {
         ...result,
         sessions: result.sessions.map((session: ControlSessionInfo) => ({
           ...session,
-          browserId: encodeBrowserTarget({
-            browser: session.browserId,
-            connector: source.connectorId,
-          }),
+          browserId: this.routes.remember(browserTarget(session.browserId, source)),
         })),
       };
     }
     if (action !== 'browser_manage' || typeof result?.browserId !== 'string') return result;
     return typeof result.name === 'string'
-      ? decorateBrowser(result, source)
+      ? decorateBrowser(result, source, this.routes)
       : {
           ...result,
-          browserId: encodeBrowserTarget({
-            browser: result.browserId,
-            connector: source.connectorId,
-          }),
+          browserId: this.routes.remember(browserTarget(result.browserId, source)),
         };
   }
 
@@ -1157,24 +1180,39 @@ export class UnifiedClient {
     const target = decodeBrowserTarget(options.browser);
     if (options.local && (target?.connector || options.connector))
       throw new Error('Use either --local or a remote connector');
+    if (target && !target.connector && options.connector)
+      throw new Error('A local browser cannot be used together with --connector.');
     const connector = options.connector ?? target?.connector;
-    if (cached && !connector && (!options.local || !decodeBrowserTarget(cached.browser)?.connector))
+    const cachedTarget = decodeBrowserTarget(cached?.browser);
+    if (
+      cachedTarget &&
+      cached &&
+      (!options.connector || options.connector === cachedTarget.connector) &&
+      (!options.local || !cachedTarget.connector) &&
+      (!target ||
+        (target.connector === cachedTarget.connector && target.browser === cachedTarget.browser))
+    )
       return cached;
     const timeoutSec = options.timeoutSec ?? 15;
     const localLookup = connector
       ? Promise.resolve({ session: null })
       : this.invokeLocal('__control_session_resolve', { sessionId: id }, timeoutSec, undefined);
     const discover = async () => {
-      const sources = connector
-        ? [await this.resolveConnector(connector, timeoutSec)]
-        : (await this.listConnectors(timeoutSec)).connectors;
+      const selected = options.connector
+        ? await this.resolveConnector(options.connector, timeoutSec)
+        : target?.connector
+          ? { connectorId: target.connector, name: target.connector }
+          : undefined;
+      if (selected && target?.connector && selected.connectorId !== target.connector)
+        throw new Error('The selected browser belongs to a different cloud connector.');
+      const sources = selected ? [selected] : (await this.listConnectors(timeoutSec)).connectors;
       return Promise.allSettled(
         sources.map(connector =>
           this.invokeRemote(
             '__control_session_resolve',
             { sessionId: id },
             timeoutSec,
-            undefined,
+            target?.connector ? encodeBrowserTarget(target) : undefined,
             connector,
           ),
         ),
@@ -1328,7 +1366,7 @@ export class UnifiedClient {
     data: Record<string, any>,
     timeoutSec: number,
     browser: string | undefined,
-    connector: string | undefined,
+    connector: CloudMessage['connector'],
     controlSessionId?: string,
   ): Promise<any> {
     await this.ensureConnected();
@@ -1342,7 +1380,15 @@ export class UnifiedClient {
     const id = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
     const message: CloudMessage = { id, action, data, timeoutSec };
     if (browser) message.browser = browser;
-    if (connector) message.connector = connector;
+    const pinned =
+      decodeBrowserTarget(browser)?.connector ??
+      (typeof connector === 'object'
+        ? connector.id
+        : action === 'browser_manage'
+          ? connector
+          : undefined);
+    if (pinned) message.connector = { id: pinned };
+    else if (connector) message.connector = connector;
     if (controlSessionId) message.controlSessionId = controlSessionId;
     const serialized = `${JSON.stringify(message)}\n`;
     const bytes = Buffer.byteLength(serialized, 'utf8');
@@ -1355,7 +1401,8 @@ export class UnifiedClient {
       const timer = setTimeout(
         () => {
           this.pendingRequests.delete(id);
-          reject(new Error(`Request timeout after ${timeoutSec}s`));
+          const help = pinned ? '. Check the Cloud Server and Cloud Connector versions.' : '';
+          reject(new Error(`Request timeout after ${timeoutSec}s${help}`));
         },
         timeoutSec * 1_000 + RESPONSE_GRACE_MS,
       );

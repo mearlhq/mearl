@@ -46,6 +46,17 @@ describe('findBrowser', () => {
     expect(findBrowser(browsers, 'bbbb')?.browserId).toBe('bbbb2222');
   });
 
+  it('does not redirect a pinned ID to a similarly named browser', () => {
+    const target = 'mearl:local:provider:fixture:device';
+    const peers = [
+      browser({ browserId: 'provider:fixture:device-2', browserName: 'provider:fixture:device' }),
+    ];
+    expect(findBrowser(peers, target)).toBeNull();
+    const exact = browser({ browserId: 'provider:fixture:device' });
+    expect(findBrowser([...peers, exact], target)).toBe(exact);
+    expect(findBrowser([...peers, exact], 'mearl:remote:node:provider:fixture:device')).toBeNull();
+  });
+
   it('returns null for an empty selector or no match', () => {
     expect(findBrowser(browsers, '   ')).toBeNull();
     expect(findBrowser(browsers, 'firefox')).toBeNull();

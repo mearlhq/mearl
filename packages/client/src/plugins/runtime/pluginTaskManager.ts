@@ -41,6 +41,8 @@ import type { PluginInvocationIdentity } from '@mearl/browser-core';
 import type { PluginPageTarget } from '@mearl/browser-core';
 import type { PluginOptions } from '../sdk/plugin.js';
 import { UnifiedClient, decodeBrowserTarget } from '../../unified.js';
+import { resolveServer } from '../../unifiedConfig.js';
+import { isShortBrowserId } from '../../browserRoutes.js';
 import { COMMAND_MAP } from '../../commands.js';
 import type { PluginPageBinding } from '@mearl/browser-core';
 import type { PluginPageRuntime } from '@mearl/browser-core';
@@ -416,12 +418,15 @@ export class PluginTaskManager {
     if (
       bridge.scope.bridge === 'service' &&
       request.options.browser &&
-      !decodeBrowserTarget(request.options.browser)
-    )
-      throw error(
-        'PLUGIN_TASK_TARGET_REQUIRED',
-        'Background tasks require a stable global browser ID',
-      );
+      !isShortBrowserId(request.options.browser)
+    ) {
+      const target = decodeBrowserTarget(request.options.browser);
+      if (!target || target.connector)
+        throw error(
+          'PLUGIN_TASK_TARGET_REQUIRED',
+          'Background tasks require a stable global browser ID',
+        );
+    }
     if (
       request.executionTimeoutMs !== undefined &&
       (!Number.isSafeInteger(request.executionTimeoutMs) ||
@@ -1020,7 +1025,12 @@ export class PluginTaskManager {
       documentTarget,
     }: PendingTask,
   ): Promise<void> {
-    const client = bridge.scope.bridge === 'service' ? new UnifiedClient() : undefined;
+    const client =
+      bridge.scope.bridge === 'service'
+        ? new UnifiedClient(
+            request.options.browser || request.options.connector ? resolveServer() : {},
+          )
+        : undefined;
     try {
       await guard?.();
       const identity = Object.freeze({

@@ -105,6 +105,21 @@ afterEach(() => {
 });
 
 describe('external provider routing', () => {
+  it('rejects a pinned target belonging to another connector before opening a socket', async () => {
+    await expect(
+      invoke(
+        'tab_list',
+        {},
+        {
+          browser: 'mearl:remote:original:provider:fixture:device-a',
+          connectorId: 'replacement',
+          controlSource: 'remote',
+        },
+      ),
+    ).rejects.toThrow('different cloud connector');
+    expect(createConnectionMock).not.toHaveBeenCalled();
+  });
+
   it('queries only the selected Provider launch form without invoking ordinary discovery', async () => {
     const providerId = 'org.fixture_test';
     vi.mocked(listInstalledProviders).mockReturnValueOnce([

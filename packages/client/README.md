@@ -25,7 +25,9 @@
 
 本包随附的指南维护在 `guides/`，构建时复制到 `dist/guides/`，由 `pnpm check:skills` 校验一致性。CLI 输出将本地文档链接转换为指南命令。`skills/mearl/` 分发精简的 `SKILL.md`。仅使用 MCP 时，直接使用当前工具说明与 schema。
 
-统一浏览器 SDK 与 CLI。它会发现当前机器及已配置 cloud-server 下所有 connector 的浏览器，并根据 `browser_list` 返回的全局 `browserId` 自动选择本地 Socket 或云端 WebSocket 链路。
+统一浏览器 SDK 与 CLI。它会发现当前机器和已配置云端连接器上的浏览器。`browser_list` 和 `browser_manage` 的接入或启动结果返回 `b_…` 格式的 `browserId`。把这个 ID 直接传给后续命令的 `--browser`，包括断开接入，客户端会选择对应的本地或远端链路。
+
+本机使用支持短 ID 的客户端和 Native Host，远端操作同时需要支持短 ID 的 Cloud Server 和 Cloud Connector。
 
 提供两种用法：类型安全的具名方法（`getRequests`、`sendRequest` 等），以及灵活的底层 `invoke(action, payload)`。
 

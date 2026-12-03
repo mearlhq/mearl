@@ -413,7 +413,7 @@ describe('runUnifiedCheck', () => {
 
   it('accepts a legacy encoded global id as the selected browser', async () => {
     const browser = {
-      browserId: 'mearl:local:managed:account-a',
+      browserId: 'b_0123456789abcde',
       originalBrowserId: 'managed:account-a',
       name: '[this machine] account-a',
       originalName: 'account-a',

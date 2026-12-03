@@ -141,14 +141,15 @@ export async function launchProviderBrowser(input: {
   return { ...result, browserId: providerBrowserKey(providerId, result.browserId) };
 }
 
-export function findProviderBrowser(selector: string): BrowserRecord | null {
+export function findProviderBrowser(selector: string, exactId = false): BrowserRecord | null {
   const normalized = selector.toLowerCase();
   const providers = listRegisteredBrowsers().filter(browser => browser.transport === 'provider');
-  const exact = providers.filter(
-    browser =>
-      browser.browserId.toLowerCase() === normalized ||
-      browser.providerBrowserId?.toLowerCase() === normalized ||
-      browser.browserName.toLowerCase() === normalized,
+  const exact = providers.filter(browser =>
+    exactId
+      ? browser.browserId === selector
+      : browser.browserId.toLowerCase() === normalized ||
+        browser.providerBrowserId?.toLowerCase() === normalized ||
+        browser.browserName.toLowerCase() === normalized,
   );
   if (exact.length > 1) throw new Error(`Provider browser selector is ambiguous: ${selector}`);
   if (exact[0])

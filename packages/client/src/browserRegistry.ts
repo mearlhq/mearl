@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { decodeBrowserTarget } from './browserTarget.js';
 import {
   isDiscoverableBrowser,
   type BrowserCapabilities,
@@ -107,6 +108,12 @@ export function findBrowser(
   selector: string,
   exactOnly = false,
 ): LiveBrowser | null {
+  const target = decodeBrowserTarget(selector);
+  if (target) {
+    return target.connector
+      ? null
+      : (browsers.find(browser => browser.browserId === target.browser) ?? null);
+  }
   const sel = selector.trim().toLowerCase();
   if (!sel) return null;
 

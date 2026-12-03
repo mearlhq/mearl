@@ -26,7 +26,7 @@
 mearl browser_manage --payload '{"operation":"launch","provider":"<providerId>","providerOptions":{}}'
 ```
 
-本机与远端 connector 同时存在时，用 `--local`、`--connector <id|name>`，或用 `--browser <global-id>` 同时指定宿主和 Cookie/UA 的来源浏览器。启动响应中的全局 `browserId` 用于首次操作和交付；建立控制会话后，后续操作由 `--session` 固定目标，无会话时继续传选定的 `--browser`。
+本机与远端 connector 同时存在时，用 `--local`、`--connector <id|name>`，或用 `--browser <browserId>` 同时指定宿主和 Cookie/UA 的来源浏览器。启动或接入返回 `b_…` 格式的 `browserId`，可直接用于页面操作和断开接入。建立控制会话后，后续页面操作由 `--session` 固定目标。
 
 `browser_manage close` 关闭托管实例；`deleteProfile: true` 表示同时删除 Provider 持久化数据。是否支持关闭、删除、启动、同步 Cookie、detach 或访问入口，以实例的 `operations` 和 Provider 命令帮助为准。
 

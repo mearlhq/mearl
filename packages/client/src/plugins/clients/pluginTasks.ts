@@ -8,7 +8,8 @@ import type { PluginDiagnosticOptions, PluginDiagnosticReport } from '@mearl/bro
 import { createHash } from 'node:crypto';
 import { isProcessOwnerAlive, readRecord } from '@mearl/daemon-core';
 import { pluginHostPaths } from '../runtime/pluginHostPaths.js';
-import { UnifiedClient, decodeBrowserTarget } from '../../unified.js';
+import { UnifiedClient } from '../../unified.js';
+import { resolveServer } from '../../unifiedConfig.js';
 import { isPluginTaskActive } from '@mearl/browser-core';
 import type {
   PluginTask,
@@ -129,21 +130,12 @@ export class PluginTaskClient {
       idempotencyKey,
       ...routing
     } = options;
-    if (
-      !this.connection.hasInvocationBridge &&
-      routing.browser &&
-      !decodeBrowserTarget(routing.browser)
-    ) {
-      const client = new UnifiedClient();
+    if (!this.connection.hasInvocationBridge && routing.browser) {
+      const client = new UnifiedClient(resolveServer());
       try {
-        const selection = await client.invoke(
-          'browser_select_browser',
-          { browser: routing.browser },
-          routing,
-        );
-        if (!selection?.selected?.browserId)
-          throw new Error('Cannot resolve plugin task browser target');
-        routing.browser = selection.selected.browserId;
+        const target = await client.pinBrowserTarget(routing);
+        routing.browser = target.browser;
+        routing.connector = target.connector;
       } finally {
         client.disconnect();
       }

@@ -3,8 +3,8 @@ export interface CloudMessage {
   id: string;
   action: string;
   data: Record<string, any>;
-  /** Target a browser-side cloud connector by id / name. */
-  connector?: string;
+  /** Target an exact connector ID, or select a connector by id / name. */
+  connector?: { id: string } | string;
   /**
    * Target a specific browser on the connector's machine by id / name. Omitted →
    * the connector's default (most-recently-focused) browser.
@@ -37,6 +37,7 @@ export interface ConnectorHelloMessage {
   connectorId: string;
   name: string;
   version?: string;
+  pinnedBrowserTargets?: true;
 }
 
 export interface CloudConnectorInfo {
@@ -47,6 +48,7 @@ export interface CloudConnectorInfo {
   lastHeartbeatAt: string;
   pendingRequests: number;
   legacy?: boolean;
+  pinnedBrowserTargets?: true;
 }
 
 export interface CloudConnectorListResult {
@@ -116,6 +118,7 @@ export function isConnectorHelloMessage(msg: any): msg is ConnectorHelloMessage 
     msg.name.length > 0 &&
     msg.name.length <= 128 &&
     !/\p{Cc}/u.test(msg.name) &&
+    (msg.pinnedBrowserTargets === undefined || msg.pinnedBrowserTargets === true) &&
     (msg.version === undefined || typeof msg.version === 'string')
   );
 }
@@ -125,7 +128,10 @@ export function isCloudMessage(msg: any): msg is CloudMessage {
     msg &&
     typeof msg.id === 'string' &&
     typeof msg.action === 'string' &&
-    (msg.connector === undefined || typeof msg.connector === 'string') &&
+    (msg.connector === undefined ||
+      typeof msg.connector === 'string' ||
+      (typeof msg.connector?.id === 'string' &&
+        /^[A-Za-z0-9._:-]{1,128}$/.test(msg.connector.id))) &&
     (msg.browser === undefined || typeof msg.browser === 'string')
   );
 }
