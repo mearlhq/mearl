@@ -367,6 +367,45 @@ describe('control sessions', () => {
     expect(snapshot).toHaveBeenCalledTimes(1);
   });
 
+  it.each(['page_screenshot', 'run_actions'])(
+    'preserves the active target of a visible CDP screenshot during %s',
+    async action => {
+      const registry = new ControlSessionRegistry(() => 'browser');
+      const screenshot = { tabId: 1, captureMode: 'visible' };
+      const data =
+        action === 'run_actions'
+          ? { actions: [{ action: 'page_screenshot', data: screenshot }] }
+          : screenshot;
+      let finish!: () => void;
+      const capturing = vi.fn(
+        () =>
+          new Promise<void>(resolve => {
+            finish = resolve;
+          }),
+      );
+      const first = registry.run(undefined, action, data, capturing, 'cdp');
+      const open = vi.fn(async () => {});
+      try {
+        await vi.waitFor(() => expect(capturing).toHaveBeenCalledOnce());
+        const second = registry.run(
+          undefined,
+          'tab_open',
+          { url: 'https://example.test/next-tab', active: true },
+          open,
+          'cdp',
+        );
+        await Promise.resolve();
+        expect(open).not.toHaveBeenCalled();
+        finish();
+        await second;
+        expect(open).toHaveBeenCalledOnce();
+      } finally {
+        finish?.();
+        await first;
+      }
+    },
+  );
+
   it.each(['send_request'])(
     'allows %s with concurrent sessions, including unscoped calls and batches',
     async action => {
@@ -908,51 +947,60 @@ describe('background page activity lifetime', () => {
     }
   });
 
-  it('waits for pending tab activation before restoring a handoff, including late ownership', async () => {
-    let finish!: () => void;
-    let began!: () => void;
-    let enabled = false;
-    const started = new Promise<void>(resolve => {
-      began = resolve;
-    });
-    const pending = new Promise<void>(resolve => {
-      finish = resolve;
-    });
-    const deactivate = vi.fn(async () => {
-      enabled = false;
-    });
-    const manager = new ControlSessionManager({
-      browserId: () => 'background-browser',
-      transport: () => 'extension',
-      invoke: vi.fn(async () => {
-        began();
-        await pending;
-        enabled = true;
-        return { tabId: 72, opened: true };
-      }),
-      deactivate,
-      cleanup: vi.fn(async () => {}),
-      download: vi.fn(),
-      notify: vi.fn(),
-    });
-    const id = manager.registry.create('extension').sessionId;
-    try {
-      const work = manager.invoke('tab_open', { active: true }, id);
-      await started;
-      const handoff = manager.userControl(id, 'handoff');
-      expect(manager.registry.info(id).status).toBe('user');
-      expect(deactivate).not.toHaveBeenCalled();
-      finish();
-      await work;
-      const result = await handoff;
-      expect(deactivate).toHaveBeenCalledWith([72], 'extension');
-      expect(result.tabs).toEqual([{ tabId: 72, source: 'created' }]);
-      expect(enabled).toBe(false);
-    } finally {
-      finish?.();
-      await manager.artifacts.dispose();
-    }
-  });
+  it.each(['tab_open', 'page_screenshot'])(
+    'waits for %s tab activation before handing off',
+    async action => {
+      let finish!: () => void;
+      let began!: () => void;
+      let enabled = false;
+      const started = new Promise<void>(resolve => {
+        began = resolve;
+      });
+      const pending = new Promise<void>(resolve => {
+        finish = resolve;
+      });
+      const deactivate = vi.fn(async () => {
+        enabled = false;
+      });
+      const transport = action === 'tab_open' ? 'extension' : 'cdp';
+      const manager = new ControlSessionManager({
+        browserId: () => 'background-browser',
+        transport: () => transport,
+        invoke: vi.fn(async () => {
+          began();
+          await pending;
+          enabled = true;
+          return action === 'tab_open' ? { tabId: 72, opened: true } : { data: 'PNG' };
+        }),
+        deactivate,
+        cleanup: vi.fn(async () => {}),
+        download: vi.fn(),
+        notify: vi.fn(),
+      });
+      const id = manager.registry.create(transport).sessionId;
+      try {
+        if (action === 'page_screenshot') manager.registry.claim(id, 72, 'attached');
+        const data =
+          action === 'tab_open' ? { active: true } : { tabId: 72, captureMode: 'visible' };
+        const work = manager.invoke(action, data, id);
+        await started;
+        const handoff = manager.userControl(id, 'handoff');
+        expect(manager.registry.info(id).status).toBe('user');
+        expect(deactivate).not.toHaveBeenCalled();
+        finish();
+        await work;
+        const result = await handoff;
+        expect(deactivate).toHaveBeenCalledWith([72], transport);
+        expect(result.tabs).toEqual([
+          { tabId: 72, source: action === 'tab_open' ? 'created' : 'attached' },
+        ]);
+        expect(enabled).toBe(false);
+      } finally {
+        finish?.();
+        await manager.artifacts.dispose();
+      }
+    },
+  );
 
   it('allows retrying a failed handoff restoration', async () => {
     const deactivate = vi

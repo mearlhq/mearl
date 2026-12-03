@@ -26,6 +26,8 @@ export interface PageSession {
   hostSignal?: AbortSignal;
   actionSignal?(): AbortSignal;
   actionCleanup?<T>(run: () => Promise<T>): () => Promise<T>;
+  assertRequestDeadline(): void;
+  activate(): Promise<void>;
   pendingHostRequests?: number;
   onHostRequestActivity?: (active: boolean) => void;
   tabId: number;
@@ -426,10 +428,11 @@ export class CdpSession {
   ): Promise<any> {
     const runtime = this.pageSessions.get(session.targetId);
     if (runtime?.page !== session) throw new Error('Page runtime is closed');
-    // Chrome can continue a capture after the host stops waiting. Keep viewport-changing
-    // captures serialized until the browser responds or the CDP command times out.
+    // Chrome may continue a viewport change or activation after the caller stops waiting.
+    // Keep those operations serialized through the CDP response or command timeout.
     const signal =
       entry.name === 'page_screenshot' &&
+      data.captureMode !== 'visible' &&
       !data.selector &&
       !session.emulation &&
       deadline !== undefined

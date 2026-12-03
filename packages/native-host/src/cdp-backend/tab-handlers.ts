@@ -17,6 +17,7 @@ import type { TabMatchCandidate } from '@mearl/browser-core';
 import { isImplicitlySelectablePageUrl, type CdpSession, type PageSession } from './cdp-session.js';
 import { CdpPageLoadTimeoutError, waitForPageLoad } from './cdp-utils.js';
 import { assertBrowserRequestDeadline } from '../control-session.js';
+import { activateCdpTarget, readCdpVisibilityState } from './tab-activation.js';
 import { registerActions } from './action-registry.js';
 import { ensureControlledIndicator } from './controlled-indicator.js';
 import {
@@ -34,57 +35,8 @@ interface CdpPageTarget extends TabMatchCandidate {
   type: string;
 }
 
-interface CdpTabActivationResult {
-  requested: true;
-  tabActive: true;
-  windowRestored?: boolean;
-  windowState?: string;
-  visibilityState?: string;
-}
-
 type TabNavigation =
   { status: 'ready' | 'loading' | 'pending' } | { status: 'failed'; error: string };
-
-async function activateCdpTarget(
-  browserClient: { sendCommand(method: string, params?: Record<string, unknown>): Promise<any> },
-  targetId: string,
-): Promise<CdpTabActivationResult> {
-  let windowRestored = false;
-  let windowState: string | undefined;
-  try {
-    const windowInfo = await browserClient.sendCommand('Browser.getWindowForTarget', { targetId });
-    windowState = windowInfo?.bounds?.windowState;
-    if (typeof windowInfo?.windowId === 'number' && windowState === 'minimized') {
-      await browserClient.sendCommand('Browser.setWindowBounds', {
-        windowId: windowInfo.windowId,
-        bounds: { windowState: 'normal' },
-      });
-      windowRestored = true;
-      windowState = 'normal';
-    }
-  } catch {
-    // Some external CDP providers do not expose the Browser window APIs.
-  }
-  await browserClient.sendCommand('Target.activateTarget', { targetId });
-  return {
-    requested: true,
-    tabActive: true,
-    ...(windowRestored ? { windowRestored } : {}),
-    ...(windowState ? { windowState } : {}),
-  };
-}
-
-async function readCdpVisibilityState(pageSession: PageSession): Promise<string | undefined> {
-  try {
-    const result = await pageSession.client.sendCommand('Runtime.evaluate', {
-      expression: 'document.visibilityState',
-      returnByValue: true,
-    });
-    return typeof result.result?.value === 'string' ? result.result.value : undefined;
-  } catch {
-    return undefined;
-  }
-}
 
 function currentCapture(pageSession: PageSession): CaptureCheckpointResult {
   return {
@@ -172,7 +124,7 @@ export async function cdpTabOpen(
       const webmcp = watchCdpWebMcp(pageSession);
       void webmcp.refreshCatalog();
       if (activation) {
-        const visibilityState = await readCdpVisibilityState(pageSession);
+        const visibilityState = await readCdpVisibilityState(pageSession).catch(() => undefined);
         if (visibilityState) activation.visibilityState = visibilityState;
       }
       await ensureControlledIndicator(pageSession, controlSource);
@@ -269,7 +221,7 @@ export async function cdpTabOpen(
   const openedUrl = targetInfo?.url ?? url;
   if (navigation.status === 'ready') void webmcp.refreshCatalog();
   if (activation && navigation.status === 'ready') {
-    const visibilityState = await readCdpVisibilityState(pageSession);
+    const visibilityState = await readCdpVisibilityState(pageSession).catch(() => undefined);
     if (visibilityState) activation.visibilityState = visibilityState;
   }
 

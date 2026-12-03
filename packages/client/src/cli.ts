@@ -882,10 +882,26 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
     console.error(message);
     if (/connection timeout/i.test(message)) {
       console.error('连接未就绪，请运行 mearl check 定位控制链路故障。');
-    } else if (/请求超时|(?:request|command) timeout|timed out/i.test(message)) {
-      console.error(
-        '超时不代表动作未执行。点击、提交或写入后先读取当前状态确认结果；只读查询可缩小范围或增加 --timeout（秒）后重试。',
-      );
+    } else if (
+      /请求超时|(?:request|command) timeout|timed out/i.test(message) ||
+      (parsed.action === 'page_screenshot' && /due to timeout/i.test(message))
+    ) {
+      if (parsed.action === 'page_screenshot') {
+        if (
+          parsed.payload.captureMode !== 'visible' &&
+          !message.includes('captureMode') &&
+          (!message.startsWith('CDP command timeout: ') ||
+            message.startsWith('CDP command timeout: Page.captureScreenshot'))
+        ) {
+          console.error(
+            '如果目标页在后台且使用纯 CDP 连接，可以传入 "captureMode":"visible" 重试。此选项可能激活目标标签页。',
+          );
+        }
+      } else {
+        console.error(
+          '超时不代表动作未执行。点击、提交或写入后先读取当前状态确认结果；只读查询可缩小范围或增加 --timeout（秒）后重试。',
+        );
+      }
     }
     return 1;
   } finally {

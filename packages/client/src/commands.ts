@@ -1241,7 +1241,7 @@ export const COMMANDS = [
         name: 'captureMode',
         type: '"cdp" | "visible"',
         description:
-          '默认 cdp；visible 使用活动标签页截图，普通网页无需 debugger；设备模拟复用模拟会话并截取业务视口，不支持 selector',
+          '默认 cdp。纯 CDP 连接下，visible 会在必要时激活目标标签页，确认可见后截图。扩展连接下，visible 截取已活动的标签页，普通网页无需 debugger，且不支持 selector。设备模拟复用模拟会话并截取业务视口。',
       },
       { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
     ],
@@ -1251,6 +1251,7 @@ export const COMMANDS = [
     result: ['meta 包含 format、width、height、size、url、title；宽高为实际截图的物理像素。'],
     examples: [
       `page_screenshot --payload '{"tabId":12345}' --output ./screenshot.png`,
+      `page_screenshot --payload '{"tabId":12345,"captureMode":"visible"}' --output ./screenshot.png`,
       `page_screenshot --payload '{"tabId":12345,"selector":".product-card"}' --output ./card.png`,
     ],
   },

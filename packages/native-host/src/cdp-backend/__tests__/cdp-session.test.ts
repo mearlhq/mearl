@@ -67,6 +67,70 @@ describe('CDP session reuse', () => {
     }
   });
 
+  it('holds a dispatched visible activation through its acknowledgement after the deadline', async () => {
+    const target = { id: 'target-a', url: 'https://example.test' };
+    let receive: (message: string) => void;
+    let didDispatch!: (id: number) => void;
+    const dispatched = new Promise<number>(resolve => {
+      didDispatch = resolve;
+    });
+    const send = vi.fn((message: string) => {
+      const { id, method, params } = JSON.parse(message);
+      if (method === 'Target.activateTarget') {
+        didDispatch(id);
+        return;
+      }
+      const result = method === 'Target.attachToTarget' ? { sessionId: 'page-session' } : {};
+      if (method === 'Runtime.evaluate' && params.expression === 'document.visibilityState') {
+        Object.assign(result, { result: { value: 'hidden' } });
+      }
+      queueMicrotask(() => receive(JSON.stringify({ id, result })));
+    });
+    const client = CdpClient.fromTransport({
+      identity: 'screenshot-activation-deadline',
+      subscribe(listener) {
+        receive = listener;
+        return () => {};
+      },
+      send,
+    });
+    const browser = new CdpSession();
+    const internals = browser as unknown as { findDefaultPageTarget(): Promise<typeof target> };
+    vi.spyOn(internals, 'findDefaultPageTarget').mockResolvedValue(target);
+    vi.spyOn(browser, 'getBrowserClient').mockResolvedValue(client);
+    try {
+      const page = await browser.getPageSession();
+      const capture = browser.invokePage(
+        page,
+        getAction('page_screenshot') as PageAction,
+        { tabId: page.tabId, captureMode: 'visible' },
+        'local',
+        Date.now() + 500,
+      );
+      const settled = vi.fn();
+      const observed = capture.then(settled, settled);
+      const id = await dispatched;
+      await new Promise(resolve => setTimeout(resolve, 550));
+      expect(settled).not.toHaveBeenCalled();
+
+      receive(JSON.stringify({ id, result: {} }));
+      await observed;
+      expect(settled).toHaveBeenCalledWith(
+        expect.objectContaining({
+          message: 'Browser request deadline exceeded before dispatch',
+        }),
+      );
+      expect(
+        send.mock.calls.some(
+          ([message]) => JSON.parse(message).method === 'Page.captureScreenshot',
+        ),
+      ).toBe(false);
+    } finally {
+      browser.close();
+      client.close();
+    }
+  });
+
   it('uses the local page WebSocket when the browser WebSocket is unavailable', async () => {
     const pageUrl = 'ws://localhost/devtools/page/target-a';
     const pageTarget = {

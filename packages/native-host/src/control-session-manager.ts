@@ -12,7 +12,11 @@ import {
   type PageUploadTransfer,
   type SessionManageParams,
 } from '@mearl/browser-core';
-import { assertBrowserRequestDeadline, ControlSessionRegistry } from './control-session.js';
+import {
+  assertBrowserRequestDeadline,
+  ControlSessionRegistry,
+  isCdpVisibleCapture,
+} from './control-session.js';
 import { BrowserArtifactStore } from './browser-artifacts.js';
 import { PageRecordings, type OpenRecording } from './page-recordings.js';
 import { toTimeoutMs } from './builtin-providers/action-timeout.js';
@@ -377,8 +381,8 @@ export class ControlSessionManager {
       }
     };
     const invokeStep = (name: string, payload: any, batch = false): Promise<any> => {
-      if (sessionId && name === 'tab_open') {
-        // Opening includes pre-navigation activation; handoff waits for its result and owned tab ID.
+      if (sessionId && (name === 'tab_open' || isCdpVisibleCapture(name, payload, transport))) {
+        // Handoff waits for operations that can activate a tab or create an owned page.
         return this.withActivity(sessionId, async () => {
           this.registry.assertStep(sessionId, info!.generation);
           return performStep(name, payload, batch);

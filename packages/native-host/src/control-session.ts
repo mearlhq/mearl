@@ -13,6 +13,14 @@ export function assertBrowserRequestDeadline(deadline?: number): void {
     throw new PageActionPreconditionError('Browser request deadline exceeded before dispatch');
 }
 
+export function isCdpVisibleCapture(
+  action: string,
+  data: { captureMode?: unknown } | undefined,
+  transport: ControlSessionInfo['transport'],
+): boolean {
+  return transport === 'cdp' && action === 'page_screenshot' && data?.captureMode === 'visible';
+}
+
 function independentOpenUrl(id: string | undefined, data: any): string | undefined {
   if (
     id ||
@@ -192,6 +200,9 @@ export class ControlSessionRegistry {
       }
     }
     const opensPage = steps.some((step: any) => step.action === 'tab_open');
+    const activatesForCapture = steps.some((step: any) =>
+      isCdpVisibleCapture(step.action, step.data, transport),
+    );
     // Ordinary CDP opens can run on separate targets. Keep the same URL ordered
     // for reuse, and keep the browser barrier for scoped or broader matches.
     const openUrl =
@@ -247,7 +258,12 @@ export class ControlSessionRegistry {
       const previous = this.openingUrls.get(openUrl);
       if (previous) predecessors.push(previous);
       this.openingUrls.set(openUrl, tail);
-    } else if (changesSharedSettings || action === 'page_download' || opensPage) {
+    } else if (
+      changesSharedSettings ||
+      action === 'page_download' ||
+      opensPage ||
+      activatesForCapture
+    ) {
       predecessors.push(...this.queues.values(), ...this.openingUrls.values());
       tabs.add(BROWSER_QUEUE);
     }

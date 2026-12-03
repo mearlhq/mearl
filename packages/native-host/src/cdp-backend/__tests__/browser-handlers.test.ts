@@ -8,7 +8,18 @@ const hiddenStates = [
   { property: '--mearl-device-cutout-display', value: '', priority: '' },
 ];
 
-function createSession(options: { captureError?: Error } = {}) {
+function createSession(
+  options: {
+    captureError?: Error;
+    visibility?: 'hidden' | 'visible' | 'unknown';
+    activatedVisibility?: 'hidden' | 'visible';
+    visibleViewportWidth?: number;
+  } = {},
+) {
+  let visibility = options.visibility ?? 'visible';
+  const activate = vi.fn(async () => {
+    visibility = options.activatedVisibility ?? 'visible';
+  });
   const sendCommand = vi.fn(async (method: string, params?: Record<string, unknown>) => {
     if (method === 'Page.captureScreenshot') {
       if (options.captureError) throw options.captureError;
@@ -16,6 +27,9 @@ function createSession(options: { captureError?: Error } = {}) {
     }
     if (method === 'Runtime.evaluate') {
       const expression = String(params?.expression);
+      if (expression === 'document.visibilityState') {
+        return { result: { value: visibility === 'unknown' ? undefined : visibility } };
+      }
       if (expression.includes('const properties =')) {
         return { result: { value: hiddenStates } };
       }
@@ -25,7 +39,7 @@ function createSession(options: { captureError?: Error } = {}) {
             value: JSON.stringify({
               url: 'https://example.test/',
               title: 'Example',
-              w: 393,
+              w: visibility === 'visible' ? (options.visibleViewportWidth ?? 393) : 393,
               h: 852,
               dpr: 3,
             }),
@@ -37,14 +51,15 @@ function createSession(options: { captureError?: Error } = {}) {
     throw new Error(`Unexpected CDP command: ${method}`);
   });
   return {
+    activate,
     sendCommand,
-    session: { client: { sendCommand } } as any,
+    session: { activate, assertRequestDeadline: () => {}, client: { sendCommand } } as any,
   };
 }
 
 describe('CDP browser handlers', () => {
   it('hides screenshot-only UI and restores it after viewport capture', async () => {
-    const { sendCommand, session } = createSession();
+    const { activate, sendCommand, session } = createSession();
 
     await expect(cdpPageScreenshot(session, { tabId: 1000, format: 'png' })).resolves.toEqual({
       meta: {
@@ -59,6 +74,7 @@ describe('CDP browser handlers', () => {
     });
 
     const calls = sendCommand.mock.calls;
+    expect(activate).not.toHaveBeenCalled();
     expect(calls.map(([method]) => method)).toEqual([
       'Runtime.evaluate',
       'Runtime.evaluate',
@@ -70,6 +86,95 @@ describe('CDP browser handlers', () => {
     );
     expect(String(calls[0][1]?.expression)).toContain('--mearl-device-cutout-display');
     expect(String(calls.at(-1)?.[1]?.expression)).toContain('root.style.removeProperty(property)');
+  });
+
+  it('activates a hidden target before reading the viewport for visible capture', async () => {
+    const { activate, sendCommand, session } = createSession({
+      visibility: 'hidden',
+      visibleViewportWidth: 400,
+    });
+
+    await expect(
+      cdpPageScreenshot(session, { tabId: 1000, captureMode: 'visible' }),
+    ).resolves.toMatchObject({
+      data: 'AQID',
+      meta: { width: 1200 },
+    });
+    expect(activate).toHaveBeenCalledOnce();
+    const visibilityChecks = sendCommand.mock.calls.filter(
+      ([method, params]) =>
+        method === 'Runtime.evaluate' && params?.expression === 'document.visibilityState',
+    );
+    expect(visibilityChecks).toHaveLength(2);
+    expect(sendCommand).toHaveBeenCalledWith('Page.captureScreenshot', { format: 'png' });
+    const activatedAt = activate.mock.invocationCallOrder[0];
+    const viewportRead = sendCommand.mock.calls.findIndex(([, params]) =>
+      String(params?.expression).includes('JSON.stringify({ url:'),
+    );
+    expect(activatedAt).toBeLessThan(sendCommand.mock.invocationCallOrder[viewportRead]);
+  });
+
+  it('takes a visible screenshot without activating an already visible target', async () => {
+    const { activate, session } = createSession();
+
+    await expect(
+      cdpPageScreenshot(session, { tabId: 1000, captureMode: 'visible' }),
+    ).resolves.toMatchObject({
+      data: 'AQID',
+    });
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('fails visibly when the requested target remains hidden after activation', async () => {
+    const { sendCommand, session } = createSession({
+      visibility: 'hidden',
+      activatedVisibility: 'hidden',
+    });
+
+    await expect(
+      cdpPageScreenshot(session, { tabId: 1000, captureMode: 'visible' }),
+    ).rejects.toThrow('Visible capture requires a visible target tab');
+    expect(sendCommand.mock.calls.some(([method]) => method === 'Page.captureScreenshot')).toBe(
+      false,
+    );
+  });
+
+  it('does not activate or capture a target whose visibility is unknown', async () => {
+    const { activate, sendCommand, session } = createSession({ visibility: 'unknown' });
+
+    await expect(
+      cdpPageScreenshot(session, { tabId: 1000, captureMode: 'visible' }),
+    ).rejects.toThrow('Could not determine the target tab visibility');
+    expect(activate).not.toHaveBeenCalled();
+    expect(sendCommand.mock.calls.some(([method]) => method === 'Page.captureScreenshot')).toBe(
+      false,
+    );
+  });
+
+  it('does not change styles after confirming visibility past the deadline', async () => {
+    const { sendCommand, session } = createSession();
+    session.assertRequestDeadline = () => {
+      if (sendCommand.mock.calls.length) throw new Error('Browser request deadline exceeded');
+    };
+
+    await expect(
+      cdpPageScreenshot(session, { tabId: 1000, captureMode: 'visible' }),
+    ).rejects.toThrow('Browser request deadline exceeded');
+    expect(sendCommand).toHaveBeenCalledExactlyOnceWith('Runtime.evaluate', {
+      expression: 'document.visibilityState',
+      returnByValue: true,
+    });
+  });
+
+  it('suggests visible capture when the default CDP screenshot command times out', async () => {
+    const { activate, session } = createSession({
+      captureError: new Error('CDP command timeout: Page.captureScreenshot'),
+    });
+
+    await expect(cdpPageScreenshot(session, { tabId: 1000 })).rejects.toThrow(
+      'retry with captureMode: "visible"',
+    );
+    expect(activate).not.toHaveBeenCalled();
   });
 
   it('restores screenshot-only UI when capture fails', async () => {

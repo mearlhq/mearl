@@ -1186,6 +1186,12 @@ async function main() {
       inputSchema: {
         type: 'object',
         properties: {
+          captureMode: {
+            type: 'string',
+            enum: ['cdp', 'visible'],
+            description:
+              '默认 cdp。纯 CDP 的 visible 模式会在需要时激活目标标签页并确认可见。扩展的 visible 模式使用已活动的标签页，且不支持 selector。',
+          },
           tabId: {
             type: 'number',
             description: '目标标签页 ID（从 browser_tab_open 或 browser_tab_list 获取）',

@@ -662,6 +662,31 @@ describe('runMearlCli', () => {
     expect(error).toHaveBeenCalledWith(expect.stringContaining('运行 mearl check'));
     expect(error).not.toHaveBeenCalledWith(expect.stringContaining('超时不代表动作未执行'));
   });
+
+  it('suggests visible capture when the screenshot expires at the CLI deadline', async () => {
+    const invoke = vi
+      .spyOn(UnifiedClient.prototype, 'invoke')
+      .mockRejectedValue(new Error('请求超时，已等待 25 秒'));
+    vi.spyOn(UnifiedClient.prototype, 'disconnect').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(
+      runMearlCli(['page_screenshot', '--payload', '{"tabId":7}', '--timeout', '25']),
+    ).resolves.toBe(1);
+    expect(invoke).toHaveBeenCalledOnce();
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('"captureMode":"visible"'));
+  });
+
+  it('keeps the host hint without adding a duplicate screenshot timeout suggestion', async () => {
+    const message =
+      'CDP command timeout: Page.captureScreenshot. Retry with captureMode: "visible".';
+    vi.spyOn(UnifiedClient.prototype, 'invoke').mockRejectedValue(new Error(message));
+    vi.spyOn(UnifiedClient.prototype, 'disconnect').mockImplementation(() => undefined);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(runMearlCli(['page_screenshot', '--payload', '{"tabId":7}'])).resolves.toBe(1);
+    expect(error.mock.calls).toEqual([[message]]);
+  });
 });
 
 describe('parseClientArgs', () => {

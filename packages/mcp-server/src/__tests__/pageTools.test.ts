@@ -128,15 +128,19 @@ describe('MCP page tool contracts', () => {
     expect(result.isError).toBe(true);
     expect(JSON.parse(result.content[0].text)).toEqual(value);
   });
-  it('keeps screenshot pixels separate from concise session metadata', async () => {
+  it('advertises and forwards visible screenshots while keeping pixels separate from session metadata', async () => {
+    const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
+    const screenshot = tools.find((tool: any) => tool.name === 'browser_page_screenshot');
+    expect(screenshot.inputSchema.properties.captureMode.enum).toEqual(['cdp', 'visible']);
     state.invoke.mockResolvedValueOnce({
       data: 'pixels',
       meta: { format: 'png' },
       session: { sessionId: 's_fixture', status: 'active' },
     });
     const result = await state.handlers.get(CallToolRequestSchema)!({
-      params: { name: 'browser_page_screenshot', arguments: { tabId: 7 } },
+      params: { name: 'browser_page_screenshot', arguments: { tabId: 7, captureMode: 'visible' } },
     });
+    expect(state.invoke.mock.calls.at(-1)?.[1]).toMatchObject({ tabId: 7, captureMode: 'visible' });
     expect(result.content[0]).toEqual({ type: 'image', data: 'pixels', mimeType: 'image/png' });
     expect(JSON.parse(result.content[1].text)).toEqual({
       meta: { format: 'png' },

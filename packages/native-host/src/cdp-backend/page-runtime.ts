@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { ControlSource } from '@mearl/browser-core';
+import { assertBrowserRequestDeadline } from '../control-session.js';
 import { NodePageRuntimeStore, type PageRuntimeOwner } from '../page-runtime-store.js';
 import { executeCdpPageAction, type PageAction } from './action-registry.js';
 import { clearCdpAppProfile, isCdpAppProfileActive } from './app-profile-handlers.js';
@@ -14,6 +15,7 @@ import { clearCdpNetworkControlState } from './network-control.js';
 import { getCdpPageDialogs, monitorCdpPageDialogs } from './page-dialogs.js';
 import { initializePageSession } from './page-session-initializers.js';
 import { cdpSetDeviceEmulation } from './interaction-handlers.js';
+import { activateCdpTarget } from './tab-activation.js';
 import { cdpSetTimezone } from './timezone-handlers.js';
 
 interface PageOptions {
@@ -35,6 +37,7 @@ export class CdpTargetAlreadyOwnedError extends Error {}
 interface PageOperation {
   signal: AbortSignal;
   lease: AbortSignal;
+  deadline?: number;
 }
 
 function untilAborted<T>(signal: AbortSignal, run: () => Promise<T>): Promise<T> {
@@ -114,10 +117,13 @@ export class CdpPageRuntime {
     private readonly sessionId?: string,
   ) {
     const actionSignal = () => this.operations.getStore()?.signal ?? this.lease.signal;
-    const client = connection.createChildSession(sessionId, {
+    const assertRequestDeadline = () =>
+      assertBrowserRequestDeadline(this.operations.getStore()?.deadline);
+    const scope = {
       signal: actionSignal,
-      listen: remove => this.trackListener(remove),
-    });
+      listen: (remove: () => void) => this.trackListener(remove),
+    };
+    const client = connection.createChildSession(sessionId, scope);
     this.page = {
       tabId: options.tabId,
       targetId: options.targetId,
@@ -128,6 +134,25 @@ export class CdpPageRuntime {
       assertHostControl: options.assertControl ? () => this.checkControl() : undefined,
       hostSignal: this.lease.signal,
       actionSignal,
+      assertRequestDeadline,
+      activate: async () => {
+        assertRequestDeadline();
+        if (sessionId) {
+          const browser = connection.createChildSession(undefined, scope);
+          await activateCdpTarget(
+            {
+              sendCommand(method, params, timeoutMs) {
+                assertRequestDeadline();
+                return browser.sendCommand(method, params, timeoutMs);
+              },
+            },
+            options.targetId,
+          );
+        } else {
+          await client.sendCommand('Page.bringToFront');
+        }
+        assertRequestDeadline();
+      },
       actionCleanup: run => {
         const lease = this.operations.getStore()?.lease ?? this.lease.signal;
         return () => this.operations.run({ signal: lease, lease }, run);
@@ -276,7 +301,7 @@ export class CdpPageRuntime {
         // Preparation belongs to the lease so a caller's cancellation cannot poison it for other actions.
         await this.operations.run({ signal: lease, lease }, () => this.prepare());
         signal.throwIfAborted();
-        return this.operations.run({ signal, lease }, async () => {
+        return this.operations.run({ signal, lease, deadline: options.deadline }, async () => {
           started = true;
           const result = await executeCdpPageAction(this.page, entry, data, source, options);
           if (entry.name === 'set_timezone') this.timezoneChanged = result.enabled;

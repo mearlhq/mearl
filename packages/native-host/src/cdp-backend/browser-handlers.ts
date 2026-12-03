@@ -2,16 +2,20 @@
  * CDP browser-level handlers: screenshots.
  */
 
+import { setTimeout as delay } from 'node:timers/promises';
 import type { PageScreenshotParams } from '@mearl/browser-core';
 import type { PageSession } from './cdp-session.js';
 import { registerActions } from './action-registry.js';
 import { getCdpDeviceShellInputOffset, sendCdpDeviceShellPageCommand } from './device-shell.js';
+import { readCdpVisibilityState } from './tab-activation.js';
 
 const SCREENSHOT_HIDDEN_DISPLAY_PROPERTIES = [
   '--mearl-side-panel-toggle-display',
   '--mearl-device-cutout-display',
 ] as const;
 const SCREENSHOT_STYLE_TIMEOUT_MS = 5000;
+const VISIBILITY_CHECKS = 5;
+const VISIBILITY_CHECK_INTERVAL_MS = 50;
 const screenshotQueueTails = new WeakMap<PageSession, Promise<void>>();
 
 interface ScreenshotHiddenDisplayState {
@@ -113,6 +117,48 @@ async function withHiddenScreenshotArtifacts<T>(
   }
 }
 
+async function ensureVisibleScreenshotTarget(session: PageSession): Promise<void> {
+  session.assertRequestDeadline();
+  const visibility = await readCdpVisibilityState(session);
+  if (visibility === 'visible') return;
+  if (visibility !== 'hidden') throw new Error('Could not determine the target tab visibility');
+
+  await session.activate();
+  for (let attempt = 0; attempt < VISIBILITY_CHECKS; attempt += 1) {
+    session.assertRequestDeadline();
+    const state = await readCdpVisibilityState(session);
+    if (state === 'visible') return;
+    if (state !== 'hidden' || attempt === VISIBILITY_CHECKS - 1) break;
+    await delay(VISIBILITY_CHECK_INTERVAL_MS, undefined, { signal: session.actionSignal?.() });
+  }
+  throw new Error(
+    'Visible capture requires a visible target tab. Bring its window into view and retry.',
+  );
+}
+
+async function captureScreenshot(
+  session: PageSession,
+  params: Record<string, unknown>,
+  captureMode?: PageScreenshotParams['captureMode'],
+): Promise<string> {
+  if (captureMode === 'visible') session.assertRequestDeadline();
+  try {
+    return (await session.client.sendCommand('Page.captureScreenshot', params)).data;
+  } catch (error) {
+    if (
+      captureMode !== 'visible' &&
+      error instanceof Error &&
+      error.message === 'CDP command timeout: Page.captureScreenshot'
+    ) {
+      throw new Error(
+        `${error.message}. If the target tab is in the background, retry with captureMode: "visible" to activate it before capture.`,
+        { cause: error },
+      );
+    }
+    throw error;
+  }
+}
+
 async function capturePageScreenshot(
   session: PageSession,
   data: PageScreenshotParams,
@@ -130,6 +176,7 @@ async function capturePageScreenshot(
   const info = JSON.parse(pageInfo.result?.value ?? '{}');
 
   if (data.selector) {
+    if (data.captureMode === 'visible') session.assertRequestDeadline();
     params.captureBeyondViewport = true;
     const selector: string = data.selector;
     const evalResult = await sendCdpDeviceShellPageCommand(session, 'Runtime.evaluate', {
@@ -166,8 +213,7 @@ async function capturePageScreenshot(
       scale: rect.devicePixelRatio,
     };
 
-    const result = await session.client.sendCommand('Page.captureScreenshot', params);
-    const base64Data: string = result.data;
+    const base64Data = await captureScreenshot(session, params, data.captureMode);
     const width = Math.round(rect.width * rect.devicePixelRatio);
     const height = Math.round(rect.height * rect.devicePixelRatio);
     return {
@@ -183,8 +229,7 @@ async function capturePageScreenshot(
     };
   }
 
-  const result = await session.client.sendCommand('Page.captureScreenshot', params);
-  const base64Data: string = result.data;
+  const base64Data = await captureScreenshot(session, params, data.captureMode);
   const width = Math.round((info.w ?? 1920) * (info.dpr ?? 1));
   const height = Math.round((info.h ?? 1080) * (info.dpr ?? 1));
 
@@ -205,9 +250,16 @@ export async function cdpPageScreenshot(
   session: PageSession,
   data: PageScreenshotParams,
 ): Promise<any> {
-  return runScreenshotExclusive(session, () =>
-    withHiddenScreenshotArtifacts(session, () => capturePageScreenshot(session, data)),
-  );
+  if (data.captureMode !== undefined && !['cdp', 'visible'].includes(data.captureMode)) {
+    throw new Error('Invalid screenshot captureMode');
+  }
+  return runScreenshotExclusive(session, async () => {
+    if (data.captureMode === 'visible') {
+      await ensureVisibleScreenshotTarget(session);
+      session.assertRequestDeadline();
+    }
+    return withHiddenScreenshotArtifacts(session, () => capturePageScreenshot(session, data));
+  });
 }
 
 // ─── Registration ─────────────────────────────────────────────────────────────
