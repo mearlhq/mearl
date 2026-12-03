@@ -688,13 +688,14 @@ describe('external provider routing', () => {
       return socket;
     });
 
-    await expect(invoke('browser_list')).resolves.toMatchObject({
+    const listing = await invoke('browser_list');
+    expect(listing).toMatchObject({
       count: 1,
       connectedCount: 0,
       defaultBrowserId: null,
       warnings: ['provider fixture: startup warning'],
       browsers: [expect.objectContaining({ browserId: 'managed:fixture', type: 'managed' })],
-      installedProviders: [
+      providers: [
         {
           id: 'fixture',
           name: 'Fixture provider',
@@ -704,6 +705,7 @@ describe('external provider routing', () => {
         },
       ],
     });
+    expect(listing).not.toHaveProperty('installedProviders');
 
     expect(createConnectionMock).toHaveBeenCalledWith('/tmp/mearl-native-browser.sock');
     expect(createConnectionMock).not.toHaveBeenCalledWith('/tmp/mearl-provider-fixture.sock');

@@ -34,7 +34,7 @@ App、Provider 和插件的实际可用性以目标浏览器能力目录及已�
 
 ## 按需安装浏览器 Provider
 
-按任务选择 Provider。先用 `mearl browser_list --local` 检查 `installedProviders` 并复用已连接的目标。明确要执行任务且所需 Provider 未安装时，运行 `npx --yes @mearl/setup provider install <npm 包>`。安装后用 `mearl <Provider ID> --help` 读取设备准备和接入方式。
+按任务选择 Provider。先用 `mearl browser_list --local` 查看本机已注册的外部 Provider 和可复用的浏览器。明确要执行任务且所需 Provider 未安装时，运行 `npx --yes @mearl/setup provider install <npm 包>`。安装后用 `mearl <Provider ID> --help` 读取设备准备和接入方式。
 
 | 任务 | Provider ID | npm 包 |
 | --- | --- | --- |

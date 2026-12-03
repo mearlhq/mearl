@@ -413,14 +413,14 @@ describe('UnifiedClient browser routing', () => {
     client.disconnect();
   });
 
-  it('lists this machine and every connector, then routes the returned ids', async () => {
+  it.each(['providers', 'installedProviders'])('lists and routes all sources (%s)', async field => {
     invokeLocal.mockImplementation(async action => {
       if (action === 'browser_list') {
         return {
           count: 1,
           connectedCount: 1,
           defaultBrowserId: 'local-chrome',
-          installedProviders: [{ id: 'ego', name: 'Ego Lite', builtin: false }],
+          providers: [{ id: 'ego', name: 'Ego Lite', builtin: false }],
           browsers: [
             {
               browserId: 'local-chrome',
@@ -449,7 +449,7 @@ describe('UnifiedClient browser routing', () => {
       count: 1,
       connectedCount: 1,
       defaultBrowserId: 'local-chrome',
-      installedProviders: [{ id: 'ego', name: 'Ego Lite', builtin: false }],
+      [field]: [{ id: 'ego', name: 'Ego Lite', builtin: false }],
       browsers: [
         {
           browserId: 'local-chrome',
@@ -470,7 +470,7 @@ describe('UnifiedClient browser routing', () => {
       count: 2,
       connectedCount: 2,
       defaultBrowserId: null,
-      installedProviders: [
+      providers: [
         { id: 'ego', name: 'Ego Lite', source: { kind: 'local' } },
         {
           id: 'ego',
@@ -479,6 +479,7 @@ describe('UnifiedClient browser routing', () => {
         },
       ],
     });
+    expect(listing).not.toHaveProperty('installedProviders');
     expect(listing.browsers.map((browser: any) => browser.browserId)).toEqual([
       shortBrowserId,
       shortBrowserId,

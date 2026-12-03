@@ -886,9 +886,11 @@ export class UnifiedClient {
       ? result.browsers
       : [];
     const browsers = rawBrowsers.map(browser => decorateBrowser(browser, source, this.routes));
-    const providers: BrowserListResult['installedProviders'] = result?.installedProviders;
-    const installedProviders = Array.isArray(providers)
-      ? providers.map(provider => ({ ...provider, source }))
+    // Cloud connectors can upgrade independently of the client.
+    const listedProviders: BrowserListResult['providers'] =
+      result?.providers ?? result?.installedProviders;
+    const providers = Array.isArray(listedProviders)
+      ? listedProviders.map(provider => ({ ...provider, source }))
       : [];
     const resultWarnings = Array.isArray(result?.warnings)
       ? result.warnings.filter((warning: unknown): warning is string => typeof warning === 'string')
@@ -901,7 +903,7 @@ export class UnifiedClient {
           ? this.routes.remember(browserTarget(result.defaultBrowserId, source))
           : null,
       browsers,
-      ...(installedProviders.length ? { installedProviders } : {}),
+      ...(providers.length ? { providers } : {}),
       ...(result?.discovery ? { discovery: result.discovery } : {}),
       ...(resultWarnings.length > 0 ? { warnings: resultWarnings } : {}),
     };
@@ -1049,7 +1051,7 @@ export class UnifiedClient {
     }
     for (const listing of listings) warnings.push(...(listing.warnings ?? []));
     const browsers = listings.flatMap(listing => listing.browsers);
-    const installedProviders = listings.flatMap(listing => listing.installedProviders ?? []);
+    const providers = listings.flatMap(listing => listing.providers ?? []);
     const defaults = listings
       .map(listing => listing.defaultBrowserId)
       .filter((browserId): browserId is string => typeof browserId === 'string');
@@ -1067,7 +1069,7 @@ export class UnifiedClient {
       connectedCount: browsers.filter(browser => browser.status === 'connected').length,
       defaultBrowserId,
       browsers,
-      ...(installedProviders.length ? { installedProviders } : {}),
+      ...(providers.length ? { providers } : {}),
       ...(warnings.length > 0 ? { warnings } : {}),
     });
   }

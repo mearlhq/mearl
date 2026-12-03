@@ -533,7 +533,7 @@ export function invoke(
       options.socketPath,
       options.deadline,
     ).then(result => {
-      const installedProviders = listInstalledProviders().map(provider => ({
+      const providers = listInstalledProviders().map(provider => ({
         id: provider.providerId,
         name: provider.name,
         builtin: false,
@@ -542,7 +542,7 @@ export function invoke(
       }));
       return decorateBrowserListResult({
         ...result,
-        ...(installedProviders.length ? { installedProviders } : {}),
+        ...(providers.length ? { providers } : {}),
       });
     });
   }
