@@ -78,12 +78,23 @@ describe('page upload', () => {
   });
 
   it('sets file paths directly on the input', async () => {
-    chrome.debugger.sendCommand = vi.fn(async (_target, method) => {
+    chrome.debugger.sendCommand = vi.fn(async (_target, method, params: any) => {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'page' } } };
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 21 };
       if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
       if (method === 'DOM.querySelector') return { nodeId: 2 };
       if (method === 'DOM.describeNode') return { node: { backendNodeId: 3 } };
-      if (method === 'DOM.resolveNode') return { object: { objectId: 'file-input' } };
-      if (method === 'Runtime.callFunctionOn') return { result: { value: true } };
+      if (method === 'DOM.resolveNode') {
+        expect(params.executionContextId).toBe(21);
+        return { object: { objectId: 'file-input' } };
+      }
+      if (method === 'Runtime.evaluate') {
+        expect(params.contextId).toBe(21);
+        return { result: { objectId: 'file-probe' } };
+      }
+      if (method === 'Runtime.callFunctionOn') {
+        return { result: { value: params.objectId === 'file-input' ? 'file' : -1 } };
+      }
       return {};
     }) as any;
 
@@ -98,7 +109,7 @@ describe('page upload', () => {
       'DOM.setFileInputFiles',
       {
         files: ['/tmp/photo.jpg'],
-        backendNodeId: 3,
+        objectId: 'file-input',
       },
     );
     expect(
@@ -110,13 +121,18 @@ describe('page upload', () => {
 
   it('preserves the direct upload error without opening a file chooser', async () => {
     const uploadError = new Error('Could not read file');
-    chrome.debugger.sendCommand = vi.fn(async (_target, method) => {
+    chrome.debugger.sendCommand = vi.fn(async (_target, method, params: any) => {
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'page' } } };
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 21 };
       if (method === 'DOM.getDocument') return { root: { nodeId: 1 } };
       if (method === 'DOM.querySelector') return { nodeId: 2 };
       if (method === 'DOM.describeNode') return { node: { backendNodeId: 3 } };
       if (method === 'DOM.resolveNode') return { object: { objectId: 'file-input' } };
-      if (method === 'Runtime.callFunctionOn') return { result: { value: true } };
-      if (method === 'DOM.setFileInputFiles') throw uploadError;
+      if (method === 'Runtime.evaluate') return { result: { objectId: 'file-probe' } };
+      if (method === 'Runtime.callFunctionOn') {
+        return { result: { value: params.objectId === 'file-input' ? 'file' : -1 } };
+      }
+      if (method === 'DOM.setFileInputFiles' && params.objectId === 'file-input') throw uploadError;
       return {};
     }) as any;
 
@@ -147,10 +163,24 @@ describe('actions in the active preview WebView', () => {
   it('routes custom waits and CSS uploads to the business frame', async () => {
     getContainerTopFrame.mockResolvedValue(frame);
     chrome.debugger.sendCommand = vi.fn(async (_target, method, params: any) => {
-      if (method === 'Runtime.evaluate') {
-        return { result: params.returnByValue ? { value: true } : { objectId: 'upload-input' } };
+      if (method === 'Page.createIsolatedWorld') {
+        expect(params.frameId).toBe(frame.frameId);
+        return { executionContextId: 21 };
       }
-      if (method === 'Runtime.callFunctionOn') return { result: { value: true } };
+      if (method === 'Runtime.evaluate') {
+        if (params.returnByValue) return { result: { value: true } };
+        expect(params.contextId).toBe(21);
+        return {
+          result: {
+            objectId: params.expression.startsWith('document.querySelector')
+              ? 'upload-input'
+              : 'file-probe',
+          },
+        };
+      }
+      if (method === 'Runtime.callFunctionOn') {
+        return { result: { value: params.objectId === 'upload-input' ? 'file' : -1 } };
+      }
       return {};
     }) as any;
     const target = { tabId: 1, sessionId: 'child' };

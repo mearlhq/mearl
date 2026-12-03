@@ -53,6 +53,7 @@ export * from './axSnapshot.js';
 export * from './pageObserver.js';
 export * from './navigationTracker.js';
 export * from './pageAct.js';
+export * from './browserFileUpload.js';
 export * from './pageDialog.js';
 export * from './backendNodeRefs.js';
 export * from './pageEffectRefs.js';

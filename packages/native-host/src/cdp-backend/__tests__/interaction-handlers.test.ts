@@ -879,9 +879,18 @@ describe('native CDP interaction handlers', () => {
 
   it('uploads through a snapshot ref and returns the shared response shape', async () => {
     const sendCommand = vi.fn(async (method: string, params: any) => {
-      if (method === 'DOM.describeNode') {
-        expect(params).toEqual({ backendNodeId: 42 });
-        return { node: { backendNodeId: 42, nodeName: 'INPUT' } };
+      if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'page' } } };
+      if (method === 'Page.createIsolatedWorld') return { executionContextId: 17 };
+      if (method === 'DOM.resolveNode') {
+        expect(params).toEqual({ backendNodeId: 42, executionContextId: 17 });
+        return { object: { objectId: 'file-input' } };
+      }
+      if (method === 'Runtime.evaluate') {
+        expect(params.contextId).toBe(17);
+        return { result: { objectId: 'file-probe' } };
+      }
+      if (method === 'Runtime.callFunctionOn') {
+        return { result: { value: params.objectId === 'file-input' ? 'file' : -1 } };
       }
       return {};
     });
@@ -899,7 +908,10 @@ describe('native CDP interaction handlers', () => {
     ).resolves.toEqual({ uploaded: true, fileCount: 1, tag: 'input' });
     expect(sendCommand).toHaveBeenCalledWith('DOM.setFileInputFiles', {
       files: ['/tmp/ticket.pdf'],
-      backendNodeId: 42,
+      objectId: 'file-input',
+    });
+    expect(sendCommand).toHaveBeenLastCalledWith('Runtime.releaseObject', {
+      objectId: 'file-input',
     });
   });
 

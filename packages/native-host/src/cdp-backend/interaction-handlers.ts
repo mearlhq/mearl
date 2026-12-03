@@ -7,7 +7,9 @@ import { sendCdpPageCommand } from './page-dialogs.js';
  */
 
 import {
+  getBrowserFileUploadContext,
   PageActionDispatchUncertainError,
+  setBrowserFileInputFiles,
   PageActionPreconditionError,
   checkPageActionPrecondition,
   matchAXNodesByText,
@@ -97,6 +99,7 @@ import {
   clearCdpDeviceShell,
   getCdpDeviceShellInputOffset,
   isCdpDeviceShellActive,
+  resolveCdpDeviceShellPageEndpoint,
   sendCdpDeviceShellPageCommand,
   setCdpDeviceShellChildEnvironmentManagedByApp,
   waitForCdpDeviceShellLoad,
@@ -1152,48 +1155,40 @@ export async function cdpPageUpload(session: PageSession, data: PageUploadParams
     );
   }
 
-  let described: any;
+  const { client, frameId } = await resolveCdpDeviceShellPageEndpoint(session);
+  const send = (method: string, params: Record<string, unknown>) =>
+    sendCdpPageCommand(session, client, method, params);
+  const contextId = await getBrowserFileUploadContext(send, frameId);
+  let objectId: string;
   if (selector.startsWith('@e')) {
-    described = await withSnapshotRef(session, selector, entry =>
-      sendCdpDeviceShellPageCommand(session, 'DOM.describeNode', {
+    objectId = await withSnapshotRef(session, selector, async entry => {
+      const resolved = await send('DOM.resolveNode', {
         backendNodeId: entry.backendNodeId,
-      }),
-    );
+        executionContextId: contextId,
+      });
+      if (!resolved.object?.objectId) {
+        throw new PageActionPreconditionError(`Cannot resolve element for ref ${selector}`);
+      }
+      return resolved.object.objectId;
+    });
   } else {
-    const evaluated = await sendCdpDeviceShellPageCommand(session, 'Runtime.evaluate', {
+    const evaluated = await send('Runtime.evaluate', {
       expression: `document.querySelector(${JSON.stringify(selector)})`,
+      contextId,
       returnByValue: false,
     });
-    const objectId = evaluated.result?.objectId;
-    if (!objectId || evaluated.result?.subtype === 'null') {
+    if (!evaluated.result?.objectId || evaluated.result.subtype === 'null') {
       throw new PageActionPreconditionError(`Element not found: ${selector}`);
     }
-    try {
-      described = await sendCdpDeviceShellPageCommand(session, 'DOM.describeNode', { objectId });
-    } finally {
-      await sendCdpDeviceShellPageCommand(session, 'Runtime.releaseObject', { objectId }).catch(
-        () => {},
-      );
-    }
+    objectId = evaluated.result.objectId;
   }
 
-  const backendNodeId = described.node?.backendNodeId;
-  const tag = String(described.node?.nodeName ?? '').toLowerCase();
-  if (backendNodeId === undefined) {
-    throw new PageActionPreconditionError(`Cannot resolve file input: ${selector}`);
+  try {
+    await setBrowserFileInputFiles(send, contextId, objectId, filePaths);
+    return { uploaded: true, fileCount: filePaths.length, tag: 'input' };
+  } finally {
+    await send('Runtime.releaseObject', { objectId }).catch(() => {});
   }
-  if (tag !== 'input') {
-    throw new PageActionPreconditionError(
-      `Element <${tag || 'unknown'}> is not a file input. selector must point to an <input type="file"> element.`,
-    );
-  }
-
-  await sendCdpDeviceShellPageCommand(session, 'DOM.setFileInputFiles', {
-    files: filePaths,
-    backendNodeId,
-  });
-
-  return { uploaded: true, fileCount: filePaths.length, tag };
 }
 
 export async function cdpSetDeviceEmulation(

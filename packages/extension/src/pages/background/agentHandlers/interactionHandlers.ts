@@ -12,6 +12,8 @@ import {
   typeIntoElement,
   PageActionDispatchUncertainError,
   PageActionPreconditionError,
+  getBrowserFileUploadContext,
+  setBrowserFileInputFiles,
   checkPageActionPrecondition,
   matchAXNodesByText,
   formatAXTextMatchCandidates,
@@ -2612,14 +2614,14 @@ export async function handlePageUpload(
   let objectId: string | undefined;
 
   try {
-    const contextId = stagedUpload
-      ? await getUploadExecutionContext(debugTarget, frame?.frameId)
-      : undefined;
+    const send = (method: string, params: Record<string, unknown>) =>
+      sendPageCommand(debugTarget, method, params);
+    const contextId = await getBrowserFileUploadContext(send, frame?.frameId);
     let backendNodeId = refEntry?.backendNodeId;
     if (!refEntry && frame) {
       const evaluated = (await sendPageCommand(debugTarget, 'Runtime.evaluate', {
         expression: `document.querySelector(${JSON.stringify(selector)})`,
-        contextId: contextId ?? (await getFrameExecutionContextId(debugTarget, frame.frameId)),
+        contextId,
         returnByValue: false,
       })) as {
         result?: { objectId?: string };
@@ -2661,7 +2663,7 @@ export async function handlePageUpload(
     if (!objectId) {
       const resolved = (await sendPageCommand(debugTarget, 'DOM.resolveNode', {
         backendNodeId,
-        ...(contextId !== undefined ? { executionContextId: contextId } : {}),
+        executionContextId: contextId,
       })) as { object: { objectId: string } };
       objectId = resolved.object.objectId;
     }
@@ -2671,26 +2673,7 @@ export async function handlePageUpload(
       return { uploaded: true, fileCount: stagedUpload.files.length, tag: 'input' };
     }
 
-    const tagResult = (await sendPageCommand(debugTarget, 'Runtime.callFunctionOn', {
-      objectId,
-      functionDeclaration: `function() {
-          return this.localName === 'input' && this.type === 'file';
-        }`,
-      returnByValue: true,
-    })) as { result: { value: boolean } };
-
-    if (!tagResult.result.value) {
-      throw new PageActionPreconditionError(
-        'page_upload: selector must point to an <input type="file"> element.',
-      );
-    }
-
-    // CDP writes files directly to the input, including hidden inputs behind upload controls.
-    await sendPageCommand(debugTarget, 'DOM.setFileInputFiles', {
-      files: filePaths,
-      ...(backendNodeId !== undefined ? { backendNodeId } : { objectId }),
-    });
-
+    await setBrowserFileInputFiles(send, contextId, objectId, filePaths!);
     return { uploaded: true, fileCount: filePaths!.length, tag: 'input' };
   } catch (error) {
     if (isRef) deleteRef(tabId, selector);
@@ -2713,19 +2696,4 @@ export async function handlePageUpload(
       await sendPageCommand(debugTarget, 'Runtime.releaseObject', { objectId }).catch(() => {});
     await debuggerLease.release();
   }
-}
-
-async function getUploadExecutionContext(
-  target: { tabId: number; sessionId?: string },
-  frameId?: string,
-): Promise<number> {
-  if (!frameId) {
-    const { frameTree } = await sendPageCommand(target, 'Page.getFrameTree');
-    frameId = frameTree.frame.id;
-  }
-  const { executionContextId } = await sendPageCommand(target, 'Page.createIsolatedWorld', {
-    frameId,
-    worldName: 'mearl-page-upload',
-  });
-  return executionContextId;
 }
