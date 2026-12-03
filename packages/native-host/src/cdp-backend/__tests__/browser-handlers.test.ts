@@ -82,6 +82,43 @@ describe('CDP browser handlers', () => {
     );
   });
 
+  it.each(['hide', 'capture'])(
+    'restores screenshot-only UI when the action expires during %s',
+    async stage => {
+      const deadlineError = new Error('Browser request deadline exceeded');
+      const { sendCommand, session } = createSession({ captureError: deadlineError });
+      const deadline = new AbortController();
+      session.actionSignal = () => deadline.signal;
+      let cleanupActive = false;
+      session.client.sendCommand = async (method: string, params?: Record<string, unknown>) => {
+        if (!cleanupActive) deadline.signal.throwIfAborted();
+        const hiding = String(params?.expression).includes('const properties =');
+        if (stage === 'hide' ? hiding : method === 'Page.captureScreenshot')
+          deadline.abort(deadlineError);
+        return sendCommand(method, params);
+      };
+      session.actionCleanup =
+        <T>(operation: () => Promise<T>) =>
+        async () => {
+          cleanupActive = true;
+          try {
+            return await operation();
+          } finally {
+            cleanupActive = false;
+          }
+        };
+
+      await expect(cdpPageScreenshot(session, { tabId: 1000 })).rejects.toBe(deadlineError);
+
+      expect(sendCommand.mock.calls.some(([method]) => method === 'Page.captureScreenshot')).toBe(
+        stage === 'capture',
+      );
+      expect(String(sendCommand.mock.calls.at(-1)?.[1]?.expression)).toContain(
+        'root.style.removeProperty(property)',
+      );
+    },
+  );
+
   it('captures selector screenshots in the device-shell business page', async () => {
     const listeners = new Map<string, (params: any) => void>();
     const sendCommand = vi.fn(async (method: string, params?: Record<string, any>) => {

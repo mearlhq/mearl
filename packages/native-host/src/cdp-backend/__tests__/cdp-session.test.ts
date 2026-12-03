@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CdpSession, type PageSession } from '../cdp-session.js';
 import { CdpClient } from '../client.js';
+import { getAction, type PageAction } from '../action-registry.js';
+import '../browser-handlers.js';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +11,62 @@ import { readRecord } from '@mearl/daemon-core';
 afterEach(() => vi.restoreAllMocks());
 
 describe('CDP session reuse', () => {
+  it('cancels an unanswered screenshot at the browser request deadline and restores page styles', async () => {
+    const target = { id: 'target-a', url: 'https://example.test' };
+    let receive: (message: string) => void;
+    const send = vi.fn((message: string) => {
+      const { id, method, params } = JSON.parse(message);
+      if (method === 'Page.captureScreenshot') return;
+      const result = method === 'Target.attachToTarget' ? { sessionId: 'page-session' } : {};
+      if (method === 'Runtime.evaluate' && params.expression.includes('const properties =')) {
+        Object.assign(result, {
+          result: {
+            value: [{ property: '--mearl-device-cutout-display', value: '', priority: '' }],
+          },
+        });
+      }
+      queueMicrotask(() => receive(JSON.stringify({ id, result })));
+    });
+    const client = CdpClient.fromTransport({
+      identity: 'screenshot-deadline',
+      subscribe(listener) {
+        receive = listener;
+        return () => {};
+      },
+      send,
+    });
+    const browser = new CdpSession();
+    const internals = browser as unknown as { findDefaultPageTarget(): Promise<typeof target> };
+    vi.spyOn(internals, 'findDefaultPageTarget').mockResolvedValue(target);
+    vi.spyOn(browser, 'getBrowserClient').mockResolvedValue(client);
+    try {
+      const page = await browser.getPageSession();
+      const capture = browser.invokePage(
+        page,
+        getAction('page_screenshot') as PageAction,
+        { tabId: page.tabId },
+        'local',
+        Date.now() + 500,
+      );
+      await expect(capture).rejects.toMatchObject({ name: 'TimeoutError' });
+      expect(
+        send.mock.calls.some(
+          ([message]) => JSON.parse(message).method === 'Page.captureScreenshot',
+        ),
+      ).toBe(true);
+      await vi.waitFor(() =>
+        expect(
+          send.mock.calls.some(([message]) =>
+            message.includes('root.style.removeProperty(property)'),
+          ),
+        ).toBe(true),
+      );
+    } finally {
+      browser.close();
+      client.close();
+    }
+  });
+
   it('uses the local page WebSocket when the browser WebSocket is unavailable', async () => {
     const pageUrl = 'ws://localhost/devtools/page/target-a';
     const pageTarget = {

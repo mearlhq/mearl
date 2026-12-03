@@ -426,7 +426,16 @@ export class CdpSession {
   ): Promise<any> {
     const runtime = this.pageSessions.get(session.targetId);
     if (runtime?.page !== session) throw new Error('Page runtime is closed');
-    return runtime.invoke(entry, data, source, { decorate: true, deadline });
+    // Chrome can continue a capture after the host stops waiting. Keep viewport-changing
+    // captures serialized until the browser responds or the CDP command times out.
+    const signal =
+      entry.name === 'page_screenshot' &&
+      !data.selector &&
+      !session.emulation &&
+      deadline !== undefined
+        ? AbortSignal.timeout(Math.max(0, Math.min(0x7fffffff, deadline - Date.now())))
+        : undefined;
+    return runtime.invoke(entry, data, source, { decorate: true, deadline, signal });
   }
 
   private async getOrCreatePageSession(target: CdpTarget): Promise<PageSession> {

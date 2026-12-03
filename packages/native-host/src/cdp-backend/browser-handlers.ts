@@ -11,6 +11,7 @@ const SCREENSHOT_HIDDEN_DISPLAY_PROPERTIES = [
   '--mearl-side-panel-toggle-display',
   '--mearl-device-cutout-display',
 ] as const;
+const SCREENSHOT_STYLE_TIMEOUT_MS = 5000;
 const screenshotQueueTails = new WeakMap<PageSession, Promise<void>>();
 
 interface ScreenshotHiddenDisplayState {
@@ -42,8 +43,10 @@ async function runScreenshotExclusive<T>(
 async function hideScreenshotArtifacts(
   session: PageSession,
 ): Promise<ScreenshotHiddenDisplayState[]> {
-  const result = await session.client.sendCommand('Runtime.evaluate', {
-    expression: `
+  const result = await session.client.sendCommand(
+    'Runtime.evaluate',
+    {
+      expression: `
       (() => {
         const root = document.documentElement;
         if (!root) return [];
@@ -56,8 +59,10 @@ async function hideScreenshotArtifacts(
         });
       })()
     `,
-    returnByValue: true,
-  });
+      returnByValue: true,
+    },
+    SCREENSHOT_STYLE_TIMEOUT_MS,
+  );
   return result.result?.value ?? [];
 }
 
@@ -66,8 +71,10 @@ async function restoreScreenshotArtifacts(
   states: ScreenshotHiddenDisplayState[],
 ): Promise<void> {
   if (states.length === 0) return;
-  await session.client.sendCommand('Runtime.evaluate', {
-    expression: `
+  await session.client.sendCommand(
+    'Runtime.evaluate',
+    {
+      expression: `
       (() => {
         const root = document.documentElement;
         if (!root) return;
@@ -82,18 +89,27 @@ async function restoreScreenshotArtifacts(
         }
       })()
     `,
-  });
+    },
+    SCREENSHOT_STYLE_TIMEOUT_MS,
+  );
 }
 
 async function withHiddenScreenshotArtifacts<T>(
   session: PageSession,
   capture: () => Promise<T>,
 ): Promise<T> {
-  const states = await hideScreenshotArtifacts(session);
+  const signal = session.actionSignal?.();
+  signal?.throwIfAborted();
+  // Keep the original styles available even if the screenshot request expires during this write.
+  const hide = () => hideScreenshotArtifacts(session);
+  const states = await (session.actionCleanup?.(hide) ?? hide)();
+  const restore = () => restoreScreenshotArtifacts(session, states);
+  const cleanup = session.actionCleanup?.(restore) ?? restore;
   try {
+    signal?.throwIfAborted();
     return await capture();
   } finally {
-    await restoreScreenshotArtifacts(session, states).catch(() => {});
+    await cleanup().catch(() => {});
   }
 }
 
