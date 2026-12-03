@@ -12,7 +12,7 @@ Enter the Markdown for each language in the Publish workflow's `notes_zh` and `n
 
 ## Beta
 
-Beta builds are iteration artifacts. The Action queries npm versions for all public packages and selects the highest published beta number plus one for the source target version, starting at beta.0. It exports the selected source commit into an independent build directory, synchronizes npm package versions, the extension Manifest, MCP metadata, and Skill directory versions, then builds, checks, tests, and packages. Version files are written only to the exported build directory.
+Beta builds are iteration artifacts. The Action queries npm versions for all public packages and selects the highest published beta number plus one for the source target version, starting at beta.0. It exports the selected source commit into an independent build directory, synchronizes npm package versions, the extension Manifest, MCP metadata, and Skill directory versions, then builds, checks, tests, and packages. Publish from the existing source commit without a release-only version commit. The workflow writes version files only to the exported build directory.
 
 The commit and prerelease tag identify the source. The automatically selected beta version identifies the artifacts. The source-version field in a tag may retain the development version. The GitHub prerelease includes bilingual notes, the extension ZIP, and the license. The `toolbox.json` catalog is deployed with the website. npm uses the `beta` tag.
 
@@ -26,7 +26,7 @@ Publishing uses npm's trusted `publish.yml` OIDC identity. Validated tarballs ar
 
 ## Stable releases
 
-Manually select `stable` on `main`. Run `pnpm bump <version>`, then review and commit the synchronized version files. The workflow uses the committed stable version. npm uses `latest`.
+Select `stable` on `main` for a new major or minor release (`X.Y.0`). Run `pnpm bump <version>`, review the synchronized version files, and commit them separately as `chore: v<version>`. The commit version matches root `package.json`. The workflow uses the committed version. npm uses `latest`.
 
 ### Releasing PageRuntime and Ego
 
@@ -36,7 +36,7 @@ Mearl 3.3.0 removes the public `@mearl/native-host/external-page-host` entry poi
 
 Manually select `patch` on `main`. The workflow checks public npm package versions and Git tags, then increments the highest occupied patch on the latest stable release line. The candidate must match the source's major and minor and match or advance its patch number. For example, when the source and latest stable release are 3.0.0, the workflow selects 3.0.1. Use `stable` to start a new major or minor release line.
 
-The version is written only to the exported build directory. The Git tag points to the original source commit. npm uses `latest`. A failed-job retry reuses the workflow's retained version and artifacts. If the store already has a manually uploaded package for the same version, verify its status and origin in the Developer Dashboard.
+Publish from the existing source commit without a release-only version commit. The workflow writes the version only to the exported build directory. The Git tag points to the original source commit. npm uses `latest`. A failed-job retry reuses the workflow's retained version and artifacts. If the store already has a manually uploaded package for the same version, verify its status and origin in the Developer Dashboard.
 
 ### Store review
 
