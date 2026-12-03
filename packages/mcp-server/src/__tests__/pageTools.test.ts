@@ -288,7 +288,7 @@ it.each(['sample-session', { presets: ['sample-session'], domains: ['site.exampl
   },
 );
 
-it('keeps CDP endpoint operations out of the MCP browser management tool', async () => {
+it('rejects retired CDP export operations before dispatch', async () => {
   const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
   const tool = tools.find((tool: any) => tool.name === 'browser_manage');
   const callsBefore = state.invoke.mock.calls.length;

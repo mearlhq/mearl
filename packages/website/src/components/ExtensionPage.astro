@@ -1,7 +1,6 @@
 ---
 import { ArrowRight } from '@lucide/astro';
 import DocsLayout from '../layouts/DocsLayout.astro';
-import CodeBlock from './CodeBlock.astro';
 import ExtensionInstallLinks from './ExtensionInstallLinks.astro';
 import ProductScreenshot from './ProductScreenshot.astro';
 import { docPath, sitePath, type Locale } from '../lib/site';
@@ -14,13 +13,9 @@ const t = siteCopy[locale];
 const copy = extensionCopy[locale];
 const entryPoints = [
   { id: 'mearl-integration', title: copy.integrationTitle, text: copy.integrationEntry },
-  { id: 'virtual-cdp', title: copy.cdpTitle, text: copy.cdpEntry },
   { id: 'devtools', title: copy.devtoolsTitle, text: copy.devtoolsEntry },
 ];
 const topics = [...entryPoints.map(({ id, title }) => ({ id, label: title })), { id: 'toolbox', label: copy.toolsTitle }];
-const playwrightExample = `import { chromium } from 'playwright';
-const browser = await chromium
-  .connectOverCDP('<URL>');`;
 ---
 <DocsLayout title={`${t.chromeExtension} · Mearl`} description={t.extensionLead} {locale} page="extension" {topics}>
   <header class="docs-detail">
@@ -30,7 +25,7 @@ const browser = await chromium
     <div class="extension-install-actions">
       <ExtensionInstallLinks {locale} />
     </div>
-    <div class="docs-topic-grid docs-task-grid">
+    <div class="docs-topic-grid">
       {entryPoints.map(({ id, title, text }) => (
         <a href={`#${id}`}><strong>{title}<ArrowRight size={15} aria-hidden="true" /></strong><span>{text}</span></a>
       ))}
@@ -43,16 +38,6 @@ const browser = await chromium
     <h3 id="agent-chat">{copy.chatTitle}</h3>
     <p>{copy.chatText}</p>
     <ProductScreenshot screenshot="agentChart" {locale} />
-  </section>
-  <section class="docs-section" id="virtual-cdp">
-    <h2>{copy.cdpTitle}</h2>
-    <p>{copy.cdpText}</p>
-    <p>{copy.cdpSetup}</p>
-    <div class="cdp-examples">
-      <CodeBlock {locale} id="extension-cdp-agent-browser" command={"agent-browser connect '<URL>'"} label="agent-browser" />
-      <CodeBlock {locale} id="extension-cdp-playwright" command={playwrightExample} label="Playwright" />
-    </div>
-    <p class="cdp-note">{copy.cdpNote}</p>
   </section>
   <section class="docs-section" id="devtools">
     <h2>{copy.devtoolsTitle}</h2>
@@ -80,6 +65,4 @@ const browser = await chromium
 
 <style>
   .extension-install-actions { margin-top: 18px; }
-  .cdp-examples { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  .docs-section > .cdp-note { margin-top: 12px; font-size: 13px; }
 </style>

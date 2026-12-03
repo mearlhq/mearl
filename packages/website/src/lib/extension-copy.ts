@@ -7,14 +7,6 @@ export const extensionCopy = {
       'Through Skills, MCP, or the Mearl CLI, an agent can read page snapshots, click and type, and inspect requests and console logs. For example, ask the agent to reproduce a failed refresh in a signed-in orders tab and compare the page message with the network response.',
     integrationSetup:
       'Install the extension and start the local Mearl service. In the extension, confirm that Agent Integration shows a connection.',
-    cdpTitle: 'Connect your tools via Virtual CDP',
-    cdpEntry: 'Connect your existing Playwright or agent-browser scripts to this Chrome profile.',
-    cdpText:
-      'Virtual CDP gives local tools a standard CDP endpoint for the Chrome profile that runs Mearl. Existing scripts can keep using their own APIs and work with the profile’s regular tabs and signed-in state without restarting Chrome.',
-    cdpSetup:
-      'Connect the local Mearl service. In the extension, open Agent Integration → CDP and select Enable. Copy the address and replace <URL> in the example for your tool.',
-    cdpNote:
-      'Virtual CDP requires Chrome 125 or later. The address grants access to this browser from your machine. You can revoke it in the extension.',
     devtoolsTitle: 'Debug pages in DevTools',
     devtoolsEntry:
       'Inspect responses and errors in the Mearl panel, then replay or mock requests as needed.',
@@ -38,14 +30,6 @@ export const extensionCopy = {
     integrationText:
       'Agent 可以通过 Skills、MCP 或 Mearl CLI 读取网页快照、点击和输入，并查询网络请求与控制台日志。例如，让 Agent 在已登录的订单页复现刷新失败，再对照页面提示和接口响应查找原因。',
     integrationSetup: '安装扩展并启动 Mearl 本机服务，在扩展的「Agent 集成」里确认已连接。',
-    cdpTitle: '通过虚拟 CDP 连接浏览器',
-    cdpEntry: '复用已有的 Playwright 或 agent-browser 脚本。',
-    cdpText:
-      '虚拟 CDP 为本机工具提供标准 CDP 地址。已有脚本可以继续使用各自的 API，操作当前 Chrome 配置中的普通标签页并沿用登录态，无需重启浏览器。',
-    cdpSetup:
-      '连接本机 Mearl 服务后，在扩展的「Agent 集成 → CDP」点「开启」。复制地址，替换对应示例中的 <URL>。',
-    cdpNote:
-      '虚拟 CDP 需要 Chrome 125 或更高版本。地址可用于本机接入当前浏览器，使用完可在扩展里撤销。',
     devtoolsTitle: '在 DevTools 中调试网页',
     devtoolsEntry: '在 Mearl 调试面板里查看响应和错误，按需重放请求或 Mock。',
     devtoolsText:

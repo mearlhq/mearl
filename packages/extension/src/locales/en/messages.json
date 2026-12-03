@@ -1691,54 +1691,6 @@
   "mcpIntegration": {
     "message": "Agent Integration"
   },
-  "agentCdpDescription": {
-    "message": "Use this browser with agent-browser or Playwright."
-  },
-  "agentCdpEndpoint": {
-    "message": "Virtual CDP URL"
-  },
-  "agentCdpExamples": {
-    "message": "Connection examples"
-  },
-  "agentCdpConnectService": {
-    "message": "Connect the local Agent service first"
-  },
-  "agentCdpChecking": {
-    "message": "Checking CDP status"
-  },
-  "agentCdpClosed": {
-    "message": "Off"
-  },
-  "agentCdpOpen": {
-    "message": "On"
-  },
-  "agentCdpUnavailable": {
-    "message": "CDP status is unavailable. Check the extension and local service versions."
-  },
-  "agentCdpExport": {
-    "message": "Enable"
-  },
-  "agentCdpExportFailed": {
-    "message": "Could not enable the CDP endpoint. Try again."
-  },
-  "agentCdpRevoke": {
-    "message": "Revoke"
-  },
-  "agentCdpRevokeFailed": {
-    "message": "Could not revoke the CDP endpoint. Try again."
-  },
-  "agentCdpCopyFailed": {
-    "message": "Could not copy the CDP URL. Try again."
-  },
-  "agentCdpPermissionTitle": {
-    "message": "Allow the Agent service to access all domains?"
-  },
-  "agentCdpPermissionDescription": {
-    "message": "Allowing access lets local tools control regular pages in this browser through CDP. You can turn off this permission in the Agent service settings."
-  },
-  "agentCdpBrowserDenied": {
-    "message": "Chrome did not grant access to all domains. You can try again or deny access."
-  },
   "mcpConnected": {
     "message": "Connected"
   },

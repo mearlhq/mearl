@@ -43,20 +43,18 @@ beforeEach(() => {
 });
 
 describe('browser discovery focus rank', () => {
-  it('retains the local extension capability when the browser gains focus', () => {
+  it('updates the focus timestamp for a local extension', () => {
     registerBrowser({
       browserId: 'extension-a',
       socketPath: '/tmp/extension-a.sock',
       browserName: 'Chrome',
       nativeHostVersion: '3.2.0',
       transport: 'extension',
-      details: { cdpExport: true },
       lastFocusedAt: 1,
       preserveFocus: false,
     });
     touchFocus();
     expect(records.get('extension-a')).toMatchObject({
-      details: { cdpExport: true },
       lastFocusedAt: expect.any(Number),
     });
     expect(records.get('extension-a')?.lastFocusedAt).toBeGreaterThan(1);

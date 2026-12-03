@@ -14,15 +14,6 @@ Mearl 单独使用时沿用主 Skill 的页面操作流程。任务已有 Ego、
 
 ## agent-browser 等其他工具
 
-需要让 agent-browser 或 Playwright 接入已有 Chrome 配置时，先运行 `{{cli}} browser_list --local`。扩展连接的 `details.cdpExport: true` 表示配套扩展和本机服务支持开启地址，返回的 `browserId` 标识具体浏览器配置。此功能需要 Chrome 125 或更高版本及扩展的 Agent 服务。开启地址时，浏览器会按需请求「全部域名」授权。
-
-```bash
-{{cli}} browser_manage --browser '<browserId>' --payload '{"operation":"export_cdp"}'
-agent-browser connect '<返回的 webSocketUrl>'
-```
-
-Playwright 可将返回的 `httpUrl` 或 `webSocketUrl` 传给 `chromium.connectOverCDP()`，再用默认上下文访问已有普通标签页。地址仅供可信的本机客户端使用，同时支持一个连接。使用 `browser_manage` 的 `revoke_cdp` 操作撤销地址并断开当前连接。
-
-扩展的「Agent 集成 → CDP」也可以开启、复制和撤销地址。工具可用 `{{cli}} check --local --browser '<browserId>' --json` 查询已开启的地址，读取 `browsers[0].browserAccess.url`，其 `kind` 为 `extension-cdp`。查询不会开启地址。agent-browser 使用 `connect <url>`，Playwright 使用 `connectOverCDP(url)`；Chrome 自带的调试自动发现适用于 Chrome 自身开启的调试服务。
+在 Chrome 144 或更高版本的 `chrome://inspect/#remote-debugging` 开启远程调试后，可用 `agent-browser --auto-connect` 接入当前 Chrome，并在 Chrome 中批准连接。Playwright 使用 `chromium.connectOverCDP()` 接入 Chrome 提供的调试地址。Mearl 对已开放调试的 Chrome 和 Electron 的接入方式见[浏览器管理](./api-browser-setup.md#electron-cdp)。
 
 第三方工具的 tab ID 和元素引用由对应工具管理。交接给 Mearl 前，先确认两个工具指向同一个物理标签页，再使用 Mearl 返回的 `tabId`。

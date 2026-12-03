@@ -35,23 +35,6 @@ Agent 服务先完成 Native Host 管理握手，再开放页面控制，服务�
   两个对话入口都可以预览 Codex 引用的 HTML 图表，文件可保存在 `~/.mearl/visualizations` 或 Codex 的 `visualizations` 目录中。Mearl 对话会提示 Codex 将内嵌图表保存到 `~/.mearl/visualizations`，只要文件还在，历史消息就能显示图表。预览会自动加载 jsDelivr、cdnjs、esm.sh、unpkg 上的图表库，以及 Codex 图表和小组件的运行时、Google Fonts 和 Bunny Fonts。CDN 脚本可以读取预览内的图表内容。预览会拦截 `fetch()` 等接口请求。
 - 🔄 **扩展更新提示** —— setup 版本按远端配置检测，Chrome 管理的版本在更新下载完成后提示；均由用户主动 reload 并可查看对应版本日志
 
-## 从本机 CDP 客户端接入
-
-Chrome 125 或更高版本可通过扩展接入当前浏览器配置，无需重启浏览器或开启 Chrome 的远程调试。开启当前配置的 Agent 服务后，在工具栏打开「Agent 集成 → CDP」即可开启、复制或撤销地址。开启地址时，浏览器会按需请求「全部域名」授权。授权会保存在 Agent 服务设置中。命令行使用 `mearl browser_list --local` 取得 `details.cdpExport: true` 的扩展连接及其 `browserId`。
-
-```bash
-mearl browser_manage --browser '<browserId>' --payload '{"operation":"export_cdp"}'
-agent-browser connect '<返回的 webSocketUrl>'
-```
-
-Playwright 可调用 `chromium.connectOverCDP(httpUrl)` 或传入返回的 `webSocketUrl`，随后通过 `browser.contexts()[0]` 使用该配置已有的普通标签页和登录态。HTTP 地址提供 `/json/version` 和 `/json/list`，支持浏览器及页面 WebSocket。两种地址都包含访问令牌，应只交给可信的本机客户端。一个地址同一时间接入一个客户端，客户端断开后可重新连接。
-
-`mearl check --local --browser '<browserId>' --json` 可查询已经开启的 WebSocket 地址，返回在 `browsers[0].browserAccess.url` 中，`kind` 为 `extension-cdp`。浏览器清单只提供能力标记。
-
-Native Host 负责本机发现、连接认证和 WebSocket。扩展负责普通网页标签页与调试会话，通过 `chrome.debugger` 转发页面命令和事件。每个标签页支持一个顶层调试会话及 Chrome 提供的子会话。浏览器级自动附着会在新标签页可调试时接入，页面脚本可以先于附着运行。下载沿用 Chrome 设置，Chrome 或 Mearl 正在调试的标签页会保留现有控制权。客户端断开时，浏览器和已有标签页会保留。
-
-使用 `mearl browser_manage --browser '<browserId>' --payload '{"operation":"revoke_cdp"}'` 撤销地址并断开客户端。关闭 Agent 服务、取消「全部域名」或重新加载扩展也会结束接入。
-
 ## 开发
 
 ```bash

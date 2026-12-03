@@ -43,7 +43,7 @@ export async function ensureDiscoverableCdpBrowser(
   return true;
 }
 
-function ordinaryBrowser(record: BrowserRecord, includeCdpExport: boolean): BrowserInfo {
+function ordinaryBrowser(record: BrowserRecord): BrowserInfo {
   return {
     browserId: record.browserId,
     name: record.browserName,
@@ -53,9 +53,6 @@ function ordinaryBrowser(record: BrowserRecord, includeCdpExport: boolean): Brow
     nativeHostVersion: record.nativeHostVersion,
     transport: record.transport,
     pairing: record.pairing,
-    ...(includeCdpExport && record.transport === 'extension' && record.details?.cdpExport
-      ? { details: { cdpExport: true } }
-      : {}),
   };
 }
 
@@ -118,7 +115,6 @@ export function providerBrowserInfo(
 export function mergeBrowserInventory(
   routes: BrowserRecord[],
   providerBrowsers: ProviderInventoryBrowser[],
-  includeCdpExport = true,
 ): BrowserInventoryResult {
   const providerById = new Map(
     providerBrowsers
@@ -135,7 +131,7 @@ export function mergeBrowserInventory(
     } else if (route.provider || route.transport === 'provider') {
       browsers.push(externalProviderBrowser(route));
     } else {
-      browsers.push(ordinaryBrowser(route, includeCdpExport));
+      browsers.push(ordinaryBrowser(route));
     }
   }
 
@@ -165,11 +161,6 @@ export async function providerInventory(
 
 export async function listBrowserInventory(
   runtimes: ProviderRuntime[],
-  includeCdpExport = true,
 ): Promise<BrowserInventoryResult> {
-  return mergeBrowserInventory(
-    listRegisteredBrowsers(),
-    await providerInventory(runtimes),
-    includeCdpExport,
-  );
+  return mergeBrowserInventory(listRegisteredBrowsers(), await providerInventory(runtimes));
 }

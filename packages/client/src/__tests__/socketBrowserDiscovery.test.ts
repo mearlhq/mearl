@@ -226,25 +226,37 @@ describe('browser_list local inventory', () => {
     expect(spawnMock).not.toHaveBeenCalled();
   });
 
-  it('exports CDP only from a registered extension connection', async () => {
-    liveBrowsers.push({
-      pid: 84,
-      browserId: 'managed:account-a',
-      socketPath: '/tmp/managed-a.sock',
-      browserName: 'Managed Chrome',
-      transport: 'cdp',
-      status: 'connected',
+  it('rejects a virtual CDP URL from an older host and preserves native browser access', async () => {
+    const browserAccess = { kind: 'extension-cdp', url: 'ws://127.0.0.1:9222/private-token' };
+    createConnectionMock.mockReset().mockImplementation(() => {
+      const socket = new EventEmitter() as MockSocket;
+      socket.end = vi.fn();
+      socket.write = vi.fn((line: string) => {
+        const { id } = JSON.parse(line);
+        queueMicrotask(() => {
+          socket.emit(
+            'data',
+            Buffer.from(`${JSON.stringify({ id, success: true, data: { browserAccess } })}\n`),
+          );
+        });
+      });
+      queueMicrotask(() => socket.emit('connect'));
+      return socket;
     });
-    for (const operation of ['export_cdp', 'revoke_cdp']) {
-      await expect(invoke('browser_manage', { operation })).rejects.toThrow(
-        'locally connected Mearl extension',
-      );
-      expect(() => invoke('browser_manage', { operation }, { controlSource: 'cloud' })).toThrow(
-        'direct local connection',
-      );
-    }
-    expect(createConnectionMock).not.toHaveBeenCalled();
-    expect(spawnMock).not.toHaveBeenCalled();
+    const options = { socketPath: '/tmp/pinned-host.sock' };
+    const retired = expect(invoke('get_browser_access_url', {}, options)).rejects.toThrow(
+      'returned a retired extension browser access URL',
+    );
+    await vi.runAllTimersAsync();
+    await retired;
+
+    browserAccess.kind = 'cdp';
+    browserAccess.url = 'ws://127.0.0.1:9222/devtools/browser/native';
+    const native = expect(invoke('get_browser_access_url', {}, options)).resolves.toEqual({
+      browserAccess,
+    });
+    await vi.runAllTimersAsync();
+    await native;
   });
 
   it('loads inventory from a connected managed CDP browser', async () => {

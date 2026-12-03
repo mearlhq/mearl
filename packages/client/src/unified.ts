@@ -19,7 +19,6 @@ import {
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import {
   browserActionResponseError,
-  isCdpExportOperation,
   validateRequiredActionTabId,
   parseBrowserListParams,
   parseBrowserManageParams,
@@ -28,7 +27,6 @@ import {
   type BrowserListResult as BrowserListProtocolResult,
   type ControlSessionInfo,
   type BrowserSource,
-  type PluginInvocationSource,
 } from '@mearl/browser-core';
 import type { PluginInvocation, PluginInvokeOptions } from './plugins/sdk/plugin.js';
 import { invoke as invokeLocalBrowser, resolveLocalActionTarget } from './socket.js';
@@ -44,22 +42,6 @@ import { decodeBrowserTarget, encodeBrowserTarget, type BrowserTarget } from './
 export { decodeBrowserTarget } from './browserTarget.js';
 
 const RESPONSE_GRACE_MS = 1_000;
-
-/** The Native Host authorizes the connection. The MCP browser API omits extension endpoints. */
-export async function invokeBrowserOnSurface(
-  action: string,
-  operation: unknown,
-  source: PluginInvocationSource | undefined,
-  invoke: () => Promise<any>,
-): Promise<any> {
-  if (source !== 'mcp') return invoke();
-  if (action === 'browser_manage' && isCdpExportOperation(operation))
-    throw new Error('Extension CDP access is available through the local CLI and SDK');
-  const result = await invoke();
-  if (action === 'get_browser_access_url' && result?.browserAccess?.kind === 'extension-cdp')
-    throw new Error('Extension CDP access is available through the local CLI and SDK');
-  return result;
-}
 
 export interface UnifiedInvokeOptions {
   /** Use new on the first tab_open/page_snapshot, then reuse the returned id. */
@@ -134,6 +116,12 @@ function decorateBrowser(
   routes: BrowserRoutes,
 ): BrowserRecord {
   const safeBrowser = omitTransientBrowserSecrets(browser);
+  // The extension host may still advertise CDP export during a phased upgrade.
+  if (safeBrowser.transport === 'extension' && safeBrowser.details?.cdpExport === true) {
+    const { cdpExport: _retired, ...details } = safeBrowser.details;
+    if (Object.keys(details).length) safeBrowser.details = details;
+    else delete safeBrowser.details;
+  }
   return {
     ...safeBrowser,
     browserId: routes.remember(browserTarget(String(browser.browserId), source)),
@@ -206,10 +194,7 @@ export class UnifiedClient {
       name,
       invocation,
       {
-        invoke: (action, payload, invokeOptions) =>
-          invokeBrowserOnSurface(action, payload?.operation, options.source, () =>
-            this.invoke(action, payload, invokeOptions),
-          ),
+        invoke: (action, payload, invokeOptions) => this.invoke(action, payload, invokeOptions),
         runModel: async (plugin, request, execution) => {
           const { PluginModelClient } = await import('./plugins/clients/pluginModels.js');
           const models = new PluginModelClient({ source: options.source ?? 'sdk' });
@@ -303,10 +288,6 @@ export class UnifiedClient {
       const command = parseBrowserManageParams(data);
       if (options.session || options.controlSessionId)
         throw new Error('browser_manage does not accept a control session');
-      if (isCdpExportOperation(command.operation)) {
-        if (options.connector) throw new Error('CDP export requires a direct local connection');
-        options = { ...options, local: true };
-      }
       if ((command.operation === 'close' || command.operation === 'detach') && !options.browser)
         throw new Error('Specify the browser with --browser <id|name>');
     }

@@ -118,7 +118,6 @@ import {
   type PageDiagnosticsOptions,
   type RunActionsParams,
   type HostToExtensionActionMap,
-  type ExtensionCdpEvent,
   type PageUploadChunkRequest,
 } from '@mearl/browser-core';
 import { isAgentDomainAuthorized } from '../../shared/proxyPermissions';
@@ -127,14 +126,12 @@ import { startExtensionNavigationObserver } from './agentHandlers/navigationObse
 import { isAgentActionAllowedByInternalBoundary } from './agentMessageTrust';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
 import { openToolboxToolTab } from '../../shared/toolboxTab';
-import { supportsExternalCdp } from '../../shared/chromiumVersion';
-import { ExternalCdpBridge } from './externalCdpBridge';
 
 type InternalBrowserAction =
   keyof HostToExtensionActionMap | 'get_browser_info' | '__toolbox_open' | '__extension_reload';
 
 type SingleExtensionBrowserAction =
-  Exclude<ExtensionBrowserAction, 'run_actions'> | Exclude<InternalBrowserAction, '__cdp_bridge'>;
+  Exclude<ExtensionBrowserAction, 'run_actions'> | InternalBrowserAction;
 
 interface MessageFromAgent {
   id: string;
@@ -237,9 +234,6 @@ export class AgentBridge {
   >();
   private nativePort: chrome.runtime.Port | null = null;
   private activityLifetime = new AbortController();
-  private readonly cdpBridge = new ExternalCdpBridge(event => {
-    if (this.nativePort) this.sendToAgent(event);
-  });
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
   private readonly maxReconnectAttempts = MAX_RECONNECT_ATTEMPTS;
@@ -296,7 +290,6 @@ export class AgentBridge {
   async refreshAgentAccess(policy?: unknown): Promise<void> {
     if (!this.agentAccess) return;
     this.agentAccess.changed(false);
-    this.revokeCdpAccess();
     this.activityLifetime.abort();
     this.activityLifetime = new AbortController();
     const revision = ++this.agentAccessRevision;
@@ -374,7 +367,6 @@ export class AgentBridge {
   }
 
   reset(): void {
-    this.revokeCdpAccess();
     this.activityLifetime.abort();
     this.resolveHandshake();
     void releaseBackgroundPageActivities();
@@ -425,7 +417,6 @@ export class AgentBridge {
   }
 
   destroy(): void {
-    this.revokeCdpAccess();
     this.activityLifetime.abort();
     this.resolveHandshake();
     void releaseBackgroundPageActivities();
@@ -647,7 +638,6 @@ export class AgentBridge {
       this.nativePort.onDisconnect.addListener(() => {
         if (this.nativePort !== connection) return;
         this.nativePort = null;
-        this.revokeCdpAccess();
         this.agentAccess?.changed(false);
         this.agentAccessRevision++;
         this.activityLifetime.abort();
@@ -694,7 +684,6 @@ export class AgentBridge {
       const extensionVersion = getExtensionVersion();
       const port = this.nativePort;
       const checkForUpdates = !nativeHostUpdateCheckConsumed;
-      const cdpExport = supportsExternalCdp();
       this.currentConnectionChecksForUpdates = checkForUpdates;
       const analyticsClientIdPromise = getAnalyticsClientId().catch(error => {
         console.warn('[AgentBridge] Failed to load analytics identity:', error);
@@ -711,7 +700,6 @@ export class AgentBridge {
             version: extensionVersion,
             rpcVersion: EXTENSION_RPC_VERSION,
             pageUploadTransfer: true,
-            ...(cdpExport ? { cdpExport } : {}),
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
@@ -728,7 +716,6 @@ export class AgentBridge {
               version: extensionVersion,
               rpcVersion: EXTENSION_RPC_VERSION,
               pageUploadTransfer: true,
-              ...(cdpExport ? { cdpExport } : {}),
               checkForUpdates,
             });
           }
@@ -1195,11 +1182,6 @@ export class AgentBridge {
       if (!isAgentActionAllowedByInternalBoundary(message.action, message.trustedInternal)) {
         throw new Error('Internal action is not available to agents');
       }
-      if (action === '__cdp_bridge') {
-        const data = await this.cdpBridge.handle(message.data, signal);
-        this.sendToAgent({ id: message.id, success: true, data });
-        return;
-      }
 
       validateRequiredActionTabId(message.action, message.data);
       const { __mearlExpectedTargetId: expectedTargetId, ...taskData } = message.data ?? {};
@@ -1495,11 +1477,7 @@ export class AgentBridge {
     return result;
   }
 
-  revokeCdpAccess(): void {
-    this.cdpBridge.revoke();
-  }
-
-  private sendToAgent(message: MessageToAgent | ExtensionCdpEvent): void {
+  private sendToAgent(message: MessageToAgent): void {
     if (!this.nativePort) {
       console.error('[AgentBridge] Native port not connected');
       return;

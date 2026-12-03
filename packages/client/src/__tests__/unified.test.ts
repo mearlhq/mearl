@@ -111,42 +111,49 @@ it('preserves explicit local Provider discovery and rejects ambiguous sources be
   );
 });
 
-it('routes browser_manage CDP operations directly to the local extension', async () => {
-  const { client, send } = createConnectedClient();
-  const endpoint = { httpUrl: 'http://127.0.0.1:9222/token', sensitive: true };
-  invokeLocal.mockResolvedValueOnce(endpoint).mockResolvedValueOnce({ closed: true });
-  const browser = 'mearl:local:chrome-profile';
-  await expect(
-    client.invoke('browser_manage', { operation: 'export_cdp' }, { browser }),
-  ).resolves.toEqual(endpoint);
-  await expect(
-    client.invoke('browser_manage', { operation: 'revoke_cdp' }, { browser }),
-  ).resolves.toEqual({ closed: true });
-  expect(invokeLocal.mock.calls).toEqual(
-    ['export_cdp', 'revoke_cdp'].map(operation => [
-      'browser_manage',
-      { operation },
-      expect.objectContaining({ browser: 'mearl:local:chrome-profile', controlSource: 'local' }),
-    ]),
-  );
+it.each(['export_cdp', 'revoke_cdp'])(
+  'rejects retired browser management operation %s before dispatch',
+  async operation => {
+    const { client, send } = createConnectedClient();
+    try {
+      await expect(client.invoke('browser_manage', { operation })).rejects.toThrow(
+        'browser_manage requires launch, attach, detach, close or release',
+      );
+      expect(invokeLocal).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    } finally {
+      client.disconnect();
+    }
+  },
+);
 
-  for (const options of [
-    { connector: 'node-a' },
-    { browser: 'mearl:remote:node-a:chrome-profile' },
-  ]) {
-    await expect(
-      client.invoke('browser_manage', { operation: 'export_cdp' }, options),
-    ).rejects.toThrow(/local/i);
+it('drops retired extension inventory metadata while retaining native CDP details', async () => {
+  invokeLocal.mockResolvedValueOnce({
+    browsers: [
+      {
+        browserId: 'chrome-profile',
+        name: 'Chrome',
+        transport: 'extension',
+        status: 'connected',
+        details: { cdpExport: true },
+      },
+      {
+        browserId: 'cdp:9222',
+        name: 'Electron',
+        transport: 'cdp',
+        status: 'connected',
+        details: { cdpPort: 9222 },
+      },
+    ],
+  });
+  const client = new UnifiedClient();
+  try {
+    const { browsers } = await client.invoke('browser_list', {}, { local: true });
+    expect(browsers[0]).not.toHaveProperty('details');
+    expect(browsers[1].details).toEqual({ cdpPort: 9222 });
+  } finally {
+    client.disconnect();
   }
-  await expect(
-    client.invoke('browser_manage', { operation: 'revoke_cdp' }, { session: 's_abcdefgh' }),
-  ).rejects.toThrow('does not accept a control session');
-  await expect(
-    client.invoke('browser_manage', { operation: 'export_cdp', provider: 'cdp' }),
-  ).rejects.toThrow('provider is not valid');
-  expect(invokeLocal).toHaveBeenCalledTimes(2);
-  expect(send).not.toHaveBeenCalled();
-  client.disconnect();
 });
 
 describe('global browser ids', () => {

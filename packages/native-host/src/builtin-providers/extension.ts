@@ -10,7 +10,6 @@ import {
   type BrowserReleaseResult,
   type ControlSource,
   type ExtensionAgentPolicy,
-  type ExtensionCdpEvent,
   type PageDownloadParams,
   type PageRecordingOptions,
 } from '@mearl/browser-core';
@@ -43,7 +42,6 @@ interface ExtensionProviderOptions {
   onRequest: (message: any, respond: (response: Record<string, any>) => void) => Promise<void>;
   onPing: (message: any) => void;
   onDiscoveryChange: () => void;
-  onCdpEvent?: (event: ExtensionCdpEvent) => void;
   getPresetInstallationRevision: () => Promise<string | null>;
 }
 
@@ -95,10 +93,6 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
 
   get protocolReady(): boolean {
     return this.connected && this.rpcVersion === EXTENSION_RPC_VERSION;
-  }
-
-  get supportsCdpExport(): boolean {
-    return this.protocolReady && this.record?.details?.cdpExport === true;
   }
 
   get supportsUploadTransfer(): boolean {
@@ -323,9 +317,6 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       nativeHostVersion: NATIVE_HOST_VERSION,
       transport: 'extension',
       extensionVersion: this.version ?? undefined,
-      ...(message.cdpExport === true && this.rpcVersion === EXTENSION_RPC_VERSION
-        ? { details: { cdpExport: true } }
-        : {}),
     };
     this.agentAllowed = message.agentAccessProtocol !== 1;
     this.publishBrowser();
@@ -350,20 +341,10 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   }
 
   private handleMessage(message: any): void {
-    if (
-      message?.type === 'cdp_bridge_frame' ||
-      message?.type === 'cdp_bridge_closed' ||
-      message?.type === 'cdp_bridge_revoked'
-    ) {
-      if (message.type === 'cdp_bridge_revoked' || (this.agentAllowed && this.discoveryAllowed))
-        this.options.onCdpEvent?.(message);
-      return;
-    }
     if (message?.type === 'agent_access') {
       if (message.revision === agentPolicy.revision && typeof message.enabled === 'boolean') {
         this.agentAllowed = message.enabled;
         this.publishBrowser();
-        if (!this.agentAllowed) this.options.onCdpEvent?.({ type: 'cdp_bridge_revoked' });
       }
       return;
     }

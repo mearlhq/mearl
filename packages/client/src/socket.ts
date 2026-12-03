@@ -39,7 +39,6 @@ import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import {
   browserActionResponseError,
   isBrowserCapabilityAction,
-  isCdpExportOperation,
   normalizeControlSource,
   parseBrowserListParams,
   parseBrowserManageParams,
@@ -218,9 +217,6 @@ function supportsAction(browser: LiveBrowser, action: string, data: Record<strin
   }
   if (action === 'browser_manage') {
     switch (data.operation) {
-      case 'export_cdp':
-      case 'revoke_cdp':
-        return browser.transport === 'extension' && isConnectedBrowser(browser);
       case 'close':
         return (
           browser.transport !== 'provider' ||
@@ -484,11 +480,9 @@ export function invoke(
   const resolvedData = resolveFileRefs(data);
   Object.defineProperty(resolvedData, SESSION_OPTION, { value: options.controlSessionId });
   if (action === 'browser_manage') {
-    const { operation } = parseBrowserManageParams(resolvedData);
+    parseBrowserManageParams(resolvedData);
     if (options.controlSessionId)
       throw new Error('browser_manage does not accept a control session');
-    if (isCdpExportOperation(operation) && normalizeControlSource(controlSource) !== 'local')
-      throw new Error('CDP export requires a direct local connection');
   }
   if (action === 'session_manage') parseSessionManageParams(resolvedData);
   if (action === 'browser_list') {
@@ -816,9 +810,6 @@ async function dispatchInvoke(
     }
   }
 
-  if (action === 'browser_manage' && isCdpExportOperation(data.operation))
-    throw new Error('CDP export requires a locally connected Mearl extension');
-
   if (action === 'browser_list') {
     try {
       return await loadLocalBrowserList(timeoutSec, controlSource, deadline);
@@ -1014,7 +1005,19 @@ async function invokeOnce(
           }
 
           if (response.success) {
-            settle(null, response.data);
+            // An older Native Host may still return an extension endpoint after a client upgrade.
+            if (
+              action === 'get_browser_access_url' &&
+              response.data?.browserAccess?.kind === 'extension-cdp'
+            ) {
+              settle(
+                new Error(
+                  'This Native Host returned a retired extension browser access URL. Update Mearl or reload the extension.',
+                ),
+              );
+            } else {
+              settle(null, response.data);
+            }
           } else if (
             action === 'browser_manage' &&
             data.operation === 'attach' &&
