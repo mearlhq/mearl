@@ -168,8 +168,6 @@ describe('browser_list local inventory', () => {
     await vi.runAllTimersAsync();
 
     await expect(resultPromise).resolves.toMatchObject({
-      count: 1,
-      connectedCount: 1,
       defaultBrowserId: 'cdp:9222',
       browsers: [
         expect.objectContaining({
@@ -201,8 +199,6 @@ describe('browser_list local inventory', () => {
     await vi.runAllTimersAsync();
 
     await expect(resultPromise).resolves.toMatchObject({
-      count: 2,
-      connectedCount: 1,
       defaultBrowserId: 'cdp:9222',
       browsers: [
         expect.objectContaining({ browserId: 'provider:example-device:device', status: 'pairing' }),
@@ -319,8 +315,8 @@ describe('browser_list local inventory', () => {
 
     const first = invoke('browser_list');
     await vi.runAllTimersAsync();
-    await expect(first).resolves.toMatchObject({ count: 0 });
-    await expect(invoke('browser_list')).resolves.toMatchObject({ count: 0 });
+    await expect(first).resolves.toMatchObject({ browsers: [] });
+    await expect(invoke('browser_list')).resolves.toMatchObject({ browsers: [] });
     expect(spawnMock).toHaveBeenCalledTimes(1);
     expect(createConnectionMock).toHaveBeenCalledTimes(2);
   });

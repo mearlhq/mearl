@@ -55,8 +55,9 @@ describe('browser routing actions', () => {
         { browserId: 'edge-b', name: 'Edge', type: 'regular', status: 'connected' },
       ],
     };
-    expect(decorateBrowserListResult(inventory)).toMatchObject({
+    expect(decorateBrowserListResult(inventory)).toEqual({
       defaultBrowserId: 'chrome-a',
+      browsers: inventory.browsers,
     });
 
     await expect(invoke('browser_select_browser', { browser: 'Edge' })).resolves.toEqual({

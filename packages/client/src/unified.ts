@@ -33,13 +33,13 @@ import {
 import type { PluginInvocation, PluginInvokeOptions } from './plugins/sdk/plugin.js';
 import { invoke as invokeLocalBrowser, resolveLocalActionTarget } from './socket.js';
 import { loadCloudServerConfig, loadLocalConnectorId, resolveServer } from './unifiedConfig.js';
-import { BrowserRoutes, isShortBrowserId } from './browserRoutes.js';
 import {
-  decodeBrowserTarget,
-  encodeBrowserTarget,
-  GLOBAL_BROWSER_PREFIX,
-  type BrowserTarget,
-} from './browserTarget.js';
+  BrowserRoutes,
+  findBrowserMatches,
+  isShortBrowserId,
+  type BrowserSelectorCandidate,
+} from './browserRoutes.js';
+import { decodeBrowserTarget, encodeBrowserTarget, type BrowserTarget } from './browserTarget.js';
 
 export { decodeBrowserTarget } from './browserTarget.js';
 
@@ -90,12 +90,7 @@ interface PinnedPageEvalOptions extends UnifiedInvokeOptions {
   socketPath?: string;
 }
 
-interface BrowserRecord {
-  browserId: string;
-  name: string;
-  originalBrowserId: string;
-  originalName: string;
-  status: string;
+interface BrowserRecord extends BrowserSelectorCandidate {
   source: BrowserSource;
   [key: string]: any;
 }
@@ -116,16 +111,11 @@ function cloudConnectorSelector(
 }
 
 function omitTransientBrowserSecrets(browser: Record<string, any>): Record<string, any> {
-  const safeBrowser = { ...browser };
+  const { originalBrowserId: _rawId, originalName: _rawName, ...safeBrowser } = browser;
   for (const key of Object.keys(safeBrowser)) {
     if (/accessUrl$/i.test(key)) delete safeBrowser[key];
   }
   return safeBrowser;
-}
-
-export function normalizeBrowserSelector(selector: string): string {
-  const decodedTarget = decodeBrowserTarget(selector);
-  return (decodedTarget ? encodeBrowserTarget(decodedTarget) : selector.trim()).toLowerCase();
 }
 
 interface ControlSessionTarget {
@@ -138,75 +128,19 @@ function browserTarget(browser: string, source: BrowserSource): BrowserTarget {
   return { browser, ...(source.connectorId ? { connector: source.connectorId } : {}) };
 }
 
-function routeBrowser(browser: BrowserRecord): string {
-  return encodeBrowserTarget(browserTarget(browser.originalBrowserId, browser.source));
-}
-
 function decorateBrowser(
   browser: Record<string, any>,
   source: BrowserSource,
   routes: BrowserRoutes,
 ): BrowserRecord {
   const safeBrowser = omitTransientBrowserSecrets(browser);
-  const originalBrowserId = String(browser.browserId);
-  const originalName = String(browser.name);
   return {
     ...safeBrowser,
-    browserId: routes.remember(browserTarget(originalBrowserId, source)),
-    name:
-      source.kind === 'local'
-        ? `[this machine] ${originalName}`
-        : `[${source.connectorName}] ${originalName}`,
-    originalBrowserId,
-    originalName,
+    browserId: routes.remember(browserTarget(String(browser.browserId), source)),
+    name: String(browser.name),
     status: typeof browser.status === 'string' ? browser.status : 'disconnected',
     source,
   };
-}
-
-function browserMatches(browser: BrowserRecord, selector: string): boolean {
-  const normalized = normalizeBrowserSelector(selector);
-  if (isShortBrowserId(normalized)) return browser.browserId === normalized;
-  if (normalized.startsWith(GLOBAL_BROWSER_PREFIX)) {
-    const target = decodeBrowserTarget(selector.trim());
-    return (
-      target?.browser === browser.originalBrowserId &&
-      target.connector === browser.source.connectorId
-    );
-  }
-  return (
-    browser.browserId.toLowerCase() === normalized ||
-    browser.originalBrowserId.toLowerCase() === normalized ||
-    browser.name.toLowerCase() === normalized ||
-    browser.originalName.toLowerCase() === normalized
-  );
-}
-
-function findBrowsers(
-  browsers: BrowserRecord[],
-  selector: string,
-  connectedOnly = true,
-  exactOnly = false,
-): BrowserRecord[] {
-  const candidates = connectedOnly
-    ? browsers.filter(browser => browser.status === 'connected')
-    : browsers;
-  const exact = candidates.filter(browser => browserMatches(browser, selector));
-  const normalized = normalizeBrowserSelector(selector);
-  if (
-    exact.length > 0 ||
-    exactOnly ||
-    isShortBrowserId(normalized) ||
-    normalized.startsWith(GLOBAL_BROWSER_PREFIX)
-  )
-    return exact;
-  return candidates.filter(
-    browser =>
-      browser.browserId.toLowerCase().includes(normalized) ||
-      browser.originalBrowserId?.toLowerCase().includes(normalized) ||
-      browser.name.toLowerCase().includes(normalized) ||
-      browser.originalName?.toLowerCase().includes(normalized),
-  );
 }
 
 function errorMessage(error: unknown): string {
@@ -496,6 +430,27 @@ export class UnifiedClient {
     return exportArtifact(this, artifact, outputPath, options);
   }
 
+  findBrowsers<T extends BrowserSelectorCandidate>(
+    browsers: readonly T[],
+    selector: string,
+    connectedOnly = true,
+    exactOnly = false,
+  ): T[] {
+    const candidates = connectedOnly
+      ? browsers.filter(browser => browser.status === 'connected')
+      : browsers;
+    return findBrowserMatches(candidates, selector, this.routes, exactOnly);
+  }
+
+  private routeBrowser(browser: BrowserRecord): string {
+    const target = this.routes.get(browser.browserId);
+    if (!target)
+      throw new Error(
+        `Missing browser route for "${browser.browserId}". Run \`mearl browser_list\`.`,
+      );
+    return encodeBrowserTarget(target);
+  }
+
   async pinBrowserTarget(options: UnifiedInvokeOptions = {}): Promise<UnifiedInvokeOptions> {
     options = await this.resolveBrowserOptions(options, this.defaultBrowser);
     const selector = options.browser ?? this.defaultBrowser;
@@ -513,7 +468,7 @@ export class UnifiedClient {
     )) as BrowserListResult;
     const connected = listing.browsers.filter(browser => browser.status === 'connected');
     const matches = selector
-      ? findBrowsers(connected, selector)
+      ? this.findBrowsers(connected, selector)
       : connected.filter(browser => browser.browserId === listing.defaultBrowserId);
     const target = matches.length ? matches : selector ? [] : connected;
     if (target.length !== 1)
@@ -537,14 +492,14 @@ export class UnifiedClient {
       : options.connector
         ? await this.listConnectorBrowsers(options.connector, timeoutSec)
         : await this.listAllBrowsers(timeoutSec);
-    const matches = findBrowsers(listing.browsers, selector, false, true);
+    const matches = this.findBrowsers(listing.browsers, selector, false, true);
     if (matches.length !== 1)
       throw new Error(
         matches.length
           ? `Browser ID is ambiguous: ${selector}`
           : `No browser matches "${selector}". Run \`mearl browser_list\`.`,
       );
-    return { ...options, browser: routeBrowser(matches[0]!) };
+    return { ...options, browser: this.routeBrowser(matches[0]!) };
   }
 
   private async pinPageEvalTarget(
@@ -595,7 +550,7 @@ export class UnifiedClient {
       connected.find(browser => browser.browserId === listing.defaultBrowserId) ??
       (implicitHost || connected.length === 1 ? connected[0] : undefined);
     const candidates = options.browser
-      ? findBrowsers(listing.browsers, options.browser)
+      ? this.findBrowsers(listing.browsers, options.browser)
       : automatic
         ? [automatic]
         : [];
@@ -604,7 +559,7 @@ export class UnifiedClient {
         'Large page_eval arguments require a unique connected browser. Pass --browser <global-id>.',
       );
     const browser = candidates[0]!;
-    const pinned = { ...options, browser: routeBrowser(browser) };
+    const pinned = { ...options, browser: this.routeBrowser(browser) };
     delete pinned.connector;
     return pinned;
   }
@@ -785,7 +740,7 @@ export class UnifiedClient {
         ...(options.connector ? { connector: options.connector } : {}),
       },
     )) as BrowserListResult;
-    const matches = findBrowsers(listing.browsers, selector);
+    const matches = this.findBrowsers(listing.browsers, selector);
     if (matches.length > 1) {
       throw new Error(
         `Browser selector "${selector}" is ambiguous. Use an exact global browserId.`,
@@ -806,7 +761,12 @@ export class UnifiedClient {
   ): Promise<string | undefined> {
     const listing = await this.listAllBrowsers(timeoutSec);
     if (selector) {
-      const matches = findBrowsers(listing.browsers, selector, !includeDisconnected, exactOnly);
+      const matches = this.findBrowsers(
+        listing.browsers,
+        selector,
+        !includeDisconnected,
+        exactOnly,
+      );
       if (matches.length > 1) {
         throw new Error(
           `Browser selector "${selector}" is ambiguous. Use an exact global browserId from browser_list.`,
@@ -815,14 +775,14 @@ export class UnifiedClient {
       if (matches.length === 0) {
         throw new Error(`No browser matches "${selector}". Run \`mearl browser_list\`.`);
       }
-      return routeBrowser(matches[0]!);
+      return this.routeBrowser(matches[0]!);
     }
     const defaultBrowser = listing.browsers.find(
       browser => browser.browserId === listing.defaultBrowserId,
     );
-    if (defaultBrowser) return routeBrowser(defaultBrowser);
+    if (defaultBrowser) return this.routeBrowser(defaultBrowser);
     const connected = listing.browsers.filter(browser => browser.status === 'connected');
-    if (connected.length === 1) return routeBrowser(connected[0]!);
+    if (connected.length === 1) return this.routeBrowser(connected[0]!);
     if (connected.length > 1) {
       throw new Error(
         'Multiple browsers are connected and there is no unique default. Pass --browser <global-id>.',
@@ -896,8 +856,6 @@ export class UnifiedClient {
       ? result.warnings.filter((warning: unknown): warning is string => typeof warning === 'string')
       : [];
     return {
-      count: browsers.length,
-      connectedCount: browsers.filter(browser => browser.status === 'connected').length,
       defaultBrowserId:
         typeof result?.defaultBrowserId === 'string'
           ? this.routes.remember(browserTarget(result.defaultBrowserId, source))
@@ -911,7 +869,7 @@ export class UnifiedClient {
 
   private applyConfiguredDefault(listing: BrowserListResult): BrowserListResult {
     if (!this.defaultBrowser) return listing;
-    const matches = findBrowsers(listing.browsers, this.defaultBrowser);
+    const matches = this.findBrowsers(listing.browsers, this.defaultBrowser);
     return {
       ...listing,
       defaultBrowserId: matches.length === 1 ? matches[0]!.browserId : null,
@@ -1065,8 +1023,6 @@ export class UnifiedClient {
       defaultBrowserId = defaults[0]!;
     }
     return this.applyConfiguredDefault({
-      count: browsers.length,
-      connectedCount: browsers.filter(browser => browser.status === 'connected').length,
       defaultBrowserId,
       browsers,
       ...(providers.length ? { providers } : {}),

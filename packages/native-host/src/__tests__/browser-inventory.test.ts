@@ -131,7 +131,8 @@ describe('browser inventory', () => {
       ],
     );
 
-    expect(result).toMatchObject({ count: 4, connectedCount: 2 });
+    expect(result.browsers).toHaveLength(4);
+    expect(result.browsers.filter(browser => browser.status === 'connected')).toHaveLength(2);
     expect(result.browsers).toEqual([
       expect.objectContaining({
         browserId: 'chrome-a',
@@ -228,7 +229,8 @@ describe('browser inventory', () => {
       [],
     );
 
-    expect(result).toMatchObject({ count: 1, connectedCount: 0 });
+    expect(result.browsers).toHaveLength(1);
+    expect(result.browsers[0]?.status).not.toBe('connected');
     expect(result.browsers[0]).toMatchObject({
       status: 'pairing',
       pairing: {

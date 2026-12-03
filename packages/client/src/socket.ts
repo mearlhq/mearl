@@ -130,14 +130,17 @@ function findConnectedBrowser(
 }
 
 export function decorateBrowserListResult(result: Record<string, any>): Record<string, any> {
-  const browsers: Record<string, any>[] = Array.isArray(result?.browsers) ? result.browsers : [];
+  const { count: _count, connectedCount: _connectedCount, ...inventory } = result ?? {};
+  const browsers: Record<string, any>[] = Array.isArray(inventory.browsers)
+    ? inventory.browsers
+    : [];
   const selector = getDefaultBrowser() ?? process.env.MEARL_BROWSER;
   const selected = selector
     ? findConnectedBrowser(browsers, selector)
     : (browsers.find(browser => browser.status === 'connected') ?? null);
 
   return {
-    ...result,
+    ...inventory,
     defaultBrowserId: selected?.browserId ?? null,
   };
 }
@@ -160,8 +163,6 @@ function browserListFromProviderRecords(browsers: LiveBrowser[]): Record<string,
       details: browser.details,
     }));
   return {
-    count: providerBrowsers.length,
-    connectedCount: providerBrowsers.filter(browser => browser.status === 'connected').length,
     browsers: providerBrowsers,
   };
 }

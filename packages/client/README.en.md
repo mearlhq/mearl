@@ -27,6 +27,8 @@ This package maintains its bundled guides in `guides/`, copies them to `dist/gui
 
 A unified browser SDK and CLI for browsers on this machine and configured cloud connectors. `browser_list` and launch or attach results from `browser_manage` return a `b_…` browser ID. Pass that ID to `--browser` for subsequent commands, including detach. The client routes each operation to the correct local or remote host.
 
+In `browser_list`, `name` is the instance name and `source` identifies its local or remote host. Use `browsers.length` for the total and filter by `status === 'connected'` to count connected browsers.
+
 Use a client and Native Host that support short IDs. Remote operations also require compatible Cloud Server and Cloud Connector versions.
 
 Use type-safe named methods such as `getRequests` and `sendRequest`, or the flexible low-level `invoke(action, payload)`.

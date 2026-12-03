@@ -690,8 +690,6 @@ describe('external provider routing', () => {
 
     const listing = await invoke('browser_list');
     expect(listing).toMatchObject({
-      count: 1,
-      connectedCount: 0,
       defaultBrowserId: null,
       warnings: ['provider fixture: startup warning'],
       browsers: [expect.objectContaining({ browserId: 'managed:fixture', type: 'managed' })],
@@ -726,8 +724,6 @@ describe('external provider routing', () => {
 
     try {
       await expect(invoke('browser_list')).resolves.toMatchObject({
-        count: 2,
-        connectedCount: 1,
         defaultBrowserId: 'provider:fixture:device-a',
         warnings: [expect.stringContaining('Local browser inventory could not load: ENOENT')],
         browsers: [
@@ -800,7 +796,10 @@ describe('external provider routing', () => {
 
     try {
       await expect(invoke('browser_list')).resolves.toMatchObject({
-        count: 2,
+        browsers: [
+          expect.objectContaining({ browserId: 'provider:fixture:device-a', status: 'connected' }),
+          expect.objectContaining({ browserId: 'provider:missing:offline', status: 'stopped' }),
+        ],
         warnings: ['provider missing: startup warning'],
       });
       expect(createConnectionMock).toHaveBeenCalledWith(expect.stringContaining('mearl-agent-42'));

@@ -321,11 +321,8 @@ describe.skipIf(process.env.MEARL_RUN_CONTROL_INTEGRATION !== '1')(
           /Could not read DevToolsActivePort/,
         );
         const listed = await client.invoke('browser_list', {}, { local: true });
-        assert(
-          listed.browsers.some(
-            (entry: { originalBrowserId: string }) => entry.originalBrowserId === browser,
-          ),
-        );
+        const [listedBrowser] = client.findBrowsers(listed.browsers, browser);
+        assert(listedBrowser?.browserId.startsWith('b_'));
 
         const tabs = await client.invoke('tab_list', {}, { local: true, browser });
         const tab = tabs.tabs.find((entry: { url: string }) => entry.url === url);

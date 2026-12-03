@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runUnifiedCheck, type UnifiedCheckDependencies } from '../check.js';
+import { findBrowserMatches } from '../browserRoutes.js';
 
 function createDependencies(
   invoke: (action: string, data?: Record<string, any>, options?: Record<string, any>) => any,
@@ -17,16 +18,16 @@ function createDependencies(
 const BROWSERS = [
   {
     browserId: 'mearl:local:extension-a',
-    name: '[this machine] Chrome',
-    originalName: 'Chrome',
+    name: 'Chrome',
+    source: { kind: 'local' },
     status: 'connected',
     type: 'regular',
     transport: 'extension',
   },
   {
     browserId: 'mearl:remote:node-a:example-cloud:session-a',
-    name: '[work-mac] cloud-browser',
-    originalName: 'cloud-browser',
+    name: 'cloud-browser',
+    source: { kind: 'remote', connectorId: 'node-a', connectorName: 'work-mac' },
     status: 'connected',
     type: 'managed',
     provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
@@ -414,9 +415,7 @@ describe('runUnifiedCheck', () => {
   it('accepts a legacy encoded global id as the selected browser', async () => {
     const browser = {
       browserId: 'b_0123456789abcde',
-      originalBrowserId: 'managed:account-a',
-      name: '[this machine] account-a',
-      originalName: 'account-a',
+      name: 'account-a',
       status: 'connected',
       type: 'managed',
       provider: 'local' as const,
@@ -431,6 +430,14 @@ describe('runUnifiedCheck', () => {
       }
       if (action === 'tab_list') return { tabs: [] };
       throw new Error(`unexpected ${action}`);
+    });
+
+    dependencies.createClient = () => ({
+      ...client,
+      findBrowsers: (browsers, selector) =>
+        findBrowserMatches(browsers, selector, {
+          get: id => (id === browser.browserId ? { browser: 'managed:account-a' } : undefined),
+        }),
     });
 
     await expect(

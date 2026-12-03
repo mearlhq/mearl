@@ -1,20 +1,13 @@
 import type { CloudConnectorInfo, CloudConnectorListResult } from '@mearl/cloud-types';
 import { inspectNativeHostInstallation, type NativeHostDiagnostic } from './nativeHost.js';
-import { isShortBrowserId } from './browserRoutes.js';
-import { GLOBAL_BROWSER_PREFIX } from './browserTarget.js';
+import { findBrowserMatches, isShortBrowserId } from './browserRoutes.js';
 import type {
   BrowserCapabilities,
   BrowserProviderIdentity,
   BrowserProviderOperation,
   BrowserSource,
 } from '@mearl/browser-core';
-import {
-  UnifiedClient,
-  decodeBrowserTarget,
-  normalizeBrowserSelector,
-  type UnifiedClientOptions,
-  type UnifiedInvokeOptions,
-} from './unified.js';
+import { UnifiedClient, type UnifiedClientOptions, type UnifiedInvokeOptions } from './unified.js';
 
 export interface UnifiedCheckVersions {
   nativeHost?: string;
@@ -52,8 +45,6 @@ interface BrowserInfo {
   extensionVersion?: string;
   name: string;
   nativeHostVersion?: string;
-  originalBrowserId?: string;
-  originalName?: string;
   status: string;
   source?: BrowserSource;
   type?: string;
@@ -69,7 +60,6 @@ interface BrowserAccessInfo {
 }
 
 interface BrowserListResult {
-  connectedCount?: number;
   defaultBrowserId?: string | null;
   browsers?: BrowserInfo[];
   warnings?: string[];
@@ -118,6 +108,7 @@ export interface UnifiedCheckUpdate {
 
 interface CheckClient {
   invoke(action: string, data?: Record<string, any>, options?: UnifiedInvokeOptions): Promise<any>;
+  findBrowsers?: UnifiedClient['findBrowsers'];
   disconnect(): void;
 }
 
@@ -223,44 +214,6 @@ function redactServerUrl(serverUrl: string): string {
   } catch {
     return serverUrl.replace(/([?&][^=&\s]*token[^=&\s]*=)[^&\s]*/gi, '$1redacted');
   }
-}
-
-function browserMatches(browser: BrowserInfo, selector: string): boolean {
-  const normalized = normalizeBrowserSelector(selector);
-  if (isShortBrowserId(normalized)) return browser.browserId === normalized;
-  if (normalized.startsWith(GLOBAL_BROWSER_PREFIX)) {
-    const target = decodeBrowserTarget(selector.trim());
-    const route = decodeBrowserTarget(browser.browserId);
-    return (
-      target !== undefined &&
-      target.browser === (browser.originalBrowserId ?? route?.browser) &&
-      target.connector === (browser.source?.connectorId ?? route?.connector)
-    );
-  }
-  return (
-    browser.browserId.toLowerCase() === normalized ||
-    browser.originalBrowserId?.toLowerCase() === normalized ||
-    browser.name.toLowerCase() === normalized ||
-    browser.originalName?.toLowerCase() === normalized
-  );
-}
-
-function findBrowsers(browsers: BrowserInfo[], selector: string): BrowserInfo[] {
-  const exact = browsers.filter(browser => browserMatches(browser, selector));
-  const normalized = normalizeBrowserSelector(selector);
-  if (
-    exact.length > 0 ||
-    isShortBrowserId(normalized) ||
-    normalized.startsWith(GLOBAL_BROWSER_PREFIX)
-  )
-    return exact;
-  return browsers.filter(
-    browser =>
-      browser.browserId.toLowerCase().includes(normalized) ||
-      browser.originalBrowserId?.toLowerCase().includes(normalized) ||
-      browser.name.toLowerCase().includes(normalized) ||
-      browser.originalName?.toLowerCase().includes(normalized),
-  );
 }
 
 function shortBrowserId(browserId: string): string {
@@ -440,7 +393,9 @@ export async function runUnifiedCheck(
     }
     let targets = connected;
     if (options.browser) {
-      const matches = findBrowsers(connected, options.browser);
+      const matches =
+        client.findBrowsers?.(connected, options.browser) ??
+        findBrowserMatches(connected, options.browser);
       if (matches.length === 0) {
         environment.push({
           status: 'error',

@@ -27,6 +27,8 @@
 
 统一浏览器 SDK 与 CLI。它会发现当前机器和已配置云端连接器上的浏览器。`browser_list` 和 `browser_manage` 的接入或启动结果返回 `b_…` 格式的 `browserId`。把这个 ID 直接传给后续命令的 `--browser`，包括断开接入，客户端会选择对应的本地或远端链路。
 
+`browser_list` 的 `name` 是实例名，`source` 标识本机或远端来源。浏览器总数可用 `browsers.length`，已连接数量按 `status === 'connected'` 计算。
+
 本机使用支持短 ID 的客户端和 Native Host，远端操作同时需要支持短 ID 的 Cloud Server 和 Cloud Connector。
 
 提供两种用法：类型安全的具名方法（`getRequests`、`sendRequest` 等），以及灵活的底层 `invoke(action, payload)`。

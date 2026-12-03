@@ -196,7 +196,7 @@ describe('bbrowser plugin commands and browser execution', () => {
     expect(invoke.mock.calls.slice(1).every(([, , options]) => options.browser === 'fixed')).toBe(true);
   });
 
-  it('requests permission on the selected browser and retries tab_open before executing the adapter', async () => {
+  it.each(['work chr', '[Work Mac] Work Chrome'])('requests permission on the selected browser (%s) and retries tab_open', async selector => {
     adapter(adapterDirectories().sources.at(-1).directory);
     const browserId = 'mearl:remote:node-a:fixed';
     const session = { sessionId: 's_fixed', browserId };
@@ -204,7 +204,7 @@ describe('bbrowser plugin commands and browser execution', () => {
     const invoke = vi.fn(async (action, payload) => {
       if (action === 'browser_list') return {
         defaultBrowserId: 'mearl:remote:node-a:other',
-        browsers: [{ browserId, originalName: 'Work Chrome', status: 'connected' }],
+        browsers: [{ browserId, name: 'Work Chrome', status: 'connected', source: { kind: 'remote', connectorName: 'Work Mac' } }],
       };
       if (action === 'tab_list') return { tabs: [] };
       if (action === 'tab_open') {
@@ -218,7 +218,7 @@ describe('bbrowser plugin commands and browser execution', () => {
       if (action === 'page_eval') return { result: 'executed', session };
       throw new Error(`Unexpected action ${action}`);
     });
-    const { runtime } = await plugin(invoke, { browser: 'work chr', session: 'new' });
+    const { runtime } = await plugin(invoke, { browser: selector, session: 'new' });
     await expect(runtime.run(['site', 'demo/read'])).resolves.toEqual({ result: 'executed', session });
     expect(invoke.mock.calls.map(([action]) => action)).toEqual([
       'browser_list', 'tab_list', 'tab_open', 'request_permission', 'tab_open', 'page_eval',

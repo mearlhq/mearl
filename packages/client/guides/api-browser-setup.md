@@ -14,7 +14,7 @@
 
 ## 浏览器实例
 
-`browser_list` 返回普通浏览器和 Provider 托管浏览器。顶层包含 `count`、`connectedCount`、`defaultBrowserId`、`browsers`，部分来源发现失败时还会返回 `warnings`。公共字段包括 `browserId`、`name`、`type` 和 `status`：
+`browser_list` 返回 `browsers` 和 `defaultBrowserId`，部分来源发现失败时还会返回 `warnings`。使用 `browserId` 选择实例，`name` 是实例名，`source` 标识本机或远端来源。
 
 - `type` 为 `regular` 或 `managed`。
 - `status` 为 `connected`、`pairing`、`running_disconnected` 或 `stopped`；只有 `connected` 可作为页面操作目标。
@@ -96,7 +96,7 @@ mearl page_snapshot --browser '<browserId>' --payload '{"tabId":12345,"mode":"vi
 
 ## 目标宿主与高级路由参数
 
-默认不传宿主、连接或传输覆盖参数。`browser_list` 会同时查询当前机器和全部远端 connector，结果名称带机器前缀，`source` 包含远端机器的 `connectorId` 和 `connectorName`，全局 `browserId` 可跨 CLI 调用并自动选择本地或远端传输。需要指定目标时优先传这个全局 ID；完整实例名称跨来源唯一时也可由客户端解析。建立控制会话后，后续 action 通常只需传 `--session <sessionId>` 和页面参数，不重复传 `--browser`。仅在会话解析报告跨宿主歧义，或需要显式限定宿主时，再用 `--browser` 限定查找范围并校验结果。不要依赖名称片段的模糊匹配。
+默认不传宿主、连接或传输覆盖参数。`browser_list` 会同时查询当前机器和全部远端 connector。`source` 包含远端机器的 `connectorId` 和 `connectorName`，全局 `browserId` 可跨 CLI 调用并自动选择本地或远端传输。需要指定目标时优先传这个全局 ID。实例名称跨来源唯一时也可由客户端解析。建立控制会话后，后续 action 通常只需传 `--session <sessionId>` 和页面参数。会话解析报告跨宿主歧义或需要显式限定宿主时，用 `--browser` 限定查找范围并校验结果。
 
 | 参数 | 作用 | 使用时机 |
 | --- | --- | --- |

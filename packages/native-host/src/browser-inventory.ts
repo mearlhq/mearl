@@ -148,11 +148,7 @@ export function mergeBrowserInventory(
     .map(entry => providerBrowserInfo(entry));
   browsers.push(...inactive);
 
-  return {
-    count: browsers.length,
-    connectedCount: browsers.filter(browser => browser.status === 'connected').length,
-    browsers,
-  };
+  return { browsers };
 }
 
 export async function providerInventory(

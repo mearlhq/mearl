@@ -203,9 +203,6 @@ export interface BrowserInfoBase {
   browserId: string;
   name: string;
   status: BrowserStatus;
-  /** Source-local values retained when the unified client returns a global browser id and label. */
-  originalBrowserId?: string;
-  originalName?: string;
   source?: BrowserSource;
   extensionVersion?: string;
   nativeHostVersion?: string;
@@ -260,8 +257,6 @@ export interface BrowserListParams {
 }
 
 export interface BrowserListResult {
-  count: number;
-  connectedCount: number;
   defaultBrowserId: string | null;
   browsers: BrowserInfo[];
   /** Registered external Providers, including those without a browser instance. */

@@ -35,10 +35,15 @@ function selectBrowser(listing, selector) {
   const query = selector.trim().toLowerCase();
   const connected = query ? (listing?.browsers ?? []).filter(browser => browser.status === 'connected') : [];
   const equals = value => value?.toLowerCase() === query;
+  const names = browser => {
+    const name = browser.originalName ?? browser.name;
+    const host = browser.source?.kind === 'local' ? 'this machine' : browser.source?.connectorName;
+    return [browser.name, name, host && name ? `[${host}] ${name}` : undefined];
+  };
   const byId = connected.filter(browser => equals(browser.browserId) || equals(browser.originalBrowserId));
-  const byName = connected.filter(browser => equals(browser.name) || equals(browser.originalName));
+  const byName = connected.filter(browser => names(browser).some(equals));
   const matches = byId.length ? byId : byName.length ? byName : connected.filter(browser =>
-    [browser.browserId, browser.originalBrowserId, browser.name, browser.originalName]
+    [browser.browserId, browser.originalBrowserId, ...names(browser)]
       .some(value => value?.toLowerCase().includes(query)));
   if (matches.length !== 1)
     throw new Error(`无法唯一匹配已连接的浏览器 ${selector}，请用 browser_list 查找完整 browserId`);

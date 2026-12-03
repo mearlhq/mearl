@@ -232,9 +232,7 @@ describe('UnifiedClient browser routing', () => {
       }),
     ).resolves.toEqual({
       browserId: shortBrowserId,
-      originalBrowserId: 'provider:example-device:pairing_fixture',
-      originalName: '真机',
-      name: '[this machine] 真机',
+      name: '真机',
       status: 'pairing',
       pairing: {
         kind: 'qr',
@@ -264,16 +262,16 @@ describe('UnifiedClient browser routing', () => {
     const client = new UnifiedClient();
 
     const listing = await client.invoke('browser_list');
-    expect(listing).toMatchObject({
-      count: 1,
-      connectedCount: 1,
+    expect(listing).toEqual({
       defaultBrowserId: shortBrowserId,
       warnings: ['provider fixture: did not become ready'],
       browsers: [
         {
           browserId: shortBrowserId,
-          originalBrowserId: 'managed:account-a',
-          name: '[this machine] account-a',
+          name: 'account-a',
+          status: 'connected',
+          type: 'managed',
+          transport: 'cdp',
           source: { kind: 'local' },
         },
       ],
@@ -287,7 +285,12 @@ describe('UnifiedClient browser routing', () => {
     });
   });
 
-  it('selects a browser with a legacy encoded global id', async () => {
+  it.each([
+    'mearl:local:managed%3Aaccount-a',
+    'managed:account-a',
+    'account-a',
+    '[this machine] account-a',
+  ])('selects a browser with %s', async browser => {
     invokeLocal.mockResolvedValue({
       count: 1,
       connectedCount: 1,
@@ -305,13 +308,33 @@ describe('UnifiedClient browser routing', () => {
 
     await expect(
       client.invoke('browser_select_browser', {
-        browser: 'mearl:local:managed%3Aaccount-a',
+        browser,
       }),
     ).resolves.toEqual({
       selected: {
         browserId: shortBrowserId,
-        name: '[this machine] account-a',
+        name: 'account-a',
       },
+    });
+  });
+
+  it('recognizes a literal instance name that starts with a source label', async () => {
+    invokeLocal.mockResolvedValue({
+      browsers: [
+        { browserId: 'plain', name: 'Chrome', status: 'connected' },
+        { browserId: 'prefixed', name: '[this machine] Chrome', status: 'connected' },
+      ],
+    });
+    const client = new UnifiedClient();
+    await expect(
+      client.invoke('browser_select_browser', { browser: 'Chrome' }),
+    ).resolves.toMatchObject({
+      selected: { name: 'Chrome' },
+    });
+    await expect(
+      client.invoke('browser_select_browser', { browser: '[this machine] [this machine] Chrome' }),
+    ).resolves.toMatchObject({
+      selected: { name: '[this machine] Chrome' },
     });
   });
 
@@ -467,8 +490,6 @@ describe('UnifiedClient browser routing', () => {
 
     const listing = await listPromise;
     expect(listing).toMatchObject({
-      count: 2,
-      connectedCount: 2,
       defaultBrowserId: null,
       providers: [
         { id: 'ego', name: 'Ego Lite', source: { kind: 'local' } },
@@ -486,7 +507,7 @@ describe('UnifiedClient browser routing', () => {
     ]);
     expect(listing.browsers[0].browserId).not.toBe(listing.browsers[1].browserId);
     expect(listing.browsers[1]).toMatchObject({
-      name: '[work-mac] cloud-browser',
+      name: 'cloud-browser',
       provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
       source: { kind: 'remote', connectorId: 'node-a', connectorName: 'work-mac' },
     });
@@ -556,7 +577,6 @@ describe('UnifiedClient browser routing', () => {
     const launched = await launchPromise;
     expect(launched).toMatchObject({
       browserId: shortBrowserId,
-      originalBrowserId: 'example-cloud:session-a',
       provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
       source: { kind: 'remote', connectorId: 'node-a', connectorName: 'work-mac' },
     });
@@ -674,7 +694,6 @@ describe('UnifiedClient browser routing', () => {
     respond(client, send, 0, { count: 1, connectors: [CONNECTOR] });
 
     await expect(listPromise).resolves.toMatchObject({
-      count: 1,
       browsers: [{ browserId: shortBrowserId }],
     });
     expect(send).toHaveBeenCalledTimes(1);
@@ -700,7 +719,7 @@ describe('UnifiedClient browser routing', () => {
     respond(client, send, 2, 'connector unavailable', false);
 
     await expect(listPromise).resolves.toMatchObject({
-      count: 1,
+      browsers: [{ browserId: shortBrowserId, name: 'Chrome' }],
       warnings: ['broken-node: connector unavailable'],
     });
   });
