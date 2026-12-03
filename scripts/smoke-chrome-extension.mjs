@@ -90,11 +90,16 @@ try {
         );
       } else if (url.href === new URL('installation.json', site.url).href) {
         response.setHeader('content-type', 'application/json');
-        response.end(JSON.stringify({ schemaVersion: 1 }));
+        response.end(JSON.stringify({
+          schemaVersion: 1,
+          guide: { url: 'https://api.github.com/mearl-smoke-guide.html' },
+          presets: { [presetId]: { label: 'Smoke test', source: presetUrl, origins: [] } },
+        }));
       } else if (url.href === guideUrl.href) {
         response.end('Installation guide');
       } else {
-        response.writeHead(404).end();
+        // Even a 404 would satisfy a reachability probe to a custom site on a fixture host.
+        response.destroy();
       }
     },
   );
@@ -109,7 +114,8 @@ try {
       '--disable-background-networking',
       '--no-proxy-server',
       '--ignore-certificate-errors',
-      `--host-resolver-rules=MAP api.github.com:443 ${address},MAP ${guideUrl.host}:443 ${address}`,
+      // Keep the installer on fixture hosts, including builds with a custom website configured.
+      `--host-resolver-rules=MAP api.github.com:443 ${address},MAP ${guideUrl.host}:443 ${address},MAP * ~NOTFOUND`,
       `--user-data-dir=${profile}`,
       '--remote-debugging-port=0',
       `--disable-extensions-except=${extension}`,
@@ -218,7 +224,7 @@ try {
   assert.deepEqual(await status(), { success: true, data: [] });
   assert.deepEqual(await message('mearlPresetManagement', { operation: 'install-available' }), {
     success: true,
-    data: false,
+    data: true,
   });
   assert.equal((await message('getTranslationCache')).success, true);
   assert.deepEqual(await message('translateJson', { data: { count: 3 }, targetLang: 'en' }), {

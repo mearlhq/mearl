@@ -3,7 +3,7 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
@@ -146,6 +146,7 @@ async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, ta
   assert.ok(chrome, 'Pass a Chrome for Testing executable with --chrome');
   const directory = await mkdtemp('/tmp/mearl-install-');
   const tools = join(directory, 'tools');
+  const isolatedNode = join(tools, 'node');
   const cleanedEnv = Object.fromEntries(Object.entries(process.env)
     .filter(([name]) => !/^(MEARL_|npm_config_)/i.test(name)));
   function isolate(name) {
@@ -162,7 +163,8 @@ async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, ta
   }
   try {
     await mkdir(tools);
-    await symlink(node, join(tools, 'node'));
+    // Setup searches next to process.execPath before PATH. Give it a fixture-owned executable.
+    await copyFile(node, isolatedNode);
     await symlink(run('/usr/bin/which', ['npm'], process.env), join(tools, 'npm'));
     const manifests = new Map();
     for (const manifest of await workspaceManifests()) {
@@ -238,7 +240,7 @@ async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, ta
       prefix: upgrade.npm_config_prefix, candidateModules: installed, extensionId: extension.id,
       archives: { [hostPackage]: packages(hostPackage), [clientPackage]: packages(clientPackage) },
     }));
-    console.log(run(node, [script, '--run-upgrade', config], upgrade));
+    console.log(run(isolatedNode, [script, '--run-upgrade', config], upgrade));
     assert.equal(run(node, [oldEntry, '--version'], upgrade), version);
     await verifyExtension(chrome, extension, upgrade, version);
     console.log('PASS: Setup upgraded ' + legacyVersion + ', preserved both extension IDs, and Chrome reached the new Native Host');
