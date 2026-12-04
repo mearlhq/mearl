@@ -562,6 +562,9 @@
   "hintPaste": {
     "message": "V Paste"
   },
+  "clipboardAutoPasteNotice": {
+    "message": "Clipboard JSON loaded. Undo to go back."
+  },
   "hintUndo": {
     "message": "Z Undo"
   },

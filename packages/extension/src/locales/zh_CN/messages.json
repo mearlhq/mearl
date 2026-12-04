@@ -555,6 +555,9 @@
   "hintPaste": {
     "message": "V 粘贴"
   },
+  "clipboardAutoPasteNotice": {
+    "message": "已自动载入剪贴板 JSON，可撤销。"
+  },
   "hintUndo": {
     "message": "Z 撤销"
   },

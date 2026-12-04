@@ -295,6 +295,14 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     pushSnapshot({ inputText: autoPasteUndoInput, expandedPaths: {} });
   }, [autoPasteUndoInput, pushSnapshot]);
 
+  const autoPasteNotified = useRef(false);
+  useEffect(() => {
+    if (!i18nReady || activeView !== 'formatter' || autoPasteUndoInput === undefined) return;
+    if (autoPasteNotified.current) return;
+    autoPasteNotified.current = true;
+    showToast(t('clipboardAutoPasteNotice'));
+  }, [activeView, autoPasteUndoInput, i18nReady]);
+
   useEffect(() => {
     if (!configLoaded || loadedLanguageRef.current === config.language) return;
     let disposed = false;

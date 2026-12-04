@@ -329,6 +329,7 @@ describe('Popup Agent side panel shortcut', () => {
 
     expect(screen.getByTestId('formatter-tools')).toHaveClass('opacity-0');
     expect(screen.getByTestId('formatter-tools')).not.toHaveClass('opacity-100');
+    expect(toastMocks.showToast).not.toHaveBeenCalled();
   });
 
   it('restores the active page URL once on undo and redoes the clipboard JSON', () => {
@@ -347,6 +348,7 @@ describe('Popup Agent side panel shortcut', () => {
     );
 
     expect(screen.getByTestId('formatter-input')).toHaveTextContent(text);
+    expect(toastMocks.showToast).toHaveBeenCalledExactlyOnceWith('clipboardAutoPasteNotice');
     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
     expect(screen.getByTestId('formatter-input')).toHaveTextContent(inputText);
     fireEvent.keyDown(document, { key: 'z', ctrlKey: true });
@@ -355,6 +357,7 @@ describe('Popup Agent side panel shortcut', () => {
 
     fireEvent.keyDown(document, { key: 'Z', ctrlKey: true, shiftKey: true });
     expect(screen.getByTestId('formatter-input')).toHaveTextContent(text);
+    expect(toastMocks.showToast).toHaveBeenCalledOnce();
   });
 
   it('uses a fixed viewport for the Chrome popup to avoid resize feedback', () => {
