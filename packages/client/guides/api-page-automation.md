@@ -50,6 +50,8 @@ selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或�
 
 auto 在可见页按设备使用可信 mouse/touch，在隐藏页回退 DOM；响应的 dispatchMode、pointerType、fallbackReason 说明实际路径。显式 touch 要求可见，显式 mouse 会强制尝试可信输入；只有任务明确依赖真实用户手势时才激活。
 
+纯 CDP 开启点击观察时，后台 DOM 点击发出 `_blank` 开窗请求但未观察到新页，`action.data.hint` 会提示先核对标签页。确认需要可信点击时可以显式传 `clickMode: "mouse"`。
+
 ## page_drag
 
 起点自动滚入视口，但终点需同时可见；否则先滚动。坐标适合 Canvas 或组件内手势，ref 适合可见元素拖放。DOM 回退属于不可信事件；页面拒绝不可信事件时再接管为可见页可信输入。
@@ -130,6 +132,8 @@ JS
 先监听下载，再执行 `trigger` 点击并等待下载完成。`trigger` 使用不含 `tabId` 的 `page_click` 参数；目标页面由顶层 `tabId` 指定。
 
 `--output <绝对路径>` 将文件保存到调用方；省略时返回 `download.artifactId`，文件保留在浏览器宿主，可用于后续 `page_upload`。扩展无法通过 referrer 确认下载来源时，传入已知 `url`。下载超时或归属不确定时，先检查浏览器下载状态，再决定后续操作，避免重复点击。
+
+直连 CDP 返回 `DOWNLOAD_PATH_UNAVAILABLE` 时，Chrome 已报告下载完成，但未提供宿主文件路径。先核对现有下载。后续需要由 Mearl 收集文件时，使用 Mearl 托管的浏览器，或使用能报告下载路径的 Chrome。
 
 ## 文件产物与传输
 

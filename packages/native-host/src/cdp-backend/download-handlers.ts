@@ -71,7 +71,9 @@ export async function captureCdpDownload(
     await done;
     if (!filePath)
       throw new Error(
-        'DOWNLOAD_PATH_UNAVAILABLE: this Chrome did not expose its completed file path',
+        'DOWNLOAD_PATH_UNAVAILABLE: Chrome reported a completed download without its file path. ' +
+          'Check the current download before retrying. For future downloads, use a Mearl-managed ' +
+          'browser or a Chrome version that reports completed download paths.',
       );
     // The artifact importer removes the owned file; its temporary directory is reclaimed below on failure.
     return { filename, filePath, action, owned: !!directory, directory };

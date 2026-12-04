@@ -90,6 +90,7 @@ export async function cdpObservedPageAction(
     };
   }
   let diagnosticsCursor: string | undefined;
+  let navigationObserver: Awaited<ReturnType<typeof startCdpNavigationObserver>> | undefined;
   const result = await runPageAct(
     { action, actionData, observe },
     {
@@ -97,11 +98,22 @@ export async function cdpObservedPageAction(
       startObservation: () => startPageObservation(pageSession),
       finishObservation: (checkpoint, options) =>
         finishPageObservation(pageSession, checkpoint, options),
-      startNavigationObserver: options =>
-        startCdpNavigationObserver(session, pageSession, options.urlBefore, options),
+      startNavigationObserver: async options => {
+        navigationObserver = await startCdpNavigationObserver(
+          session,
+          pageSession,
+          options.urlBefore,
+          options,
+        );
+        return navigationObserver;
+      },
       executeAction: (name, params) => {
         if (diagnostics) diagnosticsCursor = captureCheckpoint(pageSession.buffers.capture);
-        return dispatchCdpAction(session, name, { ...params, tabId }, controlSource, deadline);
+        const dispatch = () =>
+          dispatchCdpAction(session, name, { ...params, tabId }, controlSource, deadline);
+        return name === 'page_click' && navigationObserver
+          ? navigationObserver.watchClick(dispatch)
+          : dispatch();
       },
       finalizeObservation: observation => {
         if (observation.mode === 'delta') {
@@ -112,6 +124,15 @@ export async function cdpObservedPageAction(
       disposeObservation: () => disposePageObservation(pageSession),
     },
   );
+  if (
+    result.action.success &&
+    result.action.data?.fallbackReason === 'page-hidden' &&
+    navigationObserver?.hasUnobservedWindowOpen()
+  ) {
+    result.action.data.hint =
+      'No new tab was observed after the background DOM click. Check the current tabs before retrying. ' +
+      'If the link needs trusted input, use clickMode: "mouse".';
+  }
   if (!diagnostics || !diagnosticsCursor || result.action.stage === 'precondition') return result;
   return {
     ...result,

@@ -166,6 +166,59 @@ describe('CDP navigation adapter', () => {
     await observer.dispose();
   });
 
+  it.each([
+    {
+      name: 'an untrusted blank-window request with no new page',
+      userGesture: false,
+      expectHint: true,
+    },
+    { name: 'a trusted blank-window request', userGesture: true, expectHint: false },
+    {
+      name: 'an untrusted request with a new page and no opener',
+      userGesture: false,
+      newPage: true,
+      expectHint: false,
+    },
+    {
+      name: 'an unavailable target list',
+      userGesture: false,
+      unavailable: true,
+      expectHint: false,
+    },
+  ])(
+    'checks window requests during a click for $name',
+    async ({ userGesture, newPage, unavailable, expectHint }) => {
+      const { cdpSession, session, listeners } = createSession();
+      const source = { targetId: 'target', type: 'page' };
+      const sendCommand = vi.fn().mockResolvedValueOnce({ targetInfos: [source] });
+      if (unavailable) sendCommand.mockRejectedValueOnce(new Error('target lookup failed'));
+      else
+        sendCommand.mockResolvedValueOnce({
+          targetInfos: newPage ? [source, { targetId: 'other', type: 'page' }] : [source],
+        });
+      cdpSession.getBrowserClient.mockResolvedValue({ sendCommand });
+      const observer = await startCdpNavigationObserver(
+        cdpSession,
+        session,
+        'https://example.test/',
+        {
+          trackOpenedTabs: true,
+          sourceTabId: 1000,
+        },
+      );
+
+      expect(listeners.has('Page.windowOpen')).toBe(false);
+      await observer.watchClick(async () => {
+        listeners.get('Page.windowOpen')!({ windowName: '_blank', userGesture });
+      });
+      expect(listeners.has('Page.windowOpen')).toBe(false);
+      expect(observer.hasUnobservedWindowOpen()).toBe(false);
+      await observer.getOpenedTabs(100).catch(() => []);
+      expect(observer.hasUnobservedWindowOpen()).toBe(expectHint);
+      await observer.dispose();
+    },
+  );
+
   it('observes navigation and final metadata from the device-shell business frame', async () => {
     const listeners = new Map<string, (params: any) => void>();
     const client = {

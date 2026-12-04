@@ -18,6 +18,11 @@ import { ensureCdpDomain } from './domain-manager.js';
 const SAMPLE_PAGE_READINESS_SRC = samplePageReadinessInPage.toString();
 const DISPOSE_PAGE_READINESS_SRC = disposePageReadinessObserverInPage.toString();
 
+interface CdpNavigationObserver extends PageActNavigationObserver {
+  watchClick<T>(dispatch: () => Promise<T>): Promise<T>;
+  hasUnobservedWindowOpen(): boolean;
+}
+
 export async function startCdpNavigationObserver(
   cdpSession: CdpSession,
   pageSession: PageSession,
@@ -29,7 +34,7 @@ export async function startCdpNavigationObserver(
     trackOpenedTabs?: boolean;
     sourceTabId?: number;
   } = {},
-): Promise<PageActNavigationObserver> {
+): Promise<CdpNavigationObserver> {
   const pageEndpoint = await resolveCdpDeviceShellPageEndpoint(pageSession);
   const pageClient = pageEndpoint.client;
   await ensureCdpDomain(pageClient, 'Page');
@@ -47,6 +52,8 @@ export async function startCdpNavigationObserver(
     }
   }
   const frameTree = await pageClient.sendCommand('Page.getFrameTree');
+  let untrustedWindowRequested = false;
+  let noNewPageTargets = false;
   const observedFrameId =
     pageEndpoint.frameId ?? (frameTree.frameTree?.frame?.id as string | undefined);
   const observesParentTargetSubframe =
@@ -102,6 +109,19 @@ export async function startCdpNavigationObserver(
     hasNetworkActivity: tracker.hasNetworkActivity,
     waitForStart: tracker.waitForStart,
     waitForNetworkIdle: tracker.waitForNetworkIdle,
+    watchClick: async dispatch => {
+      const remove = pageClient.on('Page.windowOpen', event => {
+        if (event.windowName?.toLowerCase() === '_blank' && event.userGesture === false) {
+          untrustedWindowRequested = true;
+        }
+      });
+      try {
+        return await dispatch();
+      } finally {
+        remove();
+      }
+    },
+    hasUnobservedWindowOpen: () => untrustedWindowRequested && noNewPageTargets,
     waitForResult: async (timeoutMs: number) => {
       const result = await tracker.waitForResult(timeoutMs);
       try {
@@ -121,12 +141,11 @@ export async function startCdpNavigationObserver(
     getOpenedTabs: async timeoutMs => {
       if (!browserClient || options.sourceTabId === undefined) return [];
       const targets = await browserClient.sendCommand('Target.getTargets');
-      const candidates = (targets.targetInfos ?? []).filter(
-        (target: any) =>
-          target.type === 'page' &&
-          target.openerId === pageSession.targetId &&
-          !baselineTargetIds.has(target.targetId),
+      const newPages = (targets.targetInfos ?? []).filter(
+        (target: any) => target.type === 'page' && !baselineTargetIds.has(target.targetId),
       );
+      noNewPageTargets = newPages.length === 0;
+      const candidates = newPages.filter((target: any) => target.openerId === pageSession.targetId);
       const openedTabs = await Promise.all(
         candidates.map(async (candidate: any): Promise<PageOpenedTab | null> => {
           const tabId = await cdpSession.ensureTargetRegistered(candidate.targetId);
