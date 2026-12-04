@@ -12,12 +12,12 @@ const createWelcomeJson = () =>
       data: {
         title: 'Mearl',
         description: t('welcomeDescription'),
-        tips: {
+        tips: JSON.stringify({
           popup: t('welcomeTipPopup'),
           panel: t('welcomeTipPanel'),
           sidepanel: t('welcomeTipSidepanel'),
           'device-capture': t('welcomeTipDeviceCapture'),
-        },
+        }),
       },
       success: true,
       version: packageJson.version,

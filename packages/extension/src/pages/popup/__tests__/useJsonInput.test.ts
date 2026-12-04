@@ -51,14 +51,30 @@ describe('useJsonInput', () => {
     );
     expect(JSON.parse(result.current.inputText)).toMatchObject({
       name: chinese.welcomeSuccess.message,
-      data: { description: chinese.welcomeDescription.message },
+      data: {
+        description: chinese.welcomeDescription.message,
+        tips: JSON.stringify({
+          popup: chinese.welcomeTipPopup.message,
+          panel: chinese.welcomeTipPanel.message,
+          sidepanel: chinese.welcomeTipSidepanel.message,
+          'device-capture': chinese.welcomeTipDeviceCapture.message,
+        }),
+      },
     });
 
     messages = english;
     rerender();
     expect(JSON.parse(result.current.inputText)).toMatchObject({
       name: english.welcomeSuccess.message,
-      data: { description: english.welcomeDescription.message },
+      data: {
+        description: english.welcomeDescription.message,
+        tips: JSON.stringify({
+          popup: english.welcomeTipPopup.message,
+          panel: english.welcomeTipPanel.message,
+          sidepanel: english.welcomeTipSidepanel.message,
+          'device-capture': english.welcomeTipDeviceCapture.message,
+        }),
+      },
     });
 
     act(() => result.current.processInputText('{"manual":true}'));
