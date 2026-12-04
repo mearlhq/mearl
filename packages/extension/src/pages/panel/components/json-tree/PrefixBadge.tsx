@@ -76,7 +76,7 @@ export const PrefixBadge: FC<PrefixBadgeProps> = ({
   };
 
   const isInteractive = !!(onClick || copyText);
-  const baseClasses = `px-1 rounded text-[8px] font-medium shrink-0 border inline-flex items-center justify-center ${variantClasses[variant]}`;
+  const baseClasses = `mr-1 h-4 px-1 rounded text-[8px] font-medium leading-none shrink-0 border inline-flex items-center justify-center ${variantClasses[variant]}`;
   const interactiveClasses = isInteractive ? 'cursor-pointer hover:opacity-80' : '';
   const toggledClasses = toggled ? 'line-through opacity-60' : '';
 
