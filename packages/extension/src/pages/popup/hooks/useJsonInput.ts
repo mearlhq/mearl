@@ -66,6 +66,7 @@ export interface JsonInputSnapshot {
 
 /** Resolve the default input and any clipboard override before rendering. */
 export async function loadJsonInput(): Promise<JsonInputSnapshot> {
+  const isStandaloneRoute = new URLSearchParams(window.location.search).get('standalone') === '1';
   const [stored, tabs] = await Promise.all([
     new Promise<Record<string, any>>(resolve => {
       chrome.storage.local.get(['jsonFormatterData', 'jsonFormatterExpandedPaths'], resolve);
@@ -73,7 +74,7 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
     chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
   ]);
   const { jsonFormatterData, jsonFormatterExpandedPaths } = stored;
-  if (jsonFormatterData === null || jsonFormatterData) {
+  if (isStandaloneRoute && (jsonFormatterData === null || jsonFormatterData)) {
     const snapshot = {
       inputText:
         jsonFormatterData === null

@@ -23,6 +23,7 @@ describe('useJsonInput', () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+    window.history.replaceState(null, '', '/');
   });
 
   it('当前页面数据确定前保持未初始化状态', async () => {
@@ -69,6 +70,7 @@ describe('useJsonInput', () => {
   it.each([null, '{"name":"mearl.welcome","data":"user input"}'])(
     'consumes a standalone transfer of %s and its expansion state',
     async jsonFormatterData => {
+      window.history.replaceState(null, '', '/?standalone=1');
       const pending = loadJsonInput();
       await resolveStorageGet({ jsonFormatterData, jsonFormatterExpandedPaths: { root: true } });
 
@@ -85,7 +87,28 @@ describe('useJsonInput', () => {
     },
   );
 
+  it.each([
+    [null, '', 'https://example.com/current'],
+    [null, '{"from":"clipboard"}', '{"from":"clipboard"}'],
+    ['{"from":"standalone"}', '', 'https://example.com/current'],
+  ])(
+    'keeps toolbar input separate from stored transfer %s',
+    async (jsonFormatterData, clipboard, expected) => {
+      readText.mockResolvedValue(clipboard);
+      vi.mocked(chrome.storage.local.remove).mockClear();
+      const { result } = renderHook(() => useJsonInput());
+      await act(async () => {
+        await resolveStorageGet({ jsonFormatterData });
+      });
+
+      expect(result.current.inputText).toBe(expected);
+      expect(result.current.isStandalonePage).toBe(false);
+      expect(chrome.storage.local.remove).not.toHaveBeenCalled();
+    },
+  );
+
   it('defers input until the formatter opens and reuses reads across view switches', async () => {
+    window.history.replaceState(null, '', '/?standalone=1');
     const { result, rerender } = renderHook(
       ({ enabled }) => useJsonInput({ enableAutoLoad: enabled }),
       { initialProps: { enabled: false } },
