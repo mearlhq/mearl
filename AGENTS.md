@@ -162,6 +162,7 @@ Commands capture their source and resources when accepted and execute in isolate
 
 - Place unit/component tests in the nearest `__tests__/` directory, root script tests in `scripts/__tests__/` and Skill tests in `skills/__tests__/<skill-name>/` or `shared/`.
 - Keep tests outside installable Skill directories. Use `.test.ts`, `.test.tsx` or `.test.mjs` as configured by the owning Vitest project.
+- On macOS, use `--use-mock-keychain` with a fresh `--user-data-dir=<temporary directory>` for disposable Chrome or Chromium test profiles. This avoids system Keychain dialogs. Keep the browser's normal `HOME` and scope any temporary `HOME` to the CLI or Native Host.
 - Add tests for behavior, branching, transformations and meaningful regression risks. Do not add dedicated tests for mechanical list ordering, copy or styling changes.
 - Run focused checks first, then the full suite for implementation changes. Do not overlap full tests with builds or other test runs. Use the full root build for changes spanning packages.
 - Documentation-only changes need referenced path/command checks and `git diff --check`, not runtime builds or full tests.
