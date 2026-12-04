@@ -246,6 +246,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
 
   const {
     inputText,
+    inputSource,
     setInputText,
     parseError,
     isStandalonePage,
@@ -270,7 +271,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
 
   // 撤销和重做同时恢复输入文本和展开状态。
   const { pushSnapshot, undo, redo } = useUndoHistory<{
-    inputText: string;
+    inputText: string | null;
     expandedPaths: Record<string, boolean>;
   }>({
     onRestore: snapshot => {
@@ -280,8 +281,8 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   });
 
   // 通过 ref 保存最新状态，便于在压栈/撤销时拿到快照而不依赖闭包
-  const snapshotRef = useRef({ inputText, expandedPaths });
-  snapshotRef.current = { inputText, expandedPaths };
+  const snapshotRef = useRef({ inputText: inputSource, expandedPaths });
+  snapshotRef.current = { inputText: inputSource, expandedPaths };
 
   const recordSnapshot = () => {
     pushSnapshot({ ...snapshotRef.current });
@@ -487,7 +488,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
 
   const handleOpenInTab = async () => {
     await chrome.storage.local.set({
-      jsonFormatterData: inputText,
+      jsonFormatterData: inputSource,
       jsonFormatterExpandedPaths: expandedPaths,
     });
 

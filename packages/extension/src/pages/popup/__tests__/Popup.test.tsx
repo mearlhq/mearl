@@ -73,6 +73,7 @@ vi.mock('../hooks/useJsonInput', async importOriginal => {
         ? actual.useJsonInput(options)
         : {
             inputText: jsonInputMocks.inputText,
+            inputSource: jsonInputMocks.inputText,
             setInputText: jsonInputMocks.setInputText,
             parseError: null,
             isStandalonePage: false,
@@ -880,20 +881,32 @@ describe('Popup Agent side panel shortcut', () => {
     expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('toolbox');
   });
 
-  it('opens the formatter full-page view in a bookmarkable tab', async () => {
-    jsonInputMocks.inputText = '{"ok":true}';
-    render(<Popup bootstrapConfig={bootstrapConfig} />);
+  it.each([null, '{"name":"mearl.welcome","data":"user input"}'])(
+    'opens a bookmarkable formatter tab with input source %s',
+    async inputSource => {
+      jsonInputMocks.useActual = true;
+      render(
+        <Popup
+          bootstrapConfig={bootstrapConfig}
+          bootstrapInput={{ inputText: inputSource ?? undefined, isStandalonePage: false }}
+        />,
+      );
 
-    fireEvent.click(await screen.findByTitle('openInNewTab'));
+      fireEvent.click(await screen.findByTitle('openInNewTab'));
 
-    await waitFor(() =>
-      expect(chrome.tabs.create).toHaveBeenCalledExactlyOnceWith({
-        url: 'chrome-extension://extension-id/src/pages/popup/index.html?view=formatter&standalone=1',
-        active: true,
-      }),
-    );
-    expect(window.close).toHaveBeenCalledOnce();
-  });
+      await waitFor(() =>
+        expect(chrome.tabs.create).toHaveBeenCalledExactlyOnceWith({
+          url: 'chrome-extension://extension-id/src/pages/popup/index.html?view=formatter&standalone=1',
+          active: true,
+        }),
+      );
+      expect(chrome.storage.local.set).toHaveBeenCalledWith({
+        jsonFormatterData: inputSource,
+        jsonFormatterExpandedPaths: {},
+      });
+      expect(window.close).toHaveBeenCalledOnce();
+    },
+  );
 
   it('restores the last selected popup mode and lets an explicit URL mode override it', async () => {
     const first = render(<Popup bootstrapConfig={bootstrapConfig} />);

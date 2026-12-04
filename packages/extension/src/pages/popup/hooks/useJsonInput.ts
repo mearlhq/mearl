@@ -72,11 +72,15 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
     }),
     chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
   ]);
-  if (stored.jsonFormatterData) {
+  const { jsonFormatterData, jsonFormatterExpandedPaths } = stored;
+  if (jsonFormatterData === null || jsonFormatterData) {
     const snapshot = {
-      inputText: normalizeForDisplay(unwrapJsonString(stored.jsonFormatterData)),
+      inputText:
+        jsonFormatterData === null
+          ? undefined
+          : normalizeForDisplay(unwrapJsonString(jsonFormatterData)),
       isStandalonePage: true,
-      expandedPaths: stored.jsonFormatterExpandedPaths,
+      expandedPaths: jsonFormatterExpandedPaths,
     };
     void chrome.storage.local.remove(['jsonFormatterData', 'jsonFormatterExpandedPaths']);
     return snapshot;
@@ -111,11 +115,6 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
   return snapshot;
 }
 
-const resolveDefaultInput = (snapshot?: JsonInputSnapshot) => ({
-  ...snapshot,
-  inputText: snapshot?.inputText ?? createWelcomeJson(),
-});
-
 interface UseJsonInputOptions {
   enableAutoLoad?: boolean;
   initialInput?: JsonInputSnapshot;
@@ -125,13 +124,16 @@ interface UseJsonInputOptions {
 export const useJsonInput = (options: UseJsonInputOptions = {}) => {
   const { enableAutoLoad = true, initialInput, onExpandedPathsRestore } = options;
 
-  const [initialSources, setInitialSources] = useState(() => resolveDefaultInput(initialInput));
-  const [editedInput, setInputText] = useState<string>();
+  const [initialSources, setInitialSources] = useState(initialInput);
+  // Null keeps the generated welcome localized when input is restored or transferred.
+  const [editedInput, setInputText] = useState<string | null>();
   const [parseError, setParseError] = useState<string>('');
   const loadRef = useRef<Promise<JsonInputSnapshot> | null>(null);
   const loadedRef = useRef(initialInput !== undefined);
-  const { clipboard, inputText: defaultInput, isStandalonePage } = initialSources;
-  const inputText = editedInput ?? clipboard?.text ?? defaultInput;
+  const { clipboard, inputText: defaultInput, isStandalonePage } = initialSources ?? {};
+  const inputSource =
+    editedInput === undefined ? (clipboard?.text ?? defaultInput ?? null) : editedInput;
+  const inputText = inputSource ?? createWelcomeJson();
 
   const processInputText = (text: string) => {
     if (!text?.trim()) return;
@@ -153,7 +155,7 @@ export const useJsonInput = (options: UseJsonInputOptions = {}) => {
     void loadRef.current.then(snapshot => {
       if (disposed) return;
       loadedRef.current = true;
-      setInitialSources(resolveDefaultInput(snapshot));
+      setInitialSources(snapshot);
       if (snapshot.expandedPaths) onExpandedPathsRestore?.(snapshot.expandedPaths);
     });
     return () => {
@@ -163,12 +165,13 @@ export const useJsonInput = (options: UseJsonInputOptions = {}) => {
 
   return {
     inputText,
+    inputSource,
     setInputText,
     parseError,
     setParseError,
     isStandalonePage: isStandalonePage ?? false,
     isInitialized: isStandalonePage !== undefined,
-    autoPasteUndoInput: clipboard && editedInput === undefined ? defaultInput : undefined,
+    autoPasteUndoInput: clipboard && editedInput === undefined ? (defaultInput ?? null) : undefined,
     parsedClipboardInput: clipboard?.text === inputText ? clipboard.parsed : undefined,
     processInputText,
   };

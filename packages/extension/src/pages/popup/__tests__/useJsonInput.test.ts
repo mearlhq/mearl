@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useJsonInput } from '../hooks/useJsonInput';
+import english from '../../../locales/en/messages.json';
+import chinese from '../../../locales/zh_CN/messages.json';
+import { loadJsonInput, useJsonInput } from '../hooks/useJsonInput';
 
 describe('useJsonInput', () => {
   let resolveStorageGet: (result: Record<string, unknown>) => void | Promise<void>;
@@ -37,6 +39,45 @@ describe('useJsonInput', () => {
       expect(result.current.isInitialized).toBe(true);
     });
   });
+
+  it('translates the welcome content again when the interface language changes', () => {
+    let messages = chinese;
+    vi.spyOn(chrome.i18n, 'getMessage').mockImplementation(
+      key => messages[key as keyof typeof messages]?.message ?? key,
+    );
+    const { result, rerender } = renderHook(() =>
+      useJsonInput({ initialInput: { isStandalonePage: false } }),
+    );
+    expect(result.current.inputText).toContain(chinese.welcomeDescription.message);
+
+    messages = english;
+    rerender();
+    expect(result.current.inputText).toContain(english.welcomeDescription.message);
+
+    act(() => result.current.processInputText('{"manual":true}'));
+    messages = chinese;
+    rerender();
+    expect(result.current.inputText).toBe('{"manual":true}');
+  });
+
+  it.each([null, '{"name":"mearl.welcome","data":"user input"}'])(
+    'consumes a standalone transfer of %s and its expansion state',
+    async jsonFormatterData => {
+      const pending = loadJsonInput();
+      await resolveStorageGet({ jsonFormatterData, jsonFormatterExpandedPaths: { root: true } });
+
+      expect(await pending).toEqual({
+        inputText: jsonFormatterData ?? undefined,
+        isStandalonePage: true,
+        expandedPaths: { root: true },
+      });
+      expect(chrome.storage.local.remove).toHaveBeenCalledWith([
+        'jsonFormatterData',
+        'jsonFormatterExpandedPaths',
+      ]);
+      expect(readText).not.toHaveBeenCalled();
+    },
+  );
 
   it('defers input until the formatter opens and reuses reads across view switches', async () => {
     const { result, rerender } = renderHook(
@@ -125,7 +166,11 @@ describe('useJsonInput', () => {
     expect(result.current.autoPasteUndoInput).toBe('https://example.com/current');
   });
 
-  it('uses the welcome content as the undo input when there is no page URL', async () => {
+  it('restores the welcome content in the current language when there is no page URL', async () => {
+    let description = chinese.welcomeDescription.message;
+    vi.spyOn(chrome.i18n, 'getMessage').mockImplementation(key =>
+      key === 'welcomeDescription' ? description : key,
+    );
     vi.mocked(chrome.tabs.query).mockResolvedValue([]);
     readText.mockResolvedValue('{"from":"clipboard"}');
     const { result } = renderHook(() => useJsonInput());
@@ -134,8 +179,15 @@ describe('useJsonInput', () => {
     });
 
     expect(result.current.inputText).toBe('{"from":"clipboard"}');
-    expect(JSON.parse(result.current.autoPasteUndoInput ?? '')).toMatchObject({
+    const undoInput = result.current.autoPasteUndoInput;
+    expect(undoInput).toBeNull();
+
+    description = english.welcomeDescription.message;
+    act(() => result.current.setInputText(undoInput));
+
+    expect(JSON.parse(result.current.inputText)).toMatchObject({
       name: 'mearl.welcome',
+      data: { description: english.welcomeDescription.message },
     });
   });
 
