@@ -8,7 +8,7 @@ import packageJson from '../../../../package.json';
 const createWelcomeJson = () =>
   JSON.stringify(
     {
-      name: 'mearl.welcome',
+      name: t('welcomeSuccess'),
       data: {
         title: 'Mearl',
         description: t('welcomeDescription'),

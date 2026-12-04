@@ -48,11 +48,17 @@ describe('useJsonInput', () => {
     const { result, rerender } = renderHook(() =>
       useJsonInput({ initialInput: { isStandalonePage: false } }),
     );
-    expect(result.current.inputText).toContain(chinese.welcomeDescription.message);
+    expect(JSON.parse(result.current.inputText)).toMatchObject({
+      name: chinese.welcomeSuccess.message,
+      data: { description: chinese.welcomeDescription.message },
+    });
 
     messages = english;
     rerender();
-    expect(result.current.inputText).toContain(english.welcomeDescription.message);
+    expect(JSON.parse(result.current.inputText)).toMatchObject({
+      name: english.welcomeSuccess.message,
+      data: { description: english.welcomeDescription.message },
+    });
 
     act(() => result.current.processInputText('{"manual":true}'));
     messages = chinese;
@@ -167,9 +173,9 @@ describe('useJsonInput', () => {
   });
 
   it('restores the welcome content in the current language when there is no page URL', async () => {
-    let description = chinese.welcomeDescription.message;
-    vi.spyOn(chrome.i18n, 'getMessage').mockImplementation(key =>
-      key === 'welcomeDescription' ? description : key,
+    let messages = chinese;
+    vi.spyOn(chrome.i18n, 'getMessage').mockImplementation(
+      key => messages[key as keyof typeof messages]?.message ?? key,
     );
     vi.mocked(chrome.tabs.query).mockResolvedValue([]);
     readText.mockResolvedValue('{"from":"clipboard"}');
@@ -182,11 +188,11 @@ describe('useJsonInput', () => {
     const undoInput = result.current.autoPasteUndoInput;
     expect(undoInput).toBeNull();
 
-    description = english.welcomeDescription.message;
+    messages = english;
     act(() => result.current.setInputText(undoInput));
 
     expect(JSON.parse(result.current.inputText)).toMatchObject({
-      name: 'mearl.welcome',
+      name: english.welcomeSuccess.message,
       data: { description: english.welcomeDescription.message },
     });
   });
