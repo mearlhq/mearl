@@ -4,3 +4,4 @@ export * from './registry.js';
 export * from './log.js';
 export * from './daemon.js';
 export * from './command.js';
+export * from './connector-autostart.js';

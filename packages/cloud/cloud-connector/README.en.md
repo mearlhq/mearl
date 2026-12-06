@@ -46,7 +46,8 @@ mearl-cloud-connector <command> [server-url|pid] [options]  # Manage background 
 **Options:**
 
 - `--foreground` / `-f` — Run in foreground without daemonizing.
-- `--server-url-file <path>` — Read one `ws://` or `wss://` URL from a file for foreground supervision. Use this option without a positional URL or `start`.
+- `--server-url-file <path>` — Read one `ws://` or `wss://` URL from a file. This option alone runs the connector in the foreground. It also works with `start --autostart`, `stop`, `restart`, `status`, and `logs`.
+- `--autostart` — Use with `start` to configure a Linux systemd user service that restores the connection after reboot.
 - `--heartbeat <seconds>` — Heartbeat interval (default 30 seconds).
 - `--reconnect <ms>` — Reconnection interval (default 5000 milliseconds).
 - `--max-reconnect <n>` — Maximum reconnect attempts; -1 means unlimited (default -1).
@@ -90,6 +91,22 @@ Tokens are hidden in output.
 old URLs cannot be reused.
 
 ### Reconnect after reboot on Linux
+
+On a Linux browser host with Chrome and Mearl Native Host installed, save the WebSocket address in a file readable only by your user. The following command connects and enables autostart.
+
+```bash
+npx --yes @mearl/cloud-connector start --autostart --server-url-file "$HOME/.config/mearl/cloud-connector.url"
+```
+
+You can also add `--autostart` to `start <server-url>`. A managed deployment can set `MEARL_CONNECTOR_AUTOSTART=1` to enroll connections made with the ordinary WebSocket `start` command. Foreground commands and one-time pairing URLs retain their existing behavior.
+
+The CLI installs its current version under `~/.mearl/connector-autostart/` and configures paths for Node.js and Native Host in the user service. It enables autostart after the connection succeeds. At boot, the service uses the installed runtime from the home directory. Install Node.js, Native Host, and Chrome in locations that survive a reboot. An existing healthy connection can enroll immediately and will run under systemd the next time it starts.
+
+Run `npx --yes @mearl/cloud-connector stop --server-url-file <path>` with the same address to disconnect and cancel its autostart. Disconnecting from the extension panel also cancels autostart for that connection. `stop --all` cancels all enrolled connections. To change the address, token, or startup options, stop the original connection and run `start --autostart` again.
+
+Startup before login depends on the platform starting the systemd user manager and mounting the home directory at boot. For managed images with a resettable system disk, the platform must preserve its boot entry point across the reset. Verify this after maintenance by launching a browser from the controlling host before opening the remote desktop.
+
+#### Configure a user service manually
 
 Run the foreground connector under the operating system's user service manager. Keep Node.js, the connector, the connection file, and the service definition in a home directory that survives reboot. Run the service as the same user as the browser. Use a reusable WebSocket URL issued by cloud-server. If the URL or token changes, replace the line in the file and restart the user service. For one-time pairing URLs, follow the integration's pairing instructions.
 

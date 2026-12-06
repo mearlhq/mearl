@@ -121,6 +121,15 @@ it('keeps local data available for retry when the plugin service cannot stop', a
   expect(existsSync(note)).toBe(true);
 });
 
+it('keeps data when a stopped connector still has a boot enrollment', async () => {
+  const entry = file('connector-autostart/aaaaaaaaaaaaaaaa.url');
+  await expect(cleanupUninstalledRuntime()).rejects.toThrow(
+    'Cloud connector autostart is configured',
+  );
+  expect(existsSync(entry)).toBe(true);
+  expect(cleanupPluginRuntime).not.toHaveBeenCalled();
+});
+
 it('rechecks for processes that start while the plugin service stops', async () => {
   const note = file('notes/note.json');
   vi.mocked(cleanupPluginRuntime).mockImplementationOnce(async options => {

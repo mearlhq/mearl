@@ -95,6 +95,22 @@ describe('CloudConnector', () => {
     });
   });
 
+  it('sends a heartbeat immediately without waiting for the configured interval', () => {
+    vi.useFakeTimers();
+    const connector = new CloudConnector({
+      serverUrl: 'ws://localhost:8080',
+      heartbeatInterval: 120,
+    });
+    const send = vi.fn();
+    (connector as any).ws = { readyState: 1, send };
+    (connector as any).startHeartbeat();
+    expect(send).toHaveBeenCalledOnce();
+    expect(JSON.parse(send.mock.calls[0][0])).toMatchObject({ type: 'ping' });
+    vi.advanceTimersByTime(120_000);
+    expect(send).toHaveBeenCalledTimes(2);
+    (connector as any).stopHeartbeat();
+  });
+
   it('returns a small error instead of sending an oversized response', () => {
     const connector = new CloudConnector({
       serverUrl: 'ws://localhost:8080',

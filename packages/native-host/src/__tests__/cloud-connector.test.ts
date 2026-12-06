@@ -2,7 +2,13 @@ import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OFFICIAL_NPM_REGISTRY } from '@mearl/setup/npm-registry';
-import { isAlive, isDaemonRecordAlive, readLiveRecords, readRecord } from '@mearl/daemon-core';
+import {
+  isAlive,
+  isDaemonRecordAlive,
+  readLiveRecords,
+  readRecord,
+  stopConnectorAutostart,
+} from '@mearl/daemon-core';
 import { initCloudConnector, startCloudConnector, stopCloudConnector } from '../cloud-connector.js';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
@@ -15,6 +21,7 @@ vi.mock('@mearl/daemon-core', async importOriginal => ({
   readRecord: vi.fn(() => null),
   removeRecordIfPid: vi.fn(),
   readLiveRecords: vi.fn(() => []),
+  stopConnectorAutostart: vi.fn(),
 }));
 
 afterEach(() => {
@@ -48,6 +55,21 @@ it('stops the current supervised connector after the adopted process is replaced
 
   expect(stopCloudConnector(serverUrl)).toEqual({ success: true });
   expect(kill).toHaveBeenCalledExactlyOnceWith(replacement.pid);
+});
+
+it('revokes an enrolled connector from the extension even after its live record is gone', () => {
+  const serverUrl = 'wss://enrolled.example/';
+  vi.mocked(readRecord).mockReturnValue(null);
+  vi.mocked(readLiveRecords).mockReturnValue([]);
+  vi.mocked(stopConnectorAutostart).mockReturnValue(true);
+  initCloudConnector({
+    log: vi.fn(),
+    isDaemonMode: true,
+    sendToExtension: vi.fn(),
+    version: '3.4.0',
+  });
+  expect(stopCloudConnector(serverUrl)).toEqual({ success: true });
+  expect(stopConnectorAutostart).toHaveBeenCalledExactlyOnceWith(serverUrl);
 });
 
 it('uses the same official registry for global install and its npx fallback', async () => {

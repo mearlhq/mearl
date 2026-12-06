@@ -136,18 +136,22 @@ export function startDaemon(serverUrl: string, passthroughArgs: string[]): Promi
 }
 
 /** Stop the background connector for a serverUrl. */
-export function stopDaemon(serverUrl: string): Promise<void> {
-  return daemonFor(serverUrl).stop();
+export function stopDaemon(serverUrl: string, expectedPid?: number): Promise<void> {
+  return daemonFor(serverUrl).stop(expectedPid);
 }
 
 /** Stop a connector by a pid owned by the shared connector registry. */
 export async function stopDaemonByPid(pid: number): Promise<void> {
-  const record = liveConnectorRecords().find(candidate => candidate.pid === pid);
+  const record = findRunningConnector(pid);
   if (!record) {
     console.log(`[CloudConnector] No running connector registered for pid ${pid}`);
     return;
   }
   await daemonFor(record.serverUrl).stop(pid);
+}
+
+export function findRunningConnector(pid: number): ConnectorRecord | undefined {
+  return liveConnectorRecords().find(candidate => candidate.pid === pid);
 }
 
 /** Restart the background connector for a serverUrl. */

@@ -36,6 +36,7 @@ import { packageRegistryEnvironment } from '@mearl/setup/npm-registry';
 import {
   isAlive,
   isDaemonRecordAlive,
+  stopConnectorAutostart,
   npmExecEnvironment,
   keyedDir,
   keyedConfigFile,
@@ -469,6 +470,15 @@ export function startCloudConnector(serverUrl: string): Promise<{
 }
 
 export function stopCloudConnector(serverUrl: string): { success: boolean; error?: string } {
+  try {
+    if (stopConnectorAutostart(serverUrl)) {
+      processes.delete(serverUrl);
+      notifyStatusChanged();
+      return { success: true };
+    }
+  } catch (error) {
+    return { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
   const entry = processes.get(serverUrl);
   const file = recordFileFor(serverUrl);
   const record = readRecord<ConnectorRecord>(file);

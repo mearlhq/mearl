@@ -46,7 +46,8 @@ mearl-cloud-connector <command> [server-url|pid] [options]  # 管理后台守护
 **选项：**
 
 - `--foreground` / `-f` —— 前台运行（不守护化）
-- `--server-url-file <path>` —— 从文件读取一行 `ws://` 或 `wss://` 地址，用于前台托管。单独使用此选项，无需传入位置参数或 `start`。
+- `--server-url-file <path>` —— 从文件读取一行 `ws://` 或 `wss://` 地址。单独使用此选项会以前台方式启动。也可以和 `start --autostart`、`stop`、`restart`、`status` 或 `logs` 一起使用。
+- `--autostart` —— 与 `start` 一起使用，配置 Linux systemd 用户服务，让当前绑定在重启后自动恢复。
 - `--heartbeat <seconds>` —— 心跳间隔（默认 30 秒）
 - `--reconnect <ms>` —— 重连间隔（默认 5000 毫秒）
 - `--max-reconnect <n>` —— 最大重连次数，-1 表示无限（默认 -1）
@@ -90,6 +91,22 @@ mearl-cloud-connector start "ws://localhost:8080/ws?token=xxx" --heartbeat 60 --
 不能重复使用。
 
 ### Linux 重启后自动连接
+
+无扩展的 Linux 浏览器主机装好 Chrome 和 Mearl Native Host 后，把 WebSocket 连接地址存入仅当前用户可读的文件，运行以下命令完成连接和自启。
+
+```bash
+npx --yes @mearl/cloud-connector start --autostart --server-url-file "$HOME/.config/mearl/cloud-connector.url"
+```
+
+也可以在 `start <server-url>` 后加 `--autostart`。部署环境可以提前设置 `MEARL_CONNECTOR_AUTOSTART=1`，让原有的 WebSocket `start` 命令自动登记。前台命令和一次性配对地址仍沿用各自的启动方式。
+
+连接器把当前版本安装到 `~/.mearl/connector-autostart/`，并在用户服务中写明 Node.js 与 Native Host 所需的路径。连接成功后才启用自启；启动时直接使用用户目录里的运行时。Node.js、Native Host 和 Chrome 的安装位置需要跨重启保留。已有健康连接器可直接登记，下一次启动时由 systemd 接管。
+
+用相同地址执行 `npx --yes @mearl/cloud-connector stop --server-url-file <path>` 可以断开连接并取消其自动恢复。扩展面板中的断开操作也会取消对应的自启。`stop --all` 同时取消所有已登记连接。地址、token 或启动参数变化时，先停止原连接，再执行 `start --autostart`。
+
+无人登录时能否启动取决于平台是否在开机时启动该用户的 systemd 实例，并挂载用户目录。受管镜像重置系统盘时，平台需要让该开机入口在重置后继续生效。用实际维护重启验证，在打开远程桌面之前从控制端启动一个浏览器。
+
+#### 手动配置用户服务
 
 将前台连接器交给操作系统的用户服务管理。把 Node.js、连接器、连接文件和用户服务都放在重启后保留的用户目录中，并使用运行浏览器的同一账号。使用 cloud-server 提供的可重复连接的 WebSocket 地址。如果地址或 token 更新，替换文件中的一行内容，再重启用户服务。一次性配对地址按对应集成的流程重新配对。
 

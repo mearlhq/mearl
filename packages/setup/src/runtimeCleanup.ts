@@ -8,6 +8,7 @@ import { cleanupPluginRuntime, pluginDirectory } from '@mearl/client/plugin';
 import { listInstalledProviders } from '@mearl/provider/host';
 import {
   isProcessOwnerAlive,
+  listConnectorAutostartEnrollments,
   listRecordFiles,
   processIdentity,
   readRecord,
@@ -111,6 +112,11 @@ function assertOtherRuntimesStopped(root: string): void {
     throw new Error('Providers are still running. Stop them and rerun the uninstall.');
   if (liveRecords(join(root, 'managed-browsers')).length)
     throw new Error('Managed browsers are still running. Close them and rerun the uninstall.');
+  if (listConnectorAutostartEnrollments(join(root, 'connector-autostart')).length) {
+    throw new Error(
+      'Cloud connector autostart is configured. Run npx @mearl/cloud-connector stop --all and retry.',
+    );
+  }
   if (liveRecords(join(root, 'connectors')).length)
     throw new Error('Cloud connectors are still running. Stop them and rerun the uninstall.');
 }

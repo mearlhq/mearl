@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseCloudConnectorArgs } from '../cli.js';
 
 describe('parseCloudConnectorArgs', () => {
@@ -89,13 +89,50 @@ describe('parseCloudConnectorArgs', () => {
     }
   });
 
-  it('rejects mixing a URL file with positional endpoints or daemon commands', () => {
+  it('rejects mixing a URL file with positional endpoints', () => {
     expect(() =>
       parseCloudConnectorArgs(['wss://cloud.example.com/ws', '--server-url-file', 'connector.url']),
     ).toThrow('cannot be combined');
-    expect(() => parseCloudConnectorArgs(['start', '--server-url-file', 'connector.url'])).toThrow(
-      'not available for start',
-    );
+  });
+
+  it('uses the same private connection file for enrollment and disconnect', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-connector-cli-'));
+    const file = join(directory, 'connector.url');
+    const url = 'wss://cloud.example.com/ws?token=test';
+    try {
+      writeFileSync(file, url, { mode: 0o600 });
+      expect(
+        parseCloudConnectorArgs(['start', '--autostart', '--server-url-file', file]),
+      ).toMatchObject({
+        command: 'start',
+        autostart: true,
+        foreground: false,
+        serverUrl: url,
+      });
+      expect(parseCloudConnectorArgs(['stop', '--server-url-file', file])).toMatchObject({
+        command: 'stop',
+        serverUrl: url,
+      });
+      expect(() => parseCloudConnectorArgs(['start', '--server-url-file', file])).toThrow(
+        'requires --autostart',
+      );
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('lets managed deployments enable autostart for the ordinary WebSocket start command', () => {
+    vi.stubEnv('MEARL_CONNECTOR_AUTOSTART', '1');
+    try {
+      expect(parseCloudConnectorArgs(['start', 'wss://cloud.example.com/ws']).autostart).toBe(true);
+      expect(parseCloudConnectorArgs(['start', 'qoder://pair/code']).autostart).toBeUndefined();
+      expect(parseCloudConnectorArgs(['wss://cloud.example.com/ws']).autostart).toBeUndefined();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+    expect(() =>
+      parseCloudConnectorArgs(['start', 'wss://cloud.example.com/ws', '--autostart', '-f']),
+    ).toThrow('cannot run in the foreground');
   });
 
   it('rejects typo commands instead of starting a connector', () => {

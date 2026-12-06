@@ -1,8 +1,11 @@
 import { readFileSync } from 'node:fs';
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
+import { stopAllConnectorAutostart, stopConnectorAutostart } from '@mearl/daemon-core';
 import type { CloudConnectorOptions } from './index.js';
 import { isConnectorEndpoint, isWebSocketEndpoint, parseConnectorEndpoint } from './endpoint.js';
+import { autostartLogs, hasAutostart, restartAutostart, startAutostart } from './autostart.js';
 import {
+  findRunningConnector,
   startDaemon,
   stopDaemon,
   stopDaemonByPid,
@@ -34,6 +37,7 @@ const CONNECTION_OPTION_NAMES = new Set([
 
 interface ConnectorCliOptions {
   all?: boolean;
+  autostart?: boolean;
   connectorId?: string;
   failFast?: boolean;
   foreground?: boolean;
@@ -48,6 +52,7 @@ interface ConnectorCliOptions {
 
 export interface ParsedCloudConnectorArgs {
   command: Subcommand | null;
+  autostart?: boolean;
   daemonArgs: string[];
   foreground: boolean;
   help: boolean;
@@ -77,7 +82,8 @@ Commands:
 
 Options:
   --foreground, -f           Run directly instead of daemonizing
-  --server-url-file <path>   Read a WebSocket URL from a file for foreground execution
+  --server-url-file <path>   Read a WebSocket URL from a file
+  --autostart               Start now and on boot through a Linux systemd user service
   --heartbeat <seconds>      Heartbeat interval (default: 30)
   --reconnect <ms>           Reconnect interval in ms (default: 5000)
   --max-reconnect <n>        Max reconnect attempts, -1 for unlimited
@@ -113,11 +119,15 @@ function assertAllowedOptions(program: Command, command: Subcommand | null): voi
   const allowed =
     command === null
       ? new Set([...CONNECTION_OPTION_NAMES, 'serverUrlFile'])
-      : command === 'start' || command === 'restart'
-        ? CONNECTION_OPTION_NAMES
-        : command === 'stop'
-          ? new Set(['all'])
-          : new Set<string>();
+      : command === 'start'
+        ? new Set([...CONNECTION_OPTION_NAMES, 'autostart', 'serverUrlFile'])
+        : command === 'restart'
+          ? new Set([...CONNECTION_OPTION_NAMES, 'serverUrlFile'])
+          : command === 'stop'
+            ? new Set(['all', 'serverUrlFile'])
+            : command === 'list'
+              ? new Set<string>()
+              : new Set(['serverUrlFile']);
   for (const option of program.options) {
     const name = option.attributeName();
     if (optionUsed(program, name) && !allowed.has(name) && name !== 'help' && name !== 'version') {
@@ -183,6 +193,7 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
     .option('--connector-id <id>')
     .option('--name <name>')
     .option('--server-url-file <path>')
+    .option('--autostart')
     .option('--fail-fast')
     .option('--all')
     .option('-v, --version')
@@ -246,8 +257,21 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
     throw new Error('`stop` accepts either a server-url, pid, or --all, not both');
   }
   const foreground = command === null || cliOptions.foreground === true;
+  const endpoint = parseConnectorEndpoint(serverUrl);
+  const autostart =
+    cliOptions.autostart ||
+    (command === 'start' &&
+      !foreground &&
+      endpoint &&
+      isWebSocketEndpoint(endpoint) &&
+      process.env.MEARL_CONNECTOR_AUTOSTART === '1');
+  if (autostart && foreground) throw new Error('--autostart cannot run in the foreground');
+  if (command === 'start' && cliOptions.serverUrlFile && !autostart) {
+    throw new Error('start --server-url-file requires --autostart');
+  }
   return {
     command,
+    ...(autostart ? { autostart: true } : {}),
     daemonArgs: daemonArgs(program, cliOptions),
     foreground,
     help: false,
@@ -290,15 +314,38 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
   switch (parsed.command) {
     case 'start':
-      await startDaemon(parsed.serverUrl!, parsed.daemonArgs);
+      if (parsed.autostart || hasAutostart(parsed.serverUrl!)) {
+        startAutostart(parsed.serverUrl!, parsed.daemonArgs, CLOUD_CONNECTOR_VERSION);
+      } else {
+        await startDaemon(parsed.serverUrl!, parsed.daemonArgs);
+      }
       break;
     case 'stop':
-      if (parsed.stopAll) await stopAllDaemons();
-      else if (parsed.stopPid !== undefined) await stopDaemonByPid(parsed.stopPid);
-      else await stopDaemon(parsed.serverUrl!);
+      if (parsed.stopAll) {
+        const disabled = stopAllConnectorAutostart();
+        if (disabled > 0)
+          console.log(`[CloudConnector] Autostart disabled for ${disabled} connection(s)`);
+        await stopAllDaemons();
+      } else if (parsed.stopPid !== undefined) {
+        const record = findRunningConnector(parsed.stopPid);
+        const stopped = record && stopConnectorAutostart(record.serverUrl, parsed.stopPid);
+        if (stopped) console.log('[CloudConnector] Autostart disabled');
+        else await stopDaemonByPid(parsed.stopPid);
+      } else {
+        const stopped = stopConnectorAutostart(parsed.serverUrl!);
+        if (stopped) console.log('[CloudConnector] Autostart disabled');
+        if (!stopped) await stopDaemon(parsed.serverUrl!);
+      }
       break;
     case 'restart':
-      await restartDaemon(parsed.serverUrl!, parsed.daemonArgs);
+      if (hasAutostart(parsed.serverUrl!) && parsed.daemonArgs.length > 0) {
+        throw new Error(
+          'Stop the autostart connection and run start --autostart to change its options.',
+        );
+      }
+      if (!(await restartAutostart(parsed.serverUrl!))) {
+        await restartDaemon(parsed.serverUrl!, parsed.daemonArgs);
+      }
       break;
     case 'status':
       statusDaemon(parsed.serverUrl);
@@ -307,7 +354,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       listDaemons();
       break;
     case 'logs':
-      printLogs(parsed.serverUrl!);
+      if (!autostartLogs(parsed.serverUrl!)) printLogs(parsed.serverUrl!);
       break;
   }
   return 0;

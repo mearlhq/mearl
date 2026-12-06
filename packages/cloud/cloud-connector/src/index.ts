@@ -351,13 +351,15 @@ export class CloudConnector {
 
   private startHeartbeat(): void {
     this.stopHeartbeat();
-    this.heartbeatTimer = setInterval(() => {
+    const ping = () => {
       if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(
           JSON.stringify({ type: 'ping', timestamp: Date.now() } satisfies HeartbeatMessage) + '\n',
         );
       }
-    }, this.options.heartbeatInterval * 1000);
+    };
+    ping();
+    this.heartbeatTimer = setInterval(ping, this.options.heartbeatInterval * 1000);
   }
 
   private stopHeartbeat(): void {
