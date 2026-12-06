@@ -158,7 +158,6 @@ export class CloudConnector {
     let serverUrl = this.endpoint.transportUrl;
     if (this.shouldTryWss && serverUrl.startsWith('ws://')) {
       serverUrl = serverUrl.replace('ws://', 'wss://');
-      console.log(`[CloudConnector] Retrying with wss://: ${serverUrl}`);
     }
 
     this.ws = new WebSocket(serverUrl);
@@ -174,7 +173,7 @@ export class CloudConnector {
       this.emitState({ state: 'connected' });
       // Pass the ORIGINAL serverUrl (the registry key), not the wss-upgraded one.
       this.options.onConnected?.(this.options.serverUrl, this.identity);
-      console.log(`[CloudConnector] Connected to ${serverUrl}`);
+      console.log(`[CloudConnector] Connected to ${new URL(serverUrl).origin}`);
     });
 
     this.ws.on('message', (data: Buffer) => {

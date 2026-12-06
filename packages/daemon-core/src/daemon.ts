@@ -5,8 +5,10 @@ import { isAlive } from './process.js';
 import {
   claimRecord,
   ensureDir,
+  isDaemonRecordAlive,
+  linuxDaemonOwner,
   readRecord,
-  removeInvalidRecord,
+  removeInactiveRecord,
   removeRecordIfPid,
   writeRecord,
   type DaemonRecord,
@@ -76,7 +78,7 @@ export function createDaemon(opts: CreateDaemonOptions): Daemon {
 
   function running(): DaemonRecord | null {
     const rec = readRecord(configFile);
-    return rec && isAlive(rec.pid) ? rec : null;
+    return rec && isDaemonRecordAlive(rec) ? rec : null;
   }
 
   function printInfo(rec: DaemonRecord): void {
@@ -94,25 +96,28 @@ export function createDaemon(opts: CreateDaemonOptions): Daemon {
     }
 
     const existingLock = readRecord(startLockFile);
-    if (existingLock && isAlive(existingLock.pid)) {
+    if (existingLock && isDaemonRecordAlive(existingLock)) {
       console.log(`${tag} Start already in progress (pid ${existingLock.pid})`);
       return;
     }
-    if (existingLock) removeRecordIfPid(startLockFile, existingLock.pid);
-    else removeInvalidRecord(startLockFile);
+    removeInactiveRecord(startLockFile);
 
     const lockPid = process.pid;
-    if (!claimRecord(startLockFile, { pid: lockPid, startedAt: new Date().toISOString() })) {
+    const lockRecord = {
+      pid: lockPid,
+      startedAt: new Date().toISOString(),
+      ...linuxDaemonOwner(lockPid),
+    };
+    if (!claimRecord(startLockFile, lockRecord)) {
       const competingLock = readRecord(startLockFile);
-      if (competingLock && isAlive(competingLock.pid)) {
+      if (competingLock && isDaemonRecordAlive(competingLock)) {
         console.log(`${tag} Start already in progress (pid ${competingLock.pid})`);
         return;
       }
-      if (competingLock) removeRecordIfPid(startLockFile, competingLock.pid);
-      else removeInvalidRecord(startLockFile);
-      if (!claimRecord(startLockFile, { pid: lockPid, startedAt: new Date().toISOString() })) {
+      removeInactiveRecord(startLockFile);
+      if (!claimRecord(startLockFile, lockRecord)) {
         const currentLock = readRecord(startLockFile);
-        if (currentLock && isAlive(currentLock.pid)) {
+        if (currentLock && isDaemonRecordAlive(currentLock)) {
           console.log(`${tag} Start already in progress (pid ${currentLock.pid})`);
           return;
         }
@@ -123,9 +128,7 @@ export function createDaemon(opts: CreateDaemonOptions): Daemon {
     }
 
     // Clear any stale record left by a crashed run after taking the startup lock.
-    const stale = readRecord(configFile);
-    if (stale && !isAlive(stale.pid)) removeRecordIfPid(configFile, stale.pid);
-    else if (!stale) removeInvalidRecord(configFile);
+    removeInactiveRecord(configFile);
 
     ensureDir(dirname(configFile));
     ensureDir(dirname(logFile));
@@ -157,9 +160,11 @@ export function createDaemon(opts: CreateDaemonOptions): Daemon {
       return;
     }
 
-    writeRecord(startLockFile, { pid: childPid, startedAt });
+    const owner = linuxDaemonOwner(childPid);
+    writeRecord(startLockFile, { pid: childPid, startedAt, ...owner });
     claimRecord(configFile, {
       ...(startingRecord?.(childPid, startedAt) ?? { pid: childPid, startedAt }),
+      ...owner,
       daemonState: 'starting',
     });
     removeRecordIfPid(startLockFile, childPid);
@@ -199,10 +204,9 @@ export function createDaemon(opts: CreateDaemonOptions): Daemon {
       console.log(`${tag} Registered pid ${expectedPid} is no longer the current instance`);
       return;
     }
-    if (!rec || !isAlive(rec.pid)) {
+    if (!rec || !isDaemonRecordAlive(rec)) {
       console.log(`${tag} Not running`);
-      if (rec) removeRecordIfPid(configFile, rec.pid);
-      else removeInvalidRecord(configFile);
+      removeInactiveRecord(configFile);
       return;
     }
 
@@ -216,10 +220,10 @@ export function createDaemon(opts: CreateDaemonOptions): Daemon {
     }
 
     const deadline = Date.now() + 5_000;
-    while (Date.now() < deadline && isAlive(pid)) {
+    while (Date.now() < deadline && isDaemonRecordAlive(rec)) {
       await sleep(150);
     }
-    if (isAlive(pid)) {
+    if (isDaemonRecordAlive(rec)) {
       try {
         process.kill(pid, 'SIGKILL');
       } catch {

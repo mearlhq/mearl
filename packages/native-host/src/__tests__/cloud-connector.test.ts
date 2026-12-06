@@ -2,22 +2,52 @@ import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OFFICIAL_NPM_REGISTRY } from '@mearl/setup/npm-registry';
-import { initCloudConnector, startCloudConnector } from '../cloud-connector.js';
+import { isAlive, isDaemonRecordAlive, readLiveRecords, readRecord } from '@mearl/daemon-core';
+import { initCloudConnector, startCloudConnector, stopCloudConnector } from '../cloud-connector.js';
 
 vi.mock('node:child_process', () => ({ spawn: vi.fn(), spawnSync: vi.fn() }));
 vi.mock('@mearl/daemon-core', async importOriginal => ({
   ...(await importOriginal<typeof import('@mearl/daemon-core')>()),
-  isAlive: () => false,
+  isAlive: vi.fn(() => false),
+  isDaemonRecordAlive: vi.fn(() => false),
   keyedDir: () => '/unused/connectors',
   keyedConfigFile: () => '/unused/connector.json',
-  readRecord: () => null,
+  readRecord: vi.fn(() => null),
   removeRecordIfPid: vi.fn(),
-  readLiveRecords: () => [],
+  readLiveRecords: vi.fn(() => []),
 }));
 
 afterEach(() => {
-  vi.clearAllMocks();
+  vi.resetAllMocks();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
+});
+
+it('stops the current supervised connector after the adopted process is replaced', async () => {
+  const serverUrl = 'wss://supervised.example/';
+  const adopted = { serverUrl, pid: 43111 };
+  const replacement = { serverUrl, pid: 43112 };
+  vi.mocked(isAlive).mockReturnValue(true);
+  vi.mocked(isDaemonRecordAlive).mockReturnValue(true);
+  vi.mocked(readRecord).mockReturnValue(adopted);
+  vi.mocked(readLiveRecords).mockReturnValue([adopted]);
+  const kill = vi.spyOn(process, 'kill').mockReturnValue(true);
+  initCloudConnector({
+    log: vi.fn(),
+    isDaemonMode: true,
+    sendToExtension: vi.fn(),
+    version: '3.4.0',
+  });
+
+  await expect(startCloudConnector(serverUrl)).resolves.toMatchObject({
+    pid: adopted.pid,
+    reused: true,
+  });
+  vi.mocked(readRecord).mockReturnValue(replacement);
+  vi.mocked(readLiveRecords).mockReturnValue([replacement]);
+
+  expect(stopCloudConnector(serverUrl)).toEqual({ success: true });
+  expect(kill).toHaveBeenCalledExactlyOnceWith(replacement.pid);
 });
 
 it('uses the same official registry for global install and its npx fallback', async () => {

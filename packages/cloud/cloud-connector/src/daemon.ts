@@ -1,9 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import {
-  claimRecord,
+  claimLiveRecord,
   createDaemon,
-  isAlive,
-  readRecord,
+  isDaemonRecordAlive,
+  linuxDaemonOwner,
   readLiveRecords,
   removeRecordIfPid,
   writeRecordIfPid,
@@ -44,12 +44,7 @@ export interface ConnectorRecord extends DaemonRecord {
 }
 
 export type ConnectorHealth =
-  | 'starting'
-  | 'healthy'
-  | 'reconnecting'
-  | 'degraded'
-  | 'failed'
-  | 'unknown';
+  'starting' | 'healthy' | 'reconnecting' | 'degraded' | 'failed' | 'unknown';
 
 const DEFAULT_HEARTBEAT_INTERVAL_SEC = 30;
 
@@ -185,7 +180,7 @@ export function statusDaemon(serverUrl?: string): void {
 }
 
 function liveConnectorRecords(): ConnectorRecord[] {
-  return readLiveRecords<ConnectorRecord>(CONNECTORS_DIR).sort((left, right) =>
+  return readLiveRecords<ConnectorRecord>(CONNECTORS_DIR, isDaemonRecordAlive).sort((left, right) =>
     left.serverUrl.localeCompare(right.serverUrl),
   );
 }
@@ -207,7 +202,7 @@ export function listDaemons(): void {
 
 /** Stop every running connector. */
 export async function stopAllDaemons(): Promise<void> {
-  const records = readLiveRecords<ConnectorRecord>(CONNECTORS_DIR);
+  const records = liveConnectorRecords();
   if (records.length === 0) {
     console.log('[CloudConnector] No running connectors');
     return;
@@ -238,6 +233,7 @@ export function runForeground(options: CloudConnectorOptions): void {
   const configFile = configFileFor(serverUrl);
   const startedAt = new Date().toISOString();
   const identity = resolveConnectorIdentity(options);
+  const owner = linuxDaemonOwner(process.pid);
   let hasConnected = false;
   let connectedAt: string | undefined;
   let lastHeartbeatAt: string | undefined;
@@ -247,6 +243,7 @@ export function runForeground(options: CloudConnectorOptions): void {
     serverUrl,
     pid: process.pid,
     startedAt,
+    ...owner,
     connectorId: identity.connectorId,
     name: identity.name,
     connectionState: 'connecting',
@@ -255,42 +252,9 @@ export function runForeground(options: CloudConnectorOptions): void {
     heartbeatIntervalSec: options.heartbeatInterval ?? DEFAULT_HEARTBEAT_INTERVAL_SEC,
   };
 
-  const existing = readRecord<ConnectorRecord>(configFile);
-  if (existing && existing.pid !== process.pid && isAlive(existing.pid)) {
-    console.log(`[CloudConnector] Already running for this server (pid ${existing.pid})`);
-    return;
-  }
-  if (existing && existing.pid !== process.pid) removeRecordIfPid(configFile, existing.pid);
-  let ownsRecord = existing?.pid === process.pid;
-  for (let attempt = 0; !ownsRecord && attempt < 2; attempt++) {
-    if (claimRecord(configFile, initialRecord)) {
-      ownsRecord = true;
-      break;
-    }
-    const owner = readRecord<ConnectorRecord>(configFile);
-    if (owner?.pid === process.pid) {
-      ownsRecord = true;
-      break;
-    }
-    if (owner) {
-      if (isAlive(owner.pid)) {
-        console.log(`[CloudConnector] Already running for this server (pid ${owner.pid})`);
-        return;
-      }
-      removeRecordIfPid(configFile, owner.pid);
-    }
-  }
-  if (!ownsRecord) {
-    const owner = readRecord<ConnectorRecord>(configFile);
-    if (owner && owner.pid !== process.pid && isAlive(owner.pid)) {
-      console.log(`[CloudConnector] Already running for this server (pid ${owner.pid})`);
-    } else {
-      console.error('[CloudConnector] Failed to claim connector registry record');
-    }
-    return;
-  }
-  if (!writeRecordIfPid(configFile, process.pid, initialRecord)) {
-    console.error('[CloudConnector] Connector registry ownership changed during startup');
+  const existingPid = claimLiveRecord(configFile, initialRecord);
+  if (existingPid !== undefined) {
+    console.log(`[CloudConnector] Already running for this server (pid ${existingPid})`);
     return;
   }
 
@@ -312,6 +276,7 @@ export function runForeground(options: CloudConnectorOptions): void {
         serverUrl,
         pid: process.pid,
         startedAt,
+        ...owner,
         connectorId: identity.connectorId,
         name: identity.name,
         connectionState: change.state,

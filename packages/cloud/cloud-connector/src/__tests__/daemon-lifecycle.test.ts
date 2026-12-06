@@ -17,6 +17,7 @@ vi.mock('@mearl/daemon-core', () => ({
     stop: mocks.stop,
   })),
   isAlive: vi.fn(),
+  isDaemonRecordAlive: vi.fn(),
   keyedConfigFile: vi.fn((_subdir: string, key: string) => `/tmp/${key}.json`),
   keyedDir: vi.fn(() => '/tmp/connectors'),
   keyedLogFile: vi.fn((_subdir: string, key: string) => `/tmp/${key}.log`),

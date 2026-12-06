@@ -13,7 +13,7 @@ import fs, {
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { isAlive } from './process.js';
+import { isAlive, isProcessOwnerAlive, processIdentity } from './process.js';
 
 const LOCK_WAIT_MS = 10;
 const LOCK_TIMEOUT_MS = 5_000;
@@ -24,7 +24,42 @@ const lockWaitBuffer = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER
 export interface DaemonRecord {
   pid: number;
   startedAt?: string;
+  bootId?: string;
+  processIdentity?: string;
   [key: string]: unknown;
+}
+
+function readLinuxBootFile(file: string): string | undefined {
+  if (process.platform !== 'linux') return undefined;
+  try {
+    return readFileSync(file, 'utf8').trim();
+  } catch {
+    return undefined;
+  }
+}
+
+const linuxBootId = readLinuxBootFile('/proc/sys/kernel/random/boot_id');
+const linuxBootTime = Number(readLinuxBootFile('/proc/stat')?.match(/^btime (\d+)$/m)?.[1]) * 1000;
+
+export function linuxDaemonOwner(pid: number): Pick<DaemonRecord, 'bootId' | 'processIdentity'> {
+  if (process.platform !== 'linux') return {};
+  const identity = processIdentity(pid);
+  return {
+    ...(linuxBootId ? { bootId: linuxBootId } : {}),
+    ...(identity ? { processIdentity: identity } : {}),
+  };
+}
+
+const currentLinuxOwner = linuxDaemonOwner(process.pid);
+
+export function isDaemonRecordAlive(record: DaemonRecord): boolean {
+  if (record.bootId && linuxBootId) {
+    if (record.bootId !== linuxBootId) return false;
+  } else if (record.startedAt && Date.parse(record.startedAt) < linuxBootTime) {
+    // Records written by older versions have only a wall-clock start time.
+    return false;
+  }
+  return isProcessOwnerAlive(record);
 }
 
 export function ensureDir(dir: string): void {
@@ -73,14 +108,14 @@ function writeRecordUnlocked(file: string, record: DaemonRecord): void {
 function removeStaleLock(lockDir: string): boolean {
   const ownerFile = join(lockDir, 'owner.json');
   const owner = readRecordUnlocked<RecordLockOwner>(ownerFile);
-  if (owner) {
-    if (isAlive(owner.pid)) return false;
-  } else {
-    try {
-      if (Date.now() - statSync(lockDir).mtimeMs < OWNER_WRITE_GRACE_MS) return false;
-    } catch {
-      return true;
+  try {
+    const mtime = statSync(lockDir).mtimeMs;
+    if (owner && isDaemonRecordAlive({ startedAt: new Date(mtime).toISOString(), ...owner })) {
+      return false;
     }
+    if (!owner && Date.now() - mtime < OWNER_WRITE_GRACE_MS) return false;
+  } catch {
+    return true;
   }
 
   try {
@@ -116,7 +151,8 @@ export function withRecordLock<T>(file: string, operation: () => T): T {
     let ownerFd: number | null = null;
     try {
       ownerFd = openSync(ownerFile, 'wx', 0o600);
-      writeFileSync(ownerFd, JSON.stringify({ pid: process.pid, token } satisfies RecordLockOwner));
+      const owner: RecordLockOwner = { pid: process.pid, token, ...currentLinuxOwner };
+      writeFileSync(ownerFd, JSON.stringify(owner));
     } catch (error) {
       if (ownerFd !== null) closeSync(ownerFd);
       ownerFd = null;
@@ -200,6 +236,16 @@ export function readRecord<T extends DaemonRecord = DaemonRecord>(file: string):
   return readRecordUnlocked<T>(file);
 }
 
+/** Adopt this process's reservation or replace an invalid or inactive record under the same lock. */
+export function claimLiveRecord(file: string, record: DaemonRecord): number | undefined {
+  return withRecordLock(file, () => {
+    const current = readRecordUnlocked(file);
+    if (current && current.pid !== record.pid && isDaemonRecordAlive(current)) return current.pid;
+    writeRecordUnlocked(file, record);
+    return undefined;
+  });
+}
+
 export function removeRecord(file: string): void {
   try {
     withRecordLock(file, () => removeRecordUnlocked(file));
@@ -245,6 +291,22 @@ export function removeInvalidRecord(file: string): boolean {
   }
 }
 
+/** Prune a record only if the current contents still describe an inactive owner. */
+export function removeInactiveRecord(
+  file: string,
+  isLive: (record: DaemonRecord) => boolean = isDaemonRecordAlive,
+): void {
+  if (!existsSync(file)) return;
+  try {
+    withRecordLock(file, () => {
+      const current = readRecordUnlocked(file);
+      if (!current || !isLive(current)) removeRecordUnlocked(file);
+    });
+  } catch {
+    // The next registry read can retry cleanup.
+  }
+}
+
 /** Absolute paths of every `*.json` record file in a directory. */
 export function listRecordFiles(dir: string): string[] {
   try {
@@ -261,16 +323,17 @@ export function listRecordFiles(dir: string): string[] {
  * whose pid is dead (or whose contents are corrupt) as a side effect. This is
  * the canonical way to list a multi-instance subsystem's live records.
  */
-export function readLiveRecords<T extends DaemonRecord = DaemonRecord>(dir: string): T[] {
+export function readLiveRecords<T extends DaemonRecord = DaemonRecord>(
+  dir: string,
+  isLive: (record: DaemonRecord) => boolean = record => isAlive(record.pid),
+): T[] {
   const out: T[] = [];
   for (const file of listRecordFiles(dir)) {
     const rec = readRecord<T>(file);
-    if (rec && isAlive(rec.pid)) {
+    if (rec && isLive(rec)) {
       out.push(rec);
-    } else if (rec) {
-      removeRecordIfPid(file, rec.pid);
     } else {
-      removeInvalidRecord(file);
+      removeInactiveRecord(file, isLive);
     }
   }
   return out;

@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCloudConnectorArgs } from '../cli.js';
 
@@ -51,6 +54,48 @@ describe('parseCloudConnectorArgs', () => {
       foreground: true,
       options: { connectorId: 'local-a' },
     });
+  });
+
+  it('reads a WebSocket URL and foreground options from a file-backed invocation', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-connector-cli-'));
+    const file = join(directory, 'connector.url');
+    const url = 'wss://cloud.example.com/ws?token=example&extra=value';
+    try {
+      writeFileSync(file, `${url}\r\n`, { mode: 0o600 });
+      expect(
+        parseCloudConnectorArgs(['--server-url-file', file, '--name', 'worker-a']),
+      ).toMatchObject({
+        command: null,
+        foreground: true,
+        options: { serverUrl: url, connectorName: 'worker-a' },
+      });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects malformed, multi-line and pairing URLs in the service configuration file', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-connector-cli-'));
+    const file = join(directory, 'connector.url');
+    try {
+      for (const contents of ['', 'qoder://pair/example', 'wss://cloud.example.com\n/ws']) {
+        writeFileSync(file, contents, { mode: 0o600 });
+        expect(() => parseCloudConnectorArgs(['--server-url-file', file])).toThrow(
+          /must contain a single ws:\/\/ or wss:\/\/ URL/,
+        );
+      }
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects mixing a URL file with positional endpoints or daemon commands', () => {
+    expect(() =>
+      parseCloudConnectorArgs(['wss://cloud.example.com/ws', '--server-url-file', 'connector.url']),
+    ).toThrow('cannot be combined');
+    expect(() => parseCloudConnectorArgs(['start', '--server-url-file', 'connector.url'])).toThrow(
+      'not available for start',
+    );
   });
 
   it('rejects typo commands instead of starting a connector', () => {

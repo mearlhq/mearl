@@ -35,10 +35,12 @@ import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
 import { packageRegistryEnvironment } from '@mearl/setup/npm-registry';
 import {
   isAlive,
+  isDaemonRecordAlive,
   npmExecEnvironment,
   keyedDir,
   keyedConfigFile,
   readRecord,
+  removeInactiveRecord,
   removeRecordIfPid,
   readLiveRecords,
   type DaemonRecord,
@@ -131,7 +133,16 @@ export function initCloudConnector(deps: {
 
 /** Live connector records from the shared registry (prunes dead records). */
 function liveRecords(): ConnectorRecord[] {
-  return readLiveRecords<ConnectorRecord>(REGISTRY_DIR);
+  return readLiveRecords<ConnectorRecord>(REGISTRY_DIR, isDaemonRecordAlive);
+}
+
+function isLiveOwnedChild(entry: CloudConnectorEntry): boolean {
+  return Boolean(
+    entry.process &&
+    entry.process.exitCode === null &&
+    entry.process.signalCode === null &&
+    isAlive(entry.pid),
+  );
 }
 
 // ─── Status reconciliation ──────────────────────────────────────────────────────
@@ -154,15 +165,14 @@ function reconcile(): CloudConnectorListItem[] {
   }
 
   for (const [serverUrl, entry] of processes) {
-    if (isAlive(entry.pid)) {
-      if (!live.has(serverUrl)) {
-        live.set(serverUrl, {
-          serverUrl,
-          pid: entry.pid,
-          ...(entry.connectorId ? { connectorId: entry.connectorId } : {}),
-          ...(entry.name ? { name: entry.name } : {}),
-        });
-      }
+    if (live.has(serverUrl)) continue;
+    if (isLiveOwnedChild(entry)) {
+      live.set(serverUrl, {
+        serverUrl,
+        pid: entry.pid,
+        ...(entry.connectorId ? { connectorId: entry.connectorId } : {}),
+        ...(entry.name ? { name: entry.name } : {}),
+      });
     } else {
       processes.delete(serverUrl);
     }
@@ -250,15 +260,15 @@ function clearConnector(serverUrl: string, expected: { pid: number; child?: Chil
 
 /** Find a still-alive connector for a serverUrl (in memory or registry). */
 function findLiveConnector(serverUrl: string): number | null {
+  const file = recordFileFor(serverUrl);
+  const record = readRecord<ConnectorRecord>(file);
+  if (record && isDaemonRecordAlive(record)) return record.pid;
+
   const entry = processes.get(serverUrl);
-  if (entry && isAlive(entry.pid)) return entry.pid;
+  if (entry && isLiveOwnedChild(entry)) return entry.pid;
 
-  const record = readRecord<ConnectorRecord>(recordFileFor(serverUrl));
-  if (record && isAlive(record.pid)) return record.pid;
-
-  // Stale leftovers — clean up so a fresh spawn can proceed.
-  if (entry) processes.delete(serverUrl);
-  if (record) removeRecordIfPid(recordFileFor(serverUrl), record.pid);
+  processes.delete(serverUrl);
+  if (record) removeInactiveRecord(file);
   return null;
 }
 
@@ -459,11 +469,25 @@ export function startCloudConnector(serverUrl: string): Promise<{
 }
 
 export function stopCloudConnector(serverUrl: string): { success: boolean; error?: string } {
-  const pid =
-    processes.get(serverUrl)?.pid ?? readRecord<ConnectorRecord>(recordFileFor(serverUrl))?.pid;
-  if (!pid) {
+  const entry = processes.get(serverUrl);
+  const file = recordFileFor(serverUrl);
+  const record = readRecord<ConnectorRecord>(file);
+  if (!entry && !record) {
     return { success: false, error: 'Cloud connector not found' };
   }
+  const pid =
+    record && isDaemonRecordAlive(record)
+      ? record.pid
+      : entry && isLiveOwnedChild(entry)
+        ? entry.pid
+        : undefined;
+  if (!pid) {
+    processes.delete(serverUrl);
+    if (record) removeInactiveRecord(file);
+    notifyStatusChanged();
+    return { success: true };
+  }
+  if (entry && entry.pid !== pid) processes.delete(serverUrl);
 
   try {
     if (isAlive(pid)) {

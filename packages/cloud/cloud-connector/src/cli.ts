@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { Command, CommanderError, InvalidArgumentError } from 'commander';
 import type { CloudConnectorOptions } from './index.js';
-import { isConnectorEndpoint } from './endpoint.js';
+import { isConnectorEndpoint, isWebSocketEndpoint, parseConnectorEndpoint } from './endpoint.js';
 import {
   startDaemon,
   stopDaemon,
@@ -41,6 +42,7 @@ interface ConnectorCliOptions {
   maxReconnect?: number;
   name?: string;
   reconnect?: number;
+  serverUrlFile?: string;
   version?: boolean;
 }
 
@@ -61,6 +63,7 @@ function showHelp(): void {
 
 Usage:
   mearl-cloud-connector <server-url> [options]
+  mearl-cloud-connector --server-url-file <path> [options]
   mearl-cloud-connector <command> [server-url|pid] [options]
 
 Commands:
@@ -74,6 +77,7 @@ Commands:
 
 Options:
   --foreground, -f           Run directly instead of daemonizing
+  --server-url-file <path>   Read a WebSocket URL from a file for foreground execution
   --heartbeat <seconds>      Heartbeat interval (default: 30)
   --reconnect <ms>           Reconnect interval in ms (default: 5000)
   --max-reconnect <n>        Max reconnect attempts, -1 for unlimited
@@ -107,11 +111,13 @@ function parseConnectorPid(value: string): number | undefined {
 
 function assertAllowedOptions(program: Command, command: Subcommand | null): void {
   const allowed =
-    command === null || command === 'start' || command === 'restart'
-      ? CONNECTION_OPTION_NAMES
-      : command === 'stop'
-        ? new Set(['all'])
-        : new Set<string>();
+    command === null
+      ? new Set([...CONNECTION_OPTION_NAMES, 'serverUrlFile'])
+      : command === 'start' || command === 'restart'
+        ? CONNECTION_OPTION_NAMES
+        : command === 'stop'
+          ? new Set(['all'])
+          : new Set<string>();
   for (const option of program.options) {
     const name = option.attributeName();
     if (optionUsed(program, name) && !allowed.has(name) && name !== 'help' && name !== 'version') {
@@ -123,6 +129,15 @@ function assertAllowedOptions(program: Command, command: Subcommand | null): voi
   if (command === 'restart' && optionUsed(program, 'foreground')) {
     throw new Error('--foreground is only available for start or a bare server-url');
   }
+}
+
+function readWebSocketUrlFile(path: string): string {
+  const value = readFileSync(path, 'utf8').trim();
+  const endpoint = parseConnectorEndpoint(value);
+  if (/\s/.test(value) || !endpoint || !isWebSocketEndpoint(endpoint)) {
+    throw new Error('--server-url-file must contain a single ws:// or wss:// URL');
+  }
+  return endpoint.serverUrl;
 }
 
 function connectorOptions(serverUrl: string, options: ConnectorCliOptions): CloudConnectorOptions {
@@ -167,6 +182,7 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
     .option('--max-reconnect <n>', 'reconnect attempt limit', integerOption('max-reconnect', -1))
     .option('--connector-id <id>')
     .option('--name <name>')
+    .option('--server-url-file <path>')
     .option('--fail-fast')
     .option('--all')
     .option('-v, --version')
@@ -201,8 +217,17 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
   }
   const command = bareEndpoint || first === undefined ? null : (first as Subcommand);
   const target = bareEndpoint ? first : second;
+  assertAllowedOptions(program, command);
+  if (cliOptions.serverUrlFile !== undefined && target !== undefined) {
+    throw new Error('--server-url-file cannot be combined with a positional server-url');
+  }
   const stopPid = command === 'stop' && target ? parseConnectorPid(target) : undefined;
-  const serverUrl = target && isConnectorEndpoint(target) ? target : undefined;
+  const serverUrl =
+    cliOptions.serverUrlFile !== undefined
+      ? readWebSocketUrlFile(cliOptions.serverUrlFile)
+      : target && isConnectorEndpoint(target)
+        ? target
+        : undefined;
   if (target !== undefined && !serverUrl && stopPid === undefined) {
     throw new Error(
       command === 'stop'
@@ -210,7 +235,6 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
         : 'server-url must be a valid connector URL',
     );
   }
-  assertAllowedOptions(program, command);
   if (command === null && !serverUrl) throw new Error('a command or server-url is required');
   if ((command === 'start' || command === 'restart' || command === 'logs') && !serverUrl) {
     throw new Error(`\`${command}\` requires a server-url`);
@@ -261,7 +285,6 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
   if (parsed.foreground) {
     console.log('[CloudConnector] Starting...');
-    console.log(`[CloudConnector] Connecting to: ${parsed.serverUrl}`);
     runForeground(parsed.options!);
     return 0;
   }

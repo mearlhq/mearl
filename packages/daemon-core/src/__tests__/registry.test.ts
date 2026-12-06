@@ -3,7 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  claimLiveRecord,
   claimRecord,
+  isDaemonRecordAlive,
+  readLiveRecords,
   readRecord,
   removeInvalidRecord,
   removeRecordIfPid,
@@ -19,6 +22,59 @@ afterEach(() => {
 });
 
 describe('daemon registry', () => {
+  it('preserves a live record when a different pid tries to claim it', () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'mearl-registry-'));
+    const file = join(tempDir, 'record.json');
+    const record = { pid: process.pid };
+
+    expect(claimLiveRecord(file, record)).toBeUndefined();
+    expect(claimLiveRecord(file, { pid: 2_147_483_647 })).toBe(process.pid);
+    expect(readRecord(file)).toEqual(record);
+  });
+
+  it.runIf(process.platform === 'linux')(
+    'replaces a prior boot record and lock even if the pid is alive',
+    () => {
+      tempDir = mkdtempSync(join(tmpdir(), 'mearl-registry-'));
+      const file = join(tempDir, 'record.json');
+      const lockDir = `${file}.registry.lock`;
+      const previousBoot = { pid: process.pid, startedAt: '2000-01-01T00:00:00.000Z' };
+      writeRecord(file, previousBoot);
+      mkdirSync(lockDir);
+      writeFileSync(
+        join(lockDir, 'owner.json'),
+        JSON.stringify({ ...previousBoot, bootId: 'prior-boot' }),
+      );
+
+      const record = { pid: 2_147_483_647 };
+      expect(claimLiveRecord(file, record)).toBeUndefined();
+      expect(readRecord(file)).toEqual(record);
+    },
+  );
+
+  it('acquires a record when a previous record is invalid', () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'mearl-registry-'));
+    const file = join(tempDir, 'record.json');
+    writeFileSync(file, '{}');
+
+    expect(claimLiveRecord(file, { pid: process.pid })).toBeUndefined();
+    expect(readRecord(file)).toEqual({ pid: process.pid });
+  });
+
+  it.runIf(process.platform === 'linux')(
+    'only interprets start timestamps as process ownership when requested',
+    () => {
+      tempDir = mkdtempSync(join(tmpdir(), 'mearl-registry-'));
+      const file = join(tempDir, 'record.json');
+      const historical = { pid: process.pid, startedAt: '2000-01-01T00:00:00.000Z' };
+      writeRecord(file, historical);
+
+      expect(readLiveRecords(tempDir)).toEqual([historical]);
+      expect(readLiveRecords(tempDir, isDaemonRecordAlive)).toEqual([]);
+      expect(readRecord(file)).toBeNull();
+    },
+  );
+
   it('writes private records atomically', () => {
     tempDir = mkdtempSync(join(tmpdir(), 'mearl-registry-'));
     const file = join(tempDir, 'nested', 'record.json');

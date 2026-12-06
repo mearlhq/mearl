@@ -12,7 +12,7 @@ npm install -g @mearl/cloud-connector
 pnpm add -g @mearl/cloud-connector
 ```
 
-## 两种管理模式
+## 内置管理模式
 
 连接器同时支持两种生命周期管理方式，二者通过同一份共享注册表互通（见[运行时文件](#运行时文件)），不会对同一个 `server-url` 重复建连：
 
@@ -23,6 +23,7 @@ pnpm add -g @mearl/cloud-connector
 
 ```bash
 mearl-cloud-connector <server-url> [options]            # 前台运行
+mearl-cloud-connector --server-url-file <path> [options] # 从文件读取地址并在前台运行
 mearl-cloud-connector <command> [server-url|pid] [options]  # 管理后台守护进程
 ```
 
@@ -45,6 +46,7 @@ mearl-cloud-connector <command> [server-url|pid] [options]  # 管理后台守护
 **选项：**
 
 - `--foreground` / `-f` —— 前台运行（不守护化）
+- `--server-url-file <path>` —— 从文件读取一行 `ws://` 或 `wss://` 地址，用于前台托管。单独使用此选项，无需传入位置参数或 `start`。
 - `--heartbeat <seconds>` —— 心跳间隔（默认 30 秒）
 - `--reconnect <ms>` —— 重连间隔（默认 5000 毫秒）
 - `--max-reconnect <n>` —— 最大重连次数，-1 表示无限（默认 -1）
@@ -87,6 +89,53 @@ mearl-cloud-connector start "ws://localhost:8080/ws?token=xxx" --heartbeat 60 --
 `pair` 工具调用；如果配对工具调用已经结束、取消或过期，需要重新生成配对 URL，旧 URL
 不能重复使用。
 
+### Linux 重启后自动连接
+
+将前台连接器交给操作系统的用户服务管理。把 Node.js、连接器、连接文件和用户服务都放在重启后保留的用户目录中，并使用运行浏览器的同一账号。使用 cloud-server 提供的可重复连接的 WebSocket 地址。如果地址或 token 更新，替换文件中的一行内容，再重启用户服务。一次性配对地址按对应集成的流程重新配对。
+
+1. 例如用 `npm install --global --prefix "$HOME/.local" @mearl/cloud-connector` 把连接器安装到用户目录。运行 `export PATH="$HOME/.local/bin:$PATH"`，再用 `mearl-cloud-connector --help` 确认支持 `--server-url-file`。
+2. 在用户目录中创建连接文件，再用编辑器保存 cloud-server 给出的完整 WebSocket 地址。每个文件只写一行地址。
+
+   ```bash
+   umask 077
+   mkdir -p "$HOME/.config/mearl" "$HOME/.config/systemd/user"
+   touch "$HOME/.config/mearl/cloud-connector.url"
+   chmod 600 "$HOME/.config/mearl/cloud-connector.url"
+   ```
+
+3. 将下面的配置保存为 `~/.config/systemd/user/mearl-cloud-connector.service`。`%h` 指当前用户的 home。按实际安装位置填写 Node.js 和连接器入口的绝对路径，示例假定 Node.js 位于 `~/.local/bin/node`。如果相关工具也安装在用户目录，把二进制所在目录加到 `PATH`。
+
+   ```ini
+   [Unit]
+   Description=Mearl Cloud Connector
+
+   [Service]
+   Type=simple
+   Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+   ExecStart=%h/.local/bin/node %h/.local/bin/mearl-cloud-connector --server-url-file %h/.config/mearl/cloud-connector.url
+   UMask=0077
+   Restart=on-failure
+   RestartSec=5s
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+4. 如果同一地址已有手动启动的连接器，用 `mearl-cloud-connector list` 找到 PID，然后用 `mearl-cloud-connector stop <pid>` 停止该实例，再启用用户服务。
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now mearl-cloud-connector.service
+   mearl-cloud-connector status
+   journalctl --user -u mearl-cloud-connector.service -n 30
+   ```
+
+通常用户服务会在登录后启动。需要在登录前恢复时，由平台管理员配置受支持的开机任务，或为该账号启用并持久保留 systemd linger，并确保用户目录在启动时已经挂载。可以用 `loginctl show-user "$(id -un)" -p Linger` 检查 linger。若平台每次重置系统盘，重启后应再次确认该设置仍然生效。禁用自启并停止连接器可运行 `systemctl --user disable --now mearl-cloud-connector.service`。
+
+如果平台没有 systemd 用户服务，也可以让平台提供的登录自启功能运行相同的前台命令。例如，在支持 XDG Autostart 的桌面上，可用 `~/.config/autostart/` 下的 `.desktop` 文件启动，将 `ExecStart` 中的 `%h` 换成实际的 home 路径，并把命令写入 `Exec`。
+
+连接器会在网络恢复后继续重试。连接器状态变为 `healthy` 后，在控制端运行 `mearl browser_list`，确认看到预期的浏览器。图形浏览器还需要桌面会话及已授权的扩展或 CDP 链路，按平台支持的方式在登录后启动。系统盘会被重置时，也要确认浏览器配置和本机 Mearl 环境能在重启后继续使用。
+
 ### 编程方式
 
 ```typescript
@@ -121,8 +170,8 @@ process.on('SIGINT', () => {
 
 - `<hash>.json` —— 连接记录（含身份、进程、连接状态、最近心跳和重试信息）。daemon
   manager 在拉起子进程后立即写入 `starting` 占位，连接器进程随后持续更新自己的状态；
-  删除记录时会核对 pid，避免退出中的旧进程删除新实例记录。崩溃残留会被读取方按 pid
-  存活性自动清理。
+  删除记录时会核对 PID，避免退出中的旧进程删除新实例记录。读取方会清理已失效的记录。Linux
+  还会校验相应的开机记录和进程身份，以识别重启后被复用的 PID。
 - `<hash>.log` —— 守护进程日志（`logs` 子命令读取，或 `tail -f` 跟踪）；超过 5MB 会在下次启动时滚动为 `<hash>.log.1`。
 
 native-host 与守护进程 CLI 都通过这套共享路径（由 [`@mearl/daemon-core`](../../daemon-core/README.md) 派生）读取注册表，因此一方启动的连接器另一方也能发现、复用或停止。

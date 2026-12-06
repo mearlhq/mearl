@@ -12,7 +12,7 @@ npm install -g @mearl/cloud-connector
 pnpm add -g @mearl/cloud-connector
 ```
 
-## Two management modes
+## Built-in lifecycle management
 
 The connector supports two lifecycle modes sharing the same registry (see [runtime files](#runtime-files)), preventing duplicate connections to the same `server-url`:
 
@@ -23,6 +23,7 @@ The connector supports two lifecycle modes sharing the same registry (see [runti
 
 ```bash
 mearl-cloud-connector <server-url> [options]            # Run in foreground
+mearl-cloud-connector --server-url-file <path> [options] # Read the URL from a file and run in foreground
 mearl-cloud-connector <command> [server-url|pid] [options]  # Manage background daemons
 ```
 
@@ -45,6 +46,7 @@ mearl-cloud-connector <command> [server-url|pid] [options]  # Manage background 
 **Options:**
 
 - `--foreground` / `-f` — Run in foreground without daemonizing.
+- `--server-url-file <path>` — Read one `ws://` or `wss://` URL from a file for foreground supervision. Use this option without a positional URL or `start`.
 - `--heartbeat <seconds>` — Heartbeat interval (default 30 seconds).
 - `--reconnect <ms>` — Reconnection interval (default 5000 milliseconds).
 - `--max-reconnect <n>` — Maximum reconnect attempts; -1 means unlimited (default -1).
@@ -87,6 +89,53 @@ Tokens are hidden in output.
 `pair` tool call. If the pairing tool call has ended, been cancelled, or expired, generate a new pairing URL;
 old URLs cannot be reused.
 
+### Reconnect after reboot on Linux
+
+Run the foreground connector under the operating system's user service manager. Keep Node.js, the connector, the connection file, and the service definition in a home directory that survives reboot. Run the service as the same user as the browser. Use a reusable WebSocket URL issued by cloud-server. If the URL or token changes, replace the line in the file and restart the user service. For one-time pairing URLs, follow the integration's pairing instructions.
+
+1. For example, run `npm install --global --prefix "$HOME/.local" @mearl/cloud-connector` to install into your home directory. Run `export PATH="$HOME/.local/bin:$PATH"`, then check that `mearl-cloud-connector --help` includes `--server-url-file`.
+2. Create the connection file in your home directory and use an editor to save the full WebSocket URL issued by cloud-server. Write one URL per file.
+
+   ```bash
+   umask 077
+   mkdir -p "$HOME/.config/mearl" "$HOME/.config/systemd/user"
+   touch "$HOME/.config/mearl/cloud-connector.url"
+   chmod 600 "$HOME/.config/mearl/cloud-connector.url"
+   ```
+
+3. Save the configuration below to `~/.config/systemd/user/mearl-cloud-connector.service`. `%h` is the service user's home directory. Set the absolute paths for Node.js and the connector entry point. The example assumes Node.js is at `~/.local/bin/node`. If related executables are also installed in your home directory, add their directory to `PATH`.
+
+   ```ini
+   [Unit]
+   Description=Mearl Cloud Connector
+
+   [Service]
+   Type=simple
+   Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+   ExecStart=%h/.local/bin/node %h/.local/bin/mearl-cloud-connector --server-url-file %h/.config/mearl/cloud-connector.url
+   UMask=0077
+   Restart=on-failure
+   RestartSec=5s
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+4. If you already have a manually started connector for the same URL, find its PID with `mearl-cloud-connector list` and stop that instance with `mearl-cloud-connector stop <pid>`. Then enable the service.
+
+   ```bash
+   systemctl --user daemon-reload
+   systemctl --user enable --now mearl-cloud-connector.service
+   mearl-cloud-connector status
+   journalctl --user -u mearl-cloud-connector.service -n 30
+   ```
+
+The user service normally starts at login. To start before login, have the platform administrator configure a supported boot task or enable and retain systemd lingering for the account. The home directory must be mounted when the service starts. Check lingering with `loginctl show-user "$(id -un)" -p Linger`. If the platform resets the system disk, verify that the setting survives a reboot. To disable automatic startup and stop the connector, run `systemctl --user disable --now mearl-cloud-connector.service`.
+
+If the platform has no systemd user services, run the same foreground command through its login startup mechanism. For example, a desktop that supports XDG Autostart can use a `.desktop` file under `~/.config/autostart/`. Substitute the actual home path for `%h` in the `ExecStart` command and put that command in `Exec`.
+
+The connector keeps retrying when the network is unavailable. After it reports `healthy`, run `mearl browser_list` on the Agent machine and verify the expected browser appears. A graphical browser also needs a desktop session and an authorized extension or CDP connection. Start it at login using the platform's supported mechanism. If the system disk is reset, verify that the browser profile and local Mearl installation are still available after reboot.
+
 ### Programmatic usage
 
 ```typescript
@@ -121,8 +170,8 @@ Each connector instance creates two files under `~/.mearl/connectors/`, keyed by
 
 - `<hash>.json` — Registration record containing identity, process, connection state, recent heartbeats, and retries. The daemon
   manager writes a `starting` placeholder immediately after spawning the child, which then updates its own status.
-  Removal checks the PID so an exiting process cannot delete a replacement's record. Readers automatically clean up crash remnants
-  by checking PID liveness.
+  Removal checks the PID so an exiting process cannot delete a replacement's record. Readers clean up inactive records. On Linux,
+  they also check boot and process identity to detect PIDs reused after a reboot.
 - `<hash>.log` — Daemon log, read with `logs` or followed with `tail -f`. Logs over 5MB rotate to `<hash>.log.1` on the next start.
 
 native-host and the daemon CLI read this registry through shared paths derived by [`@mearl/daemon-core`](../../daemon-core/README.en.md). Each can discover, reuse, or stop connectors started by the other.
