@@ -1,4 +1,9 @@
+import { once } from 'node:events';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { WebSocketServer } from 'ws';
 import { MAX_BUFFER_SIZE } from '@mearl/cloud-types';
 
 const { invoke } = vi.hoisted(() => ({ invoke: vi.fn().mockResolvedValue({ ok: true }) }));
@@ -173,5 +178,51 @@ describe('CloudConnector', () => {
       retryInMs: 1000,
     });
     connector.disconnect();
+  });
+
+  it('retries a connection that stalls before the WebSocket upgrade', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const server = createServer();
+    const relay = new WebSocketServer({ noServer: true });
+    let stalledSocket: Duplex | undefined;
+    server.on('upgrade', (request, socket, head) => {
+      if (!stalledSocket) {
+        stalledSocket = socket;
+        return;
+      }
+      relay.handleUpgrade(request, socket, head, peer => {
+        peer.send(`${JSON.stringify({ type: 'pong', timestamp: Date.now() })}\n`);
+      });
+    });
+
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const { port } = server.address() as AddressInfo;
+    const onStateChange = vi.fn();
+    const connector = new CloudConnector({ serverUrl: `ws://127.0.0.1:${port}`, onStateChange });
+    try {
+      const firstAttempt = once(server, 'upgrade');
+      connector.connect();
+      await firstAttempt;
+      vi.advanceTimersByTime(10_000);
+      await vi.waitFor(() => {
+        expect(onStateChange).toHaveBeenCalledWith({
+          state: 'reconnecting',
+          reason: 'WebSocket connection timed out',
+          reconnectAttempt: 1,
+          retryInMs: 1000,
+        });
+      });
+      vi.advanceTimersByTime(1000);
+      await vi.waitFor(() => {
+        expect(onStateChange).toHaveBeenLastCalledWith({ state: 'connected', heartbeat: true });
+      });
+    } finally {
+      connector.disconnect();
+      stalledSocket?.destroy();
+      for (const peer of relay.clients) peer.terminate();
+      relay.close();
+      server.close();
+    }
   });
 });

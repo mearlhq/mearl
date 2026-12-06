@@ -32,6 +32,7 @@ const CLOUD_CONNECTOR_VERSION: string =
   typeof __CLOUD_CONNECTOR_VERSION__ !== 'undefined' ? __CLOUD_CONNECTOR_VERSION__ : 'unknown';
 
 const DEFAULT_RECONNECT_INTERVAL = 5000;
+const CONNECTION_TIMEOUT_MS = 10_000;
 const BACKOFF_BASE_MS = 1000;
 const BACKOFF_MAX_MS = 30000;
 const SLOW_PROBE_INTERVAL_MS = 60000;
@@ -160,9 +161,19 @@ export class CloudConnector {
       serverUrl = serverUrl.replace('ws://', 'wss://');
     }
 
-    this.ws = new WebSocket(serverUrl);
+    const socket = new WebSocket(serverUrl);
+    this.ws = socket;
 
-    this.ws.on('open', () => {
+    // Bound the whole attempt, including DNS and TCP before the HTTP upgrade.
+    let connectionTimedOut = false;
+    const connectionDeadline = setTimeout(() => {
+      if (socket.readyState !== WebSocket.CONNECTING) return;
+      connectionTimedOut = true;
+      socket.terminate();
+    }, CONNECTION_TIMEOUT_MS);
+
+    socket.on('open', () => {
+      clearTimeout(connectionDeadline);
       this.hasConnected = true;
       this.lastConnectionError = null;
       this.reconnectAttempts = 0;
@@ -176,19 +187,21 @@ export class CloudConnector {
       console.log(`[CloudConnector] Connected to ${new URL(serverUrl).origin}`);
     });
 
-    this.ws.on('message', (data: Buffer) => {
+    socket.on('message', (data: Buffer) => {
       this.handleMessage(data);
     });
 
-    this.ws.on('close', (code: number, reason: Buffer) => {
+    socket.on('close', (code: number, reason: Buffer) => {
+      clearTimeout(connectionDeadline);
       this.handleClose(code, reason.toString(), serverUrl);
     });
 
-    this.ws.on('error', (error: Error) => {
-      console.error(`[CloudConnector] WebSocket error:`, error.message);
-      this.lastConnectionError = error.message;
+    socket.on('error', (error: Error) => {
+      const message = connectionTimedOut ? 'WebSocket connection timed out' : error.message;
+      console.error(`[CloudConnector] WebSocket error:`, message);
+      this.lastConnectionError = message;
       if (
-        error.message.includes('301') &&
+        message.includes('301') &&
         !this.shouldTryWss &&
         serverUrl.startsWith('ws://') &&
         this.wssRetryAttempts < this.maxWssRetryAttempts
