@@ -249,6 +249,7 @@ describe('native CDP tab handlers', () => {
     };
     const session = {
       getBrowserClient: vi.fn().mockResolvedValue(browserClient),
+      publicPageTargets: vi.fn(async targets => targets),
       ensureTargetRegistered: vi.fn().mockResolvedValue(1001),
       getPageSession: vi.fn().mockResolvedValue({
         tabId: 1001,
@@ -300,6 +301,7 @@ describe('native CDP tab handlers', () => {
           ],
         }),
       }),
+      publicPageTargets: vi.fn(async targets => targets),
       ensureTargetRegistered: vi.fn().mockResolvedValue(1002),
     } as any;
 

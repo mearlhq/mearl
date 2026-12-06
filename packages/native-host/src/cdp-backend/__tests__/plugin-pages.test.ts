@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { randomUUID, webcrypto } from 'node:crypto';
 import { createContext, runInContext, type Context } from 'node:vm';
 import { CdpPluginPageHost, pruneCdpSessionStorage } from '../plugin-pages.js';
-import type { CdpSession } from '../cdp-session.js';
+import { CdpSession } from '../cdp-session.js';
 
 function emitter() {
   const listeners = new Map<string, Set<(data: any) => void>>();
@@ -119,8 +119,10 @@ function fixture() {
     clients.push(client);
     return client;
   };
+  const targetRegistry = new CdpSession();
   const cdp = {
     getBrowserClient: async () => parent,
+    publicPageTargets: targetRegistry.publicPageTargets.bind(targetRegistry),
     browserSessionIdentity: async () => identity,
     onBrowserConnected: (listener: () => void) => {
       connected.add(listener);

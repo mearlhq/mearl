@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer, globalAgent } from 'node:https';
@@ -6,11 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { WebSocket } from 'ws';
 import { resolveChromeExecutable } from '../../managed-browser.js';
 import { CdpSession, type PageSession } from '../cdp-session.js';
 import { readDevToolsActivePort } from '../discover.js';
-import { cdpSendRequest } from '../http-handlers.js';
+import { dispatchCdpAction } from '../action-registry.js';
+import '../handlers.js';
 import { syncResponseCookies } from '../response-cookies.js';
 
 describe.skipIf(process.env.MEARL_RUN_COOKIE_INTEGRATION !== '1')(
@@ -44,8 +47,56 @@ describe.skipIf(process.env.MEARL_RUN_COOKIE_INTEGRATION !== '1')(
       const cert = readFileSync(certPath);
       const previousCa = globalAgent.options.ca;
       globalAgent.options.ca = cert;
+      const seedCookie = randomUUID();
+      const updatedCookie = randomUUID();
+      let placeholderRequests = 0;
+      let redirectDestinations = 0;
+      let slowWrites = 0;
       const server = createServer({ key: readFileSync(keyPath), cert }, (request, response) => {
         response.setHeader('Content-Type', 'application/json');
+        if (request.url?.startsWith('/.mearl-request-')) {
+          placeholderRequests++;
+          response.writeHead(302, { Location: '/api/redirect-destination' }).end();
+          return;
+        }
+        if (request.url === '/api/redirect-destination') redirectDestinations++;
+        if (request.url === '/api/browser-upload') {
+          const chunks: Buffer[] = [];
+          request.on('data', chunk => chunks.push(Buffer.from(chunk)));
+          request.on('end', () => {
+            response.setHeader(
+              'Set-Cookie',
+              `private_cookie=${updatedCookie}; Path=/api; HttpOnly`,
+            );
+            response.end(
+              JSON.stringify({
+                hasCookie: request.headers.cookie?.includes(`private_cookie=${seedCookie}`),
+                hasXsrf: request.headers['x-xsrf-token'] === seedCookie,
+                callerHeader: request.headers['x-probe'],
+                body: Buffer.concat(chunks).toString('base64'),
+                cookieCount: request.headers.cookie?.split(';').length,
+              }),
+            );
+          });
+          return;
+        }
+        if (request.url === '/api/binary') {
+          response.setHeader('Content-Type', 'application/octet-stream');
+          response.end(Buffer.from([0, 128, 255]));
+          return;
+        }
+        if (request.url === '/api/browser-redirect') {
+          response
+            .writeHead(302, { Location: '/api/redirect-destination' })
+            .end('{"redirect":true}');
+          return;
+        }
+        if (request.url === '/api/browser-slow-write') {
+          slowWrites++;
+          // The server processed the write but the response remains pending.
+          response.flushHeaders();
+          return;
+        }
         if (request.url === '/api/chips-login') {
           if (!request.headers.cookie?.includes('chips=first-party')) {
             response.setHeader('Content-Type', 'text/html');
@@ -118,6 +169,7 @@ describe.skipIf(process.env.MEARL_RUN_COOKIE_INTEGRATION !== '1')(
           resolveChromeExecutable(),
           [
             '--headless=new',
+            '--use-mock-keychain',
             '--no-first-run',
             '--no-default-browser-check',
             '--ignore-certificate-errors',
@@ -164,22 +216,34 @@ describe.skipIf(process.env.MEARL_RUN_COOKIE_INTEGRATION !== '1')(
           expect(applied.success).toBe(true);
         }
         await page.client.sendCommand('Page.navigate', { url: 'about:blank' });
-        expect((await cdpSendRequest(page, { url: `${origin}/api/chips-login` })).body).toEqual({
+        expect(
+          (
+            await dispatchCdpAction(cdp!, 'send_request', {
+              url: `${origin}/api/chips-login`,
+              timeout: 7000,
+            })
+          ).body,
+        ).toEqual({
           success: true,
         });
         expect(
-          (await cdpSendRequest(page, { url: `${origin}/api/chips-login`, withCookies: false }))
-            .bodyType,
+          (
+            await dispatchCdpAction(cdp!, 'send_request', {
+              url: `${origin}/api/chips-login`,
+              withCookies: false,
+            })
+          ).bodyType,
         ).toBe('text');
-        const refresh = await cdpSendRequest(page, { url: `${origin}/api/refresh` });
+        const refresh = await dispatchCdpAction(cdp!, 'send_request', {
+          url: `${origin}/api/refresh`,
+        });
         expect(refresh.body.cookie).toContain('chips=first-party');
         expect(refresh.body.cookie).not.toContain('chips=other-site');
         expect(refresh.body.cookie).not.toContain('chips=cross-site-ancestor');
         expect(refresh.body.cookie).toContain('session=old');
         expect(refresh.body.cookie).toContain('session=root');
-        expect(refresh.cookieSync).toEqual({ updatedCount: 3, rejectedCount: 0, failedCount: 0 });
         expect(refresh.headers['set-cookie']).toBeUndefined();
-        const echo = await cdpSendRequest(page, { url: `${origin}/api/echo` });
+        const echo = await dispatchCdpAction(cdp!, 'send_request', { url: `${origin}/api/echo` });
         expect(
           echo.body.cookie.split('; ').filter((value: string) => value.startsWith('session=')),
         ).toEqual(['session=renewed', 'session=root']);
@@ -196,27 +260,147 @@ describe.skipIf(process.env.MEARL_RUN_COOKIE_INTEGRATION !== '1')(
             httpOnly: true,
           }),
         );
-        const anonymous = await cdpSendRequest(page, {
+        const anonymous = await dispatchCdpAction(cdp!, 'send_request', {
           url: `${origin}/api/anonymous`,
           withCookies: false,
         });
         expect(anonymous.body.cookie).toBe('');
-        expect(anonymous.cookieSync).toBeUndefined();
-        expect((await cdpSendRequest(page, { url: `${origin}/api/echo` })).body.cookie).toContain(
-          'session=renewed',
-        );
+        expect(anonymous.attachedCookieCount).toBe(0);
+        expect(
+          (await dispatchCdpAction(cdp!, 'send_request', { url: `${origin}/api/echo` })).body
+            .cookie,
+        ).toContain('session=renewed');
         await expect(
-          cdpSendRequest(page, { url: `${origin}/api/invalid-json`, responseType: 'json' }),
+          dispatchCdpAction(cdp!, 'send_request', {
+            url: `${origin}/api/invalid-json`,
+            responseType: 'json',
+          }),
         ).rejects.toThrow('expected a JSON response');
-        expect((await cdpSendRequest(page, { url: `${origin}/api/echo` })).body.cookie).toContain(
-          'rotated=present',
-        );
-        await cdpSendRequest(page, { url: `${origin}/api/delete` });
-        const afterDelete = await cdpSendRequest(page, { url: `${origin}/api/echo` });
+        expect(
+          (await dispatchCdpAction(cdp!, 'send_request', { url: `${origin}/api/echo` })).body
+            .cookie,
+        ).toContain('rotated=present');
+        await dispatchCdpAction(cdp!, 'send_request', { url: `${origin}/api/delete` });
+        const afterDelete = await dispatchCdpAction(cdp!, 'send_request', {
+          url: `${origin}/api/echo`,
+        });
         expect(afterDelete.body.cookie).not.toContain('session=renewed');
         expect(afterDelete.body.cookie).toContain('session=root');
 
         const browser = await cdp!.getBrowserClient();
+        await page.client.sendCommand('Network.setCookie', {
+          url: origin,
+          name: 'private_cookie',
+          value: seedCookie,
+          path: '/api',
+          httpOnly: true,
+        });
+        await page.client.sendCommand('Network.setCookie', {
+          url: origin,
+          name: 'XSRF-TOKEN',
+          value: seedCookie,
+          path: '/api',
+          httpOnly: true,
+        });
+        const rule = await dispatchCdpAction(cdp!, 'set_rule', {
+          actionType: 'modifyHeaders',
+          filter: '.*',
+          requestHeaders: [{ header: 'x-probe', operation: 'set', value: 'public rule' }],
+        });
+        await browser.sendCommand('Target.closeTarget', { targetId: page.targetId });
+        const wire = (browser as unknown as { socket: WebSocket }).socket;
+        let cookieExposed = false;
+        const inspectWire = (message: Buffer) => {
+          const text = message.toString();
+          cookieExposed ||= text.includes(seedCookie) || text.includes(updatedCookie);
+        };
+        wire.on('message', inspectWire);
+        try {
+          const bytes = Buffer.from([13, 0, 255, 128, 10]).toString('base64');
+          const [upload, binary, redirect] = await Promise.all([
+            dispatchCdpAction(cdp!, 'send_request', {
+              url: `${origin}/api/browser-upload`,
+              method: 'POST',
+              bodyFile: { base64: bytes, contentType: 'application/octet-stream' },
+              headers: { 'x-probe': 'request header' },
+            }),
+            dispatchCdpAction(cdp!, 'send_request', {
+              url: `${origin}/api/binary`,
+              withCookies: false,
+            }),
+            dispatchCdpAction(cdp!, 'send_request', {
+              url: `${origin}/api/browser-redirect`,
+              responseType: 'json',
+            }),
+          ]);
+          expect(upload.body).toMatchObject({
+            hasCookie: true,
+            hasXsrf: true,
+            callerHeader: 'request header',
+            body: bytes,
+          });
+          expect(upload.attachedCookieCount).toBe(upload.body.cookieCount);
+          expect(upload.headers['set-cookie']).toBeUndefined();
+          expect(binary.body).toBe(Buffer.from([0, 128, 255]).toString('base64'));
+          expect(redirect).toMatchObject({
+            status: 302,
+            headers: { location: '/api/redirect-destination' },
+          });
+          expect(redirectDestinations).toBe(0);
+          await expect(
+            dispatchCdpAction(cdp!, 'send_request', {
+              url: `${origin}/api/browser-slow-write`,
+              method: 'POST',
+              body: { test: true },
+              timeout: 1500,
+            }),
+          ).rejects.toThrow('delivery may have completed');
+          expect(slowWrites).toBe(1);
+          expect(placeholderRequests).toBe(0);
+          expect(cookieExposed).toBe(false);
+          expect((await dispatchCdpAction(cdp!, 'tab_list', {})).tabs).toEqual([]);
+
+          const rootSend = browser.sendCommand.bind(browser);
+          const childSend = browser.sendCommandInSession.bind(browser);
+          let controller: string | undefined;
+          const rootSpy = vi
+            .spyOn(browser, 'sendCommand')
+            .mockImplementation(async (method, params, timeout) => {
+              if (method === 'Target.exposeDevToolsProtocol') controller = params?.targetId;
+              return rootSend(method, params, timeout);
+            });
+          const childSpy = vi
+            .spyOn(browser, 'sendCommandInSession')
+            .mockImplementation(async (sessionId, method, params, timeout, signal) => {
+              if (
+                controller &&
+                method === 'Page.navigate' &&
+                params?.url?.includes('/.mearl-request-')
+              ) {
+                await rootSend('Target.closeTarget', { targetId: controller });
+                controller = undefined;
+              }
+              return childSend(sessionId, method, params, timeout, signal);
+            });
+          try {
+            await expect(
+              dispatchCdpAction(cdp!, 'send_request', {
+                url: `${origin}/api/redirect-destination`,
+              }),
+            ).rejects.toThrow('could not initialize the request page');
+            expect(placeholderRequests).toBe(0);
+            expect(redirectDestinations).toBe(0);
+            expect(cookieExposed).toBe(false);
+          } finally {
+            rootSpy.mockRestore();
+            childSpy.mockRestore();
+          }
+        } finally {
+          wire.off('message', inspectWire);
+          await dispatchCdpAction(cdp!, 'set_rule', { enabled: false, ruleId: rule.ruleId });
+        }
+        const nextPage = await browser.sendCommand('Target.createTarget', { url: origin });
+        page = await cdp!.getPageSession(await cdp!.registerTarget(nextPage.targetId));
         const extension = await browser.sendCommand('Extensions.loadUnpacked', {
           path: extensionPath,
         });

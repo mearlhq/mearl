@@ -99,9 +99,7 @@ export async function cdpTabOpen(
 
   if (reuse !== 'never') {
     const targets = await browserClient.sendCommand('Target.getTargets');
-    const pages = (targets.targetInfos ?? []).filter(
-      (target: any) => target.type === 'page',
-    ) as CdpPageTarget[];
+    const pages = await session.publicPageTargets<CdpPageTarget>(targets.targetInfos ?? []);
     const blocked = new Set((data as any).__mearlBlockedTabIds ?? []);
     const available = [];
     for (const page of pages) {
@@ -283,8 +281,8 @@ export async function cdpTabList(session: CdpSession, _data: any): Promise<any> 
   const browserClient = await session.getBrowserClient();
   const result = await browserClient.sendCommand('Target.getTargets');
 
-  const pages = (result.targetInfos ?? []).filter(
-    (t: any) => t.type === 'page' && isImplicitlySelectablePageUrl(t.url),
+  const pages = (await session.publicPageTargets(result.targetInfos ?? [])).filter(t =>
+    isImplicitlySelectablePageUrl(t.url),
   );
   const tabs = await Promise.all(
     pages.map(async (t: any) => {

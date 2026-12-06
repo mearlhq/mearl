@@ -141,8 +141,8 @@ export async function startCdpNavigationObserver(
     getOpenedTabs: async timeoutMs => {
       if (!browserClient || options.sourceTabId === undefined) return [];
       const targets = await browserClient.sendCommand('Target.getTargets');
-      const newPages = (targets.targetInfos ?? []).filter(
-        (target: any) => target.type === 'page' && !baselineTargetIds.has(target.targetId),
+      const newPages = (await cdpSession.publicPageTargets(targets.targetInfos ?? [])).filter(
+        target => !baselineTargetIds.has(target.targetId),
       );
       noNewPageTargets = newPages.length === 0;
       const candidates = newPages.filter((target: any) => target.openerId === pageSession.targetId);

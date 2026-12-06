@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { resolveEmulationConfig } from '@mearl/browser-core';
+import { CdpSession } from '../cdp-session.js';
 import { applyCdpDeviceShell } from '../device-shell.js';
 import { startCdpNavigationObserver } from '../navigation-observer.js';
+
+const targetRegistry = new CdpSession();
+const publicPageTargets = targetRegistry.publicPageTargets.bind(targetRegistry);
 
 function createSession() {
   const listeners = new Map<string, (params: any) => void>();
@@ -23,7 +27,7 @@ function createSession() {
   return {
     listeners,
     client,
-    cdpSession: { getBrowserClient: vi.fn() } as any,
+    cdpSession: { getBrowserClient: vi.fn(), publicPageTargets } as any,
     session: { client, targetId: 'target', url: '', buffers: {} } as any,
   };
 }
@@ -134,6 +138,7 @@ describe('CDP navigation adapter', () => {
     };
     const cdpSession = {
       getBrowserClient: vi.fn(async () => browserClient),
+      publicPageTargets,
       ensureTargetRegistered: vi.fn(async () => 1001),
       getPageSession: vi.fn(async () => ({
         client: openedClient,
@@ -180,6 +185,12 @@ describe('CDP navigation adapter', () => {
       expectHint: false,
     },
     {
+      name: 'an untrusted request while an internal CDP request starts',
+      userGesture: false,
+      internalSeed: true,
+      expectHint: true,
+    },
+    {
       name: 'an unavailable target list',
       userGesture: false,
       unavailable: true,
@@ -187,14 +198,26 @@ describe('CDP navigation adapter', () => {
     },
   ])(
     'checks window requests during a click for $name',
-    async ({ userGesture, newPage, unavailable, expectHint }) => {
+    async ({ userGesture, newPage, unavailable, internalSeed, expectHint }) => {
       const { cdpSession, session, listeners } = createSession();
       const source = { targetId: 'target', type: 'page' };
       const sendCommand = vi.fn().mockResolvedValueOnce({ targetInfos: [source] });
       if (unavailable) sendCommand.mockRejectedValueOnce(new Error('target lookup failed'));
       else
         sendCommand.mockResolvedValueOnce({
-          targetInfos: newPage ? [source, { targetId: 'other', type: 'page' }] : [source],
+          targetInfos: [
+            source,
+            ...(newPage ? [{ targetId: 'other', type: 'page' }] : []),
+            ...(internalSeed
+              ? [
+                  {
+                    targetId: 'seed',
+                    type: 'page',
+                    url: 'about:blank#mearl-request-11111111-1111-4111-8111-111111111111',
+                  },
+                ]
+              : []),
+          ],
         });
       cdpSession.getBrowserClient.mockResolvedValue({ sendCommand });
       const observer = await startCdpNavigationObserver(

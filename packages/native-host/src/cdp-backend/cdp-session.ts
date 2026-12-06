@@ -8,6 +8,7 @@
  */
 
 import http from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { NodePageRuntimeStore, type PageRuntimeOwner } from '../page-runtime-store.js';
 import { dirname } from 'node:path';
 import { ensureDir, readRecord, writeRecord, processIdentity } from '@mearl/daemon-core';
@@ -80,6 +81,10 @@ export function isImplicitlySelectablePageUrl(url: string): boolean {
   );
 }
 
+export function isCdpRequestTargetUrl(url: string): boolean {
+  return /^about:blank#mearl-request-[\da-f-]{36}$/.test(url);
+}
+
 // ─── CdpSession ───────────────────────────────────────────────────────────────
 
 export class CdpSession {
@@ -97,6 +102,8 @@ export class CdpSession {
   private pageSessions = new Map<string, CdpPageRuntime>();
   private pageSessionPromises = new Map<string, Promise<PageSession>>();
   private pageSessionInitializers = new Set<(session: PageSession) => Promise<void>>();
+  private requestTargets = new Set<string>();
+  private requestTargetCreations = new Set<Promise<string>>();
   /** Virtual tabId counter → CDP targetId */
   private tabIdMap = new Map<number, string>();
   private nextTabId = 1000;
@@ -207,6 +214,9 @@ export class CdpSession {
   /** Return the existing virtual tabId for a target, registering it when first discovered. */
   async ensureTargetRegistered(targetId: string): Promise<number> {
     if (this.targetRegistryFile) await this.getBrowserClient();
+    if (this.requestTargetCreations.size)
+      await Promise.allSettled([...this.requestTargetCreations]);
+    if (this.requestTargets.has(targetId)) throw new Error('Internal CDP request target');
     for (const [virtualId, registeredTargetId] of this.tabIdMap) {
       if (registeredTargetId === targetId) return virtualId;
     }
@@ -220,6 +230,55 @@ export class CdpSession {
       throw error;
     }
     return virtualId;
+  }
+
+  async createRequestTarget(
+    browser: CdpClient,
+    options: { hidden: boolean; browserContextId?: string },
+    timeout: number,
+  ): Promise<string> {
+    const url = `about:blank#mearl-request-${randomUUID()}`;
+    const pending = browser
+      .sendCommand('Target.createTarget', { ...options, url, background: true }, timeout)
+      .then(({ targetId }) => {
+        if (typeof targetId !== 'string' || !targetId)
+          throw new Error('CDP did not return a request target ID');
+        this.requestTargets.add(targetId);
+        return targetId;
+      });
+    this.requestTargetCreations.add(pending);
+    try {
+      return await pending;
+    } catch (error) {
+      // A timed-out create command may still have created the inert marker page.
+      const open = await browser.sendCommand('Target.getTargets', {}, 1000).catch(() => null);
+      const target = open?.targetInfos?.find((entry: { url?: string }) => entry.url === url);
+      if (target) await this.closeRequestTarget(browser, target.targetId);
+      throw error;
+    } finally {
+      this.requestTargetCreations.delete(pending);
+    }
+  }
+
+  async closeRequestTarget(browser: CdpClient, targetId: string): Promise<void> {
+    if (browser.closed) return;
+    const closed = await browser
+      .sendCommand('Target.closeTarget', { targetId }, 2000)
+      .catch(() => null);
+    if (closed?.success) this.requestTargets.delete(targetId);
+  }
+
+  async publicPageTargets<T extends { targetId: string; type: string; url: string }>(
+    targets: T[],
+  ): Promise<T[]> {
+    if (this.requestTargetCreations.size)
+      await Promise.allSettled([...this.requestTargetCreations]);
+    return targets.filter(
+      target =>
+        target.type === 'page' &&
+        !isCdpRequestTargetUrl(target.url) &&
+        !this.requestTargets.has(target.targetId),
+    );
   }
 
   private restoreTargetRegistry(identity: string): void {
@@ -282,9 +341,8 @@ export class CdpSession {
   async attachOpenPageTargets(): Promise<void> {
     const browser = await this.getBrowserClient();
     const result = await browser.sendCommand('Target.getTargets', {});
-    for (const target of result.targetInfos ?? []) {
-      if (target.type !== 'page' || /^(?:chrome:|chrome-extension:)/.test(target.url ?? ''))
-        continue;
+    for (const target of await this.publicPageTargets(result.targetInfos ?? [])) {
+      if (/^(?:chrome:|chrome-extension:)/.test(target.url ?? '')) continue;
       const tabId = await this.ensureTargetRegistered(target.targetId);
       await this.getPageSession(tabId);
     }
@@ -339,6 +397,7 @@ export class CdpSession {
     this.browserClient = client;
     for (const listener of this.browserConnectedListeners) listener();
     client.on('Target.targetDestroyed', (params: any) => {
+      this.requestTargets.delete(params.targetId);
       for (const [virtualId, targetId] of this.tabIdMap) {
         if (targetId === params.targetId) {
           this.tabIdMap.delete(virtualId);
@@ -473,9 +532,15 @@ export class CdpSession {
     if (this.isRemote()) return this.findDefaultPageTargetViaCdp();
     try {
       const targets = await discoverTargets(this.getEffectivePort());
+      if (this.requestTargetCreations.size)
+        await Promise.allSettled([...this.requestTargetCreations]);
       return (
         targets.find(
-          t => t.type === 'page' && t.webSocketDebuggerUrl && isImplicitlySelectablePageUrl(t.url),
+          t =>
+            t.type === 'page' &&
+            t.webSocketDebuggerUrl &&
+            !this.requestTargets.has(t.id) &&
+            isImplicitlySelectablePageUrl(t.url),
         ) ?? null
       );
     } catch {
@@ -582,8 +647,13 @@ export class CdpSession {
     try {
       const browser = await this.getBrowserClient();
       const result: any = await browser.sendCommand('Target.getTargets', {});
-      const raw = result.targetInfos as any[];
-      const info = raw.find((t: any) => t.type === 'page' && isImplicitlySelectablePageUrl(t.url));
+      const raw = await this.publicPageTargets<{
+        targetId: string;
+        type: string;
+        url: string;
+        title?: string;
+      }>(result.targetInfos);
+      const info = raw.find(t => isImplicitlySelectablePageUrl(t.url));
       if (!info) return null;
       return {
         id: info.targetId,
@@ -673,5 +743,6 @@ export class CdpSession {
     this.pageSessions.clear();
     this.pageSessionPromises.clear();
     this.tabIdMap.clear();
+    this.requestTargets.clear();
   }
 }

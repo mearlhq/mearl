@@ -255,10 +255,11 @@ class CdpPageAdapter implements PluginPageHostAdapter {
   async tabs(): Promise<number[]> {
     const browser = await this.cdp.getBrowserClient();
     const { targetInfos = [] } = await browser.sendCommand('Target.getTargets', {});
+    const targets = await this.cdp.publicPageTargets(targetInfos);
     return Promise.all(
-      targetInfos
-        .filter((target: any) => target.type === 'page' && /^https?:/.test(target.url))
-        .map((target: any) => this.cdp.ensureTargetRegistered(target.targetId)),
+      targets
+        .filter(target => /^https?:/.test(target.url))
+        .map(target => this.cdp.ensureTargetRegistered(target.targetId)),
     );
   }
 
@@ -414,7 +415,15 @@ class CdpPageAdapter implements PluginPageHostAdapter {
     )
       throw new Error('PLUGIN_PAGE_INVALIDATED: CDP document changed');
     const url = target.frames.get(frameId);
-    if (!url || (!/^https?:/.test(url) && !(target.targetId === page.targetId && frameId === target.mainFrameId && url.startsWith('file:///'))))
+    if (
+      !url ||
+      (!/^https?:/.test(url) &&
+        !(
+          target.targetId === page.targetId &&
+          frameId === target.mainFrameId &&
+          url.startsWith('file:///')
+        ))
+    )
       throw new Error('Plugin pages require an HTTP(S) document or a main-frame local preview');
     return { target, identity: { tabId, frameId, documentId: document.documentId, url } };
   }

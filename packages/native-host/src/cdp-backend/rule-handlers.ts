@@ -7,7 +7,7 @@ import {
   type SetRuleParams,
 } from '@mearl/browser-core';
 import { registerActions } from './action-registry.js';
-import type { CdpSession, PageSession } from './cdp-session.js';
+import { isCdpRequestTargetUrl, type CdpSession, type PageSession } from './cdp-session.js';
 import {
   registerCdpFetchPauseHandler,
   unregisterCdpFetchPauseHandler,
@@ -139,6 +139,7 @@ async function initializeRuleState(session: CdpSession, state: RuleState): Promi
     if (
       !state.active ||
       target?.type !== 'page' ||
+      isCdpRequestTargetUrl(target.url ?? '') ||
       /^(?:chrome:|chrome-extension:)/.test(target.url ?? '')
     )
       return;

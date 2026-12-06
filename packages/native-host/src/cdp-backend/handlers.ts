@@ -31,7 +31,8 @@ export { dispatchCdpAction, getRegisteredActionNames } from './action-registry.j
 // Re-export individual handlers for any direct-import call sites
 export { cdpGetRequests, cdpGetLogs, cdpGetEvents } from './request-handlers.js';
 export { cdpSetMock, cdpGetMocks } from './mock-handlers.js';
-export { cdpSendRequest, cdpSendProtocolRequest } from './http-handlers.js';
+export { cdpSendRequest } from './send-request.js';
+export { cdpSendProtocolRequest } from './http-handlers.js';
 export { cdpPageScreenshot } from './browser-handlers.js';
 export { cdpTabOpen, cdpTabClose, cdpTabList } from './tab-handlers.js';
 export {

@@ -7,13 +7,12 @@ import {
   getSendRequestBodyFile,
   getSendRequestSourceHeaders,
   isBinarySendRequestContentType,
-  serializeRequestCookies,
-  type RequestCookie,
+  type ControlSource,
   type SendRequestParams,
 } from '@mearl/browser-core';
 import { resolveSendRequestFiles } from '../send-request-file-utils.js';
-import { nodeFetch } from './cdp-utils.js';
-import type { ResponseCookieSync } from './response-cookies.js';
+import type { CdpSession } from './cdp-session.js';
+import { sendBrowserRequest, type BrowserRequest } from './request-transport.js';
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']);
 
@@ -122,146 +121,112 @@ function hasMultipartPayload(data: SendRequestParams): boolean {
   return data.formData !== undefined || data.files !== undefined;
 }
 
-export async function executeNodeSendRequest(
-  data: SendRequestParams,
-  cookies: readonly RequestCookie[] = [],
-  onResponseCookies?: (
-    url: string,
-    headers: readonly string[],
-  ) => Promise<ResponseCookieSync | undefined>,
-): Promise<any> {
-  const {
-    url,
-    method = 'GET',
-    headers = {},
-    params,
-    body,
-    formData,
-    files,
-    responseType = 'auto',
-    timeout = 30000,
-  } = data;
-
-  if (!url || typeof url !== 'string' || url.trim() === '') {
+export async function prepareBrowserRequest(data: SendRequestParams): Promise<BrowserRequest> {
+  const { url, method = 'GET', headers = {}, params, body, formData, files } = data;
+  if (!url || typeof url !== 'string' || url.trim() === '')
     throw new Error('Invalid url: url must be a non-empty string');
-  }
   const normalizedMethod = method.toUpperCase();
-  if (!ALLOWED_METHODS.has(normalizedMethod)) {
+  if (!ALLOWED_METHODS.has(normalizedMethod))
     throw new Error(`Invalid method: ${method}. Allowed: ${[...ALLOWED_METHODS].join(', ')}`);
-  }
-  if (!Number.isFinite(timeout) || timeout <= 0) {
-    throw new Error('timeout must be a positive number');
-  }
-
   const targetUrl = new URL(url);
-  for (const [key, value] of Object.entries(params ?? {})) {
+  if (!['http:', 'https:'].includes(targetUrl.protocol) || targetUrl.username || targetUrl.password)
+    throw new Error('send_request requires an HTTP(S) URL without embedded credentials');
+  targetUrl.hash = '';
+  for (const [key, value] of Object.entries(params ?? {}))
     targetUrl.searchParams.set(key, String(value));
-  }
 
   const requestHeaders: Record<string, string> = {
     Accept: 'application/json, text/plain, */*',
     'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-    'User-Agent':
-      'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
     ...headers,
   };
+  if (findSendRequestHeaderName(requestHeaders, 'cookie'))
+    throw new Error('CDP send_request manages Cookie headers in Chrome');
+  removeHeader(requestHeaders, 'Content-Length');
   const resolvedSourceHeaders = getSendRequestSourceHeaders(targetUrl, headers);
-  if (resolvedSourceHeaders.referer) {
-    setHeader(requestHeaders, 'Referer', resolvedSourceHeaders.referer);
-  } else {
-    removeHeader(requestHeaders, 'Referer');
-  }
-  if (resolvedSourceHeaders.origin) {
-    setHeader(requestHeaders, 'Origin', resolvedSourceHeaders.origin);
-  } else {
-    removeHeader(requestHeaders, 'Origin');
+  for (const [name, value] of Object.entries({
+    Referer: resolvedSourceHeaders.referer,
+    Origin: resolvedSourceHeaders.origin,
+  })) {
+    if (value) setHeader(requestHeaders, name, value);
+    else removeHeader(requestHeaders, name);
   }
 
-  const cookieHeader = serializeRequestCookies(cookies);
-  if (cookieHeader) setHeader(requestHeaders, 'Cookie', cookieHeader);
-  const xsrfToken = cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
-  if (xsrfToken && !findSendRequestHeaderName(requestHeaders, 'x-xsrf-token')) {
-    setHeader(requestHeaders, 'X-XSRF-TOKEN', xsrfToken);
-  }
-
-  let requestBody: string | Buffer | undefined;
+  let requestBody: Buffer | undefined;
   const rawBodyFile = getSendRequestBodyFile(data);
   if (rawBodyFile) {
     const [file] = await readMultipartFiles([rawBodyFile]);
     requestBody = file!.content;
-    if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
+    if (!findSendRequestHeaderName(requestHeaders, 'content-type'))
       setHeader(requestHeaders, 'Content-Type', file!.contentType);
-    }
-    setHeader(requestHeaders, 'Content-Length', String(requestBody.byteLength));
   } else if (hasMultipartPayload(data)) {
-    if (body !== undefined && body !== null) {
+    if (body !== undefined && body !== null)
       throw new Error('body cannot be combined with formData or files');
-    }
-    if (normalizedMethod === 'GET' || normalizedMethod === 'HEAD') {
+    if (normalizedMethod === 'GET' || normalizedMethod === 'HEAD')
       throw new Error(`${normalizedMethod} requests cannot use formData or files`);
-    }
-    if (findSendRequestHeaderName(requestHeaders, 'content-type')) {
+    if (findSendRequestHeaderName(requestHeaders, 'content-type'))
       throw new Error(
         'Do not set Content-Type when using formData or files; Mearl sets the boundary',
       );
-    }
     const multipart = await buildMultipartBody(formData, files);
     requestBody = multipart.body;
     setHeader(requestHeaders, 'Content-Type', multipart.contentType);
-    setHeader(requestHeaders, 'Content-Length', String(multipart.body.byteLength));
   } else if (body !== undefined && body !== null && !['GET', 'HEAD'].includes(normalizedMethod)) {
-    if (typeof body === 'string') {
-      requestBody = body;
-      if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
-        setHeader(requestHeaders, 'Content-Type', 'text/plain');
-      }
-    } else {
-      requestBody = JSON.stringify(body);
-      if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
-        setHeader(requestHeaders, 'Content-Type', 'application/json');
-      }
-    }
+    const text = typeof body === 'string';
+    requestBody = Buffer.from(text ? body : JSON.stringify(body));
+    if (!findSendRequestHeaderName(requestHeaders, 'content-type'))
+      setHeader(requestHeaders, 'Content-Type', text ? 'text/plain' : 'application/json');
   }
 
-  const result = await nodeFetch(targetUrl.toString(), {
+  return {
+    url: targetUrl.href,
     method: normalizedMethod,
     headers: requestHeaders,
-    body: requestBody,
-    timeoutMs: timeout,
-  });
-  const cookieSync =
-    data.withCookies !== false
-      ? await onResponseCookies?.(targetUrl.href, result.setCookies)
-      : undefined;
+    ...(requestBody === undefined ? {} : { body: requestBody.toString('base64') }),
+    withCookies: data.withCookies !== false,
+  };
+}
+
+export async function cdpSendRequest(
+  session: CdpSession,
+  data: SendRequestParams,
+  _controlSource?: ControlSource,
+  deadline?: number,
+) {
+  const { timeout = 30000, responseType = 'auto' } = data;
+  if (!Number.isFinite(timeout) || timeout <= 0)
+    throw new Error('timeout must be a positive number');
+  const requestDeadline = Math.min(Date.now() + Math.ceil(timeout), deadline ?? Infinity);
+  const request = await prepareBrowserRequest(data);
+  const result = await sendBrowserRequest(session, request, requestDeadline);
   const contentType = (result.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
-  const responseHeaders = Object.fromEntries(
-    Object.entries(result.headers).filter(
-      ([name]) => name.toLowerCase() !== 'set-cookie' && name.toLowerCase() !== 'set-cookie2',
-    ),
-  );
 
   let responseBody: unknown;
   let bodyType: 'json' | 'text' | 'base64';
-  if (responseType === 'auto' && isBinarySendRequestContentType(contentType)) {
-    responseBody = result.bodyBuffer.toString('base64');
+  if (result.opaqueRedirect) {
+    responseBody = '';
+    bodyType = 'text';
+  } else if (responseType === 'auto' && isBinarySendRequestContentType(contentType)) {
+    responseBody = result.body;
     bodyType = 'base64';
   } else {
-    const trimmed = result.body.trimStart();
+    const body = Buffer.from(result.body, 'base64').toString('utf-8');
+    const trimmed = body.trimStart();
     const shouldParseJson =
       responseType === 'json' ||
       (responseType === 'auto' && contentType.includes('application/json')) ||
       (responseType === 'auto' && (trimmed.startsWith('{') || trimmed.startsWith('[')));
     if (shouldParseJson) {
       try {
-        responseBody = JSON.parse(result.body);
+        responseBody = JSON.parse(body);
         bodyType = 'json';
       } catch {
         if (responseType === 'json') throw new Error('send_request expected a JSON response');
-        responseBody = result.body;
+        responseBody = body;
         bodyType = 'text';
       }
     } else {
-      responseBody = result.body;
+      responseBody = body;
       bodyType = 'text';
     }
   }
@@ -270,10 +235,11 @@ export async function executeNodeSendRequest(
     success: true,
     status: result.status,
     statusText: result.statusText,
-    headers: responseHeaders,
+    headers: result.headers,
     body: responseBody,
     bodyType,
-    attachedCookieCount: cookies.length,
-    ...(cookieSync ? { cookieSync } : {}),
+    ...(result.attachedCookieCount === undefined
+      ? {}
+      : { attachedCookieCount: result.attachedCookieCount }),
   };
 }

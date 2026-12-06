@@ -3,11 +3,14 @@ import { syncResponseCookies, type ResponseCookieSync } from './response-cookies
  * CDP HTTP proxy / PROTOCOL request / API schema handlers.
  */
 
-import { parseRequestMetadata, type RequestMetadata, type CookieCandidate, SendRequestParams } from '@mearl/browser-core';
-import { getRequestProtocolCapability, type PreparedProtocolRequest } from '../capability-contracts.js';
+import { parseRequestMetadata, type RequestMetadata } from '@mearl/browser-core';
+import {
+  getRequestProtocolCapability,
+  type PreparedProtocolRequest,
+} from '../capability-contracts.js';
 import type { PageSession } from './cdp-session.js';
 import { nodeFetch, getCookiesForUrl } from './cdp-utils.js';
-import { executeNodeSendRequest } from './send-request.js';
+import { cdpSendRequest } from './send-request.js';
 import { registerActions } from './action-registry.js';
 
 export interface CdpProtocolStreamRequestMetadata {
@@ -27,24 +30,6 @@ export interface CdpProtocolStreamCallbacks {
   onRequestPrepared?: (metadata: CdpProtocolStreamRequestMetadata) => void | Promise<void>;
   onResponse?: (metadata: CdpProtocolStreamResponseMetadata) => void | Promise<void>;
   onReceive: (data: unknown) => void | Promise<void>;
-}
-
-export async function cdpSendRequest(session: PageSession, data: SendRequestParams): Promise<any> {
-  if (!data.url || typeof data.url !== 'string') {
-    throw new Error('Invalid url: url must be a non-empty string');
-  }
-
-  let cookies: CookieCandidate[] = [];
-  if (data.withCookies !== false) {
-    try {
-      cookies = await getCookiesForUrl(session, new URL(data.url).toString());
-    } catch {
-      // Cookie injection is best-effort
-    }
-  }
-  return executeNodeSendRequest(data, cookies, (url, headers) =>
-    syncResponseCookies(session, url, headers),
-  );
 }
 
 async function prepareCdpCapturedRequest(
@@ -92,7 +77,12 @@ export async function cdpSendProtocolStreamRequest(
   session: PageSession,
   data: Record<string, unknown>,
   callbacks: CdpProtocolStreamCallbacks,
-): Promise<{ success: true; response: unknown; requestData: unknown; cookieSync?: ResponseCookieSync }> {
+): Promise<{
+  success: true;
+  response: unknown;
+  requestData: unknown;
+  cookieSync?: ResponseCookieSync;
+}> {
   const capability = getRequestProtocolCapability();
   const prepared = await prepareCdpCapturedRequest(session, data, true, capability);
   const controller = new AbortController();
@@ -134,12 +124,20 @@ export async function cdpSendProtocolStreamRequest(
     const responseBody = await capability.consumeResponse(response, event =>
       callbacks.onReceive(event.data),
     );
-    return { success: true, response: responseBody, requestData: prepared.requestData, ...(cookieSync ? { cookieSync } : {}) };
+    return {
+      success: true,
+      response: responseBody,
+      requestData: prepared.requestData,
+      ...(cookieSync ? { cookieSync } : {}),
+    };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`send_protocol_stream timed out after ${prepared.timeout}ms: ${prepared.api}`, {
-        cause: error,
-      });
+      throw new Error(
+        `send_protocol_stream timed out after ${prepared.timeout}ms: ${prepared.api}`,
+        {
+          cause: error,
+        },
+      );
     }
     throw new Error(
       `send_protocol_stream failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -152,6 +150,4 @@ export async function cdpSendProtocolStreamRequest(
 
 // ─── Registration ─────────────────────────────────────────────────────────────
 
-registerActions([
-  { name: 'send_request', session: 'page', handler: cdpSendRequest },
-]);
+registerActions([{ name: 'send_request', session: 'browser', handler: cdpSendRequest }]);
