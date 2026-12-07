@@ -72,8 +72,10 @@ mearl-cloud-server --foreground
 [CloudServer] Logs: ~/.mearl/cloud-server.log
 
   Connect from your local machine:
-    npx @mearl/cloud-connector start "ws://10.0.1.100:8080/ws?token=xxx"
+    npx @mearl/cloud-connector@3.4.8-beta.1 start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
 ```
+
+连接命令包含 `--autostart`。浏览器所在机器支持 Linux systemd 用户服务且已安装 Native Host 时，连接成功后会登记重启恢复。自启不可用时，连接器提示原因并继续在本次开机期间后台运行。
 
 部署在反向代理或沙箱中时，使用 `MEARL_CLOUD_PUBLIC_URL` 指定外部入口，可使用 `{port}` 占位符。连接地址由部署宿主或 Preset 安装器提供。
 

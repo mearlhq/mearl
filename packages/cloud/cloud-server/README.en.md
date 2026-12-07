@@ -72,8 +72,10 @@ Background startup prints a connection command for the local machine, for exampl
 [CloudServer] Logs: ~/.mearl/cloud-server.log
 
   Connect from your local machine:
-    npx @mearl/cloud-connector start "ws://10.0.1.100:8080/ws?token=xxx"
+    npx @mearl/cloud-connector@3.4.8-beta.1 start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
 ```
+
+The command includes `--autostart`. A Linux browser host with an available systemd user manager and Native Host enrolls in reboot recovery after connecting. If autostart is unavailable, the connector prints a warning and continues in the background for the current boot.
 
 Behind a reverse proxy or in a sandbox, set `MEARL_CLOUD_PUBLIC_URL` to the external endpoint, optionally using `{port}`. The deployment host or Preset installer provides the connection address.
 

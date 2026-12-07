@@ -16,7 +16,7 @@ pnpm add -g @mearl/cloud-connector
 
 The connector supports two lifecycle modes sharing the same registry (see [runtime files](#runtime-files)), preventing duplicate connections to the same `server-url`:
 
-1. **Managed by native-host** — Clicking Connect in the extension panel automatically launches the connector as a **foreground process** and monitors its status. No manual operation is needed.
+1. **Connect from the browser extension** — Paste the URL or connection command into the panel, then click Connect. A command with `--autostart` is displayed as a URL ending in `#autostart`. Native Host requests reboot recovery for that URL and starts ordinary connections directly.
 2. **Self-managed daemon** — Use terminal subcommands such as `start` / `stop` to manage a background daemon with its own log file, useful without the extension panel, such as on remote machines or during troubleshooting.
 
 ## Usage
@@ -46,8 +46,9 @@ mearl-cloud-connector <command> [server-url|pid] [options]  # Manage background 
 **Options:**
 
 - `--foreground` / `-f` — Run in foreground without daemonizing.
+- `#autostart` — Append to a WebSocket URL, for example `wss://cloud.example.com/ws?token=xxx#autostart`. The extension and CLI recognize the fragment and remove it before connecting.
 - `--server-url-file <path>` — Read one `ws://` or `wss://` URL from a file. This option alone runs the connector in the foreground. It also works with `start --autostart`, `stop`, `restart`, `status`, and `logs`.
-- `--autostart` — Use with `start` to configure a Linux systemd user service that restores the connection after reboot.
+- `--autostart` — Use with `start` to request reboot recovery through a Linux systemd user service. If autostart is unavailable, the connector prints a warning and runs in the background for the current boot.
 - `--heartbeat <seconds>` — Heartbeat interval (default 30 seconds).
 - `--reconnect <ms>` — Reconnection interval (default 5000 milliseconds).
 - `--max-reconnect <n>` — Maximum reconnect attempts; -1 means unlimited (default -1).

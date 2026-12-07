@@ -58,6 +58,7 @@
     "@mearl/app-profiles": "workspace:*",
     "@mearl/browser-core": "workspace:*",
     "@mearl/client": "workspace:*",
+    "@mearl/cloud-types": "workspace:*",
     "@mearl/daemon-core": "workspace:*",
     "@mearl/provider": "workspace:*",
     "@mearl/setup": "workspace:*",

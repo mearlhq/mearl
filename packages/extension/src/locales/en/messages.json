@@ -1838,6 +1838,9 @@
   "cloudConnectorConnectSuccess": {
     "message": "Cloud connector connected"
   },
+  "cloudConnectorConnectedWithoutAutostart": {
+    "message": "Cloud connector connected. Autostart is unavailable here. You may need to reconnect after a restart."
+  },
   "cloudConnectorConnectFailed": {
     "message": "Failed to connect cloud connector: $1"
   },

@@ -150,8 +150,14 @@ export interface CloudConnectorInfo {
 }
 export interface CloudConnectorActionMap {
   start_cloud_connector: {
-    request: { serverUrl: string };
-    response: { success: boolean; error?: string; name?: string; pid?: number };
+    request: { serverUrl: string; autostart?: boolean };
+    response: {
+      success: boolean;
+      error?: string;
+      name?: string;
+      pid?: number;
+      autostartEnabled?: boolean;
+    };
   };
   stop_cloud_connector: {
     request: { serverUrl: string };
@@ -350,6 +356,6 @@ export function getExtensionServiceTimeout(
     ].includes(action)
   )
     return 70000;
-  if (action === 'start_cloud_connector') return 65000;
+  if (action === 'start_cloud_connector') return 280_000;
   return 15000;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { parseConnectorLaunchUrl } from '@mearl/cloud-types';
 import { requestExtensionService } from '../../../shared/extensionServiceRequest';
 
 export interface CloudConnectorState {
@@ -108,14 +109,18 @@ export const useCloudConnectorStatus = (enabled = true) => {
   }, [enabled]);
 
   const startConnector = async (
-    serverUrl: string,
-  ): Promise<{ success: boolean; error?: string }> => {
+    input: string,
+  ): Promise<{ success: boolean; error?: string; autostartUnavailable?: boolean }> => {
     if (!enabled) return { success: false, error: 'Agent service is disabled' };
     const generation = beginRequest();
     loadingRequestRef.current = generation;
     setLoading(true);
     try {
-      const result = await requestExtensionService('start_cloud_connector', { serverUrl });
+      const { serverUrl, autostart } = parseConnectorLaunchUrl(input);
+      const result = await requestExtensionService('start_cloud_connector', {
+        serverUrl,
+        ...(autostart ? { autostart: true } : {}),
+      });
 
       if (result?.success) {
         if (canApplyRequest(generation)) {
@@ -126,7 +131,10 @@ export const useCloudConnectorStatus = (enabled = true) => {
             pid: result.pid || null,
           });
         }
-        return { success: true };
+        return {
+          success: true,
+          ...(autostart && result.autostartEnabled !== true ? { autostartUnavailable: true } : {}),
+        };
       }
 
       return {

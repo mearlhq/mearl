@@ -254,6 +254,9 @@ importers:
       '@mearl/browser-core':
         specifier: workspace:*
         version: link:../browser-core
+      '@mearl/cloud-types':
+        specifier: workspace:*
+        version: link:../cloud/cloud-types
       '@mearl/preset':
         specifier: workspace:*
         version: link:../preset
@@ -387,6 +390,9 @@ importers:
       '@mearl/client':
         specifier: workspace:*
         version: link:../client
+      '@mearl/cloud-types':
+        specifier: workspace:*
+        version: link:../cloud/cloud-types
       '@mearl/daemon-core':
         specifier: workspace:*
         version: link:../daemon-core

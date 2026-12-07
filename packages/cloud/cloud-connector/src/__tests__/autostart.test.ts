@@ -106,9 +106,55 @@ afterEach(() => {
 });
 
 describe('connector autostart', () => {
+  it.each(['darwin', 'win32'])(
+    'reports unavailable autostart on %s without probing systemd',
+    platform => {
+      Object.defineProperty(process, 'platform', { ...originalPlatform, value: platform });
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      expect(startAutostart(URL, [], '3.4.8')).toBe(false);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('without reboot recovery'));
+      expect(fixture.spawn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('returns promptly when the Linux user manager is unavailable', () => {
+    fixture.spawn.mockReturnValue(result(1));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(startAutostart(URL, [], '3.4.8')).toBe(false);
+    expect(fixture.spawn).toHaveBeenCalledExactlyOnceWith(
+      'systemctl',
+      ['--user', 'show', '--property=Version', '--value'],
+      { stdio: 'ignore', timeout: 3000 },
+    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('user manager is unavailable'));
+    expect(hasAutostart(URL)).toBe(false);
+  });
+
+  it('keeps the saved endpoint authoritative when the user manager is unavailable', () => {
+    systemdFixture();
+    expect(startAutostart(URL, [], '3.4.8')).toBe(true);
+    fixture.spawn.mockReturnValue(result(1));
+    expect(() => startAutostart(URL.replace('private-fixture', 'rotated'), [], '3.4.8')).toThrow(
+      'Stop the existing autostart connection',
+    );
+    expect(() => startAutostart(URL, [], '3.4.8')).toThrow(
+      'user manager is unavailable for the existing autostart connection',
+    );
+    expect(hasAutostart(URL)).toBe(true);
+  });
+
+  it('allows a normal background connection when Native Host is missing', () => {
+    systemdFixture();
+    fixture.executable.mockReturnValue(undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(startAutostart(URL, [], '3.4.8')).toBe(false);
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Install Mearl Native Host'));
+    expect(hasAutostart(URL)).toBe(false);
+  });
+
   it('installs a durable runtime, keeps the URL out of service arguments, and enables only after connection', async () => {
     systemdFixture();
-    startAutostart(URL, ['--name', 'Worker $test%h "one"'], '3.4.6');
+    expect(startAutostart(URL, ['--name', 'Worker $test%h "one"'], '3.4.6')).toBe(true);
     const unitName = readdirSync(unitRoot())[0];
     const unit = readFileSync(join(unitRoot(), unitName), 'utf8');
     const config = join(

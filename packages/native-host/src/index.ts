@@ -1100,7 +1100,7 @@ async function handleExtensionControlMessage(
       sendToExtension({ id, success: false, error: 'serverUrl is required' });
       return;
     }
-    const result = await startCloudConnector(serverUrl);
+    const result = await startCloudConnector(serverUrl, data?.autostart === true);
     sendToExtension({ id, success: result.success, data: result, error: result.error });
     return;
   }
@@ -1419,7 +1419,7 @@ async function dispatchHostRequest(
   if (action === 'start_cloud_connector') {
     if (!data.serverUrl || typeof data.serverUrl !== 'string')
       throw new Error('serverUrl is required');
-    const result = await startCloudConnector(data.serverUrl);
+    const result = await startCloudConnector(data.serverUrl, data.autostart === true);
     if (!result.success) throw new Error(result.error ?? 'Cloud connector failed to start');
     return { data: result };
   }

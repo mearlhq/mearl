@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { spawn, spawnSync } from 'node:child_process';
 import { afterEach, expect, it, vi } from 'vitest';
 import { OFFICIAL_NPM_REGISTRY } from '@mearl/setup/npm-registry';
+import { CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX } from '@mearl/cloud-types';
 import {
   isAlive,
   isDaemonRecordAlive,
@@ -53,7 +54,7 @@ it('stops the current supervised connector after the adopted process is replaced
   vi.mocked(readRecord).mockReturnValue(replacement);
   vi.mocked(readLiveRecords).mockReturnValue([replacement]);
 
-  expect(stopCloudConnector(serverUrl)).toEqual({ success: true });
+  expect(stopCloudConnector(serverUrl + '#autostart')).toEqual({ success: true });
   expect(kill).toHaveBeenCalledExactlyOnceWith(replacement.pid);
 });
 
@@ -113,3 +114,53 @@ it('uses the same official registry for global install and its npx fallback', as
   expect(process.env.npm_config_registry).toBe('https://mirror.example/');
   expect(vi.mocked(spawn).mock.calls[0][2]?.env).not.toHaveProperty('npm_config_package');
 });
+
+it.each([true, false])(
+  'runs autostart and adopts the surviving connector (fallback=%s)',
+  async fallback => {
+    const serverUrl = 'wss://cloud.example/ws?token=fixture';
+    const record = { serverUrl, pid: 43114 };
+    vi.mocked(isDaemonRecordAlive).mockReturnValue(true);
+    vi.mocked(readRecord).mockReturnValue(record);
+    vi.mocked(readLiveRecords).mockReturnValue([record]);
+    vi.mocked(spawnSync).mockReturnValue({ status: 1, stdout: '', stderr: '' } as ReturnType<
+      typeof spawnSync
+    >);
+    const child = Object.assign(new EventEmitter(), {
+      pid: 43113,
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      kill: vi.fn(),
+      unref: vi.fn(),
+    });
+    vi.mocked(spawn).mockReturnValue(child as unknown as ReturnType<typeof spawn>);
+    initCloudConnector({
+      log: vi.fn(),
+      isDaemonMode: true,
+      sendToExtension: vi.fn(),
+      version: '3.4.8-beta.1',
+    });
+
+    const result = fallback
+      ? startCloudConnector(serverUrl, true)
+      : startCloudConnector(serverUrl + '#autostart');
+    expect(spawn).toHaveBeenCalledWith(
+      expect.any(String),
+      ['@mearl/cloud-connector@3.4.8-beta.1', 'start', '--autostart', serverUrl, '--fail-fast'],
+      expect.anything(),
+    );
+    if (fallback) {
+      child.stderr.emit('data', Buffer.from(CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX.slice(0, 20)));
+      child.stderr.emit(
+        'data',
+        Buffer.from(CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX.slice(20) + 'Unavailable here.\n'),
+      );
+    }
+    child.emit('close', 0, null);
+    await expect(result).resolves.toEqual({
+      success: true,
+      pid: record.pid,
+      autostartEnabled: !fallback,
+    });
+  },
+);

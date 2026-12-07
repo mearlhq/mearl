@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { Command, CommanderError, InvalidArgumentError } from 'commander';
-import { stopAllConnectorAutostart, stopConnectorAutostart } from '@mearl/daemon-core';
+import { resolve } from 'node:path';
+import { Command, CommanderError, InvalidArgumentError, Option } from 'commander';
+import { hashKey, stopAllConnectorAutostart, stopConnectorAutostart } from '@mearl/daemon-core';
+import { parseConnectorLaunchUrl } from '@mearl/cloud-types';
 import type { CloudConnectorOptions } from './index.js';
 import { isConnectorEndpoint, isWebSocketEndpoint, parseConnectorEndpoint } from './endpoint.js';
 import { autostartLogs, hasAutostart, restartAutostart, startAutostart } from './autostart.js';
@@ -39,6 +41,7 @@ interface ConnectorCliOptions {
   all?: boolean;
   autostart?: boolean;
   connectorId?: string;
+  expectedServerUrlKey?: string;
   failFast?: boolean;
   foreground?: boolean;
   heartbeat?: number;
@@ -58,6 +61,7 @@ export interface ParsedCloudConnectorArgs {
   help: boolean;
   options?: CloudConnectorOptions;
   serverUrl?: string;
+  serverUrlFile?: string;
   stopAll: boolean;
   stopPid?: number;
   version: boolean;
@@ -83,7 +87,7 @@ Commands:
 Options:
   --foreground, -f           Run directly instead of daemonizing
   --server-url-file <path>   Read a WebSocket URL from a file
-  --autostart               Start now and on boot through a Linux systemd user service
+  --autostart               Request reboot recovery through a Linux systemd user service
   --heartbeat <seconds>      Heartbeat interval (default: 30)
   --reconnect <ms>           Reconnect interval in ms (default: 5000)
   --max-reconnect <n>        Max reconnect attempts, -1 for unlimited
@@ -118,7 +122,7 @@ function parseConnectorPid(value: string): number | undefined {
 function assertAllowedOptions(program: Command, command: Subcommand | null): void {
   const allowed =
     command === null
-      ? new Set([...CONNECTION_OPTION_NAMES, 'serverUrlFile'])
+      ? new Set([...CONNECTION_OPTION_NAMES, 'serverUrlFile', 'expectedServerUrlKey'])
       : command === 'start'
         ? new Set([...CONNECTION_OPTION_NAMES, 'autostart', 'serverUrlFile'])
         : command === 'restart'
@@ -193,6 +197,7 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
     .option('--connector-id <id>')
     .option('--name <name>')
     .option('--server-url-file <path>')
+    .addOption(new Option('--expected-server-url-key <key>').hideHelp())
     .option('--autostart')
     .option('--fail-fast')
     .option('--all')
@@ -222,23 +227,39 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
 
   const first = program.processedArgs[0] as string | undefined;
   const second = program.processedArgs[1] as string | undefined;
-  const bareEndpoint = first !== undefined && isConnectorEndpoint(first);
+  const firstUrl = first === undefined ? undefined : parseConnectorLaunchUrl(first);
+  const bareEndpoint = firstUrl !== undefined && isConnectorEndpoint(firstUrl.serverUrl);
   if (first && !bareEndpoint && !(SUBCOMMANDS as readonly string[]).includes(first)) {
     throw new Error(`Unknown command: ${first}`);
   }
-  const command = bareEndpoint || first === undefined ? null : (first as Subcommand);
+  const command = bareEndpoint
+    ? firstUrl.autostart
+      ? 'start'
+      : null
+    : first === undefined
+      ? null
+      : (first as Subcommand);
   const target = bareEndpoint ? first : second;
   assertAllowedOptions(program, command);
   if (cliOptions.serverUrlFile !== undefined && target !== undefined) {
     throw new Error('--server-url-file cannot be combined with a positional server-url');
   }
   const stopPid = command === 'stop' && target ? parseConnectorPid(target) : undefined;
+  const launchUrl = target === undefined ? undefined : parseConnectorLaunchUrl(target);
   const serverUrl =
     cliOptions.serverUrlFile !== undefined
       ? readWebSocketUrlFile(cliOptions.serverUrlFile)
-      : target && isConnectorEndpoint(target)
-        ? target
+      : launchUrl && isConnectorEndpoint(launchUrl.serverUrl)
+        ? launchUrl.serverUrl
         : undefined;
+  if (
+    cliOptions.expectedServerUrlKey !== undefined &&
+    (!cliOptions.serverUrlFile ||
+      !serverUrl ||
+      hashKey(serverUrl) !== cliOptions.expectedServerUrlKey)
+  ) {
+    throw new Error('The WebSocket URL file changed before the connector started.');
+  }
   if (target !== undefined && !serverUrl && stopPid === undefined) {
     throw new Error(
       command === 'stop'
@@ -261,10 +282,9 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
   const autostart =
     cliOptions.autostart ||
     (command === 'start' &&
-      !foreground &&
       endpoint &&
       isWebSocketEndpoint(endpoint) &&
-      process.env.MEARL_CONNECTOR_AUTOSTART === '1');
+      (launchUrl?.autostart || (!foreground && process.env.MEARL_CONNECTOR_AUTOSTART === '1')));
   if (autostart && foreground) throw new Error('--autostart cannot run in the foreground');
   if (command === 'start' && cliOptions.serverUrlFile && !autostart) {
     throw new Error('start --server-url-file requires --autostart');
@@ -276,6 +296,7 @@ export function parseCloudConnectorArgs(argv: string[]): ParsedCloudConnectorArg
     foreground,
     help: false,
     ...(serverUrl ? { serverUrl } : {}),
+    ...(cliOptions.serverUrlFile ? { serverUrlFile: resolve(cliOptions.serverUrlFile) } : {}),
     ...(foreground && serverUrl ? { options: connectorOptions(serverUrl, cliOptions) } : {}),
     stopAll: command === 'stop' && cliOptions.all === true,
     ...(stopPid === undefined ? {} : { stopPid }),
@@ -314,11 +335,13 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
   }
   switch (parsed.command) {
     case 'start':
-      if (parsed.autostart || hasAutostart(parsed.serverUrl!)) {
-        startAutostart(parsed.serverUrl!, parsed.daemonArgs, CLOUD_CONNECTOR_VERSION);
-      } else {
-        await startDaemon(parsed.serverUrl!, parsed.daemonArgs);
+      if (
+        (parsed.autostart || hasAutostart(parsed.serverUrl!)) &&
+        startAutostart(parsed.serverUrl!, parsed.daemonArgs, CLOUD_CONNECTOR_VERSION)
+      ) {
+        break;
       }
+      await startDaemon(parsed.serverUrl!, parsed.daemonArgs, parsed.serverUrlFile);
       break;
     case 'stop':
       if (parsed.stopAll) {
@@ -344,7 +367,7 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
         );
       }
       if (!(await restartAutostart(parsed.serverUrl!))) {
-        await restartDaemon(parsed.serverUrl!, parsed.daemonArgs);
+        await restartDaemon(parsed.serverUrl!, parsed.daemonArgs, parsed.serverUrlFile);
       }
       break;
     case 'status':
@@ -357,5 +380,5 @@ export async function main(argv: string[] = process.argv.slice(2)): Promise<numb
       if (!autostartLogs(parsed.serverUrl!)) printLogs(parsed.serverUrl!);
       break;
   }
-  return 0;
+  return Number(process.exitCode ?? 0);
 }

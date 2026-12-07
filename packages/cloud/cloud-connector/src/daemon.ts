@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import {
   claimLiveRecord,
   createDaemon,
+  hashKey,
   isDaemonRecordAlive,
   linuxDaemonOwner,
   readLiveRecords,
@@ -110,14 +111,16 @@ export function formatConnectorStatus(record: ConnectorRecord, now = Date.now())
   return lines;
 }
 
-function daemonFor(serverUrl: string, foregroundArgs: string[] = []) {
+function daemonFor(serverUrl: string, foregroundArgs: string[] = [], serverUrlFile?: string) {
+  const endpointArgs = serverUrlFile
+    ? ['--server-url-file', serverUrlFile, '--expected-server-url-key', hashKey(serverUrl)]
+    : [serverUrl];
   return createDaemon({
     name: 'CloudConnector',
     scriptPath: SCRIPT_PATH,
     configFile: configFileFor(serverUrl),
     logFile: logFileFor(serverUrl),
-    // The foreground child is launched as `cli.js --foreground <serverUrl> [opts]`.
-    foregroundArgs: [serverUrl, ...foregroundArgs],
+    foregroundArgs: [...endpointArgs, ...foregroundArgs],
     readyTimeoutMs: CONNECT_TIMEOUT_MS,
     startingRecord: (pid, startedAt) => ({
       pid,
@@ -131,8 +134,12 @@ function daemonFor(serverUrl: string, foregroundArgs: string[] = []) {
 }
 
 /** Start a background connector for a serverUrl (idempotent — reuses a live one). */
-export function startDaemon(serverUrl: string, passthroughArgs: string[]): Promise<void> {
-  return daemonFor(serverUrl, passthroughArgs).start();
+export function startDaemon(
+  serverUrl: string,
+  passthroughArgs: string[],
+  serverUrlFile?: string,
+): Promise<void> {
+  return daemonFor(serverUrl, passthroughArgs, serverUrlFile).start();
 }
 
 /** Stop the background connector for a serverUrl. */
@@ -155,8 +162,12 @@ export function findRunningConnector(pid: number): ConnectorRecord | undefined {
 }
 
 /** Restart the background connector for a serverUrl. */
-export function restartDaemon(serverUrl: string, passthroughArgs: string[]): Promise<void> {
-  return daemonFor(serverUrl, passthroughArgs).restart();
+export function restartDaemon(
+  serverUrl: string,
+  passthroughArgs: string[],
+  serverUrlFile?: string,
+): Promise<void> {
+  return daemonFor(serverUrl, passthroughArgs, serverUrlFile).restart();
 }
 
 /** Show status for one connector, or list all running connectors when no url is given. */

@@ -65,6 +65,23 @@ export const DEFAULT_HEARTBEAT_INTERVAL = 30;
 export const DEFAULT_CONNECT_TIMEOUT = 30;
 export const DEFAULT_HEARTBEAT_TIMEOUT = 90;
 
+export const CONNECTOR_AUTOSTART_FRAGMENT = '#autostart';
+export const CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX = '[CloudConnector] Autostart unavailable: ';
+
+/** Remove the local launch option without changing the WebSocket address or token. */
+export function parseConnectorLaunchUrl(value: string): { serverUrl: string; autostart: boolean } {
+  const serverUrl = value.trim();
+  const fragmentIndex = serverUrl.indexOf('#');
+  if (
+    /^wss?:\/\//i.test(serverUrl) &&
+    fragmentIndex !== -1 &&
+    serverUrl.slice(fragmentIndex) === CONNECTOR_AUTOSTART_FRAGMENT
+  ) {
+    return { serverUrl: serverUrl.slice(0, fragmentIndex), autostart: true };
+  }
+  return { serverUrl, autostart: false };
+}
+
 /** Resolve connector targets with one precedence order shared by routing and diagnostics. */
 export function resolveCloudConnectorSelector<
   T extends Pick<ConnectorHelloMessage, 'connectorId' | 'name'>,

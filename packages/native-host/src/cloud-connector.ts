@@ -32,6 +32,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import {
+  CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX,
+  parseConnectorLaunchUrl,
+} from '@mearl/cloud-types';
 import { packageRegistryEnvironment } from '@mearl/setup/npm-registry';
 import {
   isAlive,
@@ -44,6 +48,7 @@ import {
   removeInactiveRecord,
   removeRecordIfPid,
   readLiveRecords,
+  resolveSpawnCommand,
   type DaemonRecord,
 } from '@mearl/daemon-core';
 
@@ -286,9 +291,14 @@ function findBin(bin: string, env: NodeJS.ProcessEnv): string | null {
 
 function getBinVersion(binPath: string): string | null {
   try {
-    const result = spawnSync(process.execPath, [binPath, '--version'], {
+    const invocation =
+      process.platform === 'win32'
+        ? resolveSpawnCommand(binPath, ['--version'])
+        : { command: process.execPath, args: [binPath, '--version'] };
+    const result = spawnSync(invocation.command, invocation.args, {
       encoding: 'utf-8',
       timeout: 5000,
+      windowsVerbatimArguments: invocation.windowsVerbatimArguments,
     });
     return result.status === 0 ? result.stdout.trim() : null;
   } catch {
@@ -340,10 +350,17 @@ function resolveCloudConnectorCommand(): ResolvedCommand {
   const installEnv = packageRegistryEnvironment('@mearl/cloud-connector', enrichedEnv);
 
   logFn(`Installing ${targetPackage} globally via ${npmCommand}...`);
-  const install = spawnSync(npmCommand, ['install', '-g', targetPackage, '--prefer-offline'], {
+  const installation = resolveSpawnCommand(npmCommand, [
+    'install',
+    '-g',
+    targetPackage,
+    '--prefer-offline',
+  ]);
+  const install = spawnSync(installation.command, installation.args, {
     encoding: 'utf-8',
     env: installEnv,
     timeout: 30_000,
+    windowsVerbatimArguments: installation.windowsVerbatimArguments,
   });
 
   if (install.status === 0) {
@@ -370,19 +387,29 @@ function resolveCloudConnectorCommand(): ResolvedCommand {
 
 // ─── Public API ───────────────────────────────────────────────────────────────
 
-export function startCloudConnector(serverUrl: string): Promise<{
+export function startCloudConnector(
+  input: string,
+  requestAutostart = false,
+): Promise<{
   success: boolean;
+  autostartEnabled?: boolean;
   pid?: number;
   connectorId?: string;
   name?: string;
   reused?: boolean;
   error?: string;
 }> {
+  const launchUrl = parseConnectorLaunchUrl(input);
+  const { serverUrl } = launchUrl;
+  const autostart = requestAutostart || launchUrl.autostart;
+  if (/[\x00-\x1f\x7f]/.test(serverUrl)) {
+    return Promise.resolve({ success: false, error: 'Invalid characters in cloud connector URL' });
+  }
   return new Promise(resolve => {
     // Idempotent: reuse a healthy connector left behind by a previous native-host,
     // this one, or the daemon CLI instead of spawning a duplicate.
     const existingPid = findLiveConnector(serverUrl);
-    if (existingPid) {
+    if (existingPid && !autostart) {
       logFn(`Reusing existing cloud connector for ${serverUrl} (pid=${existingPid})`);
       const entry = registerConnector(serverUrl, existingPid);
       resolve({
@@ -397,79 +424,94 @@ export function startCloudConnector(serverUrl: string): Promise<{
 
     const connectorCommand = resolveCloudConnectorCommand();
     logFn(`Starting cloud connector via ${connectorCommand.displayName}`);
-    const child = spawn(
-      connectorCommand.command,
-      [...connectorCommand.argsPrefix, serverUrl, '--fail-fast'],
-      {
-        detached: true,
-        env: connectorCommand.env,
-        stdio: ['ignore', 'pipe', 'pipe'],
-        windowsHide: true,
-      },
-    );
+    const launchArgs = autostart ? ['start', '--autostart', serverUrl] : [serverUrl];
+    const invocation = resolveSpawnCommand(connectorCommand.command, [
+      ...connectorCommand.argsPrefix,
+      ...launchArgs,
+      '--fail-fast',
+    ]);
+    const child = spawn(invocation.command, invocation.args, {
+      detached: true,
+      env: connectorCommand.env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      windowsHide: true,
+      windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+    });
 
     let settled = false;
     let outputBuffer = '';
-    const startupTimer = setTimeout(() => {
-      finish(false, { error: 'Cloud connector startup timeout' });
-      child.kill();
-    }, 60_000);
+    let stderrBuffer = '';
+    let autostartUnavailable = false;
+    const startupTimer = setTimeout(
+      () => {
+        finish(undefined, 'Cloud connector startup timeout');
+        child.kill();
+      },
+      autostart ? 245_000 : 60_000,
+    );
 
-    const finish = (ok: boolean, result: { error?: string } = {}) => {
+    const finish = (pid?: number, error?: string) => {
       if (settled) return;
       settled = true;
       clearTimeout(startupTimer);
-      if (ok && child.pid) {
-        const entry = registerConnector(serverUrl, child.pid, child);
+      if (pid) {
+        const entry = registerConnector(
+          serverUrl,
+          pid,
+          pid === child.pid && !autostart ? child : undefined,
+        );
         resolve({
           success: true,
-          pid: child.pid,
+          pid,
+          ...(autostart ? { autostartEnabled: !autostartUnavailable } : {}),
           ...(entry.connectorId ? { connectorId: entry.connectorId } : {}),
           ...(entry.name ? { name: entry.name } : {}),
         });
       } else {
-        resolve({ success: false, error: result.error || 'Failed to spawn cloud connector' });
+        resolve({ success: false, error: error || 'Failed to spawn cloud connector' });
       }
     };
 
     child.once('error', (error: Error) => {
       logFn(`Failed to spawn cloud connector: ${error.message}`);
-      finish(false, { error: error.message });
+      finish(undefined, error.message);
     });
 
     const handleOutput = (chunk: Buffer) => {
       const text = chunk.toString();
       outputBuffer = (outputBuffer + text).slice(-2000);
       logFn(`[CloudConnector] ${text.trim()}`);
-      if (text.includes('[CloudConnector] Connected to')) {
-        finish(true);
+      if (!autostart && outputBuffer.includes('[CloudConnector] Connected to')) {
+        finish(findLiveConnector(serverUrl) ?? child.pid);
       }
     };
 
     child.stdout?.on('data', handleOutput);
-    child.stderr?.on('data', handleOutput);
-
-    child.once('spawn', () => {
-      child.once('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-        if (child.pid) clearConnector(serverUrl, { pid: child.pid, child });
-        logFn(
-          `Cloud connector exited for ${serverUrl}: code=${code ?? 'null'} signal=${signal ?? 'null'}`,
-        );
-        if (!settled) {
-          finish(false, {
-            error:
-              outputBuffer.trim() ||
-              `Cloud connector exited before connected: code=${code ?? 'null'} signal=${signal ?? 'null'}`,
-          });
-        }
-      });
-      // Detach from the parent's lifecycle so the connector survives broker restarts.
-      child.unref();
+    child.stderr?.on('data', (chunk: Buffer) => {
+      if (autostart && !autostartUnavailable) {
+        const stderr = stderrBuffer + chunk.toString();
+        autostartUnavailable = stderr.includes(CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX);
+        stderrBuffer = stderr.slice(-CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX.length);
+      }
+      handleOutput(chunk);
     });
+
+    child.once('close', (code: number | null, signal: NodeJS.Signals | null) => {
+      if (!autostart && child.pid) clearConnector(serverUrl, { pid: child.pid, child });
+      const pid = autostart && code === 0 ? findLiveConnector(serverUrl) : null;
+      finish(
+        pid ?? undefined,
+        outputBuffer.trim() ||
+          `Cloud connector exited before connected: code=${code ?? 'null'} signal=${signal ?? 'null'}`,
+      );
+    });
+    // The connector must survive broker restarts.
+    child.once('spawn', () => child.unref());
   });
 }
 
-export function stopCloudConnector(serverUrl: string): { success: boolean; error?: string } {
+export function stopCloudConnector(input: string): { success: boolean; error?: string } {
+  const { serverUrl } = parseConnectorLaunchUrl(input);
   try {
     if (stopConnectorAutostart(serverUrl)) {
       processes.delete(serverUrl);

@@ -4,6 +4,30 @@ import { extractCloudConnectorUrl } from '../cloudConnectorInput';
 describe('extractCloudConnectorUrl', () => {
   it.each([
     [
+      'npx @mearl/cloud-connector@3.4.8-beta.1 start --autostart "wss://cloud.example.com/ws?token=test"',
+      'wss://cloud.example.com/ws?token=test#autostart',
+    ],
+    [
+      'npx @mearl/cloud-connector@3.4.8 start "wss://cloud.example.com/ws?token=test" --autostart',
+      'wss://cloud.example.com/ws?token=test#autostart',
+    ],
+    [
+      String.raw`npx @mearl/cloud-connector start --autostart 'wss://cloud.example.com/$path/it'\''s/ws?token=test'`,
+      "wss://cloud.example.com/$path/it's/ws?token=test#autostart",
+    ],
+    [
+      '"wss://cloud.example.com/ws?token=test#autostart"',
+      'wss://cloud.example.com/ws?token=test#autostart',
+    ],
+    [
+      "wss://cloud.example.com/it's/ws?token=test#autostart",
+      "wss://cloud.example.com/it's/ws?token=test#autostart",
+    ],
+    [
+      'npx @mearl/cloud-connector start "wss://cloud.example.com/ws?token=--autostart"',
+      'wss://cloud.example.com/ws?token=--autostart',
+    ],
+    [
       'npx --@mearl:registry=https://registry.npmjs.org @mearl/cloud-connector start "wss://cloud.example.com/ws?token=test"',
       'wss://cloud.example.com/ws?token=test',
     ],

@@ -2,7 +2,10 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { parseCloudConnectorArgs } from '../cli.js';
+import { hashKey } from '@mearl/daemon-core';
+import { main, parseCloudConnectorArgs } from '../cli.js';
+import * as autostart from '../autostart.js';
+import * as daemon from '../daemon.js';
 
 describe('parseCloudConnectorArgs', () => {
   it('parses a bare endpoint as a foreground connector', () => {
@@ -21,6 +24,29 @@ describe('parseCloudConnectorArgs', () => {
         serverUrl: 'wss://cloud.example.com/ws?token=test',
       },
     });
+  });
+
+  it.each([{ args: [] }, { args: ['start'] }])(
+    'honors a WebSocket autostart fragment (%j)',
+    ({ args }) => {
+      const serverUrl = 'wss://cloud.example.com/ws?token=test%23value';
+      expect(parseCloudConnectorArgs([...args, serverUrl + '#autostart'])).toMatchObject({
+        command: 'start',
+        autostart: true,
+        foreground: false,
+        serverUrl,
+      });
+      expect(parseCloudConnectorArgs(['stop', serverUrl + '#autostart'])).toMatchObject({
+        command: 'stop',
+        serverUrl,
+      });
+    },
+  );
+
+  it('rejects fragments outside the WebSocket autostart contract', () => {
+    for (const target of ['ws://localhost/ws#other', 'qoder://pair/code#autostart']) {
+      expect(() => parseCloudConnectorArgs(['start', target])).toThrow('valid connector URL');
+    }
   });
 
   it('parses a background start and canonicalizes daemon options', () => {
@@ -69,6 +95,21 @@ describe('parseCloudConnectorArgs', () => {
         foreground: true,
         options: { serverUrl: url, connectorName: 'worker-a' },
       });
+    } finally {
+      rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  it('does not start a detached child with a URL changed since the parent read the file', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-connector-cli-'));
+    const file = join(directory, 'connector.url');
+    const url = 'wss://cloud.example.com/ws?token=current';
+    const args = ['--server-url-file', file, '--expected-server-url-key', hashKey(url)];
+    try {
+      writeFileSync(file, url, { mode: 0o600 });
+      expect(parseCloudConnectorArgs(args)).toMatchObject({ foreground: true, serverUrl: url });
+      writeFileSync(file, 'wss://cloud.example.com/ws?token=rotated', { mode: 0o600 });
+      expect(() => parseCloudConnectorArgs(args)).toThrow('The WebSocket URL file changed');
     } finally {
       rmSync(directory, { recursive: true, force: true });
     }
@@ -179,5 +220,42 @@ describe('parseCloudConnectorArgs', () => {
   it('parses help and version without requiring an endpoint', () => {
     expect(parseCloudConnectorArgs(['--help'])).toMatchObject({ help: true });
     expect(parseCloudConnectorArgs(['--version'])).toMatchObject({ version: true });
+  });
+});
+
+describe('cloud connector start', () => {
+  it('reports failure when the ordinary daemon cannot connect after fallback', async () => {
+    const exitCode = process.exitCode;
+    const enroll = vi.spyOn(autostart, 'startAutostart').mockReturnValue(false);
+    const start = vi.spyOn(daemon, 'startDaemon').mockImplementation(async () => {
+      process.exitCode = 1;
+    });
+    try {
+      await expect(main(['start', '--autostart', 'wss://cloud.example/ws'])).resolves.toBe(1);
+    } finally {
+      process.exitCode = exitCode;
+      start.mockRestore();
+      enroll.mockRestore();
+    }
+  });
+
+  it('uses the original private URL file when autostart is unavailable', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-connector-cli-'));
+    const file = join(directory, 'connector.url');
+    const url = 'wss://cloud.example.test/ws?token=private-fixture';
+    const enroll = vi.spyOn(autostart, 'startAutostart').mockReturnValue(false);
+    const start = vi.spyOn(daemon, 'startDaemon').mockResolvedValue(undefined);
+    try {
+      writeFileSync(file, url, { mode: 0o600 });
+      await expect(
+        main(['start', '--autostart', '--server-url-file', file, '--name', 'worker-a']),
+      ).resolves.toBe(0);
+      expect(enroll).toHaveBeenCalledOnce();
+      expect(start).toHaveBeenCalledExactlyOnceWith(url, ['--name', 'worker-a'], file);
+    } finally {
+      start.mockRestore();
+      enroll.mockRestore();
+      rmSync(directory, { recursive: true, force: true });
+    }
   });
 });

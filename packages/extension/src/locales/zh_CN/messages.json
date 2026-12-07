@@ -1831,6 +1831,9 @@
   "cloudConnectorConnectSuccess": {
     "message": "云端连接成功"
   },
+  "cloudConnectorConnectedWithoutAutostart": {
+    "message": "云端已连接。当前环境无法启用自启，重启后可能需要重新连接。"
+  },
   "cloudConnectorConnectFailed": {
     "message": "云端连接失败：$1"
   },

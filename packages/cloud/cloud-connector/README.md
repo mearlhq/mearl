@@ -16,7 +16,7 @@ pnpm add -g @mearl/cloud-connector
 
 连接器同时支持两种生命周期管理方式，二者通过同一份共享注册表互通（见[运行时文件](#运行时文件)），不会对同一个 `server-url` 重复建连：
 
-1. **被 native-host 托管** —— 在浏览器插件面板里点击连接时，native-host 会自动以**前台进程**方式拉起连接器并监听其状态。无需手动操作。
+1. **从浏览器扩展连接** —— 在扩展面板粘贴地址或连接命令，然后点击连接。带 `--autostart` 的命令会显示为末尾带 `#autostart` 的地址，并由 Native Host 申请自启。普通地址由 Native Host 直接启动。
 2. **自管理（守护进程）** —— 在终端用 `start` / `stop` 等子命令把连接器作为后台守护进程管理，拥有独立日志文件，便于在无插件面板的场景（如远程机器、排查问题）下使用。
 
 ## 使用
@@ -47,7 +47,8 @@ mearl-cloud-connector <command> [server-url|pid] [options]  # 管理后台守护
 
 - `--foreground` / `-f` —— 前台运行（不守护化）
 - `--server-url-file <path>` —— 从文件读取一行 `ws://` 或 `wss://` 地址。单独使用此选项会以前台方式启动。也可以和 `start --autostart`、`stop`、`restart`、`status` 或 `logs` 一起使用。
-- `--autostart` —— 与 `start` 一起使用，配置 Linux systemd 用户服务，让当前绑定在重启后自动恢复。
+- `--autostart` —— 与 `start` 一起使用，申请通过 Linux systemd 用户服务在重启后恢复连接。自启不可用时会提示原因，并继续在本次开机期间后台运行。
+- `#autostart` —— 可加在 WebSocket 地址末尾，例如 `wss://cloud.example.com/ws?token=xxx#autostart`。终端和扩展都接受这种写法，连接前会剥离标记。
 - `--heartbeat <seconds>` —— 心跳间隔（默认 30 秒）
 - `--reconnect <ms>` —— 重连间隔（默认 5000 毫秒）
 - `--max-reconnect <n>` —— 最大重连次数，-1 表示无限（默认 -1）

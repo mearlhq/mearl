@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX } from '@mearl/cloud-types';
 import {
   CONNECTOR_AUTOSTART_UNIT_MARKER,
   connectorAutostartDirectory,
@@ -23,6 +24,7 @@ import { isWebSocketEndpoint, parseConnectorEndpoint } from './endpoint.js';
 import { configFileFor } from './paths.js';
 
 const START_TIMEOUT_MS = 60_000;
+const USER_MANAGER_PROBE_TIMEOUT_MS = 3_000;
 const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
 
 function writePrivate(file: string, contents: string): void {
@@ -156,25 +158,46 @@ function waitForConnection(item: Enrollment, serverUrl: string, currentPid?: num
   );
 }
 
-export function startAutostart(serverUrl: string, args: string[], version: string): void {
+function autostartUnavailable(reason: string): false {
+  console.warn(`${CONNECTOR_AUTOSTART_UNAVAILABLE_PREFIX}${reason}`);
+  return false;
+}
+
+export function startAutostart(serverUrl: string, args: string[], version: string): boolean {
   const normalized = serverUrl.trim();
   const endpoint = parseConnectorEndpoint(normalized);
   const item = connectorAutostartFor(normalized);
   if (!item || !endpoint || !isWebSocketEndpoint(endpoint) || /\s/.test(normalized)) {
     throw new Error('Autostart requires a reusable ws:// or wss:// URL.');
   }
-  if (process.platform !== 'linux')
-    throw new Error('Autostart requires Linux with systemd user services.');
-  systemctl('show', '--property=Version', '--value');
+  if (process.platform !== 'linux') {
+    return autostartUnavailable(
+      'Linux systemd user services are required. Continuing in the background without reboot recovery.',
+    );
+  }
 
-  withRecordLock(item.endpointFile, () => {
+  return withRecordLock(item.endpointFile, () => {
     const previous = readOptional(item.endpointFile);
-    const previousUnit = installedConnectorUnit(item);
     if (previous !== undefined && previous.trim() !== normalized) {
       throw new Error(
         'Stop the existing autostart connection for this server before changing its URL.',
       );
     }
+    const manager = spawnSync('systemctl', ['--user', 'show', '--property=Version', '--value'], {
+      stdio: 'ignore',
+      timeout: USER_MANAGER_PROBE_TIMEOUT_MS,
+    });
+    if (manager.status !== 0) {
+      if (previous !== undefined) {
+        throw new Error(
+          'The systemd user manager is unavailable for the existing autostart connection.',
+        );
+      }
+      return autostartUnavailable(
+        'The systemd user manager is unavailable. Continuing in the background without reboot recovery.',
+      );
+    }
+    const previousUnit = installedConnectorUnit(item);
     if (previous === undefined && previousUnit !== undefined) {
       throw new Error(
         `The service file for ${item.name} already exists without a connector enrollment.`,
@@ -192,7 +215,7 @@ export function startAutostart(serverUrl: string, args: string[], version: strin
       }
       systemctl('enable', item.name);
       console.log(`[CloudConnector] Connected; autostart enabled (${item.name})`);
-      return;
+      return true;
     }
 
     const nativeHost =
@@ -200,8 +223,11 @@ export function startAutostart(serverUrl: string, args: string[], version: strin
       findExecutable('mearl-native-host', {
         extraDirectories: [join(homedir(), '.local', 'bin'), join(homedir(), '.npm-global', 'bin')],
       });
-    if (!nativeHost)
-      throw new Error('Install Mearl Native Host before enabling connector autostart.');
+    if (!nativeHost) {
+      return autostartUnavailable(
+        'Install Mearl Native Host to enable autostart. Continuing in the background without reboot recovery.',
+      );
+    }
     const unit = renderUnit(item, installRuntime(version), nativeHost, args);
     try {
       writePrivate(item.endpointFile, `${normalized}\n`);
@@ -232,6 +258,7 @@ export function startAutostart(serverUrl: string, args: string[], version: strin
     console.log(
       '[CloudConnector] Availability before login depends on the host starting its systemd user manager at boot.',
     );
+    return true;
   });
 }
 

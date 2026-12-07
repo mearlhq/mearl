@@ -1,4 +1,5 @@
 import { setupManagementCommand } from '@mearl/preset';
+import { parseConnectorLaunchUrl } from '@mearl/cloud-types';
 import { getExtensionVersion, setupCommand } from '../../../shared/extensionVersion';
 import { FC, useState, useEffect } from 'react';
 import { CheckCircle, ExternalLink, Link, Link2Off, Loader2 } from 'lucide-react';
@@ -125,13 +126,15 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
     }
   });
 
-  const [cloudServerUrl, setCloudServerUrl] = useState<string>('');
+  const [cloudServerUrl, setCloudServerUrl] = useState<string>();
   const {
     state: cloudState,
     loading: cloudLoading,
     startConnector,
     stopConnector,
   } = useCloudConnectorStatus(isOpen);
+  const savedEndpoint = parseConnectorLaunchUrl(cloudServerUrl ?? '').serverUrl;
+  const activeEndpoint = cloudState.connected ? cloudState.serverUrl : null;
 
   useEffect(() => {
     // 获取当前扩展 ID
@@ -141,28 +144,26 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
     } catch {}
 
     // 加载 cloud server 配置
-    getConfig().then(config => {
-      if (config.cloudServerUrl) {
-        setCloudServerUrl(config.cloudServerUrl);
-      }
-    });
+    getConfig()
+      .then(config => setCloudServerUrl(current => current ?? config.cloudServerUrl ?? ''))
+      .catch(() => setCloudServerUrl(current => current ?? ''));
   }, []);
 
   useEffect(() => {
-    if (!cloudState.connected || !cloudState.serverUrl || cloudState.serverUrl === cloudServerUrl) {
+    if (cloudServerUrl === undefined || !activeEndpoint || savedEndpoint === activeEndpoint) {
       return;
     }
 
-    setCloudServerUrl(cloudState.serverUrl);
-    updateConfig({ cloudServerUrl: cloudState.serverUrl }).catch(() => {});
-  }, [cloudState.connected, cloudState.serverUrl, cloudServerUrl]);
+    setCloudServerUrl(activeEndpoint);
+    updateConfig({ cloudServerUrl: activeEndpoint }).catch(() => {});
+  }, [activeEndpoint, cloudServerUrl, savedEndpoint]);
 
   useEffect(() => {
     // 持久化保存 WebSocket 地址（连接态由连接逻辑负责保存，初始空值不覆盖已存配置）
     if (cloudState.connected) {
       return;
     }
-    const trimmed = cloudServerUrl.trim();
+    const trimmed = cloudServerUrl?.trim();
     if (!trimmed) {
       return;
     }
@@ -189,11 +190,16 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
       } else {
         showToast(t('cloudConnectorDisconnectFailed', result.error || ''), 'error');
       }
-    } else if (cloudServerUrl.trim()) {
-      const result = await startConnector(cloudServerUrl.trim());
+    } else if (cloudServerUrl?.trim()) {
+      const launchUrl = cloudServerUrl.trim();
+      const result = await startConnector(launchUrl);
       if (result.success) {
-        await updateConfig({ cloudServerUrl: cloudServerUrl.trim() });
-        showToast(t('cloudConnectorConnectSuccess'), 'success');
+        await updateConfig({ cloudServerUrl: launchUrl });
+        if (result.autostartUnavailable) {
+          showToast(t('cloudConnectorConnectedWithoutAutostart'), 'info');
+        } else {
+          showToast(t('cloudConnectorConnectSuccess'), 'success');
+        }
       } else {
         showToast(t('cloudConnectorConnectFailed', result.error || ''), 'error');
       }
@@ -201,7 +207,7 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
   };
 
   const displayedCloudServerUrl =
-    cloudState.connected && cloudState.serverUrl ? cloudState.serverUrl : cloudServerUrl;
+    activeEndpoint && savedEndpoint !== activeEndpoint ? activeEndpoint : (cloudServerUrl ?? '');
   const cloudProcessLabel = [cloudState.name, cloudState.pid ? `PID: ${cloudState.pid}` : null]
     .filter(Boolean)
     .join(' · ');
