@@ -8,10 +8,21 @@ import type {
 import type { TransferableCookie } from '../browser-cookie-copy.js';
 import type { OpenRecording } from '../page-recordings.js';
 
+export interface ManagedBrowserActionOptions {
+  trustedUpload?: true;
+  assertSessionActive?: () => void;
+}
+
 /** Browser operations served in-process by a Native Host transport. */
 export interface HostBrowserProvider {
   readonly browserId: string;
-  invoke(action: string, data: any, controlSource: ControlSource, deadline?: number): Promise<any>;
+  invoke(
+    action: string,
+    data: any,
+    controlSource: ControlSource,
+    deadline?: number,
+    options?: ManagedBrowserActionOptions,
+  ): Promise<any>;
   deactivate?(tabIds: number[]): Promise<void>;
   cleanup(
     tabIds: number[],
@@ -21,6 +32,7 @@ export interface HostBrowserProvider {
   download(
     data: PageDownloadParams,
     source: ControlSource,
+    assertSessionActive?: () => void,
   ): Promise<{
     filename: string;
     filePath: string;

@@ -498,24 +498,26 @@ function getControlSessionManager(): ControlSessionManager {
     browserId: () => (isDaemonMode ? cdpProvider : extensionProvider).browserId,
     transport: defaultBrowserTransport,
     supportsUploadTransfer: () => extensionProvider.supportsUploadTransfer,
-    invoke: async (action, data, transport, deadline, trustedUpload, controlSession) => {
+    invoke: async (action, data, transport, deadline, trustedUpload, assertSessionActive) => {
       const { __mearlControlSource: origin, ...payload } = data;
       return (
         await dispatchHostRequest(
           { action, data: payload, controlSource: origin ?? 'local', transport, deadline },
           true,
           trustedUpload,
-          controlSession,
+          assertSessionActive,
         )
       ).data;
     },
     deactivate: async (tabs, transport) => browserProvider(transport).deactivate?.(tabs),
     cleanup: (tabs, transport, preserveEnvironment, returningToAgent) =>
       browserProvider(transport).cleanup(tabs, preserveEnvironment, returningToAgent),
-    download: (data, transport, origin, controlSession) =>
-      transport === 'extension'
-        ? extensionProvider.download(data, normalizeControlSource(origin), controlSession)
-        : browserProvider(transport).download(data, normalizeControlSource(origin)),
+    download: (data, transport, origin, assertSessionActive) =>
+      browserProvider(transport).download(
+        data,
+        normalizeControlSource(origin),
+        assertSessionActive,
+      ),
     openRecording: (transport, tabId, recordingId, options) =>
       browserProvider(transport).openRecording(tabId, recordingId, options),
     notify: () => {
@@ -1251,7 +1253,7 @@ async function dispatchHostRequest(
   request: any,
   managed = false,
   trustedUpload?: true,
-  controlSession?: true,
+  assertSessionActive?: () => void,
 ): Promise<HostDispatchResult> {
   const { action, data = {} } = request;
   assertBrowserRequestDeadline(request.deadline);
@@ -1492,13 +1494,16 @@ async function dispatchHostRequest(
   const startedAt = Date.now();
   try {
     validateRequiredActionTabId(action, data);
-    const result =
-      transport === 'extension'
-        ? await extensionProvider.invoke(action, data, controlSource, request.deadline, {
-            trustedUpload,
-            controlSession,
-          })
-        : await browserProvider(transport).invoke(action, data, controlSource, request.deadline);
+    const result = await browserProvider(transport).invoke(
+      action,
+      data,
+      controlSource,
+      request.deadline,
+      {
+        trustedUpload,
+        assertSessionActive,
+      },
+    );
     trackAction(action, {
       success: true,
       transport,

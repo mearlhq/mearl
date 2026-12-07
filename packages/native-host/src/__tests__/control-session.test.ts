@@ -917,50 +917,65 @@ describe('control sessions', () => {
 });
 
 describe('background page activity lifetime', () => {
-  it('passes extension session scope independently of payload and deactivates before handoff', async () => {
-    const deactivate = vi.fn(async () => {});
-    const cleanup = vi.fn(async () => {});
-    const invoke = vi.fn(async (action: string) =>
-      action === 'tab_open' ? { tabId: 71, opened: true } : {},
-    );
-    const manager = new ControlSessionManager({
-      browserId: () => 'background-browser',
-      transport: () => 'extension',
-      invoke,
-      deactivate,
-      cleanup,
-      download: vi.fn(),
-      notify: vi.fn(),
-    });
-    try {
-      const { session } = await manager.invoke('tab_open', { active: false }, 'new');
-      await manager.invoke('page_snapshot', { tabId: 71 }, session.sessionId);
-      await manager.invoke('page_click', { tabId: 71, selector: '#open' }, session.sessionId);
-      await manager.invoke('page_click', { tabId: 72, selector: '#open', controlSession: true });
-      expect(invoke).toHaveBeenCalledWith(
-        'page_click',
-        expect.objectContaining({ tabId: 71 }),
-        'extension',
-        undefined,
-        undefined,
-        true,
+  it.each(['extension', 'cdp'] as const)(
+    'passes %s session scope independently of payload and deactivates before handoff',
+    async transport => {
+      const deactivate = vi.fn(async () => {});
+      const cleanup = vi.fn(async () => {});
+      const invoke = vi.fn(
+        async (
+          action: string,
+          _data: unknown,
+          _transport: string,
+          _deadline?: number,
+          _trustedUpload?: true,
+          _assertSessionActive?: () => void,
+        ) => (action === 'tab_open' ? { tabId: 71, opened: true } : {}),
       );
-      expect(invoke).toHaveBeenCalledWith(
-        'page_click',
-        expect.objectContaining({ tabId: 72 }),
-        'extension',
-      );
-      expect(deactivate).not.toHaveBeenCalled();
-      await manager.manageSession({ operation: 'handoff' }, session.sessionId);
-      expect(deactivate).toHaveBeenCalledWith([71], 'extension');
-      await manager.manageSession({ operation: 'resume' }, session.sessionId);
-      expect(cleanup).toHaveBeenCalledWith([71], 'extension', true, true);
-      await manager.invoke('page_snapshot', { tabId: 71 }, session.sessionId);
-      expect(deactivate).toHaveBeenCalledTimes(1);
-    } finally {
-      await manager.artifacts.dispose();
-    }
-  });
+      const manager = new ControlSessionManager({
+        browserId: () => 'background-browser',
+        transport: () => transport,
+        invoke,
+        deactivate,
+        cleanup,
+        download: vi.fn(),
+        notify: vi.fn(),
+      });
+      try {
+        const { session } = await manager.invoke('tab_open', { active: false }, 'new');
+        await manager.invoke('page_snapshot', { tabId: 71 }, session.sessionId);
+        await manager.invoke('page_click', { tabId: 71, selector: '#open' }, session.sessionId);
+        await manager.invoke('page_click', { tabId: 72, selector: '#open', controlSession: true });
+        expect(invoke).toHaveBeenCalledWith(
+          'page_click',
+          expect.objectContaining({ tabId: 71 }),
+          transport,
+          undefined,
+          undefined,
+          expect.any(Function),
+        );
+        expect(invoke).toHaveBeenCalledWith(
+          'page_click',
+          expect.objectContaining({ tabId: 72 }),
+          transport,
+        );
+        const assertSessionActive = invoke.mock.calls.find(call => call[0] === 'page_click')?.[5];
+        expect(assertSessionActive).toBeTypeOf('function');
+        expect(assertSessionActive).not.toThrow();
+        expect(deactivate).not.toHaveBeenCalled();
+        await manager.manageSession({ operation: 'handoff' }, session.sessionId);
+        expect(assertSessionActive).toThrow('CONTROL_SESSION_PAUSED');
+        expect(deactivate).toHaveBeenCalledWith([71], transport);
+        await manager.manageSession({ operation: 'resume' }, session.sessionId);
+        expect(assertSessionActive).toThrow('CONTROL_SESSION_PAUSED');
+        expect(cleanup).toHaveBeenCalledWith([71], transport, true, true);
+        await manager.invoke('page_snapshot', { tabId: 71 }, session.sessionId);
+        expect(deactivate).toHaveBeenCalledTimes(1);
+      } finally {
+        await manager.artifacts.dispose();
+      }
+    },
+  );
 
   it.each(['tab_open', 'page_screenshot'])(
     'waits for %s tab activation before handing off',

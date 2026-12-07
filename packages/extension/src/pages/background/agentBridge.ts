@@ -111,6 +111,7 @@ import {
   normalizeControlSource,
   URL_PARAM_ACTIONS,
   DomainPermissionError,
+  needsPageInteractionFocus,
   PageActionPreconditionError,
   type DomainPermissionFailure,
   type ControlSource,
@@ -202,23 +203,6 @@ function actionTargetsTab(action: string, data?: { reload?: unknown }): boolean 
     return action === 'set_cookie' && data?.reload === true;
   }
   return action !== 'tab_close' && actionRequiresTabId(action);
-}
-
-function needsInteractionFocus(action: SingleExtensionBrowserAction, data: any): boolean {
-  switch (action) {
-    case 'page_click':
-      return data.clickMode !== 'dom';
-    case 'page_drag':
-      return data.dragMode !== 'dom';
-    case 'page_press':
-      return data.pressMode !== 'dom' && data.dialogId === undefined;
-    case 'page_type':
-    case 'page_hover':
-    case 'page_scroll':
-      return true;
-    default:
-      return false;
-  }
 }
 
 async function withAgentPageAction<T>(
@@ -924,7 +908,7 @@ export class AgentBridge {
     if (shortcut) return shortcut.data;
     const work = async () => {
       const signal = ctx.sessionInteractionSignal;
-      if (signal && typeof data?.tabId === 'number' && needsInteractionFocus(action, data)) {
+      if (signal && typeof data?.tabId === 'number' && needsPageInteractionFocus(action, data)) {
         try {
           await activateBackgroundPageForInteraction(data.tabId, signal);
           signal.throwIfAborted();

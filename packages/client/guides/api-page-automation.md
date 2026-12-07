@@ -6,7 +6,7 @@
 
 `tabId` 标识当前浏览器与传输中的页面，取得后持续复用；控制会话通过 `--session` 固定目标与控制归属，页面动作仍传 `tabId`。`opened` / `reused` 区分新页与既有页，复用页应保留。移动态或 App 态首屏需在新建时设置；这些配置不应用于复用页，已有页使用对应设置 action。
 
-Chrome 扩展控制会话会在操作后台 HTTP(S) 页面前按需静默激活。需要显式激活已有页面时，对同 URL 使用 `reuse: "require", active: true`。激活方式与临时状态恢复见[浏览器控制与人工交接](./api-browser-setup.md#control-sessions)。
+Chrome 扩展和纯 CDP 的控制会话会在操作后台 HTTP(S) 页面前按需静默激活。需要显式激活已有页面时，对同 URL 使用 `reuse: "require", active: true`。激活方式与临时状态恢复见[浏览器控制与人工交接](./api-browser-setup.md#control-sessions)。
 
 ## 快照范围与非语义控件
 

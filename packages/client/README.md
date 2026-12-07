@@ -500,9 +500,9 @@ Node 插件在运行 CLI、SDK 或 MCP Server 的宿主上执行，不随浏览�
 
 页面交互动作（`page_click` / `page_drag` / `page_type` / `page_hover` / `page_scroll` / `page_press` / `page_upload`）默认等待异步稳定并返回 `{ action, observation }`。参数、ref 或目标解析在派发前失败时返回 `action.stage: "precondition"`，省略无意义的 `observation` / `diagnostics`；浏览器可能已收到输入但确认超时时返回 `action.stage: "dispatch-uncertain"`，并保留 observation 供核验当前状态。能够在超时前确定的目标、命中、坐标、派发模式和输入序列状态保存在 `action.attempt`，它是诊断证据，不表示动作已经生效。失败时 CLI 退出码为 1。传 `observe: false` 可执行裸动作；需要同一动作期间的新增 error logs 和业务 requests 时传 `diagnostics: true`，埋点通过 `diagnostics.events` 按需开启。`page_eval` 默认裸执行，可按需开启观察或诊断。
 
-Chrome 扩展控制会话在后台 HTTP(S) 页面首次交互前尝试启用后台焦点模拟，不切换标签页或窗口。免打扰开关的两种状态都适用，只读操作和显式 DOM 派发沿用各自的执行方式。焦点模拟在交接、释放控制或扩展连接断开时关闭，`preserveEnvironment` 不保留它。
+Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次交互前尝试启用后台焦点模拟，不切换标签页或窗口。免打扰开关的两种状态都适用，只读操作和显式 DOM 派发沿用各自的执行方式。焦点模拟在交接、释放控制或页面控制连接断开时关闭，`preserveEnvironment` 不保留它。
 
-`tab_open active:true` 显式请求激活目标页。免打扰默认开启，此时 HTTP(S) 新页在首次导航前启用后台焦点模拟。关闭免打扰后，`active:true` 会真实激活并恢复最小化窗口。`activation.mode` 区分 `background` / `foreground`，实际前台以标签和窗口状态为准。不带会话时通过 `browser_manage release` 收尾。纯 CDP 和外部 Provider 遵循各自的激活能力。页面动作的稳定观察会在有限预算内等待有限时长 CSS 动画。selector/ref 点击遇到嵌套滚动裁剪时会先滚动目标，仍不可见时才以明确的裁剪错误停止。
+`tab_open active:true` 显式请求激活目标页。扩展免打扰默认开启，此时 HTTP(S) 新页在首次导航前启用后台焦点模拟。扩展关闭免打扰时，以及在纯 CDP 下显式使用 `active:true` 时，会真实激活标签并尝试恢复最小化窗口。扩展结果的 `activation.mode` 区分 `background` / `foreground`，实际前台以标签和窗口状态为准。不带会话时通过 `browser_manage release` 收尾。外部 Provider 遵循各自的激活能力。页面动作的稳定观察会在有限预算内等待有限时长 CSS 动画。selector/ref 点击遇到嵌套滚动裁剪时会先滚动目标，仍不可见时才以明确的裁剪错误停止。
 
 扩展模式下，`tab_open` 传入 `appProfile` 会应用 App 环境。需要模拟 WebView 和系统栏时，设置 `emulation.deviceShell: true`。对于使用单个 WebView 的受支持固定机型，扩展会沿用快捷设置里保存的**手机壳**偏好。Agent 的页面操作以当前业务 WebView 为目标。
 

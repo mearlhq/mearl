@@ -1,5 +1,9 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { ControlSource } from '@mearl/browser-core';
+import {
+  asPageActionPreconditionError,
+  needsPageInteractionFocus,
+  type ControlSource,
+} from '@mearl/browser-core';
 import { assertBrowserRequestDeadline } from '../control-session.js';
 import { NodePageRuntimeStore, type PageRuntimeOwner } from '../page-runtime-store.js';
 import { executeCdpPageAction, type PageAction } from './action-registry.js';
@@ -31,6 +35,8 @@ interface PageOptions {
 }
 
 const ownedTargets = new Map<string, Set<string>>();
+const FOCUS_EMULATION_COMMAND = 'Emulation.setFocusEmulationEnabled';
+const FOCUS_COMMAND_TIMEOUT_MS = 2000;
 
 export class CdpTargetAlreadyOwnedError extends Error {}
 
@@ -71,6 +77,8 @@ export class CdpPageRuntime {
   private readonly cleanup = new AbortController();
   private uncertain = false;
   private timezoneChanged = false;
+  private backgroundFocus: 'off' | 'on' | 'unconfirmed' = 'off';
+  private backgroundFocusChange?: Promise<void>;
 
   static async attach(
     connection: CdpClient,
@@ -206,6 +214,80 @@ export class CdpPageRuntime {
     if (this.disposal) this.cleanup.abort(reason);
   }
 
+  private async changeBackgroundFocus(operation: () => Promise<void>): Promise<void> {
+    const pending = (this.backgroundFocusChange ?? Promise.resolve())
+      .catch(() => {})
+      .then(operation);
+    this.backgroundFocusChange = pending;
+    try {
+      await pending;
+    } finally {
+      if (this.backgroundFocusChange === pending) this.backgroundFocusChange = undefined;
+    }
+  }
+
+  private async ensureBackgroundFocus(assertCanStart: () => void): Promise<void> {
+    if (this.backgroundFocus === 'on' && !this.backgroundFocusChange) {
+      assertCanStart();
+      return;
+    }
+    await this.changeBackgroundFocus(async () => {
+      assertCanStart();
+      if (this.backgroundFocus === 'on') return;
+      const background = await this.page.client
+        .sendCommand(
+          'Runtime.evaluate',
+          {
+            expression: `['http:', 'https:'].includes(location.protocol) && (document.hidden || !document.hasFocus())`,
+            returnByValue: true,
+          },
+          FOCUS_COMMAND_TIMEOUT_MS,
+        )
+        .catch(error => {
+          console.warn('[cdp] Could not check background page focus:', error);
+          return undefined;
+        });
+      if (background?.result?.value !== true) return;
+      assertCanStart();
+      try {
+        // Track the actual command acknowledgement even if the input receipt returns early.
+        await this.connection.sendCommandInSession(
+          this.sessionId,
+          FOCUS_EMULATION_COMMAND,
+          { enabled: true },
+          FOCUS_COMMAND_TIMEOUT_MS,
+        );
+        this.backgroundFocus = 'on';
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message === `CDP command timeout: ${FOCUS_EMULATION_COMMAND}`
+        )
+          this.backgroundFocus = 'unconfirmed';
+        console.warn('[cdp] Could not silently activate session page:', error);
+      }
+    });
+    assertCanStart();
+  }
+
+  async clearBackgroundFocus(): Promise<void> {
+    if (this.backgroundFocus === 'off' && !this.backgroundFocusChange) return;
+    await this.changeBackgroundFocus(async () => {
+      if (this.backgroundFocus === 'off' || this.ended || this.connection.closed) return;
+      try {
+        await this.connection.sendCommandInSession(
+          this.sessionId,
+          FOCUS_EMULATION_COMMAND,
+          { enabled: false },
+          FOCUS_COMMAND_TIMEOUT_MS,
+        );
+        this.backgroundFocus = 'off';
+      } catch (error) {
+        if (!this.ended && !this.connection.closed) throw error;
+      }
+    });
+  }
+
   async prepare(): Promise<PageSession> {
     const page = this.page;
     const dialogs = getCdpPageDialogs(page);
@@ -265,7 +347,12 @@ export class CdpPageRuntime {
     entry: PageAction,
     data: Record<string, unknown>,
     source: ControlSource,
-    options: { decorate?: boolean; deadline?: number; signal?: AbortSignal } = {},
+    options: {
+      decorate?: boolean;
+      deadline?: number;
+      signal?: AbortSignal;
+      assertSessionActive?: () => void;
+    } = {},
   ): Promise<any> {
     if (this.closed) throw new Error('Page runtime is closed');
     if (this.uncertain)
@@ -293,6 +380,21 @@ export class CdpPageRuntime {
     }
     const lease = this.lease.signal;
     const signal = options.signal ? AbortSignal.any([lease, options.signal]) : lease;
+    const { assertSessionActive } = options;
+    const beforeInput =
+      assertSessionActive && needsPageInteractionFocus(entry.name, data)
+        ? () =>
+            this.ensureBackgroundFocus(() => {
+              try {
+                signal.throwIfAborted();
+                assertSessionActive();
+                assertBrowserRequestDeadline(options.deadline);
+              } catch (error) {
+                throw asPageActionPreconditionError(error);
+              }
+              getCdpPageDialogs(this.page).assertCanDispatch();
+            })
+        : undefined;
     const environmentChange =
       entry.name === 'set_app_profile' || entry.name === 'set_device_emulation';
     let started = false;
@@ -303,7 +405,10 @@ export class CdpPageRuntime {
         signal.throwIfAborted();
         return this.operations.run({ signal, lease, deadline: options.deadline }, async () => {
           started = true;
-          const result = await executeCdpPageAction(this.page, entry, data, source, options);
+          const result = await executeCdpPageAction(this.page, entry, data, source, {
+            ...options,
+            beforeInput,
+          });
           if (entry.name === 'set_timezone') this.timezoneChanged = result.enabled;
           return result;
         });
@@ -329,6 +434,9 @@ export class CdpPageRuntime {
       await this.options.assertControl?.();
       this.cleanup.signal.throwIfAborted();
       if (this.ended) return;
+      await this.clearBackgroundFocus().catch(error => {
+        console.warn('[cdp] Could not clear background page focus before detaching:', error);
+      });
       if (cleanEnvironment) {
         const cleanup = AbortSignal.any([this.cleanup.signal, AbortSignal.timeout(5000)]);
         await this.operations.run({ signal: cleanup, lease: cleanup }, async () => {

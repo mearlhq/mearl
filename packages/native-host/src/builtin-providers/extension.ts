@@ -32,7 +32,7 @@ import { PRESET_INSTALLATION_PROTOCOL } from '../preset-installation.js';
 import { createToolboxExtensionInvoker, extensionResponseError } from '../toolbox-permissions.js';
 import { NATIVE_HOST_VERSION } from '../version.js';
 import { toTimeoutMs } from './action-timeout.js';
-import type { HostBrowserProvider } from './host-browser-provider.js';
+import type { HostBrowserProvider, ManagedBrowserActionOptions } from './host-browser-provider.js';
 
 interface ExtensionProviderOptions {
   socketPath: string;
@@ -162,8 +162,9 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     data: any,
     controlSource: ControlSource,
     _deadline?: number,
-    { trustedUpload, controlSession }: { trustedUpload?: true; controlSession?: true } = {},
+    { trustedUpload, assertSessionActive }: ManagedBrowserActionOptions = {},
   ): Promise<any> {
+    const controlSession = assertSessionActive ? true : undefined;
     if (trustedUpload) {
       const upload =
         action === 'run_actions' ? data.actions[0].data.stagedUpload : data.stagedUpload;
@@ -248,14 +249,14 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       throw new Error('Session cleanup failed: ' + JSON.stringify(result.failures));
   }
 
-  download(data: PageDownloadParams, source: ControlSource, controlSession?: true) {
+  download(data: PageDownloadParams, source: ControlSource, assertSessionActive?: () => void) {
     return this.request(
       '__capture_download',
       data,
       Number(data.timeout ?? 30000) + 10000,
       true,
       source,
-      controlSession,
+      assertSessionActive ? true : undefined,
     );
   }
 

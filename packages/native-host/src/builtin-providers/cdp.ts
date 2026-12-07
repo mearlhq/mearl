@@ -23,7 +23,7 @@ import type { NativeHostRuntimeArgs } from '../runtimeArgs.js';
 import { NATIVE_HOST_VERSION } from '../version.js';
 import { toTimeoutMs } from './action-timeout.js';
 import { CDP_PROVIDER } from './cdp-attach.js';
-import type { HostBrowserProvider } from './host-browser-provider.js';
+import type { HostBrowserProvider, ManagedBrowserActionOptions } from './host-browser-provider.js';
 
 interface CdpProviderOptions {
   args: NativeHostRuntimeArgs;
@@ -128,7 +128,13 @@ export class CdpBrowserProvider implements HostBrowserProvider {
         };
   }
 
-  async invoke(action: string, data: any, controlSource: ControlSource, deadline?: number) {
+  async invoke(
+    action: string,
+    data: any,
+    controlSource: ControlSource,
+    deadline?: number,
+    { assertSessionActive }: ManagedBrowserActionOptions = {},
+  ) {
     if (!this.permissionNoticeLogged) {
       this.permissionNoticeLogged = true;
       this.options.log(
@@ -137,7 +143,7 @@ export class CdpBrowserProvider implements HostBrowserProvider {
     }
     // Apply the same timeout input validation as Native Messaging.
     toTimeoutMs(action, data);
-    return this.execute(action, data, controlSource, deadline);
+    return this.execute(action, data, controlSource, deadline, assertSessionActive);
   }
 
   async browserInfo(): Promise<{ product?: string; userAgent?: string }> {
@@ -149,7 +155,12 @@ export class CdpBrowserProvider implements HostBrowserProvider {
     return cdpExportCookies(this.getSession(), domains);
   }
 
+  async deactivate(tabIds: number[]): Promise<void> {
+    await this.session?.clearBackgroundFocus(tabIds);
+  }
+
   async cleanup(tabIds: number[], preserveEnvironment: boolean): Promise<void> {
+    await this.deactivate(tabIds);
     for (const tabId of tabIds) {
       if (!this.session?.listRegisteredTabIds().includes(tabId)) continue;
       const page = await this.session.getPageSession(tabId);
@@ -179,9 +190,22 @@ export class CdpBrowserProvider implements HostBrowserProvider {
     }
   }
 
-  download(data: PageDownloadParams, source: ControlSource) {
-    return captureCdpDownload(this.getSession(), data, this.browserId.startsWith('managed:'), () =>
-      this.execute('page_click', { ...data.trigger, tabId: data.tabId }, source),
+  download(data: PageDownloadParams, source: ControlSource, assertSessionActive?: () => void) {
+    return captureCdpDownload(
+      this.getSession(),
+      data,
+      this.browserId.startsWith('managed:'),
+      async () => {
+        const result = await this.execute(
+          'page_click',
+          { ...data.trigger, tabId: data.tabId },
+          source,
+          undefined,
+          assertSessionActive,
+        );
+        if (result?.action?.stage === 'precondition') assertSessionActive?.();
+        return result;
+      },
     );
   }
 
@@ -278,6 +302,7 @@ export class CdpBrowserProvider implements HostBrowserProvider {
     data: any,
     controlSource: ControlSource,
     deadline?: number,
+    assertSessionActive?: () => void,
   ) {
     if (action !== 'page_runtime' && !getRegisteredActionNames().includes(action)) {
       throw new Error(`Action "${action}" is not supported in CDP mode`);
@@ -300,10 +325,14 @@ export class CdpBrowserProvider implements HostBrowserProvider {
     }
 
     if (action === 'page_runtime') return this.getPageHost().handle(data);
-    if (shouldObservePageAction(action, data)) {
-      return cdpObservedPageAction(this.getSession(), action, data, controlSource, deadline);
-    }
-    return dispatchCdpAction(this.getSession(), action, data, controlSource, deadline);
+    const session = this.getSession();
+    const dispatch = () =>
+      shouldObservePageAction(action, data)
+        ? cdpObservedPageAction(session, action, data, controlSource, deadline)
+        : dispatchCdpAction(session, action, data, controlSource, deadline);
+    return assertSessionActive
+      ? session.withControlSession(assertSessionActive, dispatch)
+      : dispatch();
   }
 
   private publish(): boolean {

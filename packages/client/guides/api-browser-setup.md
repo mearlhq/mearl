@@ -66,9 +66,9 @@ mearl page_snapshot --browser '<browserId>' --payload '{"tabId":12345,"mode":"vi
 
 ## 控制会话与人工交接
 
-Chrome 扩展控制会话在后台 HTTP(S) 页面首次点击、输入、按键、悬停、拖拽或滚动前尝试启用后台焦点模拟，不切换标签页或窗口。免打扰开关的两种状态都适用。只读操作、显式 DOM 派发和 JavaScript 原生对话框应答沿用各自的执行方式。交给用户、释放控制或扩展连接断开时关闭模拟，`preserveEnvironment` 不保留此临时状态。交还后，下次交互按需再次启用。
+Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次点击、输入、按键、悬停、拖拽或滚动前尝试启用后台焦点模拟，不切换标签页或窗口。免打扰开关的两种状态都适用。只读操作、显式 DOM 派发和 JavaScript 原生对话框应答沿用各自的执行方式。交给用户、释放控制或页面控制连接断开时关闭模拟，`preserveEnvironment` 不保留此临时状态。交还后，下次交互按需再次启用。
 
-免打扰默认开启。显式传 `tab_open active:true` 时，开启免打扰会为 HTTP(S) 页面启用后台焦点模拟，新页在首次导航前生效。关闭免打扰后，`active:true` 会真实激活并恢复最小化窗口。`activation.mode` 区分 `background` / `foreground`。模拟后的 `document.visibilityState` 可为 `visible`，实际前台以标签和窗口状态为准。需要显式激活已有页面时，对同 URL 使用 `reuse:"require", active:true`。未带会话时通过 `browser_manage release` 清理。纯 CDP 和外部 Provider 沿用各自的激活能力。
+扩展免打扰默认开启。显式传 `tab_open active:true` 时，开启免打扰会为 HTTP(S) 页面启用后台焦点模拟，新页在首次导航前生效。扩展关闭免打扰时，以及在纯 CDP 下显式使用 `active:true` 时，会真实激活标签并尝试恢复最小化窗口。扩展结果的 `activation.mode` 区分 `background` / `foreground`。模拟后的 `document.visibilityState` 可为 `visible`，实际前台以标签和窗口状态为准。需要显式激活已有页面时，对同 URL 使用 `reuse:"require", active:true`。未带会话时通过 `browser_manage release` 清理。外部 Provider 沿用各自的激活能力。
 
 用 `session_list` 列出当前会话。用 `session_manage` 的 `new` 和 `--browser` 显式创建空会话，或在首次 `tab_open` / `page_snapshot` / `page_screenshot` 传 `--session new`，后续命令传 `--session <sessionId>`，使用响应的完整 `session.sessionId`。会话绑定浏览器与传输，页面操作同时指定 `tabId`；仅支持视觉感知的 Provider 可从截图建立会话。
 

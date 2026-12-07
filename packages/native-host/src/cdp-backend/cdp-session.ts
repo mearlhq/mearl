@@ -8,6 +8,7 @@
  */
 
 import http from 'node:http';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { randomUUID } from 'node:crypto';
 import { NodePageRuntimeStore, type PageRuntimeOwner } from '../page-runtime-store.js';
 import { dirname } from 'node:path';
@@ -102,6 +103,7 @@ export class CdpSession {
   private pageSessions = new Map<string, CdpPageRuntime>();
   private pageSessionPromises = new Map<string, Promise<PageSession>>();
   private pageSessionInitializers = new Set<(session: PageSession) => Promise<void>>();
+  private controlSession = new AsyncLocalStorage<() => void>();
   private requestTargets = new Set<string>();
   private requestTargetCreations = new Set<Promise<string>>();
   /** Virtual tabId counter → CDP targetId */
@@ -478,6 +480,10 @@ export class CdpSession {
     return runtime.prepare();
   }
 
+  withControlSession<T>(assertSessionActive: () => void, dispatch: () => T): T {
+    return this.controlSession.run(assertSessionActive, dispatch);
+  }
+
   invokePage(
     session: PageSession,
     entry: PageAction,
@@ -497,7 +503,12 @@ export class CdpSession {
       deadline !== undefined
         ? AbortSignal.timeout(Math.max(0, Math.min(0x7fffffff, deadline - Date.now())))
         : undefined;
-    return runtime.invoke(entry, data, source, { decorate: true, deadline, signal });
+    return runtime.invoke(entry, data, source, {
+      decorate: true,
+      deadline,
+      signal,
+      assertSessionActive: this.controlSession.getStore(),
+    });
   }
 
   private async getOrCreatePageSession(target: CdpTarget): Promise<PageSession> {
@@ -724,6 +735,15 @@ export class CdpSession {
     return Array.from(this.pageSessions.values())
       .filter(runtime => !runtime.closed)
       .map(runtime => runtime.page);
+  }
+
+  async clearBackgroundFocus(tabIds: number[]): Promise<void> {
+    await Promise.all(
+      tabIds.map(tabId => {
+        const targetId = this.tabIdMap.get(tabId);
+        return targetId ? this.pageSessions.get(targetId)?.clearBackgroundFocus() : undefined;
+      }),
+    );
   }
 
   async releasePages(): Promise<void> {

@@ -10,6 +10,139 @@ import { readRecord } from '@mearl/daemon-core';
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('CDP control session background focus', () => {
+  async function fixture(background = true) {
+    const target = { id: 'target-a', url: 'https://example.test' };
+    let receive: (message: string) => void;
+    const focus = vi.fn<(enabled: boolean) => Promise<void>>().mockResolvedValue(undefined);
+    const sent: { method: string; sessionId?: string }[] = [];
+    const client = CdpClient.fromTransport({
+      identity: 'background-focus',
+      subscribe(listener) {
+        receive = listener;
+        return () => {};
+      },
+      send(message) {
+        const { id, method, params, sessionId } = JSON.parse(message);
+        sent.push({ method, sessionId });
+        if (method === 'Emulation.setFocusEmulationEnabled') {
+          void focus(params.enabled).then(
+            () => receive(JSON.stringify({ id, result: {} })),
+            (error: Error) => receive(JSON.stringify({ id, error: { message: error.message } })),
+          );
+          return;
+        }
+        const result = method === 'Target.attachToTarget' ? { sessionId: 'page-session' } : {};
+        if (method === 'Runtime.evaluate' && params.expression.includes('document.hidden')) {
+          Object.assign(result, { result: { value: background } });
+        }
+        queueMicrotask(() => receive(JSON.stringify({ id, result })));
+      },
+    });
+    const browser = new CdpSession();
+    const internals = browser as unknown as { findDefaultPageTarget(): Promise<typeof target> };
+    vi.spyOn(internals, 'findDefaultPageTarget').mockResolvedValue(target);
+    vi.spyOn(browser, 'getBrowserClient').mockResolvedValue(client);
+    const page = await browser.getPageSession();
+    const handler = vi.fn().mockResolvedValue({ clicked: true });
+    const invoke = (name: PageAction['name'] = 'page_click', data: Record<string, unknown> = {}) =>
+      browser.invokePage(page, { name, session: 'page', handler }, data, 'local');
+    const close = () => {
+      browser.close();
+      client.close();
+    };
+    return { browser, page, focus, handler, invoke, sent, close };
+  }
+
+  it('activates a scoped background target once and reactivates only after cleanup', async () => {
+    const { browser, page, focus, handler, invoke, sent, close } = await fixture();
+    try {
+      await invoke();
+      const scope = (action?: PageAction['name'], data?: Record<string, unknown>) =>
+        browser.withControlSession(
+          () => {},
+          () => invoke(action, data),
+        );
+      await scope('page_snapshot');
+      await scope('page_click', { clickMode: 'dom' });
+      expect(focus).not.toHaveBeenCalled();
+      await scope();
+      await scope('page_scroll');
+      expect(focus.mock.calls).toEqual([[true]]);
+      expect(focus.mock.invocationCallOrder[0]!).toBeLessThan(handler.mock.invocationCallOrder[3]!);
+      expect(sent.filter(({ method }) => method === 'Emulation.setFocusEmulationEnabled')).toEqual([
+        { method: 'Emulation.setFocusEmulationEnabled', sessionId: 'page-session' },
+      ]);
+      expect(
+        sent.some(
+          ({ method }) => method === 'Target.activateTarget' || method === 'Page.bringToFront',
+        ),
+      ).toBe(false);
+      await browser.clearBackgroundFocus([page.tabId]);
+      await scope();
+      await browser.releasePages();
+      expect(focus.mock.calls).toEqual([[true], [false], [true], [false]]);
+    } finally {
+      close();
+    }
+  });
+
+  it('resets an in-flight activation before completing handoff and drops its pending click', async () => {
+    const { browser, page, focus, handler, invoke, close } = await fixture();
+    try {
+      let acknowledge!: () => void;
+      focus.mockImplementationOnce(
+        () =>
+          new Promise<void>(resolve => {
+            acknowledge = resolve;
+          }),
+      );
+      const session = { active: true };
+      const pending = browser.withControlSession(
+        () => {
+          if (!session.active) throw new Error('CONTROL_SESSION_PAUSED');
+        },
+        () => invoke(),
+      );
+      const stopped = expect(pending).rejects.toMatchObject({
+        message: 'CONTROL_SESSION_PAUSED',
+        pageActionFailureStage: 'precondition',
+      });
+      await vi.waitFor(() => expect(acknowledge).toBeDefined());
+      session.active = false;
+      const clearing = browser.clearBackgroundFocus([page.tabId]);
+      acknowledge();
+      await Promise.all([stopped, clearing]);
+      expect(focus.mock.calls).toEqual([[true], [false]]);
+      expect(handler).not.toHaveBeenCalled();
+    } finally {
+      close();
+    }
+  });
+
+  it.each([false, true])(
+    'keeps input usable when focus emulation is unnecessary or unsupported (background %s)',
+    async background => {
+      const { browser, page, focus, invoke, close } = await fixture(background);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        focus.mockRejectedValueOnce(new Error('Focus emulation is unavailable'));
+        await expect(
+          browser.withControlSession(
+            () => {},
+            () => invoke(),
+          ),
+        ).resolves.toEqual({ clicked: true });
+        await browser.clearBackgroundFocus([page.tabId]);
+        expect(focus.mock.calls).toEqual(background ? [[true]] : []);
+        expect(warn).toHaveBeenCalledTimes(background ? 1 : 0);
+      } finally {
+        close();
+      }
+    },
+  );
+});
+
 describe('CDP session reuse', () => {
   it('cancels an unanswered screenshot at the browser request deadline and restores page styles', async () => {
     const target = { id: 'target-a', url: 'https://example.test' };

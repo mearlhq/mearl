@@ -102,7 +102,7 @@ export async function executeCdpPageAction(
   entry: PageAction,
   data: any,
   controlSource: ControlSource,
-  options: { decorate?: boolean; deadline?: number } = {},
+  options: { decorate?: boolean; deadline?: number; beforeInput?: () => Promise<void> } = {},
 ): Promise<any> {
   const { name: action } = entry;
   const { decorate, deadline } = options;
@@ -119,6 +119,7 @@ export async function executeCdpPageAction(
   return dialogs.execute(async () => {
     if (decorate)
       await dialogs.command(() => ensureControlledIndicator(pageSession, controlSource));
+    if (options.beforeInput) await options.beforeInput();
     assertBrowserRequestDeadline(deadline);
     if (decorate && (action === 'page_snapshot' || action === 'page_navigate')) {
       const observation = watchCdpWebMcp(pageSession);
