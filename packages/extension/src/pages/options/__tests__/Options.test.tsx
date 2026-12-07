@@ -4,6 +4,7 @@ import Options from '../Options';
 import { ToastContainer } from '../../panel/components/ToastContainer';
 import { PRESET_MANAGEMENT_ACTION } from '../../../shared/presetAutoUpdate';
 import { INSTALLATION_ACTION } from '../../../shared/installation';
+import { SERVICE_DEFAULTS_CACHE_KEY } from '../../../shared/externalServices';
 import {
   DEFAULT_TAB_PAGE_OVERRIDES,
   TAB_PAGE_OVERRIDES_GET_ACTION,
@@ -348,6 +349,26 @@ describe('Options settings', () => {
     expect(screen.getByRole('switch', { name: 'mcpService' })).toBeChecked();
   });
 
+  it('keeps translation and external services enabled while Do not disturb is being saved', async () => {
+    installed.operations = { accounts: { hook: 'accounts', setting: 'accountsEnabled' } };
+    let finishSave: (() => void) | undefined;
+    vi.mocked(chrome.storage.sync.set).mockImplementation((_patch, callback) => {
+      finishSave = callback;
+    });
+    render(<Options />);
+    const quiet = await screen.findByRole('button', { name: 'agentPreventForeground' });
+    const translation = screen.getByRole('button', { name: 'globalTranslationNone' });
+    const accounts = screen.getByRole('button', { name: 'accountsServices' });
+
+    fireEvent.click(quiet);
+    expect(quiet).toHaveAttribute('aria-pressed', 'false');
+    expect(finishSave).toBeTypeOf('function');
+    expect(translation).toBeEnabled();
+    expect(accounts).toBeEnabled();
+    await act(async () => finishSave?.());
+    expect(await screen.findByText('settingsSaved')).toBeVisible();
+  });
+
   it('shows automatic defaults and sends only the selected service preference', async () => {
     installed.operations = { accounts: { hook: 'accounts', setting: 'accountsEnabled' } };
     const values: Record<string, boolean> = {};
@@ -377,6 +398,8 @@ describe('Options settings', () => {
     const toggle = await screen.findByRole('button', { name: 'accountsServices' });
     expect(toggle).toHaveClass('bg-blue-600');
     fireEvent.click(toggle);
+    expect(toggle).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'globalTranslationNone' })).toBeEnabled();
     await waitFor(() =>
       expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
         action: 'updateExternalServicePreferences',
@@ -386,6 +409,80 @@ describe('Options settings', () => {
     await waitFor(() => expect(toggle).not.toBeDisabled());
     expect(toggle).toHaveClass('line-through');
     expect(chrome.storage.sync.set).not.toHaveBeenCalled();
+  });
+
+  it('keeps a pending service change when the translation save fails', async () => {
+    installed.operations = { accounts: { hook: 'accounts', setting: 'accountsEnabled' } };
+    const translationSave = Promise.withResolvers<{ success: false }>();
+    const serviceSave = Promise.withResolvers<{ success: true }>();
+    let accountsEnabled = true;
+    vi.mocked(chrome.storage.sync.get).mockImplementation((defaults, callback) =>
+      callback({ ...(defaults as object), accountsEnabled }),
+    );
+    const previous = vi.mocked(chrome.runtime.sendMessage).getMockImplementation()!;
+    const listenerCalls = vi.mocked(chrome.storage.onChanged.addListener).mock.calls;
+    const firstListener = listenerCalls.length;
+    vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message, ...args) => {
+      const request = message as unknown as { action?: string } | undefined;
+      if (request?.action === 'setGlobalTranslation') return translationSave.promise;
+      if (request?.action === 'updateExternalServicePreferences') return serviceSave.promise;
+      return previous(message, ...args);
+    });
+    render(<Options />);
+    const accounts = await screen.findByRole('button', { name: 'accountsServices' });
+    const translation = screen.getByRole('button', { name: 'traditionalChinese' });
+    fireEvent.click(translation);
+    expect(translation).toBeDisabled();
+    expect(accounts).toBeEnabled();
+    fireEvent.click(accounts);
+    expect(accounts).toHaveAttribute('aria-pressed', 'false');
+
+    await act(async () => {
+      for (const [listener] of listenerCalls.slice(firstListener)) {
+        listener(
+          { [SERVICE_DEFAULTS_CACHE_KEY]: { newValue: { services: { accountsEnabled: true } } } },
+          'session',
+        );
+      }
+    });
+    expect(accounts).toHaveAttribute('aria-pressed', 'false');
+
+    await act(async () => translationSave.resolve({ success: false }));
+    expect(await screen.findByText('settingsSaveFailed')).toBeVisible();
+    expect(accounts).toHaveAttribute('aria-pressed', 'false');
+    expect(accounts).toBeDisabled();
+
+    accountsEnabled = false;
+    await act(async () => serviceSave.resolve({ success: true }));
+    expect(accounts).toBeEnabled();
+    expect(accounts).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('keeps a concurrent save error visible after an earlier success', async () => {
+    const translationSave = Promise.withResolvers<{ success: false }>();
+    const previous = vi.mocked(chrome.runtime.sendMessage).getMockImplementation()!;
+    vi.mocked(chrome.runtime.sendMessage).mockImplementation((message, ...args) => {
+      const request = message as unknown as { action?: string } | undefined;
+      if (request?.action === 'setGlobalTranslation') return translationSave.promise;
+      return previous(message, ...args);
+    });
+    render(<Options />);
+    const quiet = await screen.findByRole('button', { name: 'agentPreventForeground' });
+    const translation = screen.getByRole('button', { name: 'traditionalChinese' });
+
+    vi.useFakeTimers();
+    try {
+      fireEvent.click(translation);
+      await act(async () => fireEvent.click(quiet));
+      expect(screen.getByText('settingsSaved')).toBeVisible();
+
+      await act(async () => translationSave.resolve({ success: false }));
+      expect(screen.getByText('settingsSaveFailed')).toBeVisible();
+      act(() => vi.advanceTimersByTime(2000));
+      expect(screen.getByText('settingsSaveFailed')).toBeVisible();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps request rules out of the settings page', async () => {

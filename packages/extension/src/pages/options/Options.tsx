@@ -22,6 +22,7 @@ import AgentPermissionsSection from './components/AgentPermissionsSection';
 import { InstalledPresets } from './components/InstalledPresets';
 import { ProfileInstallModal } from '../panel/components/modal/ProfileInstallModal';
 import { Button } from './components/Button';
+import { EXTERNAL_SERVICE_KEYS, type ExternalServiceKey } from '../../shared/externalServices';
 import {
   DEFAULT_CONFIG,
   getConfig,
@@ -78,6 +79,9 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
       : null);
   const [config, setConfig] = useState<Config>(DEFAULT_CONFIG);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  const [translationSaving, setTranslationSaving] = useState(false);
+  const [externalServicesSaving, setExternalServicesSaving] = useState(false);
+  const pendingService = useRef<ExternalServiceKey | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
   const [showDict, setShowDict] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
@@ -155,7 +159,10 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     };
     chrome.storage.onChanged.addListener(handleStorageChange);
     const unsubscribe = onConfigChange(changes => {
-      setConfig(previous => ({ ...previous, ...changes }));
+      const service = pendingService.current;
+      const updates = { ...changes };
+      if (service) delete updates[service];
+      setConfig(previous => ({ ...previous, ...updates }));
     });
 
     // 组件卸载时清除定时器
@@ -166,31 +173,56 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     };
   }, [embeddedTabId, settingsTabId]);
 
-  const saveConfig = async (patch: Partial<Config>, afterSave?: () => Promise<void>) => {
-    // 清除之前的定时器
-    if (hideTimerRef.current) {
-      clearTimeout(hideTimerRef.current);
+  const showSaveStatus = (status: 'saving' | 'success' | 'error') => {
+    if (hideTimerRef.current !== null) {
+      window.clearTimeout(hideTimerRef.current);
+      hideTimerRef.current = null;
     }
+    setSaveStatus(status);
+    if (status === 'success') {
+      hideTimerRef.current = window.setTimeout(() => {
+        hideTimerRef.current = null;
+        setSaveStatus('idle');
+      }, 2000);
+    }
+  };
 
-    setSaveStatus('saving');
+  const saveConfig = async (patch: Partial<Config>, afterSave?: () => Promise<void>) => {
+    const service = EXTERNAL_SERVICE_KEYS.find(key => patch[key] !== undefined);
+    const setSaving = service
+      ? setExternalServicesSaving
+      : patch.globalTranslation !== undefined
+        ? setTranslationSaving
+        : undefined;
+    if (service) pendingService.current = service;
+    setSaving?.(true);
+    showSaveStatus('saving');
     try {
       await updateConfig(patch);
       await afterSave?.();
-      const resolved = await getConfig();
-      setConfig(previous => ({
-        ...previous,
-        accountsEnabled: resolved.accountsEnabled,
-        requestCasesEnabled: resolved.requestCasesEnabled,
-        requestMetadataEnabled: resolved.requestMetadataEnabled,
-        requestImportEnabled: resolved.requestImportEnabled,
-        trackingMetadataEnabled: resolved.trackingMetadataEnabled,
-      }));
-      setSaveStatus('success');
-      hideTimerRef.current = window.setTimeout(() => setSaveStatus('idle'), 2000);
+      if (service) {
+        const resolved = await getConfig();
+        setConfig(previous => ({
+          ...previous,
+          accountsEnabled: resolved.accountsEnabled,
+          requestCasesEnabled: resolved.requestCasesEnabled,
+          requestMetadataEnabled: resolved.requestMetadataEnabled,
+          requestImportEnabled: resolved.requestImportEnabled,
+          trackingMetadataEnabled: resolved.trackingMetadataEnabled,
+        }));
+      }
+      showSaveStatus('success');
     } catch (error) {
       console.error('Failed to save config:', error);
-      setConfig(await getConfig());
-      setSaveStatus('error');
+      const stored = await getConfig();
+      const restored = Object.fromEntries(
+        (Object.keys(patch) as (keyof Config)[]).map(key => [key, stored[key]]),
+      );
+      setConfig(previous => ({ ...previous, ...restored }));
+      showSaveStatus('error');
+    } finally {
+      if (service) pendingService.current = undefined;
+      setSaving?.(false);
     }
   };
 
@@ -199,8 +231,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     siteAccessOrigin?: string,
   ) => {
     if (settingsTabId === null) return;
-    if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
-    setSaveStatus('saving');
+    showSaveStatus('saving');
     try {
       const response = (await chrome.runtime.sendMessage({
         action: TAB_PAGE_OVERRIDES_SET_ACTION,
@@ -211,7 +242,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
       if (!response?.success) {
         if (response?.siteAccessOrigin && patch.customTimezone !== undefined) {
           setTimezoneError({ timezone: patch.customTimezone, origin: response.siteAccessOrigin });
-          setSaveStatus('error');
+          showSaveStatus('error');
           return;
         }
         throw new Error(response?.error || 'Failed to save page overrides');
@@ -221,12 +252,11 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
         setCustomTimezone(customTimezone);
         setCustomTimeInput(customTime === null ? '' : formatCustomTime(customTime, customTimezone));
       }
-      setSaveStatus('success');
-      hideTimerRef.current = window.setTimeout(() => setSaveStatus('idle'), 2000);
+      showSaveStatus('success');
     } catch (error) {
       console.error('Failed to save page overrides:', error);
       if (patch.customTimezone !== undefined) setTimezoneError('failed');
-      setSaveStatus('error');
+      showSaveStatus('error');
     }
   };
 
@@ -652,21 +682,21 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                   <div className="flex gap-2">
                     <Button
                       onClick={() => handleGlobalTranslationChange('none')}
-                      disabled={saveStatus === 'saving'}
+                      disabled={translationSaving}
                       variant={config.globalTranslation === 'none' ? 'primary' : 'secondary'}
                     >
                       {t('globalTranslationNone')}
                     </Button>
                     <Button
                       onClick={() => handleGlobalTranslationChange('en')}
-                      disabled={saveStatus === 'saving'}
+                      disabled={translationSaving}
                       variant={config.globalTranslation === 'en' ? 'primary' : 'secondary'}
                     >
                       {t('english')}
                     </Button>
                     <Button
                       onClick={() => handleGlobalTranslationChange('zh-TW')}
-                      disabled={saveStatus === 'saving'}
+                      disabled={translationSaving}
                       variant={config.globalTranslation === 'zh-TW' ? 'primary' : 'secondary'}
                     >
                       {t('traditionalChinese')}
@@ -809,7 +839,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                           <Button
                             key={label}
                             onClick={onToggle}
-                            disabled={saveStatus === 'saving'}
+                            disabled={externalServicesSaving}
                             aria-pressed={enabled}
                             variant={enabled ? 'primary' : 'secondary'}
                             className={clsx(!enabled && 'line-through opacity-50')}
