@@ -917,7 +917,7 @@ describe('control sessions', () => {
 });
 
 describe('background page activity lifetime', () => {
-  it('does not implicitly activate session pages and disables before returning a handoff', async () => {
+  it('passes extension session scope independently of payload and deactivates before handoff', async () => {
     const deactivate = vi.fn(async () => {});
     const cleanup = vi.fn(async () => {});
     const invoke = vi.fn(async (action: string) =>
@@ -935,6 +935,21 @@ describe('background page activity lifetime', () => {
     try {
       const { session } = await manager.invoke('tab_open', { active: false }, 'new');
       await manager.invoke('page_snapshot', { tabId: 71 }, session.sessionId);
+      await manager.invoke('page_click', { tabId: 71, selector: '#open' }, session.sessionId);
+      await manager.invoke('page_click', { tabId: 72, selector: '#open', controlSession: true });
+      expect(invoke).toHaveBeenCalledWith(
+        'page_click',
+        expect.objectContaining({ tabId: 71 }),
+        'extension',
+        undefined,
+        undefined,
+        true,
+      );
+      expect(invoke).toHaveBeenCalledWith(
+        'page_click',
+        expect.objectContaining({ tabId: 72 }),
+        'extension',
+      );
       expect(deactivate).not.toHaveBeenCalled();
       await manager.manageSession({ operation: 'handoff' }, session.sessionId);
       expect(deactivate).toHaveBeenCalledWith([71], 'extension');

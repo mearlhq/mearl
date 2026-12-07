@@ -30,6 +30,7 @@ interface Dependencies {
     transport: ControlSessionInfo['transport'],
     deadline?: number,
     trustedUpload?: true,
+    controlSession?: true,
   ) => Promise<any>;
   deactivate?: (tabs: number[], transport: ControlSessionInfo['transport']) => Promise<void>;
   cleanup: (
@@ -42,6 +43,7 @@ interface Dependencies {
     data: PageDownloadParams,
     transport: ControlSessionInfo['transport'],
     origin: string,
+    controlSession?: true,
   ) => Promise<{
     filename: string;
     filePath: string;
@@ -267,10 +269,18 @@ export class ControlSessionManager {
         );
       }
     }
+    const controlSession = sessionId && transport === 'extension' ? true : undefined;
     const dispatch = (name: string, payload: any, trustedUpload?: true) => {
       assertBrowserRequestDeadline(deadline);
-      if (trustedUpload)
-        return this.dependencies.invoke(name, payload, transport, deadline, trustedUpload);
+      if (controlSession || trustedUpload)
+        return this.dependencies.invoke(
+          name,
+          payload,
+          transport,
+          deadline,
+          trustedUpload,
+          controlSession,
+        );
       return deadline === undefined
         ? this.dependencies.invoke(name, payload, transport)
         : this.dependencies.invoke(name, payload, transport, deadline);
@@ -422,7 +432,12 @@ export class ControlSessionManager {
             }
           }
           if (action === 'page_download') {
-            const downloaded = await this.dependencies.download(data, transport, origin);
+            const downloaded = await this.dependencies.download(
+              data,
+              transport,
+              origin,
+              controlSession,
+            );
             try {
               if (sessionId)
                 this.registry.recordResult(sessionId, 'page_click', downloaded.action, data);

@@ -498,21 +498,24 @@ function getControlSessionManager(): ControlSessionManager {
     browserId: () => (isDaemonMode ? cdpProvider : extensionProvider).browserId,
     transport: defaultBrowserTransport,
     supportsUploadTransfer: () => extensionProvider.supportsUploadTransfer,
-    invoke: async (action, data, transport, deadline, trustedUpload) => {
+    invoke: async (action, data, transport, deadline, trustedUpload, controlSession) => {
       const { __mearlControlSource: origin, ...payload } = data;
       return (
         await dispatchHostRequest(
           { action, data: payload, controlSource: origin ?? 'local', transport, deadline },
           true,
           trustedUpload,
+          controlSession,
         )
       ).data;
     },
     deactivate: async (tabs, transport) => browserProvider(transport).deactivate?.(tabs),
     cleanup: (tabs, transport, preserveEnvironment, returningToAgent) =>
       browserProvider(transport).cleanup(tabs, preserveEnvironment, returningToAgent),
-    download: (data, transport, origin) =>
-      browserProvider(transport).download(data, normalizeControlSource(origin)),
+    download: (data, transport, origin, controlSession) =>
+      transport === 'extension'
+        ? extensionProvider.download(data, normalizeControlSource(origin), controlSession)
+        : browserProvider(transport).download(data, normalizeControlSource(origin)),
     openRecording: (transport, tabId, recordingId, options) =>
       browserProvider(transport).openRecording(tabId, recordingId, options),
     notify: () => {
@@ -1248,6 +1251,7 @@ async function dispatchHostRequest(
   request: any,
   managed = false,
   trustedUpload?: true,
+  controlSession?: true,
 ): Promise<HostDispatchResult> {
   const { action, data = {} } = request;
   assertBrowserRequestDeadline(request.deadline);
@@ -1489,8 +1493,11 @@ async function dispatchHostRequest(
   try {
     validateRequiredActionTabId(action, data);
     const result =
-      trustedUpload && transport === 'extension'
-        ? await extensionProvider.invokeStagedUpload(action, data, controlSource)
+      transport === 'extension'
+        ? await extensionProvider.invoke(action, data, controlSource, request.deadline, {
+            trustedUpload,
+            controlSession,
+          })
         : await browserProvider(transport).invoke(action, data, controlSource, request.deadline);
     trackAction(action, {
       success: true,

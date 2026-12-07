@@ -6,4 +6,5 @@ export interface AgentHandlerContext {
   queryPanel(tabId: number, query: Record<string, any>, timeoutMs?: number): Promise<any>;
   getActiveTabId(): number | null;
   signal?: AbortSignal;
+  sessionInteractionSignal?: AbortSignal;
 }

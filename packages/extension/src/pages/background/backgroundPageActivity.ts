@@ -21,7 +21,20 @@ export async function resumeFrozenPage(tabId: number): Promise<void> {
   }
 }
 
-/** Focus emulation keeps an explicitly activated page running without focusing its window. */
+/** Keep a background interaction responsive without switching the visible tab or window. */
+export async function activateBackgroundPageForInteraction(
+  tabId: number,
+  signal: AbortSignal,
+): Promise<void> {
+  signal.throwIfAborted();
+  if (activities.get(tabId)?.enabled && !queues.has(tabId)) return;
+  const tab = await chrome.tabs.get(tabId);
+  if (!/^https?:\/\//.test(tab.url ?? '')) return;
+  if (tab.active && (await chrome.windows.get(tab.windowId)).focused) return;
+  await setBackgroundPageActivity(tabId, true, signal);
+}
+
+/** Focus emulation keeps the page responsive without focusing its window. */
 export async function setBackgroundPageActivity(
   tabId: number,
   enabled: boolean,

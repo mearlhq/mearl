@@ -132,6 +132,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     timeoutMs: number,
     trustedInternal = false,
     controlSource: ControlSource = 'local',
+    controlSession?: true,
   ): Promise<any> {
     if (!this.agentAllowed && requiresExtensionAgentAccess(action, data, trustedInternal))
       throw new Error('Extension Agent access is disabled or awaiting coordination');
@@ -143,21 +144,37 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
         reject(new Error(`Request timeout after ${timeoutMs}ms`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.send(createExtensionRequestMessage(id, action, data, trustedInternal, controlSource));
+      this.send(
+        createExtensionRequestMessage(
+          id,
+          action,
+          data,
+          trustedInternal,
+          controlSource,
+          controlSession,
+        ),
+      );
     });
   }
 
-  invoke(action: string, data: any, controlSource: ControlSource): Promise<any> {
+  invoke(
+    action: string,
+    data: any,
+    controlSource: ControlSource,
+    _deadline?: number,
+    { trustedUpload, controlSession }: { trustedUpload?: true; controlSession?: true } = {},
+  ): Promise<any> {
+    if (trustedUpload) {
+      const upload =
+        action === 'run_actions' ? data.actions[0].data.stagedUpload : data.stagedUpload;
+      const timeout = upload.deadline - Date.now();
+      if (!Number.isFinite(timeout) || timeout <= 0)
+        throw new Error('Page upload deadline exceeded');
+      return this.request(action, data, timeout, true, controlSource, controlSession);
+    }
     return this.invokeAction(action, data, (action, payload, timeout, trusted) =>
-      this.request(action, payload, timeout, trusted, controlSource),
+      this.request(action, payload, timeout, trusted, controlSource, controlSession),
     );
-  }
-
-  invokeStagedUpload(action: string, data: any, controlSource: ControlSource): Promise<any> {
-    const upload = action === 'run_actions' ? data.actions[0].data.stagedUpload : data.stagedUpload;
-    const timeout = upload.deadline - Date.now();
-    if (!Number.isFinite(timeout) || timeout <= 0) throw new Error('Page upload deadline exceeded');
-    return this.request(action, data, timeout, true, controlSource);
   }
 
   createPluginInvoker(interactive: boolean) {
@@ -231,13 +248,14 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       throw new Error('Session cleanup failed: ' + JSON.stringify(result.failures));
   }
 
-  download(data: PageDownloadParams, source: ControlSource) {
+  download(data: PageDownloadParams, source: ControlSource, controlSession?: true) {
     return this.request(
       '__capture_download',
       data,
       Number(data.timeout ?? 30000) + 10000,
       true,
       source,
+      controlSession,
     );
   }
 

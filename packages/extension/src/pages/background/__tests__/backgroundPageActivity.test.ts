@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  activateBackgroundPageForInteraction,
   releaseBackgroundPageActivities,
   setBackgroundPageActivity,
 } from '../backgroundPageActivity';
@@ -15,6 +16,24 @@ describe('control session background activity', () => {
   afterEach(async () => {
     await releaseBackgroundPageActivities();
   });
+
+  it.each([
+    { url: 'https://example.com/', active: false, focused: true, activates: true },
+    { url: 'https://example.com/', active: true, focused: false, activates: true },
+    { url: 'https://example.com/', active: true, focused: true, activates: false },
+    { url: 'chrome://settings/', active: false, focused: true, activates: false },
+  ])(
+    'only silently activates a background HTTP(S) page ($url, active $active, focused $focused)',
+    async ({ url, active, focused, activates }) => {
+      chrome.tabs.get = vi.fn().mockResolvedValue({ url, active, windowId: 1 });
+      chrome.windows = { get: vi.fn().mockResolvedValue({ focused }) } as never;
+      const signal = new AbortController().signal;
+      await activateBackgroundPageForInteraction(8800, signal);
+      await activateBackgroundPageForInteraction(8800, signal);
+      expect(chrome.debugger.sendCommand).toHaveBeenCalledTimes(activates ? 1 : 0);
+      expect(chrome.tabs.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('keeps one focus lease and restores it without activating a tab or a window', async () => {
     await Promise.all([
@@ -55,6 +74,20 @@ describe('control session background activity', () => {
       { tabId: 8802 },
       'Emulation.setFocusEmulationEnabled',
       { enabled: false },
+    );
+  });
+
+  it('reactivates a session page after a previously queued cleanup', async () => {
+    const tabId = 8810;
+    chrome.tabs.get = vi.fn().mockResolvedValue({ url: 'https://example.com/', active: false });
+    await setBackgroundPageActivity(tabId, true);
+    const releasing = setBackgroundPageActivity(tabId, false);
+    const activating = activateBackgroundPageForInteraction(tabId, new AbortController().signal);
+    await Promise.all([releasing, activating]);
+    expect(chrome.debugger.sendCommand).toHaveBeenLastCalledWith(
+      { tabId },
+      'Emulation.setFocusEmulationEnabled',
+      { enabled: true },
     );
   });
 

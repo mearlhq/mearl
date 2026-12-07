@@ -11,6 +11,8 @@ const analyticsMocks = vi.hoisted(() => ({
 }));
 const actionTargetMocks = vi.hoisted(() => ({
   prepareTabForAgent: vi.fn().mockResolvedValue(undefined),
+  activateBackgroundPageForInteraction: vi.fn().mockResolvedValue(undefined),
+  setBackgroundPageActivity: vi.fn().mockResolvedValue(undefined),
   resumeFrozenPage: vi.fn().mockResolvedValue(undefined),
   capturePageDownload: vi.fn(),
 }));
@@ -53,7 +55,8 @@ vi.mock('../agentHandlers/releaseHandlers', () => ({
   handleBrowserRelease: tabGroupMocks.handleBrowserRelease,
 }));
 vi.mock('../backgroundPageActivity', () => ({
-  setBackgroundPageActivity: vi.fn().mockResolvedValue(undefined),
+  activateBackgroundPageForInteraction: actionTargetMocks.activateBackgroundPageForInteraction,
+  setBackgroundPageActivity: actionTargetMocks.setBackgroundPageActivity,
   releaseBackgroundPageActivities: vi.fn().mockResolvedValue(undefined),
   resumeFrozenPage: actionTargetMocks.resumeFrozenPage,
 }));
@@ -93,6 +96,7 @@ vi.mock('../../../shared/toolboxTab', () => ({
 
 import { AgentBridge } from '../agentBridge';
 import { PageActionPreconditionError } from '@mearl/browser-core';
+import { getExtensionPageDialogs } from '../pageDialogs';
 
 describe('AgentBridge native handshake', () => {
   const postMessage = vi.fn();
@@ -653,6 +657,152 @@ describe('AgentBridge native handshake', () => {
       resumeOrder!,
     );
     expect(resumeOrder).toBeLessThan(observed.mock.invocationCallOrder[0]!);
+  });
+
+  it.each([true, false])(
+    'silently activates before session input with do-not-disturb %s',
+    async preventForeground => {
+      bridge = new AgentBridge(new Map());
+      const internals = bridge as any;
+      vi.spyOn(internals, 'canHandleAgentActions').mockReturnValue(true);
+      vi.spyOn(internals, 'sendToAgent').mockImplementation(() => {});
+      const dispatch = vi.spyOn(internals, 'dispatchSingleActionRaw').mockResolvedValue({});
+      chrome.storage.sync = {
+        get: vi.fn().mockResolvedValue({ agentPreventForeground: preventForeground }),
+      } as never;
+      await internals.handleAgentMessage({
+        id: 'session-click',
+        action: 'page_click',
+        controlSession: true,
+        data: { tabId: 1, selector: '#open', observe: false },
+      });
+      const activation = actionTargetMocks.activateBackgroundPageForInteraction;
+      expect(activation).toHaveBeenCalledExactlyOnceWith(1, expect.any(AbortSignal));
+      expect(activation.mock.invocationCallOrder[0]!).toBeLessThan(
+        dispatch.mock.invocationCallOrder[0]!,
+      );
+    },
+  );
+
+  it('activates session batch input only, respecting read-only and explicit DOM actions', async () => {
+    bridge = new AgentBridge(new Map());
+    const internals = bridge as any;
+    vi.spyOn(internals, 'canHandleAgentActions').mockReturnValue(true);
+    vi.spyOn(internals, 'sendToAgent').mockImplementation(() => {});
+    const dispatch = vi.spyOn(internals, 'dispatchSingleActionRaw').mockResolvedValue({});
+    await internals.handleAgentMessage({
+      id: 'ordinary-click',
+      action: 'page_click',
+      data: { tabId: 1, selector: '#open', observe: false },
+    });
+    await internals.handleAgentMessage({
+      id: 'session-batch',
+      action: 'run_actions',
+      controlSession: true,
+      data: {
+        tabId: 1,
+        actions: [
+          { action: 'page_snapshot', data: {} },
+          { action: 'page_click', data: { selector: '#open', clickMode: 'dom' } },
+          { action: 'page_scroll', data: { direction: 'down' } },
+        ],
+      },
+    });
+    const activation = actionTargetMocks.activateBackgroundPageForInteraction;
+    expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
+      'page_click',
+      'page_snapshot',
+      'page_click',
+      'page_scroll',
+    ]);
+    expect(activation).toHaveBeenCalledExactlyOnceWith(1, expect.any(AbortSignal));
+    expect(activation.mock.invocationCallOrder[0]!).toBeGreaterThan(
+      dispatch.mock.invocationCallOrder[2]!,
+    );
+    expect(activation.mock.invocationCallOrder[0]!).toBeLessThan(
+      dispatch.mock.invocationCallOrder[3]!,
+    );
+  });
+
+  it.each([false, true])(
+    'cancels pending activation at handoff (interrupted by dialog: %s)',
+    async interruptedByDialog => {
+      bridge = new AgentBridge(new Map());
+      const internals = bridge as any;
+      vi.spyOn(internals, 'canHandleAgentActions').mockReturnValue(true);
+      vi.spyOn(internals, 'sendToAgent').mockImplementation(() => {});
+      const dispatch = vi.spyOn(internals, 'dispatchSingleActionRaw');
+      let completeActivation!: () => void;
+      let activationSignal!: AbortSignal;
+      actionTargetMocks.activateBackgroundPageForInteraction.mockImplementationOnce(
+        (_tabId: number, signal: AbortSignal) =>
+          new Promise<void>(resolve => {
+            completeActivation = resolve;
+            activationSignal = signal;
+          }),
+      );
+      const input = internals.handleAgentMessage({
+        id: 'pending-click',
+        action: 'page_click',
+        controlSession: true,
+        data: { tabId: 1, selector: '#open', observe: false },
+      });
+      await vi.waitFor(() => expect(completeActivation).toBeDefined());
+      const dialogs = getExtensionPageDialogs(1);
+      if (interruptedByDialog) {
+        dialogs!.opened({ type: 'alert', message: 'Pause' });
+        await input;
+        expect(activationSignal.aborted).toBe(true);
+      }
+      await internals.handleAgentMessage({
+        id: 'handoff',
+        action: '__control_deactivate',
+        trustedInternal: true,
+        data: { tabIds: [1] },
+      });
+      completeActivation();
+      expect(activationSignal.aborted).toBe(true);
+      await input;
+      await vi.waitFor(() => expect(dialogs?.busy).toBe(false));
+      dialogs?.closed();
+      expect(actionTargetMocks.setBackgroundPageActivity).toHaveBeenCalledWith(1, false);
+      expect(dispatch.mock.calls.map(([action]) => action)).toEqual(['__control_deactivate']);
+    },
+  );
+
+  it('ends download capture when the session is handed off before its click dispatch', async () => {
+    bridge = new AgentBridge(new Map());
+    const internals = bridge as any;
+    vi.spyOn(internals, 'canHandleAgentActions').mockReturnValue(true);
+    const reply = vi.spyOn(internals, 'sendToAgent').mockImplementation(() => {});
+    actionTargetMocks.capturePageDownload.mockImplementation((_data, trigger) => trigger());
+    const observed = vi
+      .spyOn(internals, 'handleObservedPageAction')
+      .mockImplementation(async (_action, _data, context) => {
+        const { sessionInteractionSignal } = context as { sessionInteractionSignal: AbortSignal };
+        await new Promise<void>(resolve =>
+          sessionInteractionSignal.addEventListener('abort', () => resolve(), {
+            once: true,
+          }),
+        );
+        return { action: { name: 'page_click', success: false, stage: 'precondition' } };
+      });
+    const download = internals.handleAgentMessage({
+      id: 'download',
+      action: '__capture_download',
+      trustedInternal: true,
+      controlSession: true,
+      data: { tabId: 1, trigger: { selector: '#download' } },
+    });
+    await vi.waitFor(() => expect(observed).toHaveBeenCalledOnce());
+    await internals.handleAgentMessage({
+      id: 'handoff',
+      action: '__control_deactivate',
+      trustedInternal: true,
+      data: { tabIds: [1] },
+    });
+    await download;
+    expect(reply).toHaveBeenCalledWith(expect.objectContaining({ id: 'download', success: false }));
   });
 
   it('reports an invalid step tab as a batch failure before dispatching it', async () => {

@@ -17,12 +17,14 @@ export function createExtensionRequestMessage(
   data: any,
   trustedInternal = false,
   controlSource: ControlSource = 'local',
+  controlSession?: true,
 ): {
   id: string;
   action: string;
   data: any;
   controlSource: ControlSourceWireValue;
   trustedInternal?: true;
+  controlSession?: true;
 } {
   return {
     id,
@@ -30,5 +32,6 @@ export function createExtensionRequestMessage(
     data,
     controlSource: toControlSourceWireValue(controlSource),
     ...(trustedInternal ? { trustedInternal: true as const } : {}),
+    ...(controlSession ? { controlSession } : {}),
   };
 }

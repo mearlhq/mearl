@@ -12,6 +12,7 @@ import { MEARL_NATIVE_HOST_NAMES } from '@mearl/browser-core';
 import { getExtensionVersion } from '../../shared/extensionVersion';
 import { BROWSER_ID_STORAGE_KEY, readStoredBrowserId } from '../../shared/browserIdentity';
 import {
+  activateBackgroundPageForInteraction,
   setBackgroundPageActivity,
   releaseBackgroundPageActivities,
   resumeFrozenPage,
@@ -110,6 +111,7 @@ import {
   normalizeControlSource,
   URL_PARAM_ACTIONS,
   DomainPermissionError,
+  PageActionPreconditionError,
   type DomainPermissionFailure,
   type ControlSource,
   type ExtensionBrowserAction,
@@ -139,6 +141,8 @@ interface MessageFromAgent {
   data: any;
   /** Set only by native-host for private helpers and prepared file references. */
   trustedInternal?: boolean;
+  /** Native-host enables this only after routing through the control-session registry. */
+  controlSession?: true;
   /** Origin of the browser-control request; omitted by older native hosts. */
   controlSource?: ControlSource | 'cloud';
 }
@@ -200,6 +204,23 @@ function actionTargetsTab(action: string, data?: { reload?: unknown }): boolean 
   return action !== 'tab_close' && actionRequiresTabId(action);
 }
 
+function needsInteractionFocus(action: SingleExtensionBrowserAction, data: any): boolean {
+  switch (action) {
+    case 'page_click':
+      return data.clickMode !== 'dom';
+    case 'page_drag':
+      return data.dragMode !== 'dom';
+    case 'page_press':
+      return data.pressMode !== 'dom' && data.dialogId === undefined;
+    case 'page_type':
+    case 'page_hover':
+    case 'page_scroll':
+      return true;
+    default:
+      return false;
+  }
+}
+
 async function withAgentPageAction<T>(
   action: string,
   tabId: number,
@@ -234,6 +255,7 @@ export class AgentBridge {
   >();
   private nativePort: chrome.runtime.Port | null = null;
   private activityLifetime = new AbortController();
+  private pendingSessionInteractions = new Map<AbortController, number>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
   private readonly maxReconnectAttempts = MAX_RECONNECT_ATTEMPTS;
@@ -900,10 +922,32 @@ export class AgentBridge {
     ctx.signal?.throwIfAborted();
     const shortcut = await extensionPageDialogShortcut(action, data);
     if (shortcut) return shortcut.data;
-    const work = () => this.dispatchSingleActionRaw(action, data, ctx, controlSource);
+    const work = async () => {
+      const signal = ctx.sessionInteractionSignal;
+      if (signal && typeof data?.tabId === 'number' && needsInteractionFocus(action, data)) {
+        try {
+          await activateBackgroundPageForInteraction(data.tabId, signal);
+          signal.throwIfAborted();
+        } catch (error) {
+          if (signal.aborted) {
+            throw new PageActionPreconditionError('Control ended before page input could start', {
+              cause: error,
+            });
+          }
+          console.warn('[AgentBridge] Could not silently activate session page:', error);
+        }
+      }
+      return this.dispatchSingleActionRaw(action, data, ctx, controlSource);
+    };
     return typeof data?.tabId === 'number' && action.startsWith('page_')
       ? withExtensionPageDialogs(data.tabId, work)
       : work();
+  }
+
+  private cancelSessionInteractions(tabIds: number[]): void {
+    for (const [controller, tabId] of this.pendingSessionInteractions) {
+      if (tabIds.includes(tabId)) controller.abort();
+    }
   }
 
   private async dispatchSingleActionRaw(
@@ -1084,6 +1128,7 @@ export class AgentBridge {
       case 'set_cookie':
         return handleSetCookie(data);
       case '__control_deactivate': {
+        this.cancelSessionInteractions(data.tabIds);
         const results = await Promise.allSettled(
           data.tabIds.map((tabId: number) => setBackgroundPageActivity(tabId, false)),
         );
@@ -1097,6 +1142,7 @@ export class AgentBridge {
         return { updated: true };
       }
       case '__control_cleanup': {
+        this.cancelSessionInteractions(data.tabIds);
         const result = await handleBrowserRelease(data);
         if (result.released && data.returningToAgent) await resumeAgentTabGroups(data.tabIds);
         return result;
@@ -1104,7 +1150,7 @@ export class AgentBridge {
       case '__capture_download':
         return capturePageDownload(data, async () => {
           await this.assertAgentActionAuthorized('page_click', data);
-          return withAgentPageAction('page_click', data.tabId, () =>
+          const action = await withAgentPageAction('page_click', data.tabId, () =>
             this.handleObservedPageAction(
               'page_click',
               { ...data.trigger, tabId: data.tabId },
@@ -1112,6 +1158,10 @@ export class AgentBridge {
               controlSource,
             ),
           );
+          if (action?.action?.stage === 'precondition') {
+            ctx.sessionInteractionSignal?.throwIfAborted();
+          }
+          return action;
         });
       case '__page_record':
         return handlePageRecording(
@@ -1172,6 +1222,7 @@ export class AgentBridge {
   private async handleAgentMessage(message: MessageFromAgent): Promise<void> {
     const { action } = message;
     const signal = this.activityLifetime.signal;
+    let interaction: AbortController | undefined;
     try {
       if (
         !this.canHandleAgentActions() &&
@@ -1187,6 +1238,10 @@ export class AgentBridge {
       const { __mearlExpectedTargetId: expectedTargetId, ...taskData } = message.data ?? {};
       const actionData = expectedTargetId === undefined ? message.data : taskData;
       const controlSource = normalizeControlSource(message.controlSource);
+      if (message.controlSession === true && typeof actionData?.tabId === 'number') {
+        interaction = new AbortController();
+        this.pendingSessionInteractions.set(interaction, actionData.tabId);
+      }
       const assertTaskTarget = async () => {
         if (
           !message.trustedInternal ||
@@ -1221,6 +1276,7 @@ export class AgentBridge {
         queryPanel: this.queryPanel.bind(this),
         getActiveTabId: () => this.getActiveTabId(),
         signal,
+        sessionInteractionSignal: interaction && AbortSignal.any([signal, interaction.signal]),
       };
 
       const targetTabId = actionData?.tabId;
@@ -1303,6 +1359,12 @@ export class AgentBridge {
             }
           : {}),
       });
+    } finally {
+      if (interaction) {
+        // A native dialog can return a receipt before the underlying handler settles.
+        interaction.abort();
+        this.pendingSessionInteractions.delete(interaction);
+      }
     }
   }
 
