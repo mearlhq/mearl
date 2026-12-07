@@ -31,26 +31,31 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it.each([
+const clickPaths = [
   ['DOM ref', (button: Element) => clickElementViaJS.call(button)],
   ['DOM selector', () => clickElementBySelector('#target', '')],
   ['trusted ref', (button: Element) => getClickCoordsFromNode.call(button)],
   ['trusted selector', () => getClickCoordsFromSelector('#target', '')],
-] as const)('does not clip viewport overflow to the scrolled body box with %s', (_, click) => {
-  document.documentElement.style.overflowX = 'visible';
-  document.documentElement.style.overflowY = 'visible';
-  document.body.style.overflowX = 'auto';
-  document.body.style.overflowY = 'auto';
-  document.body.innerHTML = '<button id="target">Attach</button>';
-  const button = document.querySelector('#target')!;
-  bounds(document.body, 0, -800, 800, 700);
-  bounds(button, 100, 120, 100, 40);
-  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+] as const;
 
-  const result = click(button);
-  expect(result).toMatchObject({ tag: 'button', text: 'Attach' });
-  expect(result?.error).toBeUndefined();
-});
+it.each(clickPaths)(
+  'does not clip viewport overflow to the scrolled body box with %s',
+  (_, click) => {
+    document.documentElement.style.overflowX = 'visible';
+    document.documentElement.style.overflowY = 'visible';
+    document.body.style.overflowX = 'auto';
+    document.body.style.overflowY = 'auto';
+    document.body.innerHTML = '<button id="target">Attach</button>';
+    const button = document.querySelector('#target')!;
+    bounds(document.body, 0, -800, 800, 700);
+    bounds(button, 100, 120, 100, 40);
+    vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+
+    const result = click(button);
+    expect(result).toMatchObject({ tag: 'button', text: 'Attach' });
+    expect(result?.error).toBeUndefined();
+  },
+);
 
 it('checks body clipping when the root has its own overflow setting', () => {
   document.documentElement.style.overflowX = 'auto';
@@ -61,6 +66,35 @@ it('checks body clipping when the root has its own overflow setting', () => {
   bounds(button, 100, 120, 100, 40);
 
   expect(getClickCoordsFromNode.call(button)?.error).toMatch(/clipped.*body/i);
+});
+
+it.each(clickPaths)('identifies clipping in a hidden popup list with %s', (_, click) => {
+  const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+  document.body.innerHTML =
+    '<div id="popup" style="overflow-y: hidden"><button id="target">Later item</button></div>';
+  const popup = document.querySelector('#popup')!;
+  const button = document.querySelector('#target')!;
+  bounds(popup, 0, 0, 320, 80);
+  bounds(button, 20, 120, 160, 24);
+  const listener = vi.fn();
+  button.addEventListener('click', listener);
+
+  expect(click(button)).toMatchObject({
+    clippedInHiddenPage: true,
+    error: expect.stringContaining('clipped'),
+  });
+
+  visibility.mockReturnValue('visible');
+  expect(click(button)).toMatchObject({
+    clippedInHiddenPage: false,
+    error: expect.stringContaining('clipped'),
+  });
+  expect(listener).not.toHaveBeenCalled();
+
+  // The page can lay out the rendered option once the popup is ready.
+  bounds(button, 20, 40, 160, 24);
+  vi.spyOn(document, 'elementFromPoint').mockReturnValue(button);
+  expect(click(button)?.error).toBeUndefined();
 });
 
 describe('native option selection', () => {

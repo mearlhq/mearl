@@ -35,6 +35,11 @@ export const PAGE_CLICK_HIDDEN_TOUCH_ERROR =
   'Use clickMode "auto" for DOM fallback, or call tab_open for the same URL with reuse "require" and active true. ' +
   'Extension activation uses background focus emulation while Do not disturb is enabled; check activation.visibilityState before retrying trusted input; use "mouse" only when touch semantics are not required.';
 
+export interface PageClickGeometryFailure {
+  error?: string;
+  clippedInHiddenPage?: boolean;
+}
+
 export interface PageClickDispatchTarget {
   tag: string;
   text: string;
@@ -317,18 +322,19 @@ export function describePageClickDispatchAttempt(
 export function clickElementViaJS(
   this: any,
   expectedText?: string,
-): {
-  tag: string;
-  text: string;
-  cx: number;
-  cy: number;
-  strategy: PageClickTargetStrategy;
-  distance: number;
-  sourceTarget: { tag: string; text: string };
-  controlState?: PageClickControlState;
-  selectionState?: PageClickSelectionState;
-  error?: string;
-} | null {
+):
+  | ({
+      tag: string;
+      text: string;
+      cx: number;
+      cy: number;
+      strategy: PageClickTargetStrategy;
+      distance: number;
+      sourceTarget: { tag: string; text: string };
+      controlState?: PageClickControlState;
+      selectionState?: PageClickSelectionState;
+    } & PageClickGeometryFailure)
+  | null {
   const el = this.nodeType === 3 ? this.parentElement : this;
   if (!el || !el.isConnected) return null;
   const sourceTarget = {
@@ -586,6 +592,7 @@ export function clickElementViaJS(
       strategy,
       distance,
       sourceTarget,
+      clippedInHiddenPage: document.visibilityState === 'hidden',
       error:
         'page_click: target remains clipped by a scroll container or overflow ancestor (' +
         String(clippingAncestor.tagName || '').toLowerCase() +
@@ -753,8 +760,7 @@ export function clickElementBySelector(
   distance?: number;
   controlState?: PageClickControlState;
   selectionState?: PageClickSelectionState;
-  error?: string;
-} {
+} & PageClickGeometryFailure {
   let element: Element | null;
   try {
     element = document.querySelector(selector);
@@ -984,6 +990,7 @@ export function clickElementBySelector(
       cy: rect.y + rect.height / 2,
       strategy,
       distance,
+      clippedInHiddenPage: document.visibilityState === 'hidden',
       error:
         'page_click: target remains clipped by a scroll container or overflow ancestor (' +
         clippingAncestor.tagName.toLowerCase() +
@@ -1146,8 +1153,7 @@ export function getClickCoordsFromSelector(
   distance?: number;
   sourceTarget?: { tag: string; text: string };
   actionableAncestorCandidates?: PageClickAncestorCandidate[];
-  error?: string;
-} {
+} & PageClickGeometryFailure {
   let element: Element | null;
   try {
     element = document.querySelector(selector);
@@ -1380,6 +1386,7 @@ export function getClickCoordsFromSelector(
       strategy,
       distance,
       sourceTarget,
+      clippedInHiddenPage: document.visibilityState === 'hidden',
       error:
         'page_click: target remains clipped by a scroll container or overflow ancestor (' +
         clippingAncestor.tagName.toLowerCase() +
@@ -1448,18 +1455,19 @@ export function getClickCoordsFromSelector(
 export function getClickCoordsFromNode(
   this: any,
   expectedText?: string,
-): {
-  x: number;
-  y: number;
-  tag: string;
-  text: string;
-  inputType?: string;
-  strategy: PageClickTargetStrategy;
-  distance: number;
-  sourceTarget: { tag: string; text: string };
-  actionableAncestorCandidates?: PageClickAncestorCandidate[];
-  error?: string;
-} | null {
+):
+  | ({
+      x: number;
+      y: number;
+      tag: string;
+      text: string;
+      inputType?: string;
+      strategy: PageClickTargetStrategy;
+      distance: number;
+      sourceTarget: { tag: string; text: string };
+      actionableAncestorCandidates?: PageClickAncestorCandidate[];
+    } & PageClickGeometryFailure)
+  | null {
   const el = this.nodeType === 3 ? this.parentElement : this;
   if (!el || !el.isConnected || !el.getBoundingClientRect) return null;
   const sourceTarget = {
@@ -1733,6 +1741,7 @@ export function getClickCoordsFromNode(
       strategy,
       distance,
       sourceTarget,
+      clippedInHiddenPage: document.visibilityState === 'hidden',
       error:
         'page_click: target remains clipped by a scroll container or overflow ancestor (' +
         String(clippingAncestor.tagName || '').toLowerCase() +

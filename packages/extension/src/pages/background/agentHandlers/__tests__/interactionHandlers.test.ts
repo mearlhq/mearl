@@ -710,6 +710,38 @@ describe('page point clicking', () => {
     ).toHaveLength(0);
   });
 
+  it.each(['hidden', 'visible'] as const)(
+    'guides recovery from clipping on a %s page',
+    async visibility => {
+      chrome.debugger.sendCommand = vi.fn(async (_target, method, params) => {
+        if (method !== 'Runtime.evaluate') return {};
+        const value =
+          (params as any).expression === 'document.visibilityState'
+            ? visibility
+            : {
+                error: 'Target clipped by overflow.',
+                clippedInHiddenPage: visibility === 'hidden',
+              };
+        return { result: { value } };
+      }) as any;
+
+      const message =
+        visibility === 'hidden'
+          ? expect.stringContaining(
+              'tab_open for the current URL with reuse "require" and active true',
+            )
+          : 'Target clipped by overflow.';
+      await expect(
+        handlePageClick({ tabId: 1, selector: '#popup button' }, () => null),
+      ).rejects.toMatchObject({ message, pageActionFailureStage: 'precondition' });
+      expect(
+        vi
+          .mocked(chrome.debugger.sendCommand)
+          .mock.calls.some(([, method]) => method.startsWith('Input.')),
+      ).toBe(false);
+    },
+  );
+
   it('rejects a disabled option reached by a DOM point click', async () => {
     chrome.debugger.sendCommand = vi.fn(async () => ({
       result: { value: { error: 'Cannot select a disabled option' } },

@@ -60,6 +60,7 @@ import {
   type PageClickAncestorCandidate,
   type PageClickCoordinates,
   type PageClickFrameTarget,
+  type PageClickGeometryFailure,
   type PageClickHitTarget,
   type PageClickParams,
   type PageClickMode,
@@ -1015,6 +1016,15 @@ async function clickByRef(
   }
 }
 
+function checkClickGeometry({ error, clippedInHiddenPage }: PageClickGeometryFailure): void {
+  if (!error) return;
+  const hint = clippedInHiddenPage
+    ? ' The page is hidden. In the same session, call tab_open for the current URL with reuse "require" and active true. ' +
+      'If activation.visibilityState is visible, re-observe the target before retrying.'
+    : '';
+  throw new PageActionPreconditionError(error + hint);
+}
+
 /** 通过 Runtime.callFunctionOn 调用 `el.click()`，用于显式 JS 点击和原生选择控件。 */
 async function clickByRefViaJS(
   tabId: number,
@@ -1040,18 +1050,7 @@ async function clickByRefViaJS(
       returnByValue: true,
     })) as {
       result: {
-        value: {
-          tag: string;
-          text: string;
-          cx: number;
-          cy: number;
-          strategy: PageClickTargetStrategy;
-          distance: number;
-          sourceTarget: { tag: string; text: string };
-          controlState?: PageClickControlState;
-          selectionState?: PageClickSelectionState;
-          error?: string;
-        } | null;
+        value: ReturnType<typeof clickElementViaJS>;
       };
     };
 
@@ -1061,9 +1060,7 @@ async function clickByRefViaJS(
     if (!clickResult.result.value) {
       throw new Error('page_click evaluation returned no result');
     }
-    if (clickResult.result.value.error) {
-      throw new PageActionPreconditionError(clickResult.result.value.error);
-    }
+    checkClickGeometry(clickResult.result.value);
 
     const { tag, text, cx, cy, strategy, distance, controlState, selectionState, sourceTarget } =
       clickResult.result.value;
@@ -1094,10 +1091,10 @@ async function clickViaJS(
 ): Promise<ClickDispatchResult> {
   const expression = buildSelectorJsClickExpression(selector);
   const value = await evaluateInClickFrame<
-    ClickDispatchResult & { error?: string; cx: number; cy: number }
+    ClickDispatchResult & PageClickGeometryFailure & { cx: number; cy: number }
   >(tabId, expression, frame);
-  if (!value) throw new Error('page_type evaluation returned no result');
-  if (value.error) throw new PageActionPreconditionError(value.error);
+  if (!value) throw new Error('page_click evaluation returned no result');
+  checkClickGeometry(value);
   emitClickIndicator(tabId, value.cx, value.cy, 'js').catch(() => {});
   return {
     ...value,
@@ -1138,13 +1135,13 @@ async function clickViaCDP(
       expression,
       returnByValue: true,
       ...(contextId !== undefined ? { contextId } : {}),
-    })) as { result: { value: ElementClickCoords & { error?: string } } };
+    })) as { result: { value: ElementClickCoords & PageClickGeometryFailure } };
 
     const coord = result.result?.value;
     if (!coord) {
       throw new Error(`page_click: evaluation returned no result for selector "${selector}".`);
     }
-    if (coord.error) throw new PageActionPreconditionError(coord.error);
+    checkClickGeometry(coord);
 
     if (useStateAwareControlPath && isStateAwareClickTarget(coord)) {
       const clickResult = (await sendPageCommand(debugTarget, 'Runtime.evaluate', {
@@ -1153,7 +1150,7 @@ async function clickViaCDP(
         ...(contextId !== undefined ? { contextId } : {}),
       })) as {
         result?: {
-          value?: ClickDispatchResult & { error?: string; cx: number; cy: number };
+          value?: ClickDispatchResult & PageClickGeometryFailure & { cx: number; cy: number };
         };
         exceptionDetails?: { text?: string; exception?: { description?: string } };
       };
@@ -1168,7 +1165,7 @@ async function clickViaCDP(
       if (!value) {
         throw new Error(`page_click: evaluation returned no result for selector "${selector}".`);
       }
-      if (value.error) throw new PageActionPreconditionError(value.error);
+      checkClickGeometry(value);
       emitClickIndicator(tabId, value.cx, value.cy, 'js').catch(() => {});
       return {
         ...value,
@@ -1241,18 +1238,7 @@ async function clickAtBackendNode(
       returnByValue: true,
     })) as {
       result: {
-        value: {
-          x: number;
-          y: number;
-          tag: string;
-          text: string;
-          inputType?: string;
-          strategy: PageClickTargetStrategy;
-          distance: number;
-          sourceTarget: { tag: string; text: string };
-          actionableAncestorCandidates?: PageClickAncestorCandidate[];
-          error?: string;
-        } | null;
+        value: ReturnType<typeof getClickCoordsFromNode>;
       };
     };
 
@@ -1264,9 +1250,7 @@ async function clickAtBackendNode(
     if (!coordResult.result.value) {
       throw new Error('page_click coordinate evaluation returned no result');
     }
-    if (coordResult.result.value.error) {
-      throw new PageActionPreconditionError(coordResult.result.value.error);
-    }
+    checkClickGeometry(coordResult.result.value);
 
     if (useStateAwareControlPath && isStateAwareClickTarget(coordResult.result.value)) {
       return await clickByRefViaJS(
@@ -1343,11 +1327,11 @@ async function clickByPoint(
       return (${CLICK_ELEMENT_VIA_JS_SRC}).call(element);
     })()`;
     const value = await evaluateInClickFrame<
-      | (ClickDispatchResult & {
-          cx: number;
-          cy: number;
-          error?: string;
-        })
+      | (ClickDispatchResult &
+          PageClickGeometryFailure & {
+            cx: number;
+            cy: number;
+          })
       | null
     >(tabId, expression, targetFrame);
     if (value === null) {
@@ -1356,7 +1340,7 @@ async function clickByPoint(
       );
     }
     if (!value) throw new Error('page_click evaluation returned no result');
-    if (value.error) throw new PageActionPreconditionError(value.error);
+    checkClickGeometry(value);
     emitClickIndicator(tabId, value.cx, value.cy, 'js').catch(() => {});
     const enriched = await enrichFrameDispatchTarget(
       tabId,

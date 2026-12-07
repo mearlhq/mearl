@@ -46,9 +46,9 @@ DOM 增量覆盖主文档（scope=main-document）；iframe、Shadow DOM、Canva
 
 auto/dom 对原生 option 执行选择并触发 input/change，返回 `selectionState.valueBefore/valueAfter/selectedAfter`。这是事件派发后的即时状态；`selectedAfter` 为 false 表示选项未保持选中（例如页面处理器恢复了旧值），先检查页面再决定下一步。后续异步变化仍需按业务状态核验。禁用的 select、option、optgroup 不会被强行选择。自定义 ARIA option 仍走普通点击。
 
-selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或被弹层覆盖则返回前置条件错误。用 page_inspect 的 hitTest.occludedBy 确认遮挡。派发前的命中检查允许目标自己的祖先/后代。
+selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或被弹层覆盖则返回前置条件错误。用 page_inspect 的 hitTest.occludedBy 确认遮挡。派发前的命中检查允许目标自己的祖先/后代。扩展报告隐藏页上的裁剪时，在同一会话内对当前 URL 执行 `tab_open`，传 `reuse: "require", active: true`。当 `activation.visibilityState` 为 `visible` 时，重新观察弹层后再操作。免打扰开启时，HTTP(S) 页面使用后台焦点模拟。
 
-auto 在可见页按设备使用可信 mouse/touch，在隐藏页回退 DOM；响应的 dispatchMode、pointerType、fallbackReason 说明实际路径。显式 touch 要求可见，显式 mouse 会强制尝试可信输入；只有任务明确依赖真实用户手势时才激活。
+auto 在可见页按设备使用可信 mouse/touch，在隐藏页回退 DOM；响应的 dispatchMode、pointerType、fallbackReason 说明实际路径。显式 touch 要求可见，显式 mouse 会强制尝试可信输入。页面需要可信手势或隐藏状态影响布局时，按上面的方式激活同一页。
 
 纯 CDP 开启点击观察时，后台 DOM 点击发出 `_blank` 开窗请求但未观察到新页，`action.data.hint` 会提示先核对标签页。确认需要可信点击时可以显式传 `clickMode: "mouse"`。
 
@@ -84,6 +84,8 @@ mearl page_press --payload '{"tabId":12345,"dialogId":"<dialog.id>","key":"Enter
 ## page_scroll
 
 用 moved、atTop/atBottom 判断是否移动或到达边界；自动发现内部容器时复用 containerSelector。ref 指向子节点时可使用 nearest 找可滚动祖先。需要读取滚动后的新视口时补 viewport 快照。
+
+虚拟列表滚动后，用 `page_wait` 等待目标项渲染，再按当前快照或实际选项定位。隐藏页的滚动事件可能延迟，`moved: true` 只表示滚动位置已变。目标项仍未出现时，按上面的方式激活同一页，重新观察列表的位置和选项后再继续。
 
 ## page_wait
 
