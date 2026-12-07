@@ -1227,6 +1227,11 @@ async function main() {
         properties: {
           operation: { type: 'string', enum: MCP_BROWSER_MANAGE_OPERATIONS },
           browser: { type: 'string' },
+          local: {
+            type: 'boolean',
+            description:
+              '在本机启动或接入浏览器。接入通过本机 Provider 发现的设备时传 true。若已选中远端浏览器，先用 browser_select_browser 传空字符串清除选择。',
+          },
           deleteProfile: { type: 'boolean' },
           name: {
             type: 'string',
@@ -2315,10 +2320,32 @@ async function main() {
     {
       name: 'browser_list',
       description:
-        '列出所有浏览器。返回普通浏览器和 Provider 托管浏览器的 browserId、名称、类型、连接状态、稳定元数据及当前默认目标，但不返回带临时凭据的浏览器访问地址。只有 status=connected 的浏览器可用于后续操作。',
+        '列出浏览器的 ID、连接状态和默认目标。只有 status=connected 的浏览器可用于后续操作。也可传 provider 和 launchForm 查询本机 Provider 的可接入目标。' +
+        '查找 iPhone Safari 时传 provider: "mobile" 和 launchForm: { variant: "ios", values: {} }。从返回的 deviceId.options 中选可用项，将它的 value 作为 deviceId。' +
+        '用 browser_manage 传 provider: "mobile"、local: true 和 providerOptions: { platform: "ios", deviceId }。' +
+        'Mobile Provider 0.2 起使用 operation: "launch"，0.1.0 使用 operation: "attach"。',
       inputSchema: {
         type: 'object',
-        properties: {},
+        properties: {
+          provider: {
+            type: 'string',
+            minLength: 1,
+            description: '本机 Provider ID，例如用于真机浏览器的 mobile；与 launchForm 一起传入。',
+          },
+          launchForm: {
+            type: 'object',
+            properties: {
+              variant: { type: 'string', description: 'Provider 的目标类型，例如 ios。' },
+              values: {
+                type: 'object',
+                additionalProperties: true,
+                description: 'Provider 表单的当前选择。首次查询传空对象。',
+              },
+            },
+            required: ['values'],
+            additionalProperties: false,
+          },
+        },
       },
     },
     {
@@ -2388,7 +2415,7 @@ async function main() {
                         },
                       }
                     : {}),
-                  ...(!['browser_manage', 'session_list'].includes(tool.name)
+                  ...(!['browser_list', 'browser_manage', 'session_list'].includes(tool.name)
                     ? {
                         session: {
                           type: 'string',
@@ -2466,9 +2493,14 @@ async function main() {
         ].includes(name);
         const browser = acceptsBrowser ? payload.browser : undefined;
         if (acceptsBrowser) delete payload.browser;
+        const local =
+          (name === 'browser_list' && payload.provider !== undefined) ||
+          (name === 'browser_manage' && payload.local === true);
+        if (name === 'browser_manage') delete payload.local;
         result = await client.invoke(MCP_TOOL_ACTIONS[name as McpBrowserToolName], payload, {
           ...(session ? { session } : {}),
           ...(browser ? { browser } : {}),
+          ...(local ? { local: true } : {}),
         });
         if ((name === 'browser_page_download' || name === 'browser_page_record') && outputPath) {
           const artifact = name === 'browser_page_download' ? result.download : result.recording;

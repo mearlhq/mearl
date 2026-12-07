@@ -47,6 +47,32 @@ afterAll(() => {
 });
 
 describe('MCP page tool contracts', () => {
+  it('exposes local discovery and attachment for a Provider browser', async () => {
+    const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
+    const tool = tools.find((tool: any) => tool.name === 'browser_list');
+    expect(tool.inputSchema.properties).toMatchObject({
+      provider: { type: 'string' },
+      launchForm: { required: ['values'] },
+    });
+    expect(tool.inputSchema.properties).not.toHaveProperty('session');
+    const discovery = { provider: 'mobile', launchForm: { variant: 'ios', values: {} } };
+    const call = state.handlers.get(CallToolRequestSchema)!;
+    await call({ params: { name: 'browser_list', arguments: discovery } });
+    expect(state.invoke).toHaveBeenLastCalledWith('browser_list', discovery, { local: true });
+    await call({ params: { name: 'browser_list', arguments: {} } });
+    expect(state.invoke).toHaveBeenLastCalledWith('browser_list', {}, {});
+
+    const manage = tools.find((tool: any) => tool.name === 'browser_manage');
+    expect(manage.inputSchema.properties.local.type).toBe('boolean');
+    const launch = {
+      provider: 'mobile',
+      operation: 'launch',
+      providerOptions: { platform: 'ios', deviceId: 'fixture-phone' },
+    };
+    await call({ params: { name: 'browser_manage', arguments: { ...launch, local: true } } });
+    expect(state.invoke).toHaveBeenLastCalledWith('browser_manage', launch, { local: true });
+  });
+
   it('exposes read-only capability discovery with target routing and optional App details', async () => {
     const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
     const tool = tools.find((tool: any) => tool.name === 'browser_get_capabilities');
