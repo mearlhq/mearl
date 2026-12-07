@@ -2321,21 +2321,20 @@ async function main() {
       name: 'browser_list',
       description:
         '列出浏览器的 ID、连接状态和默认目标。只有 status=connected 的浏览器可用于后续操作。也可传 provider 和 launchForm 查询本机 Provider 的可接入目标。' +
-        '查找 iPhone Safari 时传 provider: "mobile" 和 launchForm: { variant: "ios", values: {} }。从返回的 deviceId.options 中选可用项，将它的 value 作为 deviceId。' +
-        '用 browser_manage 传 provider: "mobile"、local: true 和 providerOptions: { platform: "ios", deviceId }。' +
-        'Mobile Provider 0.2 起使用 operation: "launch"，0.1.0 使用 operation: "attach"。',
+        '若 discovery.launchForm.blocked 为真，先按表单的 message 处理。接入时调用 browser_manage 并传 local: true。' +
+        '把 discovery.provider 和 discovery.openOperation 分别作为 provider 和 operation。先用选中的字段构造 providerOptions，再写入 launchForm.values 中的固定参数。',
       inputSchema: {
         type: 'object',
         properties: {
           provider: {
             type: 'string',
             minLength: 1,
-            description: '本机 Provider ID，例如用于真机浏览器的 mobile；与 launchForm 一起传入。',
+            description: '本机已安装的 Provider ID。与 launchForm 一起传入。',
           },
           launchForm: {
             type: 'object',
             properties: {
-              variant: { type: 'string', description: 'Provider 的目标类型，例如 ios。' },
+              variant: { type: 'string', description: 'Provider 声明的表单模式。' },
               values: {
                 type: 'object',
                 additionalProperties: true,

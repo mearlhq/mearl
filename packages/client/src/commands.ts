@@ -436,6 +436,7 @@ export const COMMANDS = [
     summary: '列出本地及远端浏览器与连接状态',
     result: [
       'providers lists registered external Providers by source, even when they have no browser instances.',
+      'Provider 发现返回 discovery.openOperation 与 discovery.launchForm，供 browser_manage 接入时使用。',
     ],
     params: [
       {
@@ -449,7 +450,11 @@ export const COMMANDS = [
         description: '现有动态启动表单请求：{variant?,values:{}}，不创建或接入实例',
       },
     ],
-    examples: ['browser_list', 'browser_list --local'],
+    examples: [
+      'browser_list',
+      'browser_list --local',
+      `browser_list --local --payload '{"provider":"example-device","launchForm":{"values":{}}}'`,
+    ],
   },
   {
     name: 'browser_manage',

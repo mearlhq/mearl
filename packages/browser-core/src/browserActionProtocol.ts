@@ -262,7 +262,12 @@ export interface BrowserListResult {
   /** Partial discovery failures; successfully inspected browser sources remain in the result. */
   warnings?: string[];
   /** Present only for an explicit, source-local Provider launch-form query. */
-  discovery?: { provider: string; launchForm: BrowserProviderLaunchForm };
+  discovery?: {
+    provider: string;
+    /** Instance operation declared by the installed Provider, including its default. */
+    openOperation?: BrowserProviderDefinition['browserType']['openOperation'];
+    launchForm: BrowserProviderLaunchForm;
+  };
 }
 
 export interface SelectBrowserParams {

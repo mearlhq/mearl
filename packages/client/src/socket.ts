@@ -515,7 +515,11 @@ export function invoke(
           ...browserListFromProviderRecords(
             listLiveBrowsers().filter(browser => browser.provider?.id === discovery.provider),
           ),
-          discovery: { provider: discovery.provider, launchForm: form },
+          discovery: {
+            provider: provider.providerId,
+            openOperation: provider.browserType.openOperation ?? 'launch',
+            launchForm: form,
+          },
         });
       })();
     }

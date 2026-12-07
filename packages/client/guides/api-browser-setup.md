@@ -118,6 +118,14 @@ Provider 的参数、配置和生命周期随独立包演进，Skill 只保留�
 
 只询问能力或配置时不创建实例。执行任务前先运行 `mearl browser_list`：已有符合目标且 `status: "connected"` 的实例时直接复用；需要创建、配对、接入或收尾时，遵循对应 Provider 命令帮助。实例返回的全局 `browserId` 用于选择目标，无会话时后续统一页面 action 继续使用该 ID。
 
+Provider 帮助要求先查询设备或其他候选项时，用 `browser_list --local` 和 JSON 参数查询动态表单：
+
+```bash
+mearl browser_list --local --payload '{"provider":"<providerId>","launchForm":{"values":{}}}'
+```
+
+按 Provider 帮助填写 `values`，选择表单模式时传 `variant`。若 `discovery.launchForm.blocked` 为真，先按 `message` 处理。接入时用 `browser_manage --local`，把 `discovery.provider` 和 `discovery.openOperation` 分别传给 `provider` 和 `operation`。先用选中的字段构造 `providerOptions`，再写入 `discovery.launchForm.values` 中的固定参数。
+
 用户只要求移动视口、移动 UA、触摸事件或机型样式时使用设备模拟，无需创建外部 Provider 实例。通过 connector 接入远端浏览器属于控制链路，平台实例由对应 Provider 管理。
 
 已有 Ego 任务的接入、只读候选查询及页面目标映射见[与其他浏览器工具协作](./browser-tool-cooperation.md)。该流程仅查询明确选择的本机 Provider，不广播查询全部来源。

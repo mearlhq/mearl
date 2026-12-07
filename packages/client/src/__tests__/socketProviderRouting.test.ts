@@ -120,10 +120,13 @@ describe('external provider routing', () => {
     expect(createConnectionMock).not.toHaveBeenCalled();
   });
 
-  it('queries only the selected Provider launch form without invoking ordinary discovery', async () => {
+  it.each([
+    [undefined, 'launch'],
+    ['attach', 'attach'],
+  ])('queries the selected Provider with instance operation %s', async (declared, effective) => {
     const providerId = 'org.fixture_test';
     vi.mocked(listInstalledProviders).mockReturnValueOnce([
-      { providerId, browserType: { dynamicLaunchForm: true } },
+      { providerId, browserType: { dynamicLaunchForm: true, openOperation: declared } },
     ] as any);
     vi.mocked(readLiveProvider).mockReturnValueOnce({
       providerId,
@@ -161,7 +164,11 @@ describe('external provider routing', () => {
       provider: providerId,
       launchForm: { variant: 'attach', values: { name: 'kept' } },
     });
-    expect(result.discovery).toEqual({ provider: providerId, launchForm: form });
+    expect(result.discovery).toEqual({
+      provider: providerId,
+      openOperation: effective,
+      launchForm: form,
+    });
     expect(ensureProvidersMock).toHaveBeenCalledExactlyOnceWith([providerId]);
     expect(createConnectionMock).toHaveBeenCalledExactlyOnceWith('/selected-provider.sock');
     expect(request).toMatchObject({
