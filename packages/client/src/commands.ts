@@ -760,7 +760,7 @@ export const COMMANDS = [
     ],
     result: PAGE_ACTION_RESULT,
     notes: [
-      'selector / text / point 必须且只能提供一个。隐藏页 auto 使用 DOM。页面需要可信手势或扩展报告隐藏页裁剪时，用 tab_open 激活同一页后重新观察。',
+      'selector / text / point 必须且只能提供一个。隐藏页 auto 使用 DOM。扩展报告隐藏页裁剪时，HTTP(S) 页面可在免打扰开启的情况下用 tab_open 静默激活同一页，再重新观察。',
       'auto 对原生 option、checkbox/radio 使用状态感知的 DOM 路径；显式 mouse/touch 保留可信输入。',
       '原生 select 可按 option 文本点击；auto/dom 返回 selectionState.valueBefore/valueAfter/selectedAfter，检查选中状态是否保持。checkbox/radio 返回 controlState.checkedBefore/checkedAfter。',
     ],

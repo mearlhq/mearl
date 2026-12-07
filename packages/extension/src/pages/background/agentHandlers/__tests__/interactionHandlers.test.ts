@@ -727,8 +727,8 @@ describe('page point clicking', () => {
 
       const message =
         visibility === 'hidden'
-          ? expect.stringContaining(
-              'tab_open for the current URL with reuse "require" and active true',
+          ? expect.stringMatching(
+              /Do not disturb enabled.*tab_open.*reuse "require" and active true/,
             )
           : 'Target clipped by overflow.';
       await expect(

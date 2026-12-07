@@ -46,7 +46,9 @@ DOM 增量覆盖主文档（scope=main-document）；iframe、Shadow DOM、Canva
 
 auto/dom 对原生 option 执行选择并触发 input/change，返回 `selectionState.valueBefore/valueAfter/selectedAfter`。这是事件派发后的即时状态；`selectedAfter` 为 false 表示选项未保持选中（例如页面处理器恢复了旧值），先检查页面再决定下一步。后续异步变化仍需按业务状态核验。禁用的 select、option、optgroup 不会被强行选择。自定义 ARIA option 仍走普通点击。
 
-selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或被弹层覆盖则返回前置条件错误。用 page_inspect 的 hitTest.occludedBy 确认遮挡。派发前的命中检查允许目标自己的祖先/后代。扩展报告隐藏页上的裁剪时，在同一会话内对当前 URL 执行 `tab_open`，传 `reuse: "require", active: true`。当 `activation.visibilityState` 为 `visible` 时，重新观察弹层后再操作。免打扰开启时，HTTP(S) 页面使用后台焦点模拟。
+selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或被弹层覆盖则返回前置条件错误。用 page_inspect 的 hitTest.occludedBy 确认遮挡。派发前的命中检查允许目标自己的祖先/后代。
+
+扩展报告隐藏页上的裁剪时，若免打扰已开启且目标是 HTTP(S) 页面，可在同一会话内对当前 URL 执行 `tab_open`，传 `reuse: "require", active: true`，用后台焦点模拟恢复交互。当 `activation.mode` 为 `background` 且 `activation.visibilityState` 为 `visible` 时，重新观察弹层后再操作。
 
 auto 在可见页按设备使用可信 mouse/touch，在隐藏页回退 DOM；响应的 dispatchMode、pointerType、fallbackReason 说明实际路径。显式 touch 要求可见，显式 mouse 会强制尝试可信输入。页面需要可信手势或隐藏状态影响布局时，按上面的方式激活同一页。
 

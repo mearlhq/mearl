@@ -1019,8 +1019,9 @@ async function clickByRef(
 function checkClickGeometry({ error, clippedInHiddenPage }: PageClickGeometryFailure): void {
   if (!error) return;
   const hint = clippedInHiddenPage
-    ? ' The page is hidden. In the same session, call tab_open for the current URL with reuse "require" and active true. ' +
-      'If activation.visibilityState is visible, re-observe the target before retrying.'
+    ? ' The page is hidden. For an HTTP(S) page with Do not disturb enabled, call tab_open in the same session ' +
+      'for the current URL with reuse "require" and active true. ' +
+      'If activation.mode is background and activation.visibilityState is visible, re-observe the target before retrying.'
     : '';
   throw new PageActionPreconditionError(error + hint);
 }
