@@ -22,7 +22,7 @@ export const extensionCopy = {
       'Use Agent Chat to summarize a list or chart the results. Continue in the side panel when you want to point to an element or annotate part of the page.',
     toolsTitle: 'Find quick tools in the Toolbox',
     toolsText:
-      'Open Mearl from the Chrome toolbar to format JSON and URLs, configure request rules, or install tools from Skill plugins.',
+      'Open Mearl from the Chrome toolbar to format JSON and URLs, configure request rules, install tools from Skill plugins, or view and launch installed external Providers in Browser Manager.',
   },
   'zh-CN': {
     integrationTitle: '用 Mearl 完成网页任务',
@@ -44,6 +44,6 @@ export const extensionCopy = {
       '在 Agent 对话里汇总网页列表，或把结果做成图表。需要指给 Agent 看具体元素，或给页面添加批注时，可以在侧边栏继续。',
     toolsTitle: '在工具箱使用常用工具',
     toolsText:
-      '从 Chrome 工具栏打开 Mearl，可以格式化 JSON 和网址、设置请求规则，也可以安装 Skill 插件提供的工具。',
+      '从 Chrome 工具栏打开 Mearl，可以格式化 JSON 和网址、设置请求规则、安装 Skill 插件提供的工具，或在浏览器管理器中查看和启动已安装的外部 Provider。',
   },
 };

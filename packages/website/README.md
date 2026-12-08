@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-官网包含产品概览，以及安装、首个 Agent 任务、浏览器连接、网页自动化、网页调试、带登录态的请求、设备与 App 模拟、EgoLite、Skill 插件和 bb-browser 适配器的独立指南。默认使用简体中文。语言切换链接指向对应的英文页面，英文首页为 `en.html`，其余英文页面位于 `en/`。两种语言默认跟随浏览器配色，也支持手动切换。
+官网包含产品概览，以及安装、首个 Agent 任务、浏览器连接、网页自动化、网页调试、带登录态的请求、设备与 App 模拟、桌面与手机、EgoLite、Skill 插件和 bb-browser 适配器的独立指南。默认使用简体中文。语言切换链接指向对应的英文页面，英文首页为 `en.html`，其余英文页面位于 `en/`。两种语言默认跟随浏览器配色，也支持手动切换。
 
 标准扩展首次安装时会打开 `packages/preset/installation-site.json` 中 URL 下的 `installed.html`，默认为 `https://mearlhq.github.io/mearl/`。欢迎页包含工具栏、DevTools 和 Agent 配置说明。
 

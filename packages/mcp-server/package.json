@@ -1,7 +1,7 @@
 {
   "name": "@mearl/mcp-server",
   "version": "3.5.0",
-  "description": "MCP Server for Mearl - enables AI to interact with Chrome browser requests and logs",
+  "description": "MCP Server for Mearl - automate and debug browsers, desktop apps, and mobile devices with AI agents",
   "mcpName": "io.github.mearlhq/mearl",
   "type": "module",
   "main": "dist/index.js",

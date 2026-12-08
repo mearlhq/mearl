@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Use `mearl` in a terminal or `@mearl/client` in TypeScript to control browsers, inspect requests and logs, or run Skill commands. The CLI, SDK, and script runner share browser routing and plugin runtimes. `@mearl/setup` manages installation and connections.
+Use `mearl` in a terminal or `@mearl/client` in TypeScript to control browsers, desktop apps, and mobile devices, inspect requests and logs, or run Skill commands. The CLI, SDK, and script runner share routing and plugin runtimes. `@mearl/setup` manages installation and connections.
 
 Run `mearl guide` for the core workflow in this version. Use `mearl guide --list` to list topics. For example, `mearl guide run` covers SDK composition and `mearl guide environment` covers devices and Apps. Guides read bundled npm resources and local Preset metadata. Use `mearl <action> --help` for arguments and existing catalogs for installed target capabilities.
 

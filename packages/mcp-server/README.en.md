@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Give your MCP client access to the browser you connected to Mearl. Reuse open tabs and signed-in state, and inspect requests and logs.
+Give your MCP client access to browsers connected to Mearl to reuse open tabs and signed-in state and inspect requests and logs, or operate desktop apps and phones connected through official Providers.
 
 <a id="installation"></a>
 

@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-The site includes a product overview and separate guides for installation, the first agent task, browser connections, page automation, web debugging, authenticated requests, device and App emulation, EgoLite, Skill plugins, and bb-browser adapters. Simplified Chinese is the default. The language switch opens the matching English page; the English homepage is `en.html`, and other English pages are under `en/`. Both languages follow the browser's color preference until the visitor switches themes.
+The site includes a product overview and separate guides for installation, the first agent task, browser connections, page automation, web debugging, authenticated requests, device and App emulation, desktop and mobile, EgoLite, Skill plugins, and bb-browser adapters. Simplified Chinese is the default. The language switch opens the matching English page; the English homepage is `en.html`, and other English pages are under `en/`. Both languages follow the browser's color preference until the visitor switches themes.
 
 The standard extension opens `installed.html` under the URL in `packages/preset/installation-site.json` on first installation. The default is `https://mearlhq.github.io/mearl/`. The welcome page includes toolbar, DevTools, and agent setup instructions.
 

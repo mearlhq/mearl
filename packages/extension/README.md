@@ -30,7 +30,7 @@ Agent 服务先完成 Native Host 管理握手，再开放页面控制，服务�
 - 🎭 **Mock** —— 动态设置 Mock 数据，借助 Chrome debugger API 修改响应
 - 🔀 **请求规则** —— 基于 Declarative Net Request 的重定向 / 改请求头
 - 🤖 **Agent 集成** —— 通过 Native Messaging 让 AI 调用浏览器能力（截图、页面操作、快照等）
-- 💬 **Agent 对话** —— 从工具栏弹窗或 Agent 侧边栏围绕当前标签页对话。点击对话工具栏里的侧边栏图标可继续对话，并在网页上选取元素和添加批注。浏览器管理默认收在工具箱内。
+- 💬 **Agent 对话** —— 从工具栏弹窗或 Agent 侧边栏围绕当前标签页对话。点击对话工具栏里的侧边栏图标可继续对话，并在网页上选取元素和添加批注。浏览器管理默认收在工具箱内，可查看本机连接及已安装的外部 Provider（如桌面 App、手机等）。
   可从 Agent 菜单选择 Codex 或 Qoder。若缺少本地组件，点击**安装**即可补齐。点击**登录 Qoder** 在浏览器中完成授权，然后回到 Agent 对话，点击**重发**再次发送失败的纯文本消息。
   两个对话入口都可以预览 Codex 引用的 HTML 图表，文件可保存在 `~/.mearl/visualizations` 或 Codex 的 `visualizations` 目录中。Mearl 对话会提示 Codex 将内嵌图表保存到 `~/.mearl/visualizations`，只要文件还在，历史消息就能显示图表。预览会自动加载 jsDelivr、cdnjs、esm.sh、unpkg 上的图表库，以及 Codex 图表和小组件的运行时、Google Fonts 和 Bunny Fonts。CDN 脚本可以读取预览内的图表内容。预览会拦截 `fetch()` 等接口请求。
 - 🔄 **扩展更新提示** —— setup 版本按远端配置检测，Chrome 管理的版本在更新下载完成后提示；均由用户主动 reload 并可查看对应版本日志

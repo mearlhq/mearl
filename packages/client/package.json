@@ -1,7 +1,7 @@
 {
   "name": "@mearl/client",
   "version": "3.5.0",
-  "description": "Unified Mearl SDK & CLI for local and remote browsers",
+  "description": "Unified Mearl SDK & CLI for browsers, desktop apps, and mobile devices",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

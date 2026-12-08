@@ -39,6 +39,20 @@ const emulate = `mearl set_device_emulation --payload '{"tabId":12345,"enabled":
 const findProfiles = 'mearl set_app_profile --help';
 const profileCreatorInstall =
   'npx skills add https://github.com/mearlhq/mearl --skill mearl-profile-creator --global';
+const desktopSetup = `npx @mearl/setup provider install @mearl/provider-desktop
+mearl desktop --help
+mearl browser_manage --local --payload '{"operation":"launch","provider":"desktop","providerOptions":{"appId":"com.apple.calculator"}}'
+mearl tab_list --browser '<browserId>'
+mearl page_snapshot --browser '<browserId>' --payload '{"tabId":1}'`;
+const mobileSetup = `npx @mearl/setup provider install @mearl/provider-mobile
+mearl mobile --help
+mearl browser_list --local --payload '{"provider":"mobile","launchForm":{"variant":"ios","values":{}}}'
+mearl browser_manage --local --payload '{"operation":"launch","provider":"mobile","providerOptions":{"platform":"ios","deviceId":"<deviceId>"}}'`;
+const mobileNativeSetup = `mearl browser_manage --local --timeout 180 --payload '{"operation":"attach","provider":"mobile","providerOptions":{"platform":"ios","nativeApp":true}}'
+mearl tab_list --browser '<browserId>'
+mearl page_snapshot --browser '<browserId>' --payload '{"tabId":1}'`;
+const providerCapabilities = `mearl browser_list
+mearl get_capabilities --browser '<browserId>'`;
 const egoSetup = `npx @mearl/setup provider install @mearl/provider-ego
 mearl browser_list
 mearl session_manage --browser '<browserId>' --payload '{"operation":"new","providerOptions":{"name":"My task"}}'`;
@@ -56,39 +70,39 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   introduction: {
     'zh-CN': {
       title: '产品介绍',
-      lead: '面向 Agent 和开发者的浏览器工作环境。',
+      lead: '面向 Agent 和开发者的浏览器工作环境，可扩展至桌面 App 与手机。',
       sections: [
         {
           id: 'overview',
           title: 'Mearl 是什么',
           text: [
             'Mearl 把网页操作、调试和验证放在同一套工作流程里。Agent 可以接入已经登录的浏览器，在现有标签页里读取信息、填写表单、下载报表，也可以在独立浏览器中执行测试。开发者能回看一次操作产生的网络请求、响应和控制台日志，用 Mock 测试异常分支，或在支持的环境里模拟设备与 App WebView，验证网页在不同条件下的表现。需要人工登录或确认时，可以通过控制会话把操作交给人，完成后再由 Agent 继续。',
-            'Mearl 通过 Chrome 扩展或 CDP 连接浏览器，也能借助 Provider 接入其他浏览器和设备。这些能力可从 Agent、命令行或 TypeScript SDK 调用。验证过的流程还可以整理成带参数的 Skill，按需提供命令或工具箱界面，方便个人和团队重复使用。',
+            'Mearl 通过 Chrome 扩展或 CDP 连接浏览器，按需安装官方 Provider 后，还能用同一套命令操作 macOS、Windows 和 Linux 原生桌面 App，以及调试手机浏览器、App WebView 和操作 Android / iOS 原生界面。这些能力可从 Agent、命令行或 TypeScript SDK 调用。验证过的流程还可以整理成带参数的 Skill，按需提供命令或工具箱界面，方便个人和团队重复使用。',
           ],
         },
         {
           id: 'capabilities',
           title: 'Mearl 如何工作',
-          text: '可用的操作和调试能力取决于浏览器的接入方式及已安装的配置。',
+          text: '可用的操作和调试能力取决于目标的接入方式及已安装的 Provider 和配置。',
         },
       ],
     },
     en: {
       title: 'Introduction',
-      lead: 'A browser work environment for AI agents and developers.',
+      lead: 'A browser work environment for AI agents and developers, extendable to desktop apps and phones.',
       sections: [
         {
           id: 'overview',
           title: 'What Mearl is',
           text: [
             'Mearl brings page actions, debugging, and verification into one workflow. An agent can use a signed-in browser to read information, fill forms, and download reports in existing tabs, or use a separate browser to run tests. Developers can inspect the requests, responses, and console logs from an action, use mocked responses to test error paths, or emulate devices and App WebViews in supported environments to verify page behavior. When someone needs to sign in or confirm an action, a control session lets them take over and hand control back to the agent afterward.',
-            'Mearl connects to browsers through the Chrome extension or CDP and reaches other browsers and devices through Providers. These capabilities are available to agents and through the CLI or TypeScript SDK. Teams can package verified workflows as Skills with reusable inputs and add commands or a Toolbox interface as needed.',
+            'Mearl connects to browsers through the Chrome extension or CDP. With official Providers installed, the same workflow extends to native macOS, Windows, and Linux desktop apps as well as phone browsers, inspectable App WebViews, and Android / iOS native interfaces. These capabilities are available to agents and through the CLI or TypeScript SDK. Teams can package verified workflows as Skills with reusable inputs and add commands or a Toolbox interface as needed.',
           ],
         },
         {
           id: 'capabilities',
           title: 'How Mearl works',
-          text: 'Available actions and debugging features depend on the browser connection and installed configuration.',
+          text: 'Available actions and debugging features depend on the target connection and installed Providers or configuration.',
         },
       ],
     },
@@ -106,10 +120,11 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             'Chrome extension: use the current Chrome profile and its signed-in pages.',
             'CDP: connect directly to local or remote Chrome, or launch a separate managed instance.',
             'Cloud access: Cloud Server relays requests through Cloud Connector on the Mearl host that manages the configured browser connection.',
-            'Browser Provider: connect another browser platform or device. Supported actions and lifecycle operations depend on the Provider.',
+            'Browser Provider: connect native desktop apps (@mearl/provider-desktop), phones and simulators (@mearl/provider-mobile), Firefox (@mearl/provider-firefox), EgoLite (@mearl/provider-ego), or other platforms. Supported actions and lifecycle operations depend on the Provider.',
           ],
           command: chooseBrowser,
           links: [
+            { label: 'Desktop & mobile guide', page: 'desktop-and-mobile' },
             { label: 'Provider reference', path: 'packages/provider/README.md' },
             { label: 'Cloud Connector setup', path: 'packages/cloud/cloud-connector/README.md' },
           ],
@@ -169,10 +184,11 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             'Chrome 扩展用于当前 Chrome 配置和已有登录态的页面。',
             'CDP 可直接连接本机或远程 Chrome，也可启动独立的托管实例。',
             '云端调用经 Cloud Server 和 Cloud Connector 转发到 Mearl 主机，再使用主机上配置的浏览器连接。',
-            'Browser Provider 接入其他浏览器平台或设备，动作和生命周期操作由 Provider 声明。',
+            'Browser Provider 可按需接入桌面原生 App（@mearl/provider-desktop）、手机浏览器与原生界面（@mearl/provider-mobile）、Firefox（@mearl/provider-firefox）、EgoLite（@mearl/provider-ego）或其他平台，可用动作和生命周期操作由对应 Provider 声明。',
           ],
           command: chooseBrowser,
           links: [
+            { label: '桌面与手机指南', page: 'desktop-and-mobile' },
             { label: 'Provider 文档', path: 'packages/provider/README.md' },
             { label: '云端 Connector 配置', path: 'packages/cloud/cloud-connector/README.md' },
           ],
@@ -641,6 +657,158 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             },
             { label: 'App Profile 参考', path: 'packages/app-profiles/README.md' },
             { label: 'Profile 资源清单', path: 'docs/browser-bundles.md' },
+          ],
+        },
+      ],
+    },
+  },
+  'desktop-and-mobile': {
+    en: {
+      title: 'Control desktop apps and phones',
+      lead: 'Install official Mearl Providers to automate native desktop apps and control phone browsers, App WebViews, and mobile native interfaces with the same workflow.',
+      routes: [
+        {
+          id: 'desktop',
+          title: 'Desktop apps',
+          text: 'Launch or attach to native macOS, Windows, and Linux apps, read window structure, and interact with controls.',
+        },
+        {
+          id: 'mobile',
+          title: 'Phones & simulators',
+          text: 'Debug Android Chrome, iOS Safari, and App WebViews, and automate Android / iOS native interfaces.',
+        },
+      ],
+      sections: [
+        {
+          id: 'desktop',
+          title: 'Control native desktop apps',
+          text: [
+            'Install @mearl/provider-desktop (requires Mearl 3.5.0 or later) to control native macOS, Windows, and Linux apps without the Chrome extension. Each app instance gets a browserId, and each accessible window gets a tabId.',
+            'Snapshots read the macOS accessibility tree, Windows UI Automation tree, or Linux AT-SPI tree so agents can click, type, scroll, wait, and capture screenshots through standard Mearl actions.',
+          ],
+          items: [
+            'macOS 14+: grant Accessibility permission to the host running the Provider (and Screen Recording for screenshots). Select apps by bundle ID (for example, com.apple.calculator) or pid:<number>.',
+            'Windows: run Mearl on the signed-in user’s interactive desktop and identify apps by executable name or local absolute path.',
+            'Linux: start Mearl from the user’s graphical session with Python 3.9+, PyGObject, and AT-SPI installed. Use a .desktop ID, executable name, path, or pid:<number>.',
+          ],
+          command: desktopSetup,
+          links: [
+            {
+              label: 'Desktop App Provider docs',
+              url: 'https://github.com/mearlhq/provider-desktop',
+            },
+          ],
+        },
+        {
+          id: 'mobile',
+          title: 'Debug phone browsers and control mobile apps',
+          text: [
+            'Install @mearl/provider-mobile (requires Mearl 3.5.0 or later) to work with connected Android devices, iPhones, and macOS iOS Simulators without the Chrome extension. Detaching keeps the app, browser, and tabs open.',
+            'Web debugging targets reuse the phone’s existing signed-in state and support snapshots, actions, screenshots, network requests, console logs, cookies, mocks, and header rules. Native targets read the device accessibility tree and support control refs, touch coordinates, typing, scrolling, and screenshots.',
+          ],
+          items: [
+            'Android: install Android SDK Platform-Tools (adb) and enable USB debugging or wireless debugging. Supports Chrome, inspectable App WebViews, and native screens/apps.',
+            'iOS: trust the computer over USB and enable Safari Web Inspector for web pages or inspectable WebViews. Native device control uses USB on macOS with iOS 27+ and Developer Mode enabled; iOS 17+ simulators on macOS use Xcode Web Inspector and XCTest.',
+            'In the example below, replace <deviceId> with an available device from browser_list, or pass nativeApp: true to attach to a native screen or app.',
+          ],
+          command: `${mobileSetup}\n\n# Attach to native iOS interface (use platform: "android" for Android)\n${mobileNativeSetup}`,
+          links: [
+            {
+              label: 'Mobile Provider docs',
+              url: 'https://github.com/mearlhq/provider-mobile',
+            },
+            { label: 'Need viewport emulation instead?', page: 'emulation' },
+          ],
+        },
+        {
+          id: 'workflow',
+          title: 'Use the same actions across targets',
+          text: 'Once an instance is launched or attached, pass its browserId and tabId to the same CLI, SDK, or MCP commands used for browsers. Run mearl <providerId> --help for Provider-specific setup options and mearl get_capabilities to inspect the actions supported by a target.',
+          items: [
+            'Check platform support and verification status in each Provider’s README before relying on a specific OS or transport path.',
+            'For Electron apps, attach through CDP to work with renderer web pages, or use Desktop App Provider when you need native menus and window controls.',
+            'Other official Providers follow the same installation pattern, including @mearl/provider-firefox and @mearl/provider-ego.',
+          ],
+          command: providerCapabilities,
+          links: [
+            { label: 'Connections & sessions', page: 'browsers' },
+            { label: 'Page automation', page: 'browser-automation' },
+            { label: 'Develop custom Providers', page: 'reference/providers' },
+          ],
+        },
+      ],
+    },
+    'zh-CN': {
+      title: '控制桌面 App 与手机',
+      lead: '按需安装官方 Provider，用同一套 Mearl 命令操作桌面原生 App，以及调试手机浏览器、App WebView 和操作手机原生界面。',
+      routes: [
+        {
+          id: 'desktop',
+          title: '桌面原生 App',
+          text: '启动或接入 macOS、Windows 和 Linux 原生 App，读取窗口结构并操作原生控件。',
+        },
+        {
+          id: 'mobile',
+          title: '手机与模拟器',
+          text: '调试 Android Chrome、iOS Safari 和 App WebView，并操作 Android / iOS 原生界面。',
+        },
+      ],
+      sections: [
+        {
+          id: 'desktop',
+          title: '操作桌面原生 App',
+          text: [
+            '安装 @mearl/provider-desktop（需要 Mearl 3.5.0 或更新版本）后，无需 Chrome 扩展即可控制 macOS、Windows 和 Linux 原生 App。每个 App 实例对应一个 browserId，每个可访问的窗口对应一个 tabId。',
+            '快照读取 macOS 无障碍树、Windows UI Automation 树或 Linux AT-SPI 树，Agent 可沿用标准的 page_snapshot、page_click、page_type、page_scroll、page_wait 和 page_screenshot 完成操作。',
+          ],
+          items: [
+            'macOS 14+：为运行 Provider 的宿主授予「辅助功能」权限（截图与预览还需「屏幕录制」权限）。通过 Bundle ID（如 com.apple.calculator）或 pid:<数字> 指定 App。',
+            'Windows：在当前登录用户的交互式桌面运行 Mearl，通过 exe 名称或本地绝对路径接入 App。',
+            'Linux：在图形会话中启动 Mearl，并安装系统 Python 3.9+、PyGObject 和 AT-SPI。支持 .desktop ID、可执行文件名、绝对路径或 pid:<数字>。',
+          ],
+          command: desktopSetup,
+          links: [
+            {
+              label: 'Desktop App Provider 文档',
+              url: 'https://github.com/mearlhq/provider-desktop',
+            },
+          ],
+        },
+        {
+          id: 'mobile',
+          title: '调试手机网页与操作手机原生 App',
+          text: [
+            '安装 @mearl/provider-mobile（需要 Mearl 3.5.0 或更新版本）后，无需浏览器扩展即可接入 Android 设备、iPhone 或 macOS 上的 iOS 模拟器。断开接入会保留原有的 App、浏览器和标签页。',
+            '手机网页调试沿用手机原有登录态，支持页面快照、操作、截图、网络请求、控制台日志、Cookie、Mock 与请求头规则；原生模式读取设备无障碍树，支持控件引用、坐标触摸、输入、滚动和截图。',
+          ],
+          items: [
+            'Android：安装 Android SDK Platform-Tools（adb），开启 USB 调试或无线调试。支持 Chrome、开启调试的 App WebView 以及原生屏幕与 App。',
+            'iOS：USB 信任电脑并开启 Safari「Web 检查器」即可调试网页或可检查的 App WebView；原生真机控制需在 macOS 上通过 USB 连接已开启开发者模式的 iOS 27+ 设备，macOS 上的 iOS 17+ 模拟器基于 Xcode Web Inspector 与 XCTest 运行。',
+            '将示例中的 <deviceId> 替换为 browser_list 返回的可用设备，或传入 nativeApp: true 接入原生界面与 App。',
+          ],
+          command: `${mobileSetup}\n\n# 接入 iOS 原生界面（Android 将 platform 改为 "android"）\n${mobileNativeSetup}`,
+          links: [
+            {
+              label: 'Mobile Provider 文档',
+              url: 'https://github.com/mearlhq/provider-mobile',
+            },
+            { label: '只需在浏览器内模拟视口？', page: 'emulation' },
+          ],
+        },
+        {
+          id: 'workflow',
+          title: '跨端复用同一套命令',
+          text: '启动或接入目标后，沿用相同的 browserId 和 tabId 调用 CLI、SDK 或 MCP 动作。安装后可运行 mearl <providerId> --help 查看设备准备和参数说明，用 mearl get_capabilities 查询目标实际支持的动作。',
+          items: [
+            '不同系统与连接路径的验证状态和限制以对应 Provider 仓库 README 为准。',
+            '操作 Electron 时，渲染页面可通过 CDP 接入；需要操作原生菜单或窗口控件时选择 Desktop App Provider。',
+            '其他官方 Provider 同样通过 setup provider install 安装，例如 @mearl/provider-firefox 和 @mearl/provider-ego。',
+          ],
+          command: providerCapabilities,
+          links: [
+            { label: '浏览器连接与会话', page: 'browsers' },
+            { label: '网页自动化', page: 'browser-automation' },
+            { label: '开发自定义 Provider', page: 'reference/providers' },
           ],
         },
       ],

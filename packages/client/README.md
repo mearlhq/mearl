@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-在终端使用 `mearl`，或在 TypeScript 中使用 `@mearl/client`，控制浏览器、查看请求和日志，或执行 Skill 命令。CLI、SDK 和脚本运行器共用浏览器路由与插件运行时，安装和连接由 `@mearl/setup` 管理。
+在终端使用 `mearl`，或在 TypeScript 中使用 `@mearl/client`，控制浏览器、桌面 App 与手机设备，查看请求和日志，或执行 Skill 命令。CLI、SDK 和脚本运行器共用路由与插件运行时，安装和连接由 `@mearl/setup` 管理。
 
 首次使用当前版本可运行 `mearl guide`，默认只读取核心工作流。`mearl guide --list` 列出专题；例如 `mearl guide run` 读取 SDK 组合调用，`mearl guide environment` 读取设备与 App 指引。指南读取 npm 包内资源和本地 Preset 元数据。动作参数继续使用 `mearl <action> --help`，目标的已安装能力继续按现有目录查询。
 

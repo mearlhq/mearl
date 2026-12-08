@@ -19,6 +19,7 @@ export const guidePages = [
   'web-debugging',
   'authenticated-requests',
   'emulation',
+  'desktop-and-mobile',
   'ego-lite',
   'skill-plugins',
   'bb-browser',
@@ -91,6 +92,7 @@ export function docsNavigation(locale: Locale) {
         { page: 'web-debugging', label: t.debugging },
         { page: 'authenticated-requests', label: t.authenticatedRequests },
         { page: 'emulation', label: t.emulation },
+        { page: 'desktop-and-mobile', label: t.desktopAndMobile },
       ],
     },
     {

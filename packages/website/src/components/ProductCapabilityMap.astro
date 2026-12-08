@@ -21,17 +21,18 @@ const copy: Record<Locale, Overview> = {
       { title: 'Agent', text: '按 Mearl Skill 的指引调用 CLI，或使用 MCP 工具。', page: 'quick-start' },
       { title: '终端或应用', text: '通过 CLI 或 TypeScript SDK 直接调用。', page: 'reference/cli-sdk' },
     ],
-    hubText: '把操作交给选定的浏览器。多步任务可使用控制会话保持目标一致，需要时交给人操作。',
+    hubText: '把操作交给选定的浏览器、桌面 App 或手机。多步任务可使用控制会话保持目标一致，需要时交给人操作。',
     actions: [
       { title: '网页操作', page: 'browser-automation' },
       { title: '请求与日志', page: 'web-debugging' },
       { title: '设备与 App 模拟', page: 'emulation' },
+      { title: '桌面与手机', page: 'desktop-and-mobile' },
     ],
-    connectionTitle: '如何接入浏览器',
+    connectionTitle: '接入目标',
     connections: [
       { title: '通过 Chrome 扩展接入', text: '使用当前 Chrome 配置中的标签页和登录态。', page: 'installation', anchor: '#installation' },
       { title: '直连 CDP', text: '接入已开放远程调试的浏览器或 Electron 页面，也可启动独立 Chrome。', page: 'browsers', anchor: '#connections' },
-      { title: '由 Provider 接入', text: '连接外部浏览器或设备。可用动作取决于所选 Provider。', page: 'reference/providers' },
+      { title: '由 Provider 接入', text: '连接桌面原生 App、手机浏览器与原生界面、Firefox 或其他外部环境。', page: 'desktop-and-mobile' },
     ],
     notes: {
       title: '接入与扩展',
@@ -50,17 +51,18 @@ const copy: Record<Locale, Overview> = {
       { title: 'Agent', text: 'Follow the Mearl Skill to use the CLI, or call MCP tools.', page: 'quick-start' },
       { title: 'Terminal or application', text: 'Call the CLI or TypeScript SDK directly.', page: 'reference/cli-sdk' },
     ],
-    hubText: 'Route actions to the target browser. A control session keeps tasks on the same target and supports handing control to a person.',
+    hubText: 'Route actions to the selected browser, desktop app, or phone. A control session keeps tasks on the same target and supports handing control to a person.',
     actions: [
       { title: 'Page actions', page: 'browser-automation' },
       { title: 'Requests and logs', page: 'web-debugging' },
       { title: 'Device emulation and App Profiles', page: 'emulation' },
+      { title: 'Desktop & mobile', page: 'desktop-and-mobile' },
     ],
-    connectionTitle: 'How Mearl connects',
+    connectionTitle: 'What Mearl connects to',
     connections: [
       { title: 'Chrome extension', text: 'Use the tabs and sign-in in your current Chrome profile.', page: 'installation', anchor: '#installation' },
       { title: 'Direct CDP', text: 'Connect to a browser or Electron page with remote debugging enabled, or launch a separate Chrome instance.', page: 'browsers', anchor: '#connections' },
-      { title: 'Provider', text: 'Connect to an external browser or device. Supported actions depend on the selected Provider.', page: 'reference/providers' },
+      { title: 'Provider', text: 'Connect native desktop apps, phone browsers and native interfaces, Firefox, or other external environments.', page: 'desktop-and-mobile' },
     ],
     notes: {
       title: 'Connect and extend Mearl',

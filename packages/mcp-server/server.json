@@ -1,7 +1,7 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mearlhq/mearl",
-  "description": "让 AI 与 Chrome 浏览器实时交互：获取历史请求、控制台日志、RUM/埋点事件，并动态设置 Mock 数据。",
+  "description": "用 AI Agent 操作和调试网页（请求、日志、Mock），并可通过 Provider 控制桌面 App 与手机。",
   "version": "3.5.0",
   "packages": [
     {

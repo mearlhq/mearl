@@ -2,9 +2,9 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-用 AI Agent 操作和调试网页。
+用 AI Agent 操作网页、桌面与手机。
 
-让 Agent 在浏览器里操作页面、查看网络请求和控制台日志，并验证结果。也可接入日常使用的 Chrome，沿用已有标签页和登录态。
+让 Agent 在浏览器里操作页面、查看网络请求和控制台日志，并验证结果。可接入日常使用的 Chrome，沿用已有标签页和登录态；安装官方 Provider 后，还能用同一套命令控制桌面原生 App 与手机。
 
 [产品官网](https://mearlhq.github.io/mearl/) · [Chrome 应用商店](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [GitHub Releases](https://github.com/mearlhq/mearl/releases)
 
@@ -13,7 +13,8 @@
 - **操作网页**。读取页面、点击、填表、上传和下载文件，以及截取屏幕。
 - **调试和验证网页**。查看网络请求、响应和控制台日志，用 Mock 响应验证页面行为。
 - **发送带登录态的请求**。用浏览器中匹配目标地址的 Cookie 调用已知 HTTP 接口，或重放已捕获的请求。
-- **模拟移动设备**。切换视口、触摸输入、User-Agent 和时区。
+- **模拟移动设备**。切换视口、触摸输入、User-Agent 和时区，或按需启用 App WebView 端模拟。
+- **控制桌面 App 与手机**。按需安装官方 Provider，操作 macOS、Windows 和 Linux 原生 App，或调试手机浏览器、App WebView 与 Android / iOS 原生界面。
 - **复用常用流程**。将重复任务做成 Skill，可包含 Agent 操作指引、可执行命令或工具箱界面。
 
 ## 开始使用
@@ -43,13 +44,18 @@ mearl browser_list
 
 > 用 Mearl 打开 <https://example.com>，告诉我页面标题，并截一张图。
 
-### 其他浏览器接入方式
+### 更多接入方式：浏览器、桌面与手机
 
-- **CDP**。接入已开启远程调试的 Chrome 或 Electron。
+以下方式均复用同一套 Mearl 命令，不依赖 Chrome 扩展：
+
+- **CDP**。接入已开启远程调试的 Chrome 或 Electron 渲染页面。
+- **[Desktop App Provider](https://github.com/mearlhq/provider-desktop)**。用 `npx @mearl/setup provider install @mearl/provider-desktop` 安装，启动或接入 macOS、Windows 和 Linux 原生 App，读取窗口结构并操作原生控件。
+- **[Mobile Provider](https://github.com/mearlhq/provider-mobile)**。用 `npx @mearl/setup provider install @mearl/provider-mobile` 安装，调试 Android Chrome、iOS Safari 和可调试的 App WebView，并操作 Android / iOS 原生界面与 iOS 模拟器。
 - **[Firefox Provider](https://github.com/mearlhq/provider-firefox)**。用 `npx @mearl/setup provider install @mearl/provider-firefox` 安装，通过 WebDriver BiDi 接入 Firefox。
-- **[外部 Provider](packages/provider/README.md)**。接入其他本地或远端浏览器和设备。可用动作取决于所选 Provider。
+- **[EgoLite Provider](https://github.com/mearlhq/provider-ego)**。用 `npx @mearl/setup provider install @mearl/provider-ego` 安装，接入本机 Ego Lite 浏览器或管理其 Agent Space。
+- **[外部 Provider](packages/provider/README.md)**。按同一协议接入其他本地或远端浏览器和设备。可用动作取决于所选 Provider。
 
-更多连接方式和权限说明见 [CLI / SDK 文档](packages/client/README.md)。
+安装外部 Provider 后，运行 `mearl <providerId> --help` 查看环境准备与接入参数。更多连接方式和权限说明见 [CLI / SDK 文档](packages/client/README.md)。
 
 ## CLI 与 SDK
 

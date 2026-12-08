@@ -2,18 +2,19 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Browser automation and debugging for AI agents.
+Browser, desktop, and mobile automation for AI agents.
 
-Let your agent interact with pages, inspect network requests and console logs, and verify results. Reuse open tabs and signed-in sessions in Chrome.
+Let your agent interact with web pages, inspect network requests and console logs, and verify results. Reuse open tabs and signed-in sessions in Chrome, and install official Providers to control native desktop apps and phones with the same workflow.
 
 [Product website](https://mearlhq.github.io/mearl/en.html) · [Chrome Web Store](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [GitHub Releases](https://github.com/mearlhq/mearl/releases)
 
 ## What you can do
 
-- **Automate pages.** Read pages, click, fill forms, upload and download files, and take screenshots.
+- **Automate web pages.** Read pages, click, fill forms, upload and download files, and take screenshots.
 - **Debug and verify web pages.** Inspect network requests, responses, and console logs. Mock responses to verify page behavior.
 - **Make authenticated requests.** Use matching browser cookies to call a known HTTP endpoint, or replay a captured request.
-- **Emulate mobile devices.** Change the viewport, touch input, user agent, and time zone.
+- **Emulate mobile devices.** Change the viewport, touch input, user agent, and time zone, or enable App WebView emulation with App Profiles.
+- **Control desktop apps and phones.** Install official Providers to automate native macOS, Windows, and Linux apps, or debug phone browsers, App WebViews, and Android / iOS native interfaces.
 - **Reuse workflows.** Package recurring tasks as Skills with instructions for agents, executable commands, or a Toolbox interface.
 
 ## Get started
@@ -43,13 +44,18 @@ Try this prompt in an agent connected to Mearl. If multiple browsers are connect
 
 > Use Mearl to open <https://example.com>, tell me the page title, and take a screenshot.
 
-### Other browser connections
+### More targets: browsers, desktop apps, and phones
 
-- **CDP.** Connect to Chrome or Electron with remote debugging enabled.
-- **[Firefox Provider](https://github.com/mearlhq/provider-firefox).** Install it with `npx @mearl/setup provider install @mearl/provider-firefox` and connect to Firefox through WebDriver BiDi.
-- **[External Providers](packages/provider/README.en.md).** Connect other local or remote browsers and devices. Available actions depend on the Provider.
+All of the options below use the same Mearl actions without requiring the Chrome extension:
 
-See the [CLI / SDK documentation](packages/client/README.en.md) for more connection options and permissions.
+- **CDP.** Connect to Chrome or Electron renderer pages with remote debugging enabled.
+- **[Desktop App Provider](https://github.com/mearlhq/provider-desktop).** Install with `npx @mearl/setup provider install @mearl/provider-desktop` to launch or attach to native macOS, Windows, and Linux apps, inspect window structure, and interact with native controls.
+- **[Mobile Provider](https://github.com/mearlhq/provider-mobile).** Install with `npx @mearl/setup provider install @mearl/provider-mobile` to debug Android Chrome, iOS Safari, and inspectable App WebViews, and control Android / iOS native interfaces and iOS simulators.
+- **[Firefox Provider](https://github.com/mearlhq/provider-firefox).** Install with `npx @mearl/setup provider install @mearl/provider-firefox` to connect to Firefox through WebDriver BiDi.
+- **[EgoLite Provider](https://github.com/mearlhq/provider-ego).** Install with `npx @mearl/setup provider install @mearl/provider-ego` to connect to Ego Lite or manage its Agent Spaces.
+- **[External Providers](packages/provider/README.en.md).** Connect other local or remote browsers and devices through the same protocol. Available actions depend on the Provider.
+
+After installing a Provider, run `mearl <providerId> --help` for setup and connection options. See the [CLI / SDK documentation](packages/client/README.en.md) for more connection options and permissions.
 
 ## CLI and SDK
 
