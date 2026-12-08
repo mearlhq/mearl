@@ -507,6 +507,9 @@ export class CloudServer {
         action,
         data,
         browser: message.browser,
+        ...(action === 'browser_list' && message.connector
+          ? { connector: { id: target.info.connectorId } }
+          : {}),
         ...(message.controlSessionId ? { controlSessionId: message.controlSessionId } : {}),
         timeoutSec,
       }) + '\n',

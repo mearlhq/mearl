@@ -55,6 +55,7 @@ describe('CloudServer request routing', () => {
       timeoutSec: 90,
     });
     expect(forwarded.id).not.toBe('request-1');
+    expect(forwarded).not.toHaveProperty('connector');
     expect(mutableServer.pendingRequests.size).toBe(1);
 
     mutableServer.handleResponse(connector, {
@@ -321,9 +322,10 @@ describe('CloudServer request routing', () => {
       id: 'request-6',
       action: 'browser_list',
       data: {},
-      connector: 'node-b',
+      connector: 'Edge lab',
     });
     expect(edgeConnector.send).toHaveBeenCalledOnce();
+    expect(JSON.parse(edgeConnector.send.mock.calls[0]![0]).connector).toEqual({ id: 'node-b' });
     expect(chromeConnector.send).not.toHaveBeenCalled();
   });
 

@@ -2,7 +2,12 @@ import { readHelpCapabilities, formatCapabilityHelp } from './capabilityHelp.js'
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Command, CommanderError } from 'commander';
-import { browserProviderOpenOperations, declaresProviderTaskSessions } from '@mearl/browser-core';
+import {
+  browserProviderOpenOperations,
+  declaresProviderTaskSessions,
+  type BrowserProviderDefinition,
+  type BrowserProviderInputSchema,
+} from '@mearl/browser-core';
 import { listInstalledProviders } from '@mearl/provider/host';
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import { runUnifiedCheck, parseCheckTimeout, type UnifiedCheckOptions } from './check.js';
@@ -25,7 +30,7 @@ import {
 } from './plugins/pluginRegistry.js';
 import type { PluginProgress } from './plugins/sdk/plugin.js';
 import { resolveServer } from './unifiedConfig.js';
-import type { InstalledProviderManifest, ProviderInputSchema } from '@mearl/provider';
+import type { InstalledProviderManifest } from '@mearl/provider';
 
 const TOP_LEVEL_COMMAND_NAME_WIDTH = 22;
 
@@ -263,7 +268,7 @@ function printUsage(commandName: string, version: string): void {
 
 function providerSchemaLine(
   name: string,
-  schema: ProviderInputSchema,
+  schema: BrowserProviderInputSchema,
   required: boolean,
   indent = 2,
 ): string {
@@ -280,7 +285,7 @@ function providerSchemaLine(
 
 function providerSchemaLines(
   name: string,
-  schema: ProviderInputSchema,
+  schema: BrowserProviderInputSchema,
   required: boolean,
   indent = 2,
 ): string[] {
@@ -305,21 +310,38 @@ function providerSchemaLines(
 
 function printProviderHelp(
   commandName: string,
-  provider: InstalledProviderManifest,
+  provider: {
+    providerId: string;
+    name: string;
+    version?: string;
+    browserType: BrowserProviderDefinition['browserType'];
+  },
   extensionHelp?: string,
+  remote = false,
 ): void {
   const browserType = provider.browserType;
+  const route = remote ? " --connector '<connector>'" : '';
   const taskSessions = declaresProviderTaskSessions(browserType.inputSchema);
   const lines = [
-    `${provider.providerId} — ${provider.name} v${provider.version}`,
+    `${provider.providerId} — ${provider.name}${provider.version ? ` v${provider.version}` : ''}`,
     '',
+    ...(remote
+      ? ["执行下列示例时，用 --connector '<connector>' 指定同一台宿主，替换示例中的 --local。", '']
+      : []),
     ...(browserType.help ?? []).map(line => String(line)),
   ];
   if (browserType.help?.length) lines.push('');
+  if (browserType.dynamicLaunchForm) {
+    const discoveryRoute = remote ? route : ' --local';
+    lines.push(
+      '查询启动或接入候选：',
+      `  ${commandName} browser_list${discoveryRoute} --payload '{"provider":"${provider.providerId}","launchForm":{"values":{}}}'`,
+    );
+  }
   if (taskSessions) {
     lines.push(
       '创建任务会话：',
-      `  从 ${commandName} browser_list 选择此 Provider 的完整 browserId。`,
+      `  从 ${commandName} browser_list${route} 选择此 Provider 的完整 browserId。`,
       `  ${commandName} session_manage --browser '<browserId>' --payload '{"operation":"new"}'`,
       '  有必填任务参数时，在 payload 的 providerOptions 对象中填写。',
       `  ${commandName} tab_list --session '<返回的 session.sessionId>'`,
@@ -330,7 +352,7 @@ function printProviderHelp(
       '启动或接入：',
       ...browserProviderOpenOperations(browserType).map(
         operation =>
-          `  ${commandName} browser_manage --payload '{"operation":"${operation}","provider":"${provider.providerId}","providerOptions":{}}'`,
+          `  ${commandName} browser_manage${route} --payload '{"operation":"${operation}","provider":"${provider.providerId}","providerOptions":{}}'`,
       ),
     );
   }
@@ -357,13 +379,16 @@ function printProviderHelp(
   lines.push(
     '',
     '发现与检查：',
-    `  ${commandName} browser_list`,
+    `  ${commandName} browser_list${route}`,
     `  ${commandName} check --browser <browserId>`,
-    '',
-    '管理：',
-    `  npx @mearl/setup provider update ${provider.providerId}`,
-    `  npx @mearl/setup provider uninstall ${provider.providerId}`,
   );
+  if (!remote)
+    lines.push(
+      '',
+      '管理：',
+      `  npx @mearl/setup provider update ${provider.providerId}`,
+      `  npx @mearl/setup provider uninstall ${provider.providerId}`,
+    );
   if (browserType.configuration) {
     lines.push('', 'Provider 配置（在 Mearl 浏览器管理器中填写）：');
     const configurationRequired = new Set(browserType.configuration.inputSchema.required ?? []);
@@ -404,6 +429,41 @@ async function sameNamePluginHelp(commandName: string, name: string): Promise<st
 function installedProvider(name: string | undefined): InstalledProviderManifest | undefined {
   if (!name) return undefined;
   return listInstalledProviders().find(provider => provider.providerId === name);
+}
+
+async function showRemoteProviderHelp(args: string[], commandName: string): Promise<number> {
+  let client: UnifiedClient | undefined;
+  try {
+    const { action, connector, local, browser, session, serverUrl, timeoutSec } = parseClientArgs(
+      args.filter(arg => arg !== '--help' && arg !== '-h'),
+    );
+    if (!connector?.trim()) throw new Error('--connector 必须指定 ID 或名称');
+    client = new UnifiedClient({ serverUrl });
+    const result = await client.invoke(
+      'browser_list',
+      { provider: action },
+      {
+        connector,
+        local,
+        browser,
+        session,
+        timeoutSec,
+      },
+    );
+    const { provider, browserType } = result.providerDefinition as BrowserProviderDefinition;
+    printProviderHelp(
+      commandName,
+      { ...provider, providerId: provider.id, browserType },
+      undefined,
+      true,
+    );
+    return 0;
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 1;
+  } finally {
+    client?.disconnect();
+  }
 }
 
 function printCheckHelp(commandName: string): void {
@@ -762,6 +822,11 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
     try {
       const entry = findPluginEntry(args[0]);
       if (entry || findOfficialPlugin(args[0])) return await runPluginCli(args, commandName);
+      if (
+        args.some(arg => arg === '--connector' || arg.startsWith('--connector=')) &&
+        args.some(arg => arg === '--help' || arg === '-h')
+      )
+        return await showRemoteProviderHelp(args, commandName);
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));
       return 2;

@@ -54,6 +54,32 @@ describe('CloudConnector', () => {
     });
   });
 
+  it('allows Provider discovery only with the matching explicit route', async () => {
+    const connector = new CloudConnector({
+      serverUrl: 'ws://localhost:8080',
+      connectorId: 'node-a',
+      connectorName: 'Browser node',
+    });
+    (connector as any).ws = { readyState: 1, send: vi.fn() };
+    const data = { provider: 'fixture' };
+    for (const route of [undefined, { id: 'node-b' }, { id: 'node-a' }]) {
+      await (connector as any).handleCloudMessage({
+        id: 'fixture-discovery',
+        action: 'browser_list',
+        data,
+        connector: route,
+      });
+      expect(invoke).toHaveBeenLastCalledWith(
+        'browser_list',
+        data,
+        expect.objectContaining({ connectorId: 'node-a', controlSource: 'remote' }),
+      );
+      expect(invoke.mock.lastCall?.[2]?.allowProviderDiscovery).toBe(
+        route?.id === 'node-a' ? true : undefined,
+      );
+    }
+  });
+
   it('forwards domain permission details to the calling client', async () => {
     const connector = new CloudConnector({
       serverUrl: 'ws://localhost:8080',

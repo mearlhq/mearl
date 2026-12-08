@@ -1221,12 +1221,17 @@ async function main() {
     {
       name: 'browser_manage',
       description:
-        'launch 启动实例，attach 通过 cdp 接入运行中的 Chrome 或 Electron，detach 断开接入并保留浏览器，close 关闭实例，release 清理浏览器级控制并保留接入。close 和 detach 必须指定 browser。',
+        'launch 启动实例，attach 接入 Provider 已有的目标，detach 断开接入并保留实例，close 关闭实例，release 清理浏览器级控制并保留接入。close 和 detach 必须指定 browser。',
       inputSchema: {
         type: 'object',
         properties: {
           operation: { type: 'string', enum: MCP_BROWSER_MANAGE_OPERATIONS },
           browser: { type: 'string' },
+          connector: {
+            type: 'string',
+            minLength: 1,
+            description: '执行启动或接入的远端 Connector ID 或名称。',
+          },
           local: {
             type: 'boolean',
             description:
@@ -2320,16 +2325,21 @@ async function main() {
     {
       name: 'browser_list',
       description:
-        '列出浏览器的 ID、连接状态和默认目标。只有 status=connected 的浏览器可用于后续操作。也可传 provider 和 launchForm 查询本机 Provider 的可接入目标。' +
-        '若 discovery.launchForm.blocked 为真，先按表单的 message 处理。接入时调用 browser_manage 并传 local: true。' +
+        '列出浏览器的 ID、连接状态和默认目标。只有 status=connected 的浏览器可用于后续操作。传 provider 查询 Provider 帮助和参数，再传 launchForm 查询可接入目标。指定 connector 查询该远端宿主，省略时 Provider 查询走本机。' +
+        '若 discovery.launchForm.blocked 为真，先按表单的 message 处理。接入时调用 browser_manage 并沿用 connector，本机接入则传 local: true。' +
         '把 discovery.provider 和 discovery.openOperation 分别作为 provider 和 operation。先用选中的字段构造 providerOptions，再写入 launchForm.values 中的固定参数。',
       inputSchema: {
         type: 'object',
         properties: {
+          connector: {
+            type: 'string',
+            minLength: 1,
+            description: '查询的远端 Connector ID 或名称。',
+          },
           provider: {
             type: 'string',
             minLength: 1,
-            description: '本机已安装的 Provider ID。与 launchForm 一起传入。',
+            description: '选定宿主已安装的 Provider ID。',
           },
           launchForm: {
             type: 'object',
@@ -2492,13 +2502,22 @@ async function main() {
         ].includes(name);
         const browser = acceptsBrowser ? payload.browser : undefined;
         if (acceptsBrowser) delete payload.browser;
+        const selectsHost = name === 'browser_list' || name === 'browser_manage';
+        const connector = selectsHost ? payload.connector : undefined;
+        if (selectsHost) delete payload.connector;
         const local =
-          (name === 'browser_list' && payload.provider !== undefined) ||
+          (name === 'browser_list' && payload.provider !== undefined && connector === undefined) ||
           (name === 'browser_manage' && payload.local === true);
+        if (
+          connector !== undefined &&
+          (typeof connector !== 'string' || !connector.trim() || local)
+        )
+          throw new Error('Use either a nonempty connector or local: true');
         if (name === 'browser_manage') delete payload.local;
         result = await client.invoke(MCP_TOOL_ACTIONS[name as McpBrowserToolName], payload, {
           ...(session ? { session } : {}),
           ...(browser ? { browser } : {}),
+          ...(connector ? { connector } : {}),
           ...(local ? { local: true } : {}),
         });
         if ((name === 'browser_page_download' || name === 'browser_page_record') && outputPath) {

@@ -216,10 +216,13 @@ export class UnifiedClient {
     const discovery = action === 'browser_list' ? parseBrowserListParams(data) : undefined;
     if (
       discovery &&
-      (!options.local || options.connector || options.session || options.controlSessionId)
+      (Boolean(options.local) === Boolean(options.connector) ||
+        options.browser ||
+        options.session ||
+        options.controlSessionId)
     )
       throw new Error(
-        'Provider discovery requires explicit --local without connector or session overrides',
+        'Provider discovery requires either explicit --local or one --connector, without browser or session overrides',
       );
     if (action === 'plugin_state') {
       const { PluginStateClient } = await import('./plugins/clients/pluginState.js');
@@ -284,6 +287,17 @@ export class UnifiedClient {
         throw new Error('browser_manage does not accept a control session');
       if ((command.operation === 'close' || command.operation === 'detach') && !options.browser)
         throw new Error('Specify the browser with --browser <id|name>');
+      const opensBrowser = command.operation === 'launch' || command.operation === 'attach';
+      if (opensBrowser && options.local && options.connector)
+        throw new Error('Use either --local or --connector for browser launch or attach');
+      if (opensBrowser && !options.browser && (options.local || options.connector)) {
+        const timeoutSec =
+          options.timeoutSec ??
+          resolveActionTimeoutSec(action, data, this.options.requestTimeoutSec);
+        if (options.local) return this.invokeLocal(action, data, timeoutSec, undefined);
+        const connector = await this.resolveConnector(options.connector!, timeoutSec);
+        return this.invokeRemote(action, data, timeoutSec, undefined, connector);
+      }
     }
     if (action === 'session_list') {
       if (options.session || options.controlSessionId)
@@ -560,14 +574,25 @@ export class UnifiedClient {
 
     if (action === 'connector_list') return this.listConnectors(timeoutSec);
     if (action === 'browser_list') {
-      if (parseBrowserListParams(data)) {
-        const result = await invokeLocalBrowser('browser_list', data, {
-          timeoutSec,
-          controlSource: 'local',
-        });
-        if (!result?.discovery)
-          throw new Error('Provider launch-form discovery is not supported by this host');
-        return this.applyConfiguredDefault(this.decorateListing(result, { kind: 'local' }));
+      const discovery = parseBrowserListParams(data);
+      if (discovery) {
+        const listing = options.connector
+          ? await this.listConnectorBrowsers(options.connector, timeoutSec, data)
+          : this.applyConfiguredDefault(
+              this.decorateListing(
+                await invokeLocalBrowser('browser_list', data, {
+                  timeoutSec,
+                  controlSource: 'local',
+                }),
+                { kind: 'local' },
+              ),
+            );
+        const discoveredProvider = discovery.launchForm
+          ? listing.discovery?.launchForm && listing.discovery.provider
+          : listing.providerDefinition?.provider.id;
+        if (!discoveredProvider || (options.connector && discoveredProvider !== discovery.provider))
+          throw new Error('Provider discovery is not supported by this host');
+        return listing;
       }
       if (options.local) {
         return this.listLocalBrowsers(timeoutSec);
@@ -837,6 +862,7 @@ export class UnifiedClient {
           : null,
       browsers,
       ...(providers.length ? { providers } : {}),
+      ...(result?.providerDefinition ? { providerDefinition: result.providerDefinition } : {}),
       ...(result?.discovery ? { discovery: result.discovery } : {}),
       ...(resultWarnings.length > 0 ? { warnings: resultWarnings } : {}),
     };
@@ -854,11 +880,12 @@ export class UnifiedClient {
   private async listConnectorBrowsers(
     selector: string,
     timeoutSec: number,
+    data: Record<string, any> = {},
   ): Promise<BrowserListResult> {
     const connector = await this.resolveConnector(selector, timeoutSec);
     const result = await this.requestRemote(
       'browser_list',
-      {},
+      data,
       timeoutSec,
       undefined,
       cloudConnectorSelector(connector),

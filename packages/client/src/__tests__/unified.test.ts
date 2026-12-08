@@ -88,7 +88,12 @@ afterEach(() => {
 it('preserves explicit local Provider discovery and rejects ambiguous sources before dispatch', async () => {
   const client = new UnifiedClient();
   const params = { provider: 'ego', launchForm: { variant: 'attach', values: { name: 'kept' } } };
-  for (const options of [{}, { connector: 'remote' }, { local: true, session: 'existing' }]) {
+  for (const options of [
+    {},
+    { local: true, connector: 'remote' },
+    { local: true, session: 'existing' },
+    { local: true, browser: 'fixture' },
+  ]) {
     await expect(client.invoke('browser_list', params, options)).rejects.toThrow(
       'explicit --local',
     );
@@ -105,11 +110,56 @@ it('preserves explicit local Provider discovery and rejects ambiguous sources be
     params,
     expect.objectContaining({ controlSource: 'local' }),
   );
+  invokeLocal.mockResolvedValueOnce({ browsers: [], discovery });
+  await expect(
+    client.invoke('browser_list', { ...params, provider: '@provider-id' }, { local: true }),
+  ).resolves.toMatchObject({ discovery });
   invokeLocal.mockResolvedValueOnce({ browsers: [] });
   await expect(client.invoke('browser_list', params, { local: true })).rejects.toThrow(
     'not supported',
   );
 });
+
+it.each(['definition', 'launchForm', 'unsupported'])(
+  'reads Provider %s from only the selected connector',
+  async field => {
+    const { client, send } = createConnectedClient();
+    const form = { inputSchema: { type: 'object', properties: {} } };
+    const params = {
+      provider: 'fixture',
+      ...(field === 'launchForm' ? { launchForm: { values: {} } } : {}),
+    };
+    const details =
+      field === 'launchForm'
+        ? { discovery: { provider: 'fixture', launchForm: form } }
+        : field === 'definition'
+          ? { providerDefinition: { provider: { id: 'fixture' }, browserType: form } }
+          : {};
+    try {
+      const result = client.invoke('browser_list', params, { connector: CONNECTOR.name });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      expect(messageAt(send, 0).action).toBe('connector_list');
+      respond(client, send, 0, {
+        count: 2,
+        connectors: [CONNECTOR, { ...CONNECTOR, connectorId: 'node-b', name: 'other-host' }],
+      });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+      expect(messageAt(send, 1)).toMatchObject({
+        action: 'browser_list',
+        connector: { id: CONNECTOR.connectorId },
+        data: params,
+      });
+      respond(client, send, 1, { browsers: [], ...details });
+      if (field === 'unsupported')
+        await expect(result).rejects.toThrow('Provider discovery is not supported by this host');
+      else await expect(result).resolves.toMatchObject(details);
+      expect(invokeLocal).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledTimes(2);
+    } finally {
+      client.disconnect();
+    }
+  },
+);
 
 describe('global browser ids', () => {
   it('decodes readable browser id separators and legacy encoded separators', () => {
@@ -502,62 +552,69 @@ describe('UnifiedClient browser routing', () => {
     expect(next.send).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps external Provider launch and close on the selected browser host', async () => {
-    invokeLocal.mockResolvedValue({ count: 0, connectedCount: 0, browsers: [] });
-    const { client, send } = createConnectedClient();
-    const launchPromise = client.invoke(
-      'browser_manage',
-      {
-        operation: 'launch',
+  it.each(['launch', 'attach'])(
+    'keeps Provider %s and close on the selected host despite a local default',
+    async operation => {
+      vi.stubEnv('MEARL_BROWSER', 'mearl:local:local-chrome');
+      invokeLocal.mockResolvedValue({ count: 0, connectedCount: 0, browsers: [] });
+      const { client, send } = createConnectedClient();
+      const data = {
+        operation,
         provider: 'example-cloud',
         providerOptions: { name: 'cloud-browser' },
-      },
-      { connector: 'work-mac' },
-    );
+      };
+      await expect(
+        client.invoke('browser_manage', data, { local: true, connector: 'work-mac' }),
+      ).rejects.toThrow('either --local or --connector');
+      expect(invokeLocal).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+      const launchPromise = client.invoke('browser_manage', data, { connector: 'work-mac' });
 
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-    respond(client, send, 0, { count: 1, connectors: [CONNECTOR] });
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
-    expect(messageAt(send, 1)).toMatchObject({
-      action: 'browser_manage',
-      connector: { id: 'node-a' },
-      data: {
-        operation: 'launch',
-        provider: 'example-cloud',
-        providerOptions: { name: 'cloud-browser' },
-      },
-    });
-    respond(client, send, 1, {
-      browserId: 'example-cloud:session-a',
-      name: 'cloud-browser',
-      provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
-      ownership: 'owned',
-      persistence: 'ephemeral',
-      operations: ['close'],
-    });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+      respond(client, send, 0, { count: 1, connectors: [CONNECTOR] });
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+      expect(messageAt(send, 1)).toMatchObject({
+        action: 'browser_manage',
+        connector: { id: 'node-a' },
+        data: {
+          operation,
+          provider: 'example-cloud',
+          providerOptions: { name: 'cloud-browser' },
+        },
+      });
+      expect(messageAt(send, 1)).not.toHaveProperty('browser');
+      respond(client, send, 1, {
+        browserId: 'example-cloud:session-a',
+        name: 'cloud-browser',
+        provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
+        ownership: 'owned',
+        persistence: 'ephemeral',
+        operations: ['close'],
+      });
 
-    const launched = await launchPromise;
-    expect(launched).toMatchObject({
-      browserId: shortBrowserId,
-      provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
-      source: { kind: 'remote', connectorId: 'node-a', connectorName: 'work-mac' },
-    });
+      const launched = await launchPromise;
+      expect(launched).toMatchObject({
+        browserId: shortBrowserId,
+        provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
+        source: { kind: 'remote', connectorId: 'node-a', connectorName: 'work-mac' },
+      });
 
-    const closePromise = client.invoke(
-      'browser_manage',
-      { operation: 'close' },
-      { browser: launched.browserId },
-    );
-    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
-    expect(messageAt(send, 2)).toMatchObject({
-      action: 'browser_manage',
-      connector: { id: 'node-a' },
-      browser: 'mearl:remote:node-a:example-cloud:session-a',
-      data: { operation: 'close' },
-    });
-    respond(client, send, 2, { closed: true });
-    await expect(closePromise).resolves.toEqual({ closed: true });
-  });
+      const closePromise = client.invoke(
+        'browser_manage',
+        { operation: 'close' },
+        { browser: launched.browserId },
+      );
+      await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(3));
+      expect(messageAt(send, 2)).toMatchObject({
+        action: 'browser_manage',
+        connector: { id: 'node-a' },
+        browser: 'mearl:remote:node-a:example-cloud:session-a',
+        data: { operation: 'close' },
+      });
+      respond(client, send, 2, { closed: true });
+      await expect(closePromise).resolves.toEqual({ closed: true });
+    },
+  );
 
   it('lists sessions across hosts with globally routable browser IDs', async () => {
     invokeLocal.mockResolvedValue({

@@ -10,7 +10,7 @@
  * 用途：把大体积字段（mock 响应体、send_request 的 body、page_eval 的 script 等）
  * 放到本地文件，调用方只传 `"@/abs/path"`，避免把整段内容塞进上下文。
  *
- * 解析在 client `invoke` 中统一执行，对所有 action 生效；路径按运行进程 cwd 解析，
+ * 解析在 client `invoke` 中统一执行，远端 Provider 发现参数按字面处理。路径按运行进程 cwd 解析，
  * 建议传绝对路径。仅作用于顶层字段，不递归嵌套。
  */
 

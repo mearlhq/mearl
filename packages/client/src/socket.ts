@@ -45,6 +45,7 @@ import {
   parseBrowserManageParams,
   parseSessionManageParams,
   type BrowserControlSessionMode,
+  type BrowserProviderDefinition,
 } from '@mearl/browser-core';
 
 export { CLIENT_VERSION };
@@ -73,6 +74,8 @@ const SESSION_OPTION = Symbol('control-session');
 export interface InvokeOptions {
   /** Identity of the connector receiving a browser target over the cloud transport. */
   connectorId?: string;
+  /** Set by a connector for requests that explicitly selected this host. */
+  allowProviderDiscovery?: boolean;
   controlSessionId?: string;
   /** Pin a known local endpoint for a sequence of transport requests. */
   socketPath?: string;
@@ -477,8 +480,12 @@ export function invoke(
       options.deadline,
     );
   }
-  // 统一解析 payload 顶层字段中的 `@<path>` 文件引用（所有 action 通用）
-  const resolvedData = resolveFileRefs(data);
+  // Keep Provider discovery parameters literal when received from a cloud peer.
+  const discovery =
+    action === 'browser_list' && controlSource !== 'local'
+      ? parseBrowserListParams(data)
+      : undefined;
+  const resolvedData = discovery ? { ...data } : resolveFileRefs(data);
   Object.defineProperty(resolvedData, SESSION_OPTION, { value: options.controlSessionId });
   if (action === 'browser_manage') {
     parseBrowserManageParams(resolvedData);
@@ -487,35 +494,76 @@ export function invoke(
   }
   if (action === 'session_manage') parseSessionManageParams(resolvedData);
   if (action === 'browser_list') {
-    const discovery = parseBrowserListParams(resolvedData);
-    if (discovery) {
+    const query = discovery ?? parseBrowserListParams(resolvedData);
+    if (query) {
       return (async () => {
-        if (options.socketPath || controlSource !== 'local' || options.controlSessionId)
+        if (
+          options.socketPath ||
+          browser ||
+          options.controlSessionId ||
+          (controlSource !== 'local' && !(options.connectorId && options.allowProviderDiscovery))
+        )
           throw new Error(
-            'Provider discovery requires the local source without a socket or session override',
+            'Provider discovery requires a local query or an explicitly selected cloud connector',
           );
         const provider = listInstalledProviders().find(
-          provider => provider.providerId === discovery.provider,
+          provider => provider.providerId === query.provider,
         );
-        if (!provider?.browserType.dynamicLaunchForm)
-          throw new Error(`Provider does not support dynamic launch forms: ${discovery.provider}`);
-        const warnings = await ensureInstalledProvidersRunning([discovery.provider]);
+        if (!provider) throw new Error(`Provider is not registered: ${query.provider}`);
+        const providerBrowsers = () =>
+          browserListFromProviderRecords(
+            listLiveBrowsers().filter(browser => browser.provider?.id === query.provider),
+          );
+        if (!query.launchForm) {
+          const {
+            name,
+            help,
+            documentationUrl,
+            inputSchema,
+            openOperations,
+            controlSessionModes,
+            dynamicLaunchForm,
+          } = provider.browserType;
+          const definition: BrowserProviderDefinition = {
+            provider: {
+              id: provider.providerId,
+              name: provider.name,
+              builtin: false,
+              version: provider.version,
+              protocolVersion: provider.protocolVersion,
+            },
+            browserType: {
+              name,
+              help,
+              documentationUrl,
+              inputSchema,
+              openOperations,
+              controlSessionModes,
+              dynamicLaunchForm,
+            },
+          };
+          return decorateBrowserListResult({
+            ...providerBrowsers(),
+            providerDefinition: definition,
+          });
+        }
+        if (!provider.browserType.dynamicLaunchForm)
+          throw new Error(`Provider does not support dynamic launch forms: ${query.provider}`);
+        const warnings = await ensureInstalledProvidersRunning([query.provider]);
         if (warnings.length) throw new Error(warnings.join('; '));
-        const live = readLiveProvider(discovery.provider);
-        if (!live) throw new Error(`Provider did not start: ${discovery.provider}`);
-        assertProviderProtocolVersion(live.providerProtocolVersion, discovery.provider);
+        const live = readLiveProvider(query.provider);
+        if (!live) throw new Error(`Provider did not start: ${query.provider}`);
+        assertProviderProtocolVersion(live.providerProtocolVersion, query.provider);
         const form = await invokeOnce(
           'browser_providers',
-          { operation: 'launch_form', ...discovery.launchForm },
+          { operation: 'launch_form', ...query.launchForm },
           timeoutSec,
           live.socketPath,
-          'local',
+          controlSource,
         );
         validateProviderLaunchForm(form);
         return decorateBrowserListResult({
-          ...browserListFromProviderRecords(
-            listLiveBrowsers().filter(browser => browser.provider?.id === discovery.provider),
-          ),
+          ...providerBrowsers(),
           discovery: {
             provider: provider.providerId,
             openOperation: browserProviderFormOperation(provider.browserType, form),
@@ -546,7 +594,11 @@ export function invoke(
       });
     });
   }
-  const selector = browser ?? defaultBrowser ?? process.env.MEARL_BROWSER ?? undefined;
+  const opensBrowser =
+    action === 'browser_manage' &&
+    (resolvedData.operation === 'launch' || resolvedData.operation === 'attach');
+  const selector =
+    browser ?? (opensBrowser ? undefined : (defaultBrowser ?? process.env.MEARL_BROWSER));
   const sessionId = options.controlSessionId;
   if (
     !selector &&

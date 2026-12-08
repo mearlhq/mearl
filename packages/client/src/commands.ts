@@ -436,13 +436,13 @@ export const COMMANDS = [
     summary: '列出本地及远端浏览器与连接状态',
     result: [
       'providers lists registered external Providers by source, even when they have no browser instances.',
-      'Provider 发现返回 discovery.openOperation 与 discovery.launchForm，供 browser_manage 接入时使用。',
+      'Provider 查询返回 providerDefinition（帮助与输入定义），或 discovery.openOperation 和 discovery.launchForm（动态表单）。',
     ],
     params: [
       {
         name: 'provider',
         type: 'string',
-        description: '配合 launchForm，仅查询一个本机已安装 Provider 的启动候选；需 --local',
+        description: '查询指定宿主上的一个已安装 Provider；需 --local 或 --connector <id|名称>',
       },
       {
         name: 'launchForm',
@@ -453,6 +453,7 @@ export const COMMANDS = [
     examples: [
       'browser_list',
       'browser_list --local',
+      `browser_list --connector '<id-or-name>' --payload '{"provider":"example-device"}'`,
       `browser_list --local --payload '{"provider":"example-device","launchForm":{"values":{}}}'`,
     ],
   },

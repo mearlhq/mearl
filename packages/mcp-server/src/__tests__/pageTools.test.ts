@@ -47,10 +47,11 @@ afterAll(() => {
 });
 
 describe('MCP page tool contracts', () => {
-  it('exposes local discovery and attachment for a Provider browser', async () => {
+  it('uses the selected host for Provider discovery and attachment', async () => {
     const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
     const tool = tools.find((tool: any) => tool.name === 'browser_list');
     expect(tool.inputSchema.properties).toMatchObject({
+      connector: { type: 'string' },
       provider: { type: 'string' },
       launchForm: { required: ['values'] },
     });
@@ -61,9 +62,13 @@ describe('MCP page tool contracts', () => {
     expect(state.invoke).toHaveBeenLastCalledWith('browser_list', discovery, { local: true });
     await call({ params: { name: 'browser_list', arguments: {} } });
     expect(state.invoke).toHaveBeenLastCalledWith('browser_list', {}, {});
+    const connector = 'lab-phone';
+    await call({ params: { name: 'browser_list', arguments: { ...discovery, connector } } });
+    expect(state.invoke).toHaveBeenLastCalledWith('browser_list', discovery, { connector });
 
     const manage = tools.find((tool: any) => tool.name === 'browser_manage');
     expect(manage.inputSchema.properties.local.type).toBe('boolean');
+    expect(manage.inputSchema.properties.connector.type).toBe('string');
     const launch = {
       provider: 'mobile',
       operation: 'launch',
@@ -71,6 +76,8 @@ describe('MCP page tool contracts', () => {
     };
     await call({ params: { name: 'browser_manage', arguments: { ...launch, local: true } } });
     expect(state.invoke).toHaveBeenLastCalledWith('browser_manage', launch, { local: true });
+    await call({ params: { name: 'browser_manage', arguments: { ...launch, connector } } });
+    expect(state.invoke).toHaveBeenLastCalledWith('browser_manage', launch, { connector });
   });
 
   it('exposes read-only capability discovery with target routing and optional App details', async () => {

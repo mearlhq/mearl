@@ -232,6 +232,16 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
+For a Provider installed on a remote host, reuse the same Connector ID or name for help, discovery, and attachment.
+
+```bash
+mearl desktop --help --connector '<id-or-name>'
+mearl browser_list --connector '<id-or-name>' --payload '{"provider":"desktop","launchForm":{"variant":"attach","values":{}}}'
+mearl browser_manage --connector '<id-or-name>' --payload '{"operation":"attach","provider":"desktop","providerOptions":{"appId":"<discovered appId>"}}'
+```
+
+Pass only `{provider}` to get the Provider's help and input schema in `providerDefinition`. The SDK takes the Connector in the routing options, and the MCP tools take it in their `connector` field. Update the Agent, Cloud Server, and Connector to use remote discovery.
+
 Creating a `pairing` instance with `browser_manage` returns `pairing.url` and an optional pairing code. Agents should render the URL directly as
 a QR code, then confirm the same Browser ID becomes `connected` before page operations. Until the device connects,
 it cannot become the default target. Use `browser_manage close` to delete the Provider instance. Each Provider

@@ -232,6 +232,16 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
+Provider 装在远端宿主时，用同一个 Connector ID 或名称读取帮助、查询候选并接入。
+
+```bash
+mearl desktop --help --connector '<id-or-name>'
+mearl browser_list --connector '<id-or-name>' --payload '{"provider":"desktop","launchForm":{"variant":"attach","values":{}}}'
+mearl browser_manage --connector '<id-or-name>' --payload '{"operation":"attach","provider":"desktop","providerOptions":{"appId":"<发现的 appId>"}}'
+```
+
+查询参数只传 `{provider}` 时，帮助和输入定义位于 `providerDefinition`。SDK 从路由选项接收 Connector，MCP 从工具参数接收 `connector`。使用远端查询时，Agent、Cloud Server 和 Connector 均需升级。
+
 `browser_manage` 创建 `pairing` 实例时会直接返回 `pairing.url` 和可选的配对码；Agent 应把 URL 直接渲染为
 二维码交给用户，扫码后确认同一 Browser ID 变为 `connected`，再开始页面操作。在设备连入前
 该实例不会成为默认操作目标；可用 `browser_manage close` 删除对应 Provider 实例。每个 Provider

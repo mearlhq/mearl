@@ -358,6 +358,37 @@ describe('runMearlCli', () => {
     expect(help).toContain('mearl example-mobile devices [environment]  查询远程设备池');
     expect(help).toContain('mearl example-mobile doctor  检查运行环境');
     expect(help).toContain('mearl example-mobile <command> --help');
+
+    const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
+    await expect(runMearlCli(['example-mobile', '--connector', 'lab', '--help'])).resolves.toBe(0);
+    expect(error.mock.lastCall?.[0]).toContain('查询远程设备池');
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('reads help for a Provider installed only on the selected connector', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke').mockResolvedValue({
+      providerDefinition: {
+        provider: { id: 'example-remote', name: 'Example Remote', version: '1.0.0' },
+        browserType: {
+          name: 'Remote App',
+          openOperations: ['attach'],
+          dynamicLaunchForm: true,
+          inputSchema: { type: 'object', properties: { appId: { type: 'string' } } },
+        },
+      },
+    });
+    await expect(runMearlCli(['example-remote', '--help', '--connector', 'lab'])).resolves.toBe(0);
+    expect(invoke).toHaveBeenCalledExactlyOnceWith(
+      'browser_list',
+      { provider: 'example-remote' },
+      expect.objectContaining({ connector: 'lab' }),
+    );
+    const help = String(error.mock.lastCall?.[0]);
+    expect(help).toContain('Example Remote v1.0.0');
+    expect(help).toContain('appId');
+    expect(help).toContain('browser_list --connector');
+    expect(help).toContain('browser_manage --connector');
   });
 
   it('prints dedicated help for check', async () => {

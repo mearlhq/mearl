@@ -126,6 +126,16 @@ mearl browser_list --local --payload '{"provider":"<providerId>","launchForm":{"
 
 按 Provider 帮助填写 `values`，选择表单模式时传 `variant`。若 `discovery.launchForm.blocked` 为真，先按 `message` 处理。接入时用 `browser_manage --local`，把 `discovery.provider` 和 `discovery.openOperation` 分别传给 `provider` 和 `operation`。先用选中的字段构造 `providerOptions`，再写入 `discovery.launchForm.values` 中的固定参数。
 
+控制远端宿主时，在帮助、查询和接入中沿用同一个 Connector ID 或名称。Provider 装在 Connector 所在机器上即可。Agent、Cloud Server 和 Connector 均需使用支持远端 Provider 查询的 Mearl 版本。
+
+```bash
+mearl desktop --help --connector '<id-or-name>'
+mearl browser_list --connector '<id-or-name>' --payload '{"provider":"desktop","launchForm":{"variant":"attach","values":{}}}'
+mearl browser_manage --connector '<id-or-name>' --payload '{"operation":"attach","provider":"desktop","providerOptions":{"appId":"<发现的 appId>"}}'
+```
+
+SDK 用 `browserList({ provider }, { connector })` 获取 `providerDefinition` 中的帮助和输入定义。MCP 的 `browser_list` 接收 `{provider, connector}`，加上 `launchForm` 即可查询动态候选，再通过 `browser_manage` 传入同一个 `connector` 接入。本机查询在 SDK 中传 `{local: true}`，MCP 在指定 Provider 且省略 Connector 时查询本机。
+
 用户只要求移动视口、移动 UA、触摸事件或机型样式时使用设备模拟，无需创建外部 Provider 实例。通过 connector 接入远端浏览器属于控制链路，平台实例由对应 Provider 管理。
 
 已有 Ego 任务的接入、只读候选查询及页面目标映射见[与其他浏览器工具协作](./browser-tool-cooperation.md)。该流程仅查询明确选择的本机 Provider，不广播查询全部来源。

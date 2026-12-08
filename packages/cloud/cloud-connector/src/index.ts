@@ -294,13 +294,16 @@ export class CloudConnector {
     }
 
     const request = message as CloudMessage;
-    const { id, action, data, browser, timeoutSec } = request;
+    const { id, action, data, browser, timeoutSec, connector } = request;
 
     try {
       const client = await import('@mearl/client/local');
       const result = await client.invoke(action, data, {
         browser,
         connectorId: this.identity.connectorId,
+        ...(action === 'browser_list' &&
+          typeof connector === 'object' &&
+          connector?.id === this.identity.connectorId && { allowProviderDiscovery: true }),
         timeoutSec: timeoutSec ?? resolveActionTimeoutSec(action, data, 15),
         controlSource: 'remote',
         ...(request.controlSessionId ? { controlSessionId: request.controlSessionId } : {}),

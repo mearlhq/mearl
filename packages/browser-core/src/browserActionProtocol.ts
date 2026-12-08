@@ -251,7 +251,8 @@ export type BrowserInfo = RegularBrowserInfo | ManagedBrowserInfo;
 
 export interface BrowserListParams {
   provider: string;
-  launchForm: { variant?: string; values: Record<string, BrowserJsonValue> };
+  /** Omit to read the Provider's metadata without starting it. */
+  launchForm?: { variant?: string; values: Record<string, BrowserJsonValue> };
 }
 
 export interface BrowserListResult {
@@ -261,7 +262,9 @@ export interface BrowserListResult {
   providers?: Array<BrowserProviderIdentity & { source?: BrowserSource }>;
   /** Partial discovery failures; successfully inspected browser sources remain in the result. */
   warnings?: string[];
-  /** Present only for an explicit, source-local Provider launch-form query. */
+  /** Metadata for an explicit Provider query without a launch form. */
+  providerDefinition?: BrowserProviderDefinition;
+  /** Present only for an explicit Provider launch-form query on one host. */
   discovery?: {
     provider: string;
     /** Operation for the selected form. */
@@ -505,6 +508,7 @@ export interface BrowserProviderDefinition {
     openOperations?: readonly BrowserProviderOpenOperation[];
     controlSessionModes?: readonly BrowserControlSessionMode[];
     documentationUrl?: string;
+    help?: readonly string[];
     inputSchema: BrowserProviderObjectSchema;
     configuration?: { inputSchema: BrowserProviderObjectSchema };
     dynamicLaunchForm?: boolean;

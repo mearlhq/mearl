@@ -120,6 +120,40 @@ describe('external provider routing', () => {
     expect(createConnectionMock).not.toHaveBeenCalled();
   });
 
+  it('reads remote Provider help without starting it or returning configuration', async () => {
+    const provider = {
+      providerId: 'fixture',
+      name: 'Fixture provider',
+      version: '1.0.0',
+      browserType: {
+        name: 'Fixture app',
+        help: ['Choose an app.'],
+        inputSchema: { type: 'object', properties: { appId: { type: 'string' } } },
+        configuration: { inputSchema: { type: 'object', properties: {} } },
+      },
+      packageRoot: '/private/provider',
+    };
+    const route = { controlSource: 'remote' as const, connectorId: 'node-a' };
+    const request = { provider: provider.providerId };
+    await expect(invoke('browser_list', request, route)).rejects.toThrow('explicitly selected');
+    vi.mocked(listInstalledProviders).mockReturnValueOnce([provider] as any);
+    const { providerDefinition } = await invoke('browser_list', request, {
+      ...route,
+      allowProviderDiscovery: true,
+    });
+    expect(providerDefinition).toMatchObject({
+      provider: { id: provider.providerId, name: provider.name, version: provider.version },
+      browserType: {
+        help: provider.browserType.help,
+        inputSchema: provider.browserType.inputSchema,
+      },
+    });
+    expect(providerDefinition.browserType).not.toHaveProperty('configuration');
+    expect(providerDefinition).not.toHaveProperty('packageRoot');
+    expect(ensureProvidersMock).not.toHaveBeenCalled();
+    expect(createConnectionMock).not.toHaveBeenCalled();
+  });
+
   it.each([
     [undefined, undefined, 'launch'],
     [['attach'], undefined, 'attach'],
@@ -164,10 +198,11 @@ describe('external provider routing', () => {
         queueMicrotask(() => socket.emit('connect'));
         return socket;
       });
-      const result = await invoke('browser_list', {
-        provider: providerId,
-        launchForm: { variant: 'attach', values: { name: 'kept' } },
-      });
+      const result = await invoke(
+        'browser_list',
+        { provider: providerId, launchForm: { variant: 'attach', values: { name: 'kept' } } },
+        { connectorId: 'node-a', controlSource: 'remote', allowProviderDiscovery: true },
+      );
       expect(result.discovery).toEqual({
         provider: providerId,
         openOperation: effective,
@@ -177,6 +212,7 @@ describe('external provider routing', () => {
       expect(createConnectionMock).toHaveBeenCalledExactlyOnceWith('/selected-provider.sock');
       expect(request).toMatchObject({
         action: 'browser_providers',
+        controlSource: 'cloud',
         data: { operation: 'launch_form', variant: 'attach', values: { name: 'kept' } },
       });
       expect(result.browsers.every((browser: any) => browser.provider?.id === providerId)).toBe(
