@@ -54,8 +54,8 @@ function monitorPage(tabId: number): Monitor {
   void monitor.ready.catch(() => {
     chrome.debugger.onEvent.removeListener(listener);
     monitor.owner = undefined;
-    dialogs.invalidate();
-    release();
+    // The readiness promise already blocks dispatch and carries the Chrome error.
+    dialogs.closed();
   });
   return monitor;
 }
