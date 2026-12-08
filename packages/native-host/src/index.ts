@@ -1263,6 +1263,7 @@ async function dispatchHostRequest(
       data: await (taskExtension ??= new ProviderTaskExtension(
         extensionProvider,
         getControlSessionManager().registry,
+        getControlSessionManager(),
       )).dispatch(request),
     };
   }

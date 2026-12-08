@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { basename } from 'node:path';
 import {
   PAGE_UPLOAD_FILE_TRANSFER_TIMEOUT_MS,
   PAGE_UPLOAD_TRANSFER_MAX_BYTES,
@@ -55,6 +56,7 @@ interface Dependencies {
   openRecording?: OpenRecording;
   supportsTabClose?: () => boolean;
   supportsUploadTransfer?: () => boolean;
+  forwardUploadArtifacts?: boolean;
   finishTask?: (closeTabIds: number[]) => Promise<void>;
 }
 
@@ -65,7 +67,13 @@ export class ControlSessionManager {
   private activityQueues = new Map<string, Promise<unknown>>();
   private uploads = new Map<
     string,
-    { tabId: number; sessionId?: string; artifactIds: string[]; deadline?: number }
+    {
+      tabId: number;
+      sessionId?: string;
+      artifactIds: string[];
+      deadline?: number;
+      generation?: number;
+    }
   >();
 
   readUploadChunk({ id, tabId, fileIndex, offset }: PageUploadChunkRequest) {
@@ -74,7 +82,74 @@ export class ControlSessionManager {
     if (!upload || upload.tabId !== tabId || !artifactId)
       throw new Error('Unknown page upload transfer');
     assertBrowserRequestDeadline(upload.deadline);
+    if (upload.sessionId !== undefined && upload.generation !== undefined)
+      this.registry.assertStep(upload.sessionId, upload.generation);
     return this.artifacts.read(artifactId, offset, upload.sessionId);
+  }
+
+  private async withUploadTransfer<T>(
+    data: { tabId: number },
+    artifactIds: string[],
+    sessionId: string | undefined,
+    deadline: number | undefined,
+    invoke: (transfer: PageUploadTransfer) => Promise<T>,
+  ): Promise<T> {
+    const transfer: PageUploadTransfer = {
+      id: randomUUID(),
+      deadline: Math.min(
+        deadline ?? Infinity,
+        Date.now() + toTimeoutMs('page_upload', data) + PAGE_UPLOAD_FILE_TRANSFER_TIMEOUT_MS,
+      ),
+      files: artifactIds.map(id => {
+        const { filename, bytes } = this.artifacts.describe(id, sessionId);
+        return { filename, bytes };
+      }),
+    };
+    if (transfer.files.reduce((sum, file) => sum + file.bytes, 0) > PAGE_UPLOAD_TRANSFER_MAX_BYTES)
+      throw new PageActionPreconditionError(
+        'files exceed the 256 MiB Chrome extension upload limit',
+      );
+    const generation =
+      sessionId === undefined ? undefined : this.registry.info(sessionId).generation;
+    if (sessionId !== undefined && generation !== undefined)
+      this.registry.assertStep(sessionId, generation);
+    this.uploads.set(transfer.id, {
+      tabId: data.tabId,
+      sessionId,
+      artifactIds,
+      deadline: transfer.deadline,
+      generation,
+    });
+    try {
+      return await invoke(transfer);
+    } finally {
+      this.uploads.delete(transfer.id);
+    }
+  }
+
+  async withForwardedUpload<T>(
+    data: { tabId: number; filePaths: string[] },
+    sessionId: string,
+    deadline: number | undefined,
+    invoke: (transfer: PageUploadTransfer) => Promise<T>,
+  ): Promise<T> {
+    if (!this.dependencies.supportsUploadTransfer?.())
+      throw new Error('Update the Mearl extension to upload task files');
+    const artifacts = [];
+    try {
+      for (const filePath of data.filePaths) {
+        assertBrowserRequestDeadline(deadline);
+        const { artifactId } = await this.artifacts.importFile(
+          basename(filePath),
+          filePath,
+          sessionId,
+        );
+        artifacts.push(artifactId);
+      }
+      return await this.withUploadTransfer(data, artifacts, sessionId, deadline, invoke);
+    } finally {
+      for (const id of artifacts) await this.artifacts.remove(id, sessionId);
+    }
   }
 
   private async withActivity<T>(id: string, operation: () => Promise<T>): Promise<T> {
@@ -311,7 +386,11 @@ export class ControlSessionManager {
       }
       if (batch) {
         if (transport === 'provider') {
-          const result = await dispatch(name, { ...payload, __mearlControlSource: origin });
+          const result = await dispatch(
+            name,
+            { ...payload, __mearlControlSource: origin },
+            trustedUpload,
+          );
           if (sessionId) this.registry.recordResult(sessionId, name, result, payload);
           if (result?.action?.success === false) return { ...result.action, success: false };
           if (result?.success === false) return { ...result, success: false };
@@ -358,40 +437,27 @@ export class ControlSessionManager {
       const { files, ...request } = payload;
       const artifactIds: string[] = files.map((file: any) => file?.artifactId);
       if (transport !== 'extension' || !this.dependencies.supportsUploadTransfer?.()) {
+        const forward = this.dependencies.forwardUploadArtifacts;
+        if (
+          forward &&
+          artifactIds.reduce(
+            (total, id) => total + this.artifacts.describe(id, sessionId).bytes,
+            0,
+          ) > PAGE_UPLOAD_TRANSFER_MAX_BYTES
+        )
+          throw new PageActionPreconditionError(
+            'files exceed the 256 MiB Chrome extension upload limit',
+          );
         return dispatchStep(
           name,
           { ...request, filePaths: artifactIds.map(id => this.artifacts.resolve(id, sessionId)) },
           batch,
+          forward ? true : undefined,
         );
       }
-
-      const stagedUpload: PageUploadTransfer = {
-        id: randomUUID(),
-        deadline: Math.min(
-          deadline ?? Infinity,
-          Date.now() + toTimeoutMs(name, request) + PAGE_UPLOAD_FILE_TRANSFER_TIMEOUT_MS,
-        ),
-        files: artifactIds.map(id => {
-          const { filename, bytes } = this.artifacts.describe(id, sessionId);
-          return { filename, bytes };
-        }),
-      };
-      const bytes = stagedUpload.files.reduce((sum, file) => sum + file.bytes, 0);
-      if (bytes > PAGE_UPLOAD_TRANSFER_MAX_BYTES)
-        throw new PageActionPreconditionError(
-          'files exceed the 256 MiB Chrome extension upload limit',
-        );
-      this.uploads.set(stagedUpload.id, {
-        tabId: request.tabId,
-        sessionId,
-        artifactIds,
-        deadline: stagedUpload.deadline,
-      });
-      try {
-        return await dispatchStep(name, { ...request, stagedUpload }, batch, true);
-      } finally {
-        this.uploads.delete(stagedUpload.id);
-      }
+      return this.withUploadTransfer(request, artifactIds, sessionId, deadline, stagedUpload =>
+        dispatchStep(name, { ...request, stagedUpload }, batch, true),
+      );
     };
     const invokeStep = (name: string, payload: any, batch = false): Promise<any> => {
       if (sessionId && (name === 'tab_open' || isCdpVisibleCapture(name, payload, transport))) {

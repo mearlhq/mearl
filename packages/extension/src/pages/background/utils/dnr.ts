@@ -264,10 +264,12 @@ export async function fetchWithDnr<T>(
   targetUrl: URL,
   dnrHeaders: chrome.declarativeNetRequest.ModifyHeaderInfo[],
   fetchFn: () => Promise<T>,
+  signal?: AbortSignal,
 ): Promise<T> {
   const release = await acquireTempHeaderOrigin(targetUrl.origin);
   let dnrRuleId: number | null = null;
   try {
+    signal?.throwIfAborted();
     try {
       dnrRuleId = await setupTempHeaderInjection(targetUrl, dnrHeaders);
     } catch (error) {

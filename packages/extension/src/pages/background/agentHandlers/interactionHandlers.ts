@@ -2600,7 +2600,12 @@ export async function handlePageUpload(
 
   try {
     const send = (method: string, params: Record<string, unknown>) =>
-      sendPageCommand(debugTarget, method, params);
+      sendPageCommand(
+        debugTarget,
+        method,
+        params,
+        method === 'DOM.setFileInputFiles' ? () => source?.signal?.throwIfAborted() : undefined,
+      );
     const contextId = await getBrowserFileUploadContext(send, frame?.frameId);
     let backendNodeId = refEntry?.backendNodeId;
     if (!refEntry && frame) {

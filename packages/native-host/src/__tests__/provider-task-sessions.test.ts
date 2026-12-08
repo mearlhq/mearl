@@ -19,6 +19,7 @@ const task: BrowserRecord = {
   ...browser,
   browserId: 'provider:fixture:task-8',
   providerBrowserId: 'task-8',
+  capabilities: { actions: ['tab_list', 'get_capabilities', 'page_upload'] },
   details: { taskSessionScope: 'session', taskSessionBrowserId: 'local' },
   references: [{ kind: 'workspace', id: '8' }],
 };
@@ -27,9 +28,10 @@ const extension: BrowserRecord = {
   browserId: 'extension',
   transport: 'extension',
   pid: 11,
+  details: { providerTaskServices: true },
 };
 
-function fixture(withExtension = true, created = false) {
+function fixture(withExtension = true, created = false, taskServices = true) {
   const tabs = [{ tabId: 1, url: 'about:blank' }];
   const request = vi.fn(async (_target, action, data) => {
     if (action === 'tab_list') return { tabs };
@@ -38,7 +40,7 @@ function fixture(withExtension = true, created = false) {
       return { tabId: 2, opened: true };
     }
     if (action === 'get_capabilities')
-      return { actions: ['tab_list', 'tab_open', 'page_inspect', 'get_cookie'] };
+      return { actions: ['tab_list', 'tab_open', 'page_inspect', 'page_upload'] };
     return {};
   });
   const browsers = [
@@ -59,7 +61,9 @@ function fixture(withExtension = true, created = false) {
     authorizeOpen,
     reserveExtensionPage,
     updateExtension,
-    findExtension: vi.fn(async () => (withExtension ? extension : undefined)),
+    findExtension: vi.fn(async () =>
+      withExtension ? { ...extension, details: { providerTaskServices: taskServices } } : undefined,
+    ),
     notify: vi.fn(),
   });
   const invoke = (action: string, data: Record<string, any>, id?: string) =>
@@ -108,6 +112,7 @@ describe('Provider task sessions', () => {
       'page_snapshot',
       { tabId: 1 },
       'remote',
+      undefined,
       undefined,
     );
     await invoke('tab_open', { url: 'https://example.test' }, session.sessionId);
@@ -225,19 +230,81 @@ describe('Provider task sessions', () => {
     expect(request).not.toHaveBeenCalled();
   });
 
-  it('limits the hybrid route to extension page actions and provider tab lifecycle', async () => {
-    const { invoke, request } = fixture();
+  it('uses a live task page for browser requests and preserves the upload page route', async () => {
+    const { invoke, invokeExtension, tabs } = fixture();
     const { session } = await invoke('session_manage', { operation: 'new' });
     const result = await invoke('get_capabilities', {}, session.sessionId);
-    expect(result.actions).toContain('page_snapshot');
-    expect(result.actions).not.toContain('get_cookie');
-    await expect(invoke('page_inspect', { tabId: 1 }, session.sessionId)).rejects.toThrow(
-      'page_inspect is unavailable on the extension task route',
+    expect(result.actions).toEqual(
+      expect.arrayContaining(['page_inspect', 'send_request', 'page_upload', 'run_actions']),
     );
-    expect(request.mock.calls.map(([, action]) => action)).toEqual([
-      'tab_list',
-      'get_capabilities',
-    ]);
+    const url = 'https://example.test/data';
+    await invoke('send_request', { url }, session.sessionId);
+    expect(invokeExtension).toHaveBeenCalledWith(
+      task,
+      extension,
+      'send_request',
+      { url, tabId: 1 },
+      'remote',
+      undefined,
+      undefined,
+    );
+    const filePaths = ['/tmp/example.txt'];
+    await invoke('page_upload', { tabId: 1, selector: '@e1', filePaths }, session.sessionId);
+    expect(invokeExtension).toHaveBeenLastCalledWith(
+      task,
+      extension,
+      'page_upload',
+      { tabId: 1, selector: '@e1', filePaths },
+      'remote',
+      undefined,
+      undefined,
+    );
+    tabs.length = 0;
+    await expect(invoke('send_request', { url }, session.sessionId)).rejects.toThrow(
+      'requires an open task page',
+    );
+    await expect(invoke('set_rule', {}, session.sessionId)).rejects.toThrow(
+      'unavailable on the extension task route',
+    );
+  });
+
+  it('revokes the extension route before waiting for dispatched work during handoff', async () => {
+    const { invoke, invokeExtension, updateExtension, request } = fixture();
+    const { session } = await invoke('session_manage', { operation: 'new' });
+    const entered = Promise.withResolvers<void>();
+    const pending = Promise.withResolvers<never>();
+    invokeExtension.mockImplementationOnce(async () => {
+      entered.resolve();
+      return pending.promise;
+    });
+    updateExtension.mockImplementationOnce(async () => {
+      pending.reject(new Error('CONTROL_SESSION_PAUSED'));
+    });
+    const sending = invoke('send_request', { url: 'https://example.test/data' }, session.sessionId);
+    const rejected = expect(sending).rejects.toThrow('CONTROL_SESSION_PAUSED');
+    await entered.promise;
+    await invoke('session_manage', { operation: 'handoff' }, session.sessionId);
+    await rejected;
+    expect(request).toHaveBeenLastCalledWith(
+      task,
+      'browser_control',
+      { operation: 'handoff' },
+      'remote',
+      undefined,
+    );
+  });
+
+  it('does not advertise browser services when the matched extension cannot cancel task work', async () => {
+    const { invoke, invokeExtension } = fixture(true, false, false);
+    const { session } = await invoke('session_manage', { operation: 'new' });
+    const { actions } = await invoke('get_capabilities', {}, session.sessionId);
+    expect(actions).toContain('page_inspect');
+    expect(actions).not.toContain('send_request');
+    expect(actions).not.toContain('page_upload');
+    await expect(
+      invoke('send_request', { url: 'https://example.test/data' }, session.sessionId),
+    ).rejects.toThrow('unavailable on the extension task route');
+    expect(invokeExtension).not.toHaveBeenCalled();
   });
 
   it('requires saving artifacts before ending a provider task session', async () => {

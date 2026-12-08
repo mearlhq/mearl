@@ -161,10 +161,16 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     action: string,
     data: any,
     controlSource: ControlSource,
-    _deadline?: number,
-    { trustedUpload, assertSessionActive }: ManagedBrowserActionOptions = {},
+    deadline?: number,
+    {
+      trustedUpload,
+      assertSessionActive,
+      beforeDispatch,
+    }: ManagedBrowserActionOptions & {
+      beforeDispatch?: () => Promise<void>;
+    } = {},
   ): Promise<any> {
-    const controlSession = assertSessionActive ? true : undefined;
+    const controlSession = assertSessionActive || beforeDispatch ? true : undefined;
     if (trustedUpload) {
       const upload =
         action === 'run_actions' ? data.actions[0].data.stagedUpload : data.stagedUpload;
@@ -173,9 +179,21 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
         throw new Error('Page upload deadline exceeded');
       return this.request(action, data, timeout, true, controlSource, controlSession);
     }
-    return this.invokeAction(action, data, (action, payload, timeout, trusted) =>
-      this.request(action, payload, timeout, trusted, controlSource, controlSession),
-    );
+    return this.invokeAction(action, data, async (action, payload, timeout, trusted) => {
+      if (action === '__send_request_files' && payload.operation === 'abort')
+        return this.request(action, payload, timeout, trusted, controlSource, controlSession);
+      if (action !== '__send_request_files' || payload.operation === 'start')
+        await beforeDispatch?.();
+      const remaining =
+        beforeDispatch && deadline !== undefined
+          ? Math.min(timeout, deadline - Date.now())
+          : timeout;
+      if (remaining <= 0) throw new Error('Extension request deadline exceeded');
+      if (beforeDispatch && action === 'send_request') {
+        payload = { ...payload, timeout: Math.min(payload.timeout ?? 30_000, remaining) };
+      }
+      return this.request(action, payload, remaining, trusted, controlSource, controlSession);
+    });
   }
 
   createPluginInvoker(interactive: boolean) {
@@ -336,6 +354,10 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       nativeHostVersion: NATIVE_HOST_VERSION,
       transport: 'extension',
       extensionVersion: this.version ?? undefined,
+      ...(message.providerTaskServices === true &&
+        this.rpcVersion === EXTENSION_RPC_VERSION && {
+          details: { providerTaskServices: true },
+        }),
     };
     this.agentAllowed = message.agentAccessProtocol !== 1;
     this.publishBrowser();

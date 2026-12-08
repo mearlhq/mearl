@@ -1,8 +1,12 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ProviderTaskExtension } from '../provider-task-extension.js';
 import { ControlSessionRegistry } from '../control-session.js';
+import { ControlSessionManager } from '../control-session-manager.js';
 import { browserConnectionIdentity, type BrowserRecord } from '../browser-registry.js';
-import type { ExtensionBrowserProvider } from '../builtin-providers/extension.js';
+import { ExtensionBrowserProvider } from '../builtin-providers/extension.js';
 
 const { socket, browsers, host } = vi.hoisted(() => ({
   socket: vi.fn(),
@@ -71,6 +75,7 @@ it('matches the same native page and forwards the selected extension tab under t
     expect.any(Number),
     true,
     'remote',
+    undefined,
   ]);
   expect(response).toEqual({ tabId: 2, observation: { openedTabs: [] } });
   expect(socket).toHaveBeenCalledTimes(2);
@@ -108,6 +113,136 @@ it('checks extension authorization for a destination before a task page exists',
     'remote',
   );
   expect(socket).not.toHaveBeenCalled();
+});
+
+it('dispatches browser requests through ordinary extension authorization only while the task owns the page', async () => {
+  const send = vi.fn(async (action: string, _payload: any, ..._options: any[]) => {
+    if (action === '__provider_task_target') return { tabId: 77 };
+    return action === 'send_request' ? { status: 200 } : {};
+  });
+  const extension = Object.assign(Object.create(ExtensionBrowserProvider.prototype), {
+    request: send,
+  });
+  const { bridge } = createBridge(extension);
+  const url = 'https://example.test/data';
+  const data = { operation: 'invoke', action: 'send_request', data: { tabId: 2, url } } as const;
+  const deadline = Date.now() + 5000;
+  await expect(bridge.dispatch({ ...request, data, deadline })).resolves.toEqual({ status: 200 });
+  expect(send).toHaveBeenLastCalledWith(
+    'send_request',
+    { tabId: 77, url, timeout: expect.any(Number) },
+    expect.any(Number),
+    false,
+    'remote',
+    true,
+  );
+
+  send.mockClear();
+  const page = { tabId: 2, ready: true, targetId: 'target-a', url: 'about:blank' };
+  socket
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce(page)
+    .mockResolvedValueOnce({ tabId: 2, ready: false });
+  await expect(
+    bridge.dispatch({
+      ...request,
+      deadline,
+      data: {
+        ...data,
+        data: {
+          ...data.data,
+          method: 'POST',
+          bodyFile: { base64: 'eA==', contentType: 'text/plain' },
+        },
+      },
+    }),
+  ).rejects.toThrow('EXTERNAL_CONTROL_PAUSED');
+  expect(
+    send.mock.calls
+      .filter(([action]) => action === '__send_request_files')
+      .map(([, payload]) => payload.operation),
+  ).toEqual(['start', 'chunk', 'abort']);
+  expect(send.mock.calls.some(([action]) => action === 'send_request')).toBe(false);
+});
+
+it('stages task artifacts for the mapped extension page and removes them after upload', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'mearl-task-upload-'));
+  const manager = new ControlSessionManager({
+    browserId: () => 'extension-profile',
+    transport: () => 'extension',
+    supportsUploadTransfer: () => true,
+    invoke: vi.fn(),
+    cleanup: vi.fn(),
+    download: vi.fn(),
+    notify: vi.fn(),
+  });
+  let transferId: string | undefined;
+  const send = vi.fn(async (action, data) => {
+    if (action !== 'page_upload') return { tabId: 77 };
+    expect(data).toMatchObject({ tabId: 77, selector: '@e1', __mearlExpectedTargetId: 'target-a' });
+    expect(data).not.toHaveProperty('filePaths');
+    transferId = data.stagedUpload.id;
+    const chunk = await manager.readUploadChunk({
+      id: data.stagedUpload.id,
+      tabId: 77,
+      fileIndex: 0,
+      offset: 0,
+    });
+    expect(Buffer.from(chunk.base64, 'base64').toString()).toBe('fixture');
+    return { uploaded: true };
+  });
+  const extension = { request: send } as unknown as ExtensionBrowserProvider;
+  const bridge = new ProviderTaskExtension(extension, manager.registry, manager);
+  try {
+    const filePath = join(directory, 'fixture.txt');
+    await writeFile(filePath, 'fixture');
+    const data = {
+      operation: 'invoke',
+      action: 'page_upload',
+      artifactUpload: true,
+      data: { tabId: 2, selector: '@e1', filePaths: [filePath] },
+    } as const;
+    await expect(bridge.dispatch({ ...request, data })).resolves.toEqual({ uploaded: true });
+    expect(() =>
+      manager.readUploadChunk({ id: transferId!, tabId: 77, fileIndex: 0, offset: 0 }),
+    ).toThrow('Unknown page upload transfer');
+  } finally {
+    await manager.artifacts.dispose();
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+
+it('cancels work on a verified task page that has not been reserved yet', async () => {
+  const entered = Promise.withResolvers<void>();
+  const pending = Promise.withResolvers<never>();
+  const send = vi.fn(async (action: string) => {
+    if (action === '__provider_task_target') return { tabId: 77 };
+    entered.resolve();
+    return pending.promise;
+  });
+  const deactivate = vi.fn(async () => pending.reject(new Error('CONTROL_SESSION_PAUSED: user')));
+  const extension = Object.assign(Object.create(ExtensionBrowserProvider.prototype), {
+    request: send,
+    deactivate,
+  });
+  const { bridge, registry } = createBridge(extension);
+  const data = {
+    operation: 'invoke',
+    action: 'send_request',
+    data: { tabId: 2, url: 'https://example.test/data' },
+  } as const;
+  const sending = expect(bridge.dispatch({ ...request, data })).rejects.toThrow(
+    'CONTROL_SESSION_PAUSED',
+  );
+  await entered.promise;
+  expect(registry.internalTabs()).toEqual([]);
+  await bridge.dispatch({
+    ...request,
+    providerPageId: undefined,
+    data: { operation: 'deactivate' },
+  });
+  await sending;
+  expect(deactivate).toHaveBeenCalledExactlyOnceWith([77]);
 });
 
 it('reserves matched tabs against the ordinary extension route through native handoff and cleans retained pages', async () => {

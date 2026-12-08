@@ -1,6 +1,7 @@
 import {
   selectMatchingTab,
   isProviderTaskExtensionAction,
+  isProviderTaskExtensionBrowserAction,
   PROVIDER_TASK_EXTENSION_ACTIONS,
   parseSessionManageParams,
   resolveSessionManageId,
@@ -41,6 +42,7 @@ export interface ProviderTaskRoutes {
     data: Record<string, any>,
     origin: string,
     deadline?: number,
+    artifactUpload?: true,
   ) => Promise<any>;
   updateExtension: (
     target: BrowserRecord,
@@ -211,10 +213,28 @@ export class ProviderTaskSessions {
             await this.dependencies.reserveExtensionPage(target, extension, tab.tabId, deadline);
       }
       assertBrowserRequestDeadline(deadline);
-      const invokePage = async (action: string, data: Record<string, any>) => {
-        if (!extension || !isProviderTaskExtensionAction(action)) return request(action, data);
+      const taskServices = extension?.details?.providerTaskServices === true;
+      const usesExtension = (action: string): action is ProviderTaskExtensionAction =>
+        isProviderTaskExtensionAction(action) &&
+        (taskServices ||
+          (action !== 'page_upload' && !isProviderTaskExtensionBrowserAction(action)));
+      const invokePage = async (
+        action: string,
+        data: Record<string, any>,
+        artifactUpload?: true,
+      ) => {
+        if (!extension || !usesExtension(action)) return request(action, data);
         const ctx = this.context.getStore();
         try {
+          // Browser services without a tab still need a live page to prove the task's ownership.
+          if (isProviderTaskExtensionBrowserAction(action) && data.tabId === undefined) {
+            const { tabs: current } = await request('tab_list');
+            const anchor = current.find((page: { tabId: number }) =>
+              Number.isSafeInteger(page.tabId),
+            );
+            if (!anchor) throw new Error(`${action} requires an open task page`);
+            data = { ...data, tabId: anchor.tabId };
+          }
           return await this.dependencies.invokeExtension(
             target,
             extension,
@@ -222,6 +242,7 @@ export class ProviderTaskSessions {
             data,
             ctx?.origin ?? origin,
             ctx?.deadline,
+            artifactUpload,
           );
         } catch (error) {
           this.pauseOnNativeHandoff(activeTask, error);
@@ -232,7 +253,8 @@ export class ProviderTaskSessions {
         browserId: () => browser.browserId,
         transport: () => 'provider',
         supportsTabClose: () => true,
-        invoke: async (action, payload) => {
+        forwardUploadArtifacts: taskServices,
+        invoke: async (action, payload, _transport, _deadline, artifactUpload) => {
           const {
             __mearlControlSource: _origin,
             __mearlBlockedTabIds: _blocked,
@@ -286,7 +308,7 @@ export class ProviderTaskSessions {
           }
           if (
             extension &&
-            !isProviderTaskExtensionAction(action) &&
+            !usesExtension(action) &&
             !PROVIDER_TASK_LIFECYCLE_ACTIONS.includes(action)
           )
             throw new Error(`${action} is unavailable on the extension task route`);
@@ -294,7 +316,7 @@ export class ProviderTaskSessions {
             throw new Error(
               'Browser-wide network control is unavailable on the extension task route',
             );
-          const result = await invokePage(action, data);
+          const result = await invokePage(action, data, artifactUpload);
           if (extension && action === 'get_capabilities')
             return {
               ...result,
@@ -303,7 +325,8 @@ export class ProviderTaskSessions {
                   ...result.actions.filter((name: string) =>
                     PROVIDER_TASK_LIFECYCLE_ACTIONS.includes(name),
                   ),
-                  ...PROVIDER_TASK_EXTENSION_ACTIONS,
+                  ...PROVIDER_TASK_EXTENSION_ACTIONS.filter(usesExtension),
+                  'run_actions',
                 ]),
               ],
             };
@@ -311,13 +334,13 @@ export class ProviderTaskSessions {
         },
         deactivate: async () => {
           if (extension) {
-            await manager.registry.waitForIdle(session.sessionId);
             await this.dependencies.updateExtension(
               target,
               extension,
               { operation: 'deactivate' },
               this.context.getStore()?.deadline,
             );
+            await manager.registry.waitForIdle(session.sessionId);
           }
           await request('browser_control', { operation: 'handoff' });
         },

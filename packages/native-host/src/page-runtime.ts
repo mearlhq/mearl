@@ -32,15 +32,18 @@ export interface PageRuntime {
 
 export const CDP_PAGE_CAPTURE_ACTIONS = [
   'tab_checkpoint',
+  'capture_checkpoint',
   'get_requests',
   'get_logs',
+  'get_events',
 ] as const satisfies readonly BrowserCapabilityAction[];
 
-const actions = new Set([
+export const CDP_PAGE_RUNTIME_ACTIONS = [
   ...CDP_PAGE_CAPTURE_ACTIONS,
   'page_snapshot',
   'page_frames',
   'page_eval',
+  'page_call_tool',
   'page_click',
   'page_type',
   'page_press',
@@ -55,7 +58,8 @@ const actions = new Set([
   'set_device_emulation',
   'set_app_profile',
   'set_timezone',
-]);
+] as const satisfies readonly BrowserCapabilityAction[];
+const actions = new Set<string>(CDP_PAGE_RUNTIME_ACTIONS);
 
 // One protocol reader and request-ID sequence per borrowed connection.
 const connections = new WeakMap<

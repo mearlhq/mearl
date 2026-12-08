@@ -102,8 +102,17 @@ export async function runProviderControlHost(token: string): Promise<void> {
         reserveProviderTaskPage(token, task, extension, tabId, deadline),
       authorizeOpen: (task, extension, url, origin, deadline) =>
         authorizeProviderTaskOpen(token, task, extension, url, origin, deadline),
-      invokeExtension: (task, extension, action, data, origin, deadline) =>
-        invokeProviderTaskExtension(token, task, extension, action, data, origin, deadline),
+      invokeExtension: (task, extension, action, data, origin, deadline, artifactUpload) =>
+        invokeProviderTaskExtension(
+          token,
+          task,
+          extension,
+          action,
+          data,
+          origin,
+          deadline,
+          artifactUpload,
+        ),
       updateExtension: (task, extension, operation, deadline) =>
         updateProviderTaskExtension(token, task, extension, operation, deadline),
     },

@@ -706,6 +706,7 @@ export class AgentBridge {
             version: extensionVersion,
             rpcVersion: EXTENSION_RPC_VERSION,
             pageUploadTransfer: true,
+            providerTaskServices: true,
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
@@ -722,6 +723,7 @@ export class AgentBridge {
               version: extensionVersion,
               rpcVersion: EXTENSION_RPC_VERSION,
               pageUploadTransfer: true,
+              providerTaskServices: true,
               checkForUpdates,
             });
           }
@@ -965,7 +967,7 @@ export class AgentBridge {
       case 'get_mocks':
         return handleGetMocks(data, ctx);
       case 'send_request':
-        return handleSendRequest(data);
+        return handleSendRequest(data, ctx.sessionInteractionSignal);
       case 'get_events':
         return handleGetEvents(data, ctx);
       case 'set_rule':
@@ -1078,7 +1080,7 @@ export class AgentBridge {
               throw new Error('Staged page uploads require an HTTP or HTTPS document');
             await this.assertAgentDomainsAuthorized('page_upload', [hostname]);
           },
-          signal: ctx.signal,
+          signal: ctx.sessionInteractionSignal ?? ctx.signal,
         });
       case 'page_frames':
         return handlePageFrames(data, () => this.getActiveTabId());
@@ -1110,7 +1112,7 @@ export class AgentBridge {
       case 'get_cookie':
         return handleGetCookie(data);
       case 'set_cookie':
-        return handleSetCookie(data);
+        return handleSetCookie(data, ctx.sessionInteractionSignal);
       case '__control_deactivate': {
         this.cancelSessionInteractions(data.tabIds);
         const results = await Promise.allSettled(

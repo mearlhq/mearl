@@ -52,7 +52,15 @@ async function prepareCapturedRequest(
   snapshot?: AppProfileHostCapabilities,
 ): Promise<PreparedCapturedRequest> {
   const prepared = await prepareProtocolRequest(data, stream, snapshot);
-  return { ...prepared, dnrHeaders: buildDnrHeaders(prepared.targetUrl, prepared.cookies, false, prepared.customHeaders) };
+  return {
+    ...prepared,
+    dnrHeaders: buildDnrHeaders(
+      prepared.targetUrl,
+      prepared.cookies,
+      false,
+      prepared.customHeaders,
+    ),
+  };
 }
 
 function createProtocolFetchOptions(prepared: PreparedCapturedRequest): RequestInit {
@@ -96,7 +104,10 @@ export async function handleSendProtocolRequest(
   data: Record<string, unknown>,
   snapshot?: AppProfileHostCapabilities,
   onRequestPrepared?: (metadata: ProtocolStreamRequestMetadata) => void,
-  selectOverride?: (request: { url: string; postData?: string }) => Pick<ResponseOverride, 'responseData' | 'duration'> | undefined,
+  selectOverride?: (request: {
+    url: string;
+    postData?: string;
+  }) => Pick<ResponseOverride, 'responseData' | 'duration'> | undefined,
 ): Promise<{
   success: boolean;
   response?: any;
@@ -108,16 +119,20 @@ export async function handleSendProtocolRequest(
   onRequestPrepared?.({
     method: prepared.normalizedMethod,
     url,
-    requestHeaders: collectEffectiveCapturedRequestHeaders(prepared.requestHeaders, prepared.dnrHeaders),
+    requestHeaders: collectEffectiveCapturedRequestHeaders(
+      prepared.requestHeaders,
+      prepared.dnrHeaders,
+    ),
     ...(prepared.metadata && { metadata: prepared.metadata }),
   });
   const override = selectOverride?.({
     url,
     postData: prepared.body ?? JSON.stringify({ data: prepared.requestData }),
   });
-  const overrideResponse = typeof override?.responseData === 'string'
-    ? parseJsonResponseText(override.responseData)
-    : override?.responseData;
+  const overrideResponse =
+    typeof override?.responseData === 'string'
+      ? parseJsonResponseText(override.responseData)
+      : override?.responseData;
   if (override?.duration !== undefined) {
     if (override.duration > 0) await new Promise(resolve => setTimeout(resolve, override.duration));
     return { success: true, response: overrideResponse, requestData: prepared.requestData };
@@ -140,9 +155,12 @@ export async function handleSendProtocolRequest(
     });
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`App protocol request timed out after ${prepared.timeout}ms: ${prepared.targetUrl.origin}`, {
-        cause: error,
-      });
+      throw new Error(
+        `App protocol request timed out after ${prepared.timeout}ms: ${prepared.targetUrl.origin}`,
+        {
+          cause: error,
+        },
+      );
     }
     throw new Error(
       `App protocol request failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -184,15 +202,23 @@ export async function handleSendProtocolStreamRequest(
         statusText: response.statusText,
         responseHeaders,
       });
-      try { return await consumeSseResponse(response, event => onReceive(event.data)); }
-      catch (error) { if (error instanceof UnexpectedSseResponseError) throw await prepared.streamError(error.body); throw error; }
+      try {
+        return await consumeSseResponse(response, event => onReceive(event.data));
+      } catch (error) {
+        if (error instanceof UnexpectedSseResponseError)
+          throw await prepared.streamError(error.body);
+        throw error;
+      }
     });
     return { success: true, response: responseBody, requestData: prepared.requestData };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
-      throw new Error(`send_protocol_stream timed out after ${prepared.timeout}ms: ${prepared.targetUrl.origin}`, {
-        cause: error,
-      });
+      throw new Error(
+        `send_protocol_stream timed out after ${prepared.timeout}ms: ${prepared.targetUrl.origin}`,
+        {
+          cause: error,
+        },
+      );
     }
     throw new Error(
       `send_protocol_stream failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -270,11 +296,15 @@ function buildMultipartFormData(
 }
 
 type ExtensionSendRequestParams = SendRequestParams & {
+  tabId?: number;
   transferId?: unknown;
   binaryBody?: boolean;
 };
 
-export async function handleSendRequest(data: ExtensionSendRequestParams): Promise<{
+export async function handleSendRequest(
+  data: ExtensionSendRequestParams,
+  sessionSignal?: AbortSignal,
+): Promise<{
   status: number;
   statusText: string;
   headers: Record<string, string>;
@@ -323,149 +353,163 @@ export async function handleSendRequest(data: ExtensionSendRequestParams): Promi
     }
   }
 
-  // Collect cookies if needed
-  let attachedCookieCount = 0;
-  let cookies: RequestCookie[] | undefined;
-
-  if (withCookies) {
-    try {
-      cookies = await collectCookies(targetUrl);
-      attachedCookieCount = cookies.length;
-    } catch (error) {
-      console.warn('[send_request] Failed to get cookies:', error);
-    }
-  }
-
-  // Skip auto X-XSRF-TOKEN injection if user explicitly provided it
-  const userProvidedXsrf = Object.keys(headers).some(key => key.toLowerCase() === 'x-xsrf-token');
-  const dnrHeaders = buildDnrHeaders(targetUrl, cookies, userProvidedXsrf, headers);
   const controller = new AbortController();
+  const signal = sessionSignal
+    ? AbortSignal.any([controller.signal, sessionSignal])
+    : controller.signal;
   const timeoutId = setTimeout(() => controller.abort(), timeout);
 
   try {
-    return await fetchWithDnr(targetUrl, dnrHeaders, async () => {
-      const requestHeaders: Record<string, string> = {
-        Accept: 'application/json, text/plain, */*',
-        'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-        ...headers,
-      };
-
-      const rawBodyFile = getSendRequestBodyFile(
-        binaryBody ? { ...data, bodyFile: { base64: '' } } : data,
-      );
-      const hasMultipartPayload =
-        !rawBodyFile &&
-        (formData !== undefined || files !== undefined || transferredFiles !== undefined);
-      let requestBody: BodyInit | undefined;
-      if (rawBodyFile) {
-        const rawFiles = transferredFiles ?? resolveInlineRequestFiles([rawBodyFile]);
-        if (rawFiles.length !== 1) throw new Error('bodyFile requires exactly one file');
-        requestBody = rawFiles[0].file;
-        if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
-          requestHeaders['Content-Type'] = rawFiles[0].contentType;
-        }
-      } else if (hasMultipartPayload) {
-        if (body !== undefined && body !== null) {
-          throw new Error('body cannot be combined with formData or files');
-        }
-        if (normalizedMethod === 'GET' || normalizedMethod === 'HEAD') {
-          throw new Error(`${normalizedMethod} requests cannot use formData or files`);
-        }
-        if (findSendRequestHeaderName(requestHeaders, 'content-type')) {
-          throw new Error(
-            'Do not set Content-Type when using formData or files; the browser sets the boundary',
-          );
-        }
-        if (files !== undefined && !Array.isArray(files)) {
-          throw new Error('files must be an array');
-        }
-        const resolvedFiles = transferredFiles ?? resolveInlineRequestFiles(files ?? []);
-        requestBody = buildMultipartFormData(formData, resolvedFiles);
-      } else if (
-        body !== undefined &&
-        body !== null &&
-        !['GET', 'HEAD'].includes(normalizedMethod)
-      ) {
-        if (typeof body === 'string') {
-          requestBody = body;
-          if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
-            requestHeaders['Content-Type'] = 'text/plain';
-          }
-        } else {
-          requestBody = JSON.stringify(body);
-          if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
-            requestHeaders['Content-Type'] = 'application/json';
-          }
-        }
+    signal.throwIfAborted();
+    let cookies: RequestCookie[] | undefined;
+    if (withCookies) {
+      if (sessionSignal && data.tabId !== undefined) {
+        const tab = await chrome.tabs.get(data.tabId);
+        if (Boolean(tab.incognito) !== Boolean(chrome.extension.inIncognitoContext))
+          throw new Error('The task page and the extension use different cookie profiles');
       }
+      try {
+        cookies = await collectCookies(targetUrl);
+      } catch (error) {
+        console.warn('[send_request] Failed to get cookies:', error);
+      }
+    }
 
-      const response = await fetch(targetUrl.toString(), {
-        method: normalizedMethod,
-        headers: requestHeaders,
-        body: requestBody,
-        credentials: withCookies ? 'include' : 'omit',
-        signal: controller.signal,
-      });
+    const userProvidedXsrf = Object.keys(headers).some(key => key.toLowerCase() === 'x-xsrf-token');
+    const dnrHeaders = buildDnrHeaders(targetUrl, cookies, userProvidedXsrf, headers);
+    signal.throwIfAborted();
+    return await fetchWithDnr(
+      targetUrl,
+      dnrHeaders,
+      async () => {
+        signal.throwIfAborted();
+        const requestHeaders: Record<string, string> = {
+          Accept: 'application/json, text/plain, */*',
+          'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+          ...headers,
+        };
 
-      clearTimeout(timeoutId);
-
-      const responseHeaders: Record<string, string> = {};
-      response.headers.forEach((value, key) => {
-        responseHeaders[key] = value;
-      });
-
-      const contentType = (responseHeaders['content-type'] ?? '')
-        .split(';')[0]
-        .trim()
-        .toLowerCase();
-      let responseBody: any;
-      let bodyType: 'json' | 'text' | 'base64';
-
-      if (
-        responseType !== 'text' &&
-        responseType !== 'json' &&
-        isBinarySendRequestContentType(contentType)
-      ) {
-        const buffer = await response.arrayBuffer();
-        const bytes = new Uint8Array(buffer);
-        let binary = '';
-        for (let i = 0; i < bytes.byteLength; i++) {
-          binary += String.fromCharCode(bytes[i]);
+        const rawBodyFile = getSendRequestBodyFile(
+          binaryBody ? { ...data, bodyFile: { base64: '' } } : data,
+        );
+        const hasMultipartPayload =
+          !rawBodyFile &&
+          (formData !== undefined || files !== undefined || transferredFiles !== undefined);
+        let requestBody: BodyInit | undefined;
+        if (rawBodyFile) {
+          const rawFiles = transferredFiles ?? resolveInlineRequestFiles([rawBodyFile]);
+          if (rawFiles.length !== 1) throw new Error('bodyFile requires exactly one file');
+          requestBody = rawFiles[0].file;
+          if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
+            requestHeaders['Content-Type'] = rawFiles[0].contentType;
+          }
+        } else if (hasMultipartPayload) {
+          if (body !== undefined && body !== null) {
+            throw new Error('body cannot be combined with formData or files');
+          }
+          if (normalizedMethod === 'GET' || normalizedMethod === 'HEAD') {
+            throw new Error(`${normalizedMethod} requests cannot use formData or files`);
+          }
+          if (findSendRequestHeaderName(requestHeaders, 'content-type')) {
+            throw new Error(
+              'Do not set Content-Type when using formData or files; the browser sets the boundary',
+            );
+          }
+          if (files !== undefined && !Array.isArray(files)) {
+            throw new Error('files must be an array');
+          }
+          const resolvedFiles = transferredFiles ?? resolveInlineRequestFiles(files ?? []);
+          requestBody = buildMultipartFormData(formData, resolvedFiles);
+        } else if (
+          body !== undefined &&
+          body !== null &&
+          !['GET', 'HEAD'].includes(normalizedMethod)
+        ) {
+          if (typeof body === 'string') {
+            requestBody = body;
+            if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
+              requestHeaders['Content-Type'] = 'text/plain';
+            }
+          } else {
+            requestBody = JSON.stringify(body);
+            if (!findSendRequestHeaderName(requestHeaders, 'content-type')) {
+              requestHeaders['Content-Type'] = 'application/json';
+            }
+          }
         }
-        responseBody = btoa(binary);
-        bodyType = 'base64';
-      } else {
-        const responseText = await response.text();
-        const trimmed = responseText.trimStart();
-        const shouldParseJson =
-          responseType === 'json' ||
-          (responseType === 'auto' && contentType.includes('application/json')) ||
-          (responseType === 'auto' && (trimmed.startsWith('{') || trimmed.startsWith('[')));
-        if (shouldParseJson) {
-          try {
-            responseBody = JSON.parse(responseText);
-            bodyType = 'json';
-          } catch {
+
+        const response = await fetch(targetUrl.toString(), {
+          method: normalizedMethod,
+          headers: requestHeaders,
+          body: requestBody,
+          credentials: withCookies ? 'include' : 'omit',
+          signal,
+        });
+
+        if (!sessionSignal) clearTimeout(timeoutId);
+
+        const responseHeaders: Record<string, string> = {};
+        response.headers.forEach((value, key) => {
+          responseHeaders[key] = value;
+        });
+
+        const contentType = (responseHeaders['content-type'] ?? '')
+          .split(';')[0]
+          .trim()
+          .toLowerCase();
+        let responseBody: any;
+        let bodyType: 'json' | 'text' | 'base64';
+
+        if (
+          responseType !== 'text' &&
+          responseType !== 'json' &&
+          isBinarySendRequestContentType(contentType)
+        ) {
+          const buffer = await response.arrayBuffer();
+          const bytes = new Uint8Array(buffer);
+          let binary = '';
+          for (let i = 0; i < bytes.byteLength; i++) {
+            binary += String.fromCharCode(bytes[i]);
+          }
+          responseBody = btoa(binary);
+          bodyType = 'base64';
+        } else {
+          const responseText = await response.text();
+          const trimmed = responseText.trimStart();
+          const shouldParseJson =
+            responseType === 'json' ||
+            (responseType === 'auto' && contentType.includes('application/json')) ||
+            (responseType === 'auto' && (trimmed.startsWith('{') || trimmed.startsWith('[')));
+          if (shouldParseJson) {
+            try {
+              responseBody = JSON.parse(responseText);
+              bodyType = 'json';
+            } catch {
+              responseBody = responseText;
+              bodyType = 'text';
+            }
+          } else {
             responseBody = responseText;
             bodyType = 'text';
           }
-        } else {
-          responseBody = responseText;
-          bodyType = 'text';
         }
-      }
 
-      return {
-        status: response.status,
-        statusText: response.statusText,
-        headers: responseHeaders,
-        body: responseBody,
-        bodyType,
-        attachedCookieCount,
-      };
-    });
+        return {
+          status: response.status,
+          statusText: response.statusText,
+          headers: responseHeaders,
+          body: responseBody,
+          bodyType,
+          attachedCookieCount: cookies?.length ?? 0,
+        };
+      },
+      signal,
+    );
   } catch (error) {
-    clearTimeout(timeoutId);
+    if (sessionSignal?.aborted)
+      throw new Error('CONTROL_SESSION_PAUSED: the browser request was interrupted', {
+        cause: error,
+      });
     if (error instanceof Error && error.name === 'AbortError') {
       throw new Error(`Request timed out after ${timeout}ms: ${targetUrl.toString()}`, {
         cause: error,
@@ -475,5 +519,7 @@ export async function handleSendRequest(data: ExtensionSendRequestParams): Promi
       `send_request failed: ${error instanceof Error ? error.message : String(error)}`,
       { cause: error },
     );
+  } finally {
+    clearTimeout(timeoutId);
   }
 }

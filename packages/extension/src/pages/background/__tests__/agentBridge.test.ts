@@ -180,6 +180,7 @@ describe('AgentBridge native handshake', () => {
     expect(postMessage).toHaveBeenCalledWith({
       type: 'ping',
       pageUploadTransfer: true,
+      providerTaskServices: true,
       timestamp: expect.any(Number),
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
@@ -203,6 +204,7 @@ describe('AgentBridge native handshake', () => {
     expect(postMessage).toHaveBeenLastCalledWith({
       type: 'ping',
       pageUploadTransfer: true,
+      providerTaskServices: true,
       timestamp: expect.any(Number),
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
@@ -1308,6 +1310,7 @@ describe('AgentBridge native handshake', () => {
     });
     expect(httpHandlerMocks.handleSendRequest).toHaveBeenCalledWith(
       expect.objectContaining(data.actions[0].data),
+      undefined,
     );
   });
 
@@ -1367,7 +1370,7 @@ describe('AgentBridge native handshake', () => {
       trustedInternal: true,
       data,
     });
-    expect(httpHandlerMocks.handleSendRequest).toHaveBeenCalledExactlyOnceWith(data);
+    expect(httpHandlerMocks.handleSendRequest).toHaveBeenCalledExactlyOnceWith(data, undefined);
   });
   it('gates Agent access on policy and ignores a stale preference resolution', async () => {
     let finishOld!: (enabled: boolean) => void;

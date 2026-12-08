@@ -16,7 +16,11 @@ vi.mock('../../utils/dnr', () => ({
   fetchWithDnr: dnrMocks.fetchWithDnr,
 }));
 
-import { handleSendProtocolRequest, handleSendProtocolStreamRequest, handleSendRequest } from '../httpHandlers';
+import {
+  handleSendProtocolRequest,
+  handleSendProtocolStreamRequest,
+  handleSendRequest,
+} from '../httpHandlers';
 import {
   handleSendRequestFileAbort,
   handleSendRequestFileChunk,
@@ -49,6 +53,50 @@ describe('send_request multipart extension execution', () => {
       expect(dnrMocks.collectCookies).toHaveBeenCalledTimes(withCookies ? 1 : 0);
     },
   );
+
+  it('does not dispatch a request that was queued when the task handed off', async () => {
+    const entered = Promise.withResolvers<void>();
+    const resume = Promise.withResolvers<void>();
+    const controller = new AbortController();
+    dnrMocks.fetchWithDnr.mockImplementationOnce(async (_url, _headers, fetchRequest) => {
+      entered.resolve();
+      await resume.promise;
+      return fetchRequest();
+    });
+    const request = handleSendRequest(
+      { url: 'https://example.test/data', withCookies: false },
+      controller.signal,
+    );
+    await entered.promise;
+    controller.abort();
+    resume.resolve();
+    await expect(request).rejects.toThrow('CONTROL_SESSION_PAUSED');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('keeps the task timeout active after response headers arrive', async () => {
+    vi.mocked(global.fetch).mockImplementationOnce(async (_url, init) => {
+      const response = new Response('', { status: 200 });
+      const signal = init!.signal!;
+      vi.spyOn(response, 'text').mockImplementation(
+        () =>
+          new Promise((_, reject) => {
+            if (signal.aborted) reject(signal.reason);
+            else signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          }),
+      );
+      return response;
+    });
+    const data = {
+      url: 'https://example.test/data',
+      withCookies: false,
+      responseType: 'text',
+      timeout: 25,
+    } as const;
+    await expect(handleSendRequest(data, new AbortController().signal)).rejects.toThrow(
+      'Request timed out',
+    );
+  });
 
   it('sends binary bytes without multipart wrapping and keeps an explicit Content-Type', async () => {
     const bytes = new Uint8Array([0, 255, 128, 13, 10]);
@@ -204,13 +252,26 @@ describe('app bridge PROTOCOL stream execution', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     protocolMocks.prepare.mockImplementation(async input => ({
-      api: input.api, requestData: input.data, customHeaders: {},
-      metadata: { apiName: input.api, namespace: 'sample', environment: 'qa', isProxy: false, proxyRequestUrl: null },
-      normalizedMethod: input.method ?? 'GET', timeout: input.timeout ?? 30_000,
+      api: input.api,
+      requestData: input.data,
+      customHeaders: {},
+      metadata: {
+        apiName: input.api,
+        namespace: 'sample',
+        environment: 'qa',
+        isProxy: false,
+        proxyRequestUrl: null,
+      },
+      normalizedMethod: input.method ?? 'GET',
+      timeout: input.timeout ?? 30_000,
       gatewayUrl: new URL('https://protocol.example.test/'),
       targetUrl: new URL('https://protocol.example.test/prepared?fixture=accepted'),
-      requestHeaders: { Accept: 'text/event-stream', 'Content-Type': 'application/x-www-form-urlencoded' },
-      cookies: new Map([['session', 'browser-secret']]), body: 'fixture-body',
+      requestHeaders: {
+        Accept: 'text/event-stream',
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      cookies: new Map([['session', 'browser-secret']]),
+      body: 'fixture-body',
       streamError: async (text: string) => new Error('Installed decoder: ' + text),
     }));
     dnrMocks.collectCookies.mockResolvedValue([
@@ -225,8 +286,16 @@ describe('app bridge PROTOCOL stream execution', () => {
   it('passes regular bridge annotations to capture without enlarging the action response', async () => {
     global.fetch = vi.fn().mockResolvedValue(new Response('{"ok":true}'));
     const onRequestPrepared = vi.fn();
-    const result = await handleSendProtocolRequest({ api: 'sample.query', data: { id: 1 } }, undefined, onRequestPrepared);
-    expect(onRequestPrepared).toHaveBeenCalledWith(expect.objectContaining({ metadata: expect.objectContaining({ namespace: 'sample', environment: 'qa' }) }));
+    const result = await handleSendProtocolRequest(
+      { api: 'sample.query', data: { id: 1 } },
+      undefined,
+      onRequestPrepared,
+    );
+    expect(onRequestPrepared).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metadata: expect.objectContaining({ namespace: 'sample', environment: 'qa' }),
+      }),
+    );
     expect(result).toEqual({ success: true, response: { ok: true }, requestData: { id: 1 } });
   });
 
@@ -234,7 +303,10 @@ describe('app bridge PROTOCOL stream execution', () => {
     global.fetch = vi.fn().mockResolvedValue(new Response('{"ok":false}'));
     const selectOverride = vi.fn().mockReturnValue({ duration, responseData: '{"ok":true}' });
     const result = await handleSendProtocolRequest(
-      { api: 'sample.query', data: { id: 1 } }, undefined, undefined, selectOverride,
+      { api: 'sample.query', data: { id: 1 } },
+      undefined,
+      undefined,
+      selectOverride,
     );
     expect(selectOverride).toHaveBeenCalledWith({
       url: 'https://protocol.example.test/prepared?fixture=accepted',
@@ -285,7 +357,13 @@ describe('app bridge PROTOCOL stream execution', () => {
     expect(received).toEqual([{ data: { text: '杭' } }, { data: { text: '杭州' } }]);
     expect(result.response).toEqual({ data: { text: '杭州' } });
     expect(onRequestPrepared).toHaveBeenCalledWith({
-      metadata: { apiName: 'sample.api.ai.plan.chat', namespace: 'sample', environment: 'qa', isProxy: false, proxyRequestUrl: null },
+      metadata: {
+        apiName: 'sample.api.ai.plan.chat',
+        namespace: 'sample',
+        environment: 'qa',
+        isProxy: false,
+        proxyRequestUrl: null,
+      },
       method: 'POST',
       url: 'https://protocol.example.test/prepared?fixture=accepted',
       requestHeaders: expect.arrayContaining([
@@ -306,7 +384,15 @@ describe('app bridge PROTOCOL stream execution', () => {
     const [url, options] = vi.mocked(global.fetch).mock.calls[0]!;
     const targetUrl = new URL(String(url));
     expect(targetUrl.href).toBe('https://protocol.example.test/prepared?fixture=accepted');
-    expect(protocolMocks.prepare).toHaveBeenCalledWith(expect.objectContaining({ api: 'sample.api.ai.plan.chat', method: 'POST', data: { query: '杭州怎么玩' } }), true, accepted);
+    expect(protocolMocks.prepare).toHaveBeenCalledWith(
+      expect.objectContaining({
+        api: 'sample.api.ai.plan.chat',
+        method: 'POST',
+        data: { query: '杭州怎么玩' },
+      }),
+      true,
+      accepted,
+    );
     expect(dnrMocks.collectCookies).not.toHaveBeenCalled();
     expect(options).toEqual(
       expect.objectContaining({
@@ -329,7 +415,10 @@ describe('app bridge PROTOCOL stream execution', () => {
     );
 
     await expect(
-      handleSendProtocolStreamRequest({ api: 'sample.api.ai.plan.chat', data: {}, env: 'pre' }, vi.fn()),
+      handleSendProtocolStreamRequest(
+        { api: 'sample.api.ai.plan.chat', data: {}, env: 'pre' },
+        vi.fn(),
+      ),
     ).rejects.toThrow('Installed decoder:');
   });
 });

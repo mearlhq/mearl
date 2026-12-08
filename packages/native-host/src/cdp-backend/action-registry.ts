@@ -121,7 +121,7 @@ export async function executeCdpPageAction(
       await dialogs.command(() => ensureControlledIndicator(pageSession, controlSource));
     if (options.beforeInput) await options.beforeInput();
     assertBrowserRequestDeadline(deadline);
-    if (decorate && (action === 'page_snapshot' || action === 'page_navigate')) {
+    if (action === 'page_snapshot' || action === 'page_navigate') {
       const observation = watchCdpWebMcp(pageSession);
       const snapshot = action === 'page_snapshot';
       const full = snapshot && data.includeWebMcp === 'full';

@@ -177,20 +177,26 @@ export async function handleGetCookie(data: GetCookieParams): Promise<GetCookieR
   };
 }
 
-export async function handleSetCookie(data: SetCookieParams): Promise<SetCookieResult> {
+export async function handleSetCookie(
+  data: SetCookieParams,
+  signal?: AbortSignal,
+): Promise<SetCookieResult> {
   validateRequiredActionTabId('set_cookie', data);
   const tabId = data.tabId;
   const tab = tabId !== undefined ? await chrome.tabs.get(tabId) : undefined;
   const target = resolveSetCookieTarget(tab?.url, data);
   const storeId = tabId !== undefined ? await resolveCookieStoreId(tabId) : undefined;
+  signal?.throwIfAborted();
   const cookie = await chrome.cookies.set(buildCookieDetails(target, storeId));
   if (!cookie || cookie.value !== target.cookieValue) {
     throw new Error(`set_cookie: failed to set ${target.cookieName}`);
   }
 
-  if (target.reload && tabId !== undefined) {
+  let reloaded = false;
+  if (target.reload && tabId !== undefined && !signal?.aborted) {
     clearPageRefsForNavigation(tabId);
     await reloadTabAndWait(tabId, tab?.url ?? target.cookieUrl);
+    reloaded = true;
   }
 
   return {
@@ -199,6 +205,6 @@ export async function handleSetCookie(data: SetCookieParams): Promise<SetCookieR
     name: target.cookieName,
     domain: target.domain,
     path: target.path,
-    reloaded: target.reload,
+    reloaded,
   };
 }
