@@ -184,9 +184,10 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
           throw new Error('Invalid browser provider operation');
       }
     }
-    if (request.action === 'browser_launch') {
-      if (request.browserId) throw new Error('browser_launch does not accept browserId');
-      const browser = await runtime.launch(request.data ?? {}, context);
+    if (request.action === 'browser_launch' || request.action === 'browser_attach') {
+      if (request.browserId) throw new Error(`${request.action} does not accept browserId`);
+      const operation = request.action === 'browser_attach' ? 'attach' : 'launch';
+      const browser = await runtime[operation](request.data ?? {}, context);
       assertControlHost(browser);
       return browser;
     }

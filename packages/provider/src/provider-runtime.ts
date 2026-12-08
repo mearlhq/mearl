@@ -13,8 +13,14 @@ import type {
 import { MEARL_PROVIDER_PROTOCOL_VERSION } from './types.js';
 import { isProviderAction } from './actions.js';
 import { isProviderControlSessionModes } from './protocol.js';
-import type { BrowserControlSessionMode } from '@mearl/browser-core';
-import { isProviderEnhancementTarget, parseExternalBrowserControl } from '@mearl/browser-core';
+import {
+  browserProviderFormOperation,
+  browserProviderOpenOperations,
+  isProviderEnhancementTarget,
+  parseExternalBrowserControl,
+  type BrowserControlSessionMode,
+  type BrowserProviderOpenOperation,
+} from '@mearl/browser-core';
 
 const LIFECYCLE_OPERATIONS = new Set([
   'start',
@@ -27,6 +33,16 @@ const LIFECYCLE_OPERATIONS = new Set([
   'resume',
   'finish',
 ]);
+
+export function isProviderOpenOperations(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.length > 0 &&
+      value.every(operation => operation === 'launch' || operation === 'attach') &&
+      new Set(value).size === value.length)
+  );
+}
 
 function assertDeadline(context: { deadline?: number }): void {
   if (
@@ -491,11 +507,12 @@ function validateDefinition(definition: BrowserProviderDefinition): void {
   }
   if (!definition.browserType.name?.trim())
     throw new Error('provider browser type name is required');
-  if (
-    definition.browserType.openOperation !== undefined &&
-    !['launch', 'attach'].includes(definition.browserType.openOperation)
-  )
+  if (!isProviderOpenOperations(definition.browserType.openOperations))
     throw new Error('Provider browser open operation is invalid');
+  for (const operation of browserProviderOpenOperations(definition.browserType)) {
+    if (typeof definition[operation] !== 'function')
+      throw new Error(`Provider does not implement ${operation}`);
+  }
   if (!isOptionalProviderLocales(definition.browserType.locales, ['name']))
     throw new Error('Provider browser type locales are invalid');
   if (
@@ -522,8 +539,10 @@ function validateDefinition(definition: BrowserProviderDefinition): void {
     throw new Error('Provider dynamic launch form declaration is invalid');
   if (definition.browserType.dynamicLaunchForm && !definition.getLaunchForm)
     throw new Error('Provider does not implement getLaunchForm');
-  if (definition.browserType.launchForm !== undefined)
+  if (definition.browserType.launchForm !== undefined) {
     validateProviderLaunchForm(definition.browserType.launchForm);
+    browserProviderFormOperation(definition.browserType, definition.browserType.launchForm);
+  }
   const configuration = definition.browserType.configuration;
   if (
     configuration &&
@@ -537,6 +556,7 @@ function validateDefinition(definition: BrowserProviderDefinition): void {
 export function validateProviderLaunchForm(form: ProviderLaunchForm): void {
   if (
     !form ||
+    (form.operation !== undefined && form.operation !== 'launch' && form.operation !== 'attach') ||
     !isProviderInputSchema(form.inputSchema) ||
     form.inputSchema.type !== 'object' ||
     !isOptionalString(form.variant) ||
@@ -666,6 +686,22 @@ export function createProviderRuntime(definition: BrowserProviderDefinition): Pr
     return browser;
   };
 
+  const open = async (
+    operation: BrowserProviderOpenOperation,
+    options: JsonObject,
+    context: ProviderContext,
+  ) => {
+    assertDeadline(context);
+    const handler = definition[operation];
+    if (!handler || !browserProviderOpenOperations(definition.browserType).includes(operation))
+      throw new Error(`Provider does not support ${operation}`);
+    validateProviderInput(definition.browserType.inputSchema, options);
+    const browser = await handler.call(definition, options, context);
+    validateRuntimeBrowser(browser);
+    rememberControlMode(browser);
+    return browser;
+  };
+
   return {
     definition,
     listBrowsers,
@@ -692,6 +728,7 @@ export function createProviderRuntime(definition: BrowserProviderDefinition): Pr
         throw new Error('Invalid launch form request');
       const form = await definition.getLaunchForm(request, context);
       validateProviderLaunchForm(form);
+      browserProviderFormOperation(definition.browserType, form);
       for (const [key, value] of Object.entries(form.values ?? {})) {
         const schema = definition.browserType.inputSchema.properties[key];
         if (!schema) throw new Error(`Launch form returned an unknown parameter: ${key}`);
@@ -699,14 +736,8 @@ export function createProviderRuntime(definition: BrowserProviderDefinition): Pr
       }
       return form;
     },
-    async launch(options, context = {}): Promise<ProviderBrowser> {
-      assertDeadline(context);
-      validateProviderInput(definition.browserType.inputSchema, options);
-      const browser = await definition.launch(options, context);
-      validateRuntimeBrowser(browser);
-      rememberControlMode(browser);
-      return browser;
-    },
+    launch: (options, context = {}) => open('launch', options, context),
+    attach: (options, context = {}) => open('attach', options, context),
     async start(request, context = {}): Promise<ProviderBrowser> {
       await requireBrowser(request.browserId, 'start', context);
       if (!definition.start) throw new Error('Provider does not implement start');

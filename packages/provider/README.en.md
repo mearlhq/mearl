@@ -148,9 +148,9 @@ the same `ManagedBrowserInfo` as `browser_list.browsers[]`: object-form Provider
 persistence policy, operations, and security metadata. Internal manager fields, control connections, and temporary access URLs are excluded.
 Local top-level CLI arguments are convenience inputs. External Provider arguments must use `providerOptions`; the two cannot be mixed.
 
-A Provider that only attaches to existing resources can declare `browserType.openOperation: "attach"`. The host checks the operation before calling the Provider entry point.
+`browserType.openOperations` declares the Provider's entry points and defaults to `launch` only. Implement `launch` to start a target and `attach` to connect to a running target. When both are available, the first operation is the default. A dynamic form can specify `operation` for the selected variant.
 
-The `attach` operation uses the built-in `cdp` Provider to connect to a running Chrome or Electron instance with debugging enabled. Set `providerOptions.port` for a specific port, `userDataDir` to read a profile's `DevToolsActivePort`, or `endpointFile` to read a private WebSocket URL. Use absolute paths on the target host. If the profile file records a port, any supplied `port` must match it. `browser_manage detach` disconnects and leaves the browser running.
+Use the built-in `cdp` Provider with `browser_manage attach` to connect to a running Chrome or Electron instance with debugging enabled. Set `providerOptions.port` for a specific port, `userDataDir` to read a profile's `DevToolsActivePort`, or `endpointFile` to read a private WebSocket URL. Use absolute paths on the target host. If the profile file records a port, any supplied `port` must match it. `browser_manage detach` disconnects and leaves the browser running.
 
 Built-in browsers retain local launch interactions; external Provider inputs are generated from `browserType.inputSchema`.
 Both submit the same `providerOptions` structure.
@@ -220,7 +220,7 @@ runtime descriptors, running processes, and callers must match. Update the relev
 
 - `browser_providers`: `operation: "configure"` carries `options`; `operation: "launch_form"` carries `variant?` and `values`.
 - `browser_instances`: `operation: "start" | "detach" | "sync_cookies"`; synchronization carries `scope`, and envelope `browserId` selects the instance.
-- `browser_launch`, `browser_close`, and `get_browser_access_url` retain their separate responsibilities.
+- `browser_launch` calls `launch`, and `browser_attach` calls `attach`. Use `browser_close` to close the instance and `get_browser_access_url` to get an access URL.
 - Mearl's control process handles `browser_sessions`, without forwarding to external Providers. Session release and instance `detach` are separate.
 
 The SDK dispatches Socket requests to methods such as `configure/getLaunchForm/start/detach/syncCookies`.

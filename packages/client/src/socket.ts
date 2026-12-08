@@ -38,6 +38,7 @@ import {
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import {
   browserActionResponseError,
+  browserProviderFormOperation,
   isBrowserCapabilityAction,
   normalizeControlSource,
   parseBrowserListParams,
@@ -517,7 +518,7 @@ export function invoke(
           ),
           discovery: {
             provider: provider.providerId,
-            openOperation: provider.browserType.openOperation ?? 'launch',
+            openOperation: browserProviderFormOperation(provider.browserType, form),
             launchForm: form,
           },
         });

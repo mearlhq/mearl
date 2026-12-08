@@ -264,8 +264,8 @@ export interface BrowserListResult {
   /** Present only for an explicit, source-local Provider launch-form query. */
   discovery?: {
     provider: string;
-    /** Instance operation declared by the installed Provider, including its default. */
-    openOperation?: BrowserProviderDefinition['browserType']['openOperation'];
+    /** Operation for the selected form. */
+    openOperation?: BrowserProviderOpenOperation;
     launchForm: BrowserProviderLaunchForm;
   };
 }
@@ -495,12 +495,14 @@ export interface BrowserProviderInputOption extends BrowserProviderLocales<
   disabled?: boolean;
 }
 
+export type BrowserProviderOpenOperation = 'launch' | 'attach';
+
 export interface BrowserProviderDefinition {
   provider: BrowserProviderIdentity;
   browserType: BrowserProviderLocales<'name'> & {
     name: string;
-    /** Operation exposed for the Provider's instance entry point. Defaults to launch. */
-    openOperation?: 'launch' | 'attach';
+    /** Instance entry points in default order. Defaults to launch only. */
+    openOperations?: readonly BrowserProviderOpenOperation[];
     controlSessionModes?: readonly BrowserControlSessionMode[];
     documentationUrl?: string;
     inputSchema: BrowserProviderObjectSchema;
@@ -523,6 +525,7 @@ export interface BrowserProviderLaunchFormVariant extends BrowserProviderLocales
 }
 
 export interface BrowserProviderLaunchForm extends BrowserProviderLocales<'message'> {
+  operation?: BrowserProviderOpenOperation;
   inputSchema: BrowserProviderObjectSchema;
   variants?: readonly BrowserProviderLaunchFormVariant[];
   variant?: string;
@@ -531,6 +534,23 @@ export interface BrowserProviderLaunchForm extends BrowserProviderLocales<'messa
   dynamicFields?: readonly string[];
   message?: string;
   blocked?: boolean;
+}
+
+export function browserProviderOpenOperations(
+  browserType: Pick<BrowserProviderDefinition['browserType'], 'openOperations'>,
+): readonly BrowserProviderOpenOperation[] {
+  return browserType.openOperations ?? ['launch'];
+}
+
+export function browserProviderFormOperation(
+  browserType: Pick<BrowserProviderDefinition['browserType'], 'openOperations'>,
+  form?: Pick<BrowserProviderLaunchForm, 'operation'>,
+): BrowserProviderOpenOperation {
+  const operations = browserProviderOpenOperations(browserType);
+  const operation = form?.operation ?? operations[0];
+  if (!operation || !operations.includes(operation))
+    throw new Error('Provider launch form declares an unsupported operation');
+  return operation;
 }
 
 export interface BrowserProviderListResult {

@@ -1,4 +1,7 @@
-import { declaresProviderTaskSessions } from '@mearl/browser-core';
+import {
+  declaresProviderTaskSessions,
+  type BrowserProviderOpenOperation,
+} from '@mearl/browser-core';
 import {
   assertProviderProtocolVersion,
   validateProviderBrowser,
@@ -89,6 +92,7 @@ async function requireLiveProvider(providerId: string): Promise<{
 
 export async function launchProviderBrowser(input: {
   provider: string;
+  operation?: BrowserProviderOpenOperation;
   providerOptions: JsonObject;
   host?: ProviderHostContextData;
   taskSession?: { browserId: string };
@@ -120,23 +124,17 @@ export async function launchProviderBrowser(input: {
       throw new Error('Provider did not return a session-owned target');
     return { ...result, browserId: providerBrowserKey(providerId, result.browserId) };
   }
-  const result = (await (input.host
-    ? requestBrowserSocket(
-        live.socketPath,
-        'browser_launch',
-        input.providerOptions,
-        NATIVE_HOST_VERSION,
-        providerRequestTimeoutMs('browser_launch', input.providerOptions),
-        undefined,
-        input.host,
-      )
-    : requestBrowserSocket(
-        live.socketPath,
-        'browser_launch',
-        input.providerOptions,
-        NATIVE_HOST_VERSION,
-        providerRequestTimeoutMs('browser_launch', input.providerOptions),
-      ))) as ProviderBrowser;
+  const action = input.operation === 'attach' ? 'browser_attach' : 'browser_launch';
+  const result = (await requestBrowserSocket(
+    live.socketPath,
+    action,
+    input.providerOptions,
+    NATIVE_HOST_VERSION,
+    providerRequestTimeoutMs(action, input.providerOptions, input.deadline),
+    undefined,
+    input.host,
+    { deadline: input.deadline },
+  )) as ProviderBrowser;
   validateProviderBrowser(result);
   return { ...result, browserId: providerBrowserKey(providerId, result.browserId) };
 }
@@ -195,12 +193,13 @@ function requestControlledProvider(
 
 /** The extension's existing Provider form can open a task on a discovered instance. */
 export async function openProviderTaskFromExtension(
-  operation: 'launch' | 'attach',
+  operation: BrowserProviderOpenOperation,
   selector: string,
   options: JsonObject,
 ) {
   const providerId = selector.trim();
   const provider = listInstalledProviders().find(item => item.providerId === providerId);
+  if (provider?.browserType.openOperations) return undefined;
   const taskSessions = provider && declaresProviderTaskSessions(provider.browserType.inputSchema);
   if (operation === 'attach' && !taskSessions) return undefined;
   if (taskSessions) await requireLiveProvider(providerId);

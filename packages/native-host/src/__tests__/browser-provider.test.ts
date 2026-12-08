@@ -151,6 +151,33 @@ describe('external browser providers', () => {
     }
   });
 
+  it.each([[['launch', 'attach']], [['launch']]])(
+    'lets the instance coordinator handle explicitly declared entry points %j',
+    async openOperations => {
+      mocks.installed.push({
+        providerId: 'task-fixture',
+        browserType: {
+          openOperations,
+          inputSchema: {
+            type: 'object',
+            properties: { taskSession: { type: 'object', formHidden: true, properties: {} } },
+          },
+        },
+      });
+      try {
+        await expect(
+          openProviderTaskFromExtension('attach', 'task-fixture', {}),
+        ).resolves.toBeUndefined();
+        await expect(
+          openProviderTaskFromExtension('launch', 'task-fixture', {}),
+        ).resolves.toBeUndefined();
+        expect(mocks.ensureRunning).not.toHaveBeenCalled();
+      } finally {
+        mocks.installed.pop();
+      }
+    },
+  );
+
   it('rejects lifecycle mutations for external control on an older host', async () => {
     const browser = {
       browserId: 'provider:fixture:space',
@@ -230,6 +257,9 @@ describe('external browser providers', () => {
       { code: 'custom', endpoint: 'relay.example.test' },
       '1.0.0',
       120_000,
+      undefined,
+      undefined,
+      { deadline: undefined },
     );
   });
 

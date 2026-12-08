@@ -59,6 +59,8 @@ runtime 应把 manifest 当作 Provider 元数据的单一事实源。可在一�
 
 ## 资源与生命周期
 
+`browserType.openOperations` 声明 Provider 提供的实例入口，默认只有 `launch`。用 `launch` 启动目标，用 `attach` 接入已在运行的目标。声明两种操作时，数组首项是默认操作，动态表单可用 `operation` 指定所选模式的入口。
+
 控制会话由 Mearl 统一管理，Provider 的 `handleAction` 接收目标实例、页面和普通动作，无需实现会话归属、排队或人工交接。会话释放结束 Mearl 任务控制；实例 `close`、`detach` 与 `syncCookies` 保持各自语义。上传与下载分别按 `capabilities.actions` 中的 `page_upload`、`page_download` 声明使用。
 
 `page_upload` 接收执行宿主上的 `filePaths`，调用方文件与浏览器产物由 Mearl 中转。`page_download` 接收 `{ tabId, trigger, url?, timeout? }`，先监听下载再执行点击，完成后返回 `ProviderDownloadResult`：`{ filename, filePath, action, owned? }`。`filePath` 必须是本地 Provider 进程宿主上的绝对路径，云端文件由 Provider 取回；`action` 是点击结果，`owned:true` 允许 Mearl 在导入后删除中转文件。Mearl 负责生成统一产物、保存到调用方及会话清理。下载超时或来源不确定时返回错误，不重复点击。
@@ -77,7 +79,7 @@ runtime 应把 manifest 当作 Provider 元数据的单一事实源。可在一�
 ```ts
 import { createProviderServer, type BrowserProviderDefinition } from '@mearl/provider';
 
-const baseDefinition: BrowserProviderDefinition = {
+const baseDefinition = {
   descriptor: {
     providerId: 'example-device',
     name: 'Example device provider',
@@ -91,10 +93,10 @@ const baseDefinition: BrowserProviderDefinition = {
   launch: (options, context) => adapter.launch(options, context),
   close: (request, context) => adapter.close(request, context),
   handleAction: actionContext => adapter.dispatch(actionContext),
-};
+} satisfies BrowserProviderDefinition;
 
 let server: ReturnType<typeof createProviderServer>;
-const publish = async () => server.updateBrowsers(await baseDefinition.listBrowsers!({}));
+const publish = async () => server.updateBrowsers(await baseDefinition.listBrowsers());
 const definition: BrowserProviderDefinition = {
   ...baseDefinition,
   launch: async (options, context) => {
@@ -107,15 +109,13 @@ const definition: BrowserProviderDefinition = {
     await publish();
     return result;
   },
-  handleAction: baseDefinition.handleAction
-    ? async context => {
-        try {
-          return await baseDefinition.handleAction!(context);
-        } finally {
-          await publish();
-        }
-      }
-    : undefined,
+  handleAction: async context => {
+    try {
+      return await baseDefinition.handleAction(context);
+    } finally {
+      await publish();
+    }
+  },
 };
 server = createProviderServer({ definition });
 await server.start();

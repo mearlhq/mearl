@@ -146,9 +146,9 @@ Runtime 会统一校验 schema、状态机、操作能力和页面 action capabi
 持久化策略、操作和安全元数据）。管理器内部字段、控制连接和临时访问地址不进入该结果。
 Local 的 CLI 顶层参数是便捷输入；外部 Provider 参数必须放在 `providerOptions`，两者不得混用。
 
-只接入现有资源的 Provider 可声明 `browserType.openOperation: "attach"`；Host 校验操作，再调用 Provider 的实例入口。
+`browserType.openOperations` 声明 Provider 实现的实例入口，默认只有 `launch`。启动目标实现 `launch`，接入运行中的目标实现 `attach`。两种入口均支持时，数组首项是默认操作，动态表单可用 `operation` 指定当前选项的操作。
 
-`browser_manage` 的 `attach` 使用内置 `cdp` Provider 接入已启用调试的 Chrome 或 Electron。`providerOptions.port` 指定端口，`userDataDir` 读取指定 Profile 的 `DevToolsActivePort`，`endpointFile` 读取私有 WebSocket 地址。文件和目录使用目标宿主上的绝对路径。若 Profile 文件记录了端口，同时传入的 `port` 须与其一致。`browser_release` 断开控制并保留浏览器。
+`browser_manage attach` 可用内置 `cdp` Provider 接入已启用调试的 Chrome 或 Electron。`providerOptions.port` 指定端口，`userDataDir` 读取指定 Profile 的 `DevToolsActivePort`，`endpointFile` 读取私有 WebSocket 地址。文件和目录使用目标宿主上的绝对路径。若 Profile 文件记录了端口，同时传入的 `port` 须与其一致。`browser_manage detach` 断开连接并保留浏览器。
 
 内置浏览器保留本地启动交互；外部 Provider 根据 `browserType.inputSchema` 生成输入项。
 两者提交同一结构的 `providerOptions`。
@@ -218,7 +218,7 @@ npx @mearl/setup provider uninstall <provider-id>
 
 - `browser_providers`：`operation: "configure"` 携带 `options`，`operation: "launch_form"` 携带 `variant?` 和 `values`。
 - `browser_instances`：`operation: "start" | "detach" | "sync_cookies"`；同步携带 `scope`，目标实例由 envelope 的 `browserId` 选择。
-- `browser_launch`、`browser_close`、`get_browser_access_url` 保留各自职责。
+- `browser_launch` 调用 `launch`，`browser_attach` 调用 `attach`。`browser_close` 和 `get_browser_access_url` 分别关闭实例和获取访问地址。
 - `browser_sessions` 由 Mearl 控制进程处理，不转交外部 Provider；会话释放与实例 `detach` 分开执行。
 
 SDK 负责将 Socket 请求分发到 `configure/getLaunchForm/start/detach/syncCookies` 等方法。

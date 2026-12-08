@@ -6,6 +6,10 @@ import type {
   BrowserProviderListResult,
 } from '@mearl/browser-core';
 import { decodeBrowserTarget } from '@mearl/client';
+import {
+  browserProviderOpenOperations,
+  type BrowserProviderOpenOperation,
+} from '@mearl/browser-core';
 import { providerBrowserInfo, providerIdentity } from './browser-inventory.js';
 import type {
   JsonObject,
@@ -77,7 +81,7 @@ export class BrowserProviderCoordinator {
   async launch(
     input: BrowserLaunchParams,
     deadline?: number,
-    operation: 'launch' | 'attach' = 'launch',
+    operation: BrowserProviderOpenOperation = 'launch',
   ): Promise<ManagedBrowserInfo> {
     const providerId = input.provider?.trim() || 'local';
     const runtime = this.runtimes.find(
@@ -93,10 +97,10 @@ export class BrowserProviderCoordinator {
       ? undefined
       : listExternalBrowserProviders().find(provider => provider.provider.id === providerId);
     if (!runtime && !external) throw new Error(`Provider is not registered: ${providerId}`);
-    const browserType = runtime?.definition.browserType ?? external?.browserType;
-    const acceptedOperation = browserType?.openOperation ?? 'launch';
-    if (operation !== acceptedOperation)
-      throw new Error(`Provider ${providerId} requires operation "${acceptedOperation}"`);
+    const browserType = runtime?.definition.browserType ?? external!.browserType;
+    const operations = browserProviderOpenOperations(browserType);
+    if (!operations.includes(operation))
+      throw new Error(`Provider ${providerId} requires operation "${operations.join('" or "')}"`);
     if (runtime) {
       const descriptor = runtime.definition.descriptor;
       const options = { ...(input.providerOptions ?? builtinOptions) } as JsonObject;
@@ -106,7 +110,7 @@ export class BrowserProviderCoordinator {
         options.copyCookieDomains = { presets: ['mearl-services'] };
       return providerBrowserInfo({
         provider: providerIdentity(descriptor),
-        browser: await runtime.launch(options, { deadline }),
+        browser: await runtime[operation](options, { deadline }),
       });
     }
     if (Object.keys(builtinOptions).length > 0) {
@@ -117,7 +121,9 @@ export class BrowserProviderCoordinator {
       provider: external!.provider,
       browser: await launchProviderBrowser({
         provider: providerId,
+        operation,
         providerOptions: (input.providerOptions ?? {}) as JsonObject,
+        ...(deadline !== undefined ? { deadline } : {}),
         ...(host ? { host } : {}),
       }),
     });

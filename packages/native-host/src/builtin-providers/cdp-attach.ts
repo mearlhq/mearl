@@ -179,7 +179,7 @@ export function createCdpAttachProvider(
     descriptor: CDP_PROVIDER,
     browserType: {
       name: 'CDP',
-      openOperation: 'attach',
+      openOperations: ['attach'],
       inputSchema: {
         type: 'object',
         additionalProperties: false,
@@ -193,7 +193,7 @@ export function createCdpAttachProvider(
       },
     },
     listBrowsers: () => connectedCdpBrowsers().map(attachedBrowser),
-    launch: (options, context) => attach(options, nativeHostScript, socketPathForPid, context),
+    attach: (options, context) => attach(options, nativeHostScript, socketPathForPid, context),
     close: async () => {
       throw new Error('Use browser_manage detach to disconnect from the CDP browser');
     },

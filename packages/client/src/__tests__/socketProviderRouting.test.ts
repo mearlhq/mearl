@@ -121,64 +121,71 @@ describe('external provider routing', () => {
   });
 
   it.each([
-    [undefined, 'launch'],
-    ['attach', 'attach'],
-  ])('queries the selected Provider with instance operation %s', async (declared, effective) => {
-    const providerId = 'org.fixture_test';
-    vi.mocked(listInstalledProviders).mockReturnValueOnce([
-      { providerId, browserType: { dynamicLaunchForm: true, openOperation: declared } },
-    ] as any);
-    vi.mocked(readLiveProvider).mockReturnValueOnce({
-      providerId,
-      providerProtocolVersion: 3,
-      socketPath: '/selected-provider.sock',
-    } as any);
-    vi.mocked(listLiveBrowsers).mockReturnValueOnce([
-      { ...liveBrowsers[1]!, provider: { id: providerId } },
-      { ...liveBrowsers[1]!, browserId: 'provider:other:unrelated', provider: { id: 'other' } },
-    ] as any);
-    const form = {
-      inputSchema: {
-        type: 'object',
-        properties: { spaceId: { type: 'string', options: [{ value: '8', label: 'Existing' }] } },
-      },
-      variant: 'attach',
-    };
-    let request: any;
-    createConnectionMock.mockImplementation(() => {
-      const socket = new EventEmitter() as MockSocket;
-      socket.end = vi.fn();
-      socket.write = vi.fn((line: string) => {
-        request = JSON.parse(line);
-        queueMicrotask(() =>
-          socket.emit(
-            'data',
-            Buffer.from(JSON.stringify({ id: request.id, success: true, data: form }) + '\n'),
-          ),
-        );
+    [undefined, undefined, 'launch'],
+    [['attach'], undefined, 'attach'],
+    [['launch', 'attach'], 'attach', 'attach'],
+  ])(
+    'queries the selected Provider with instance operations %s',
+    async (declared, operation, effective) => {
+      const providerId = 'org.fixture_test';
+      vi.mocked(listInstalledProviders).mockReturnValueOnce([
+        { providerId, browserType: { dynamicLaunchForm: true, openOperations: declared } },
+      ] as any);
+      vi.mocked(readLiveProvider).mockReturnValueOnce({
+        providerId,
+        providerProtocolVersion: 3,
+        socketPath: '/selected-provider.sock',
+      } as any);
+      vi.mocked(listLiveBrowsers).mockReturnValueOnce([
+        { ...liveBrowsers[1]!, provider: { id: providerId } },
+        { ...liveBrowsers[1]!, browserId: 'provider:other:unrelated', provider: { id: 'other' } },
+      ] as any);
+      const form = {
+        inputSchema: {
+          type: 'object',
+          properties: { spaceId: { type: 'string', options: [{ value: '8', label: 'Existing' }] } },
+        },
+        variant: 'attach',
+        ...(operation ? { operation } : {}),
+      };
+      let request: any;
+      createConnectionMock.mockImplementation(() => {
+        const socket = new EventEmitter() as MockSocket;
+        socket.end = vi.fn();
+        socket.write = vi.fn((line: string) => {
+          request = JSON.parse(line);
+          queueMicrotask(() =>
+            socket.emit(
+              'data',
+              Buffer.from(JSON.stringify({ id: request.id, success: true, data: form }) + '\n'),
+            ),
+          );
+        });
+        queueMicrotask(() => socket.emit('connect'));
+        return socket;
       });
-      queueMicrotask(() => socket.emit('connect'));
-      return socket;
-    });
-    const result = await invoke('browser_list', {
-      provider: providerId,
-      launchForm: { variant: 'attach', values: { name: 'kept' } },
-    });
-    expect(result.discovery).toEqual({
-      provider: providerId,
-      openOperation: effective,
-      launchForm: form,
-    });
-    expect(ensureProvidersMock).toHaveBeenCalledExactlyOnceWith([providerId]);
-    expect(createConnectionMock).toHaveBeenCalledExactlyOnceWith('/selected-provider.sock');
-    expect(request).toMatchObject({
-      action: 'browser_providers',
-      data: { operation: 'launch_form', variant: 'attach', values: { name: 'kept' } },
-    });
-    expect(result.browsers.every((browser: any) => browser.provider?.id === providerId)).toBe(true);
-    expect(result.browsers).toHaveLength(1);
-    expect(spawnMock).not.toHaveBeenCalled();
-  });
+      const result = await invoke('browser_list', {
+        provider: providerId,
+        launchForm: { variant: 'attach', values: { name: 'kept' } },
+      });
+      expect(result.discovery).toEqual({
+        provider: providerId,
+        openOperation: effective,
+        launchForm: form,
+      });
+      expect(ensureProvidersMock).toHaveBeenCalledExactlyOnceWith([providerId]);
+      expect(createConnectionMock).toHaveBeenCalledExactlyOnceWith('/selected-provider.sock');
+      expect(request).toMatchObject({
+        action: 'browser_providers',
+        data: { operation: 'launch_form', variant: 'attach', values: { name: 'kept' } },
+      });
+      expect(result.browsers.every((browser: any) => browser.provider?.id === providerId)).toBe(
+        true,
+      );
+      expect(result.browsers).toHaveLength(1);
+      expect(spawnMock).not.toHaveBeenCalled();
+    },
+  );
 
   it('does not treat an ignored launch-form request from an older endpoint as an empty candidate list', async () => {
     vi.mocked(listInstalledProviders).mockReturnValueOnce([

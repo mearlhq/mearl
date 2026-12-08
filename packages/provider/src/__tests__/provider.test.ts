@@ -98,6 +98,46 @@ function fixtureDefinition(
 }
 
 describe('@mearl/provider', () => {
+  it('dispatches attach without calling launch and validates its options', async () => {
+    const definition = fixtureDefinition(uniqueId('open'));
+    const open = definition.launch!;
+    const launch = vi.fn(open);
+    const attach = vi.fn(function (
+      this: BrowserProviderDefinition,
+      ...args: Parameters<typeof open>
+    ) {
+      expect(this.descriptor).toBe(definition.descriptor);
+      return open.call(this, ...args);
+    });
+    const server = createProviderServer({
+      definition: {
+        ...definition,
+        browserType: { ...definition.browserType, openOperations: ['launch', 'attach'] },
+        launch,
+        attach,
+      },
+    });
+    activeServers.push(server);
+    await server.start();
+    await expect(
+      request(server.socketPath, {
+        id: 'attach',
+        action: 'browser_attach',
+        data: { code: 'existing' },
+      }),
+    ).resolves.toMatchObject({ success: true });
+    expect(attach).toHaveBeenCalledWith({ code: 'existing' }, {});
+    expect(launch).not.toHaveBeenCalled();
+    await expect(
+      request(server.socketPath, {
+        id: 'invalid',
+        action: 'browser_attach',
+        data: { code: false },
+      }),
+    ).resolves.toMatchObject({ success: false });
+    expect(attach).toHaveBeenCalledOnce();
+  });
+
   it.skipIf(process.platform === 'win32')(
     'listens on a private socket in the local runtime directory',
     async () => {

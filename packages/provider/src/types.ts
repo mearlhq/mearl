@@ -9,6 +9,7 @@ import type {
   BrowserProviderInputOption,
   ProviderEnhancementTarget,
   BrowserProviderOperation,
+  BrowserProviderOpenOperation,
   BrowserControlParams,
   ExternalBrowserControlResult,
 } from '@mearl/browser-core';
@@ -17,6 +18,7 @@ export { MEARL_PROVIDER_PROTOCOL_VERSION } from './protocol.js';
 
 export type { ProviderAction } from './actions.js';
 export type {
+  BrowserProviderOpenOperation,
   BrowserEnhancementInvocation,
   ProviderEnhancementBinding,
   ProviderEnhancementTarget,
@@ -108,6 +110,7 @@ export interface ProviderLaunchFormVariant extends BrowserProviderLocales<'title
 
 /** Read-only presentation data; values are fixed launch parameters, never credentials. */
 export interface ProviderLaunchForm extends BrowserProviderLocales<'message'> {
+  operation?: BrowserProviderOpenOperation;
   inputSchema: ProviderObjectSchema;
   variants?: readonly ProviderLaunchFormVariant[];
   variant?: string;
@@ -159,7 +162,7 @@ export interface ProviderConfigurationDefinition {
 
 export interface ProviderBrowserType extends BrowserProviderLocales<'name'> {
   name: string;
-  openOperation?: BrowserProviderDefinitionInfo['browserType']['openOperation'];
+  openOperations?: BrowserProviderDefinitionInfo['browserType']['openOperations'];
   /** Host must support every listed mode before launch. Omitted means Mearl only. */
   controlSessionModes?: readonly BrowserControlSessionMode[];
   documentationUrl?: string;
@@ -294,7 +297,8 @@ export interface BrowserProviderDefinition {
   descriptor: ProviderDescriptor;
   browserType: ProviderBrowserType;
   listBrowsers?: (context: ProviderContext) => ProviderBrowser[] | Promise<ProviderBrowser[]>;
-  launch: (options: JsonObject, context: ProviderContext) => Promise<ProviderBrowser>;
+  launch?: (options: JsonObject, context: ProviderContext) => Promise<ProviderBrowser>;
+  attach?: (options: JsonObject, context: ProviderContext) => Promise<ProviderBrowser>;
   start?: (request: ProviderInstanceRequest, context: ProviderContext) => Promise<ProviderBrowser>;
   close: (request: ProviderCloseRequest, context: ProviderContext) => Promise<unknown>;
   /** Explicit lifecycle control for external task owners; never creates a Mearl session. */
@@ -326,6 +330,7 @@ export interface ProviderRuntime {
   listBrowsers(context?: ProviderContext): Promise<ProviderBrowser[]>;
   updateBrowsers(browsers: ProviderBrowser[]): void;
   launch(options: JsonObject, context?: ProviderContext): Promise<ProviderBrowser>;
+  attach(options: JsonObject, context?: ProviderContext): Promise<ProviderBrowser>;
   start(request: ProviderInstanceRequest, context?: ProviderContext): Promise<ProviderBrowser>;
   close(request: ProviderCloseRequest, context?: ProviderContext): Promise<unknown>;
   control(

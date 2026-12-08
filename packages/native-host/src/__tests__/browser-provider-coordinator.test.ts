@@ -127,8 +127,38 @@ describe('BrowserProviderCoordinator', () => {
 
     expect(mocks.launchExternal).toHaveBeenCalledWith({
       provider: 'fixture',
+      operation: 'launch',
       providerOptions,
     });
+  });
+
+  it('routes attach separately and keeps the Provider options intact', async () => {
+    mocks.externalProviders = [
+      {
+        provider: { id: 'fixture', name: 'Fixture', builtin: false },
+        browserType: {
+          name: 'Fixture',
+          inputSchema: { type: 'object', properties: {} },
+          openOperations: ['launch', 'attach'],
+        },
+      },
+    ];
+    const builtin = runtime('local');
+    const coordinator = new BrowserProviderCoordinator([builtin] as any);
+    await coordinator.launch(
+      { provider: 'fixture', providerOptions: { appId: 'org.example.app' } },
+      undefined,
+      'attach',
+    );
+    expect(mocks.launchExternal).toHaveBeenCalledWith({
+      provider: 'fixture',
+      operation: 'attach',
+      providerOptions: { appId: 'org.example.app' },
+    });
+    await expect(coordinator.launch({ provider: 'local' }, undefined, 'attach')).rejects.toThrow(
+      'requires operation "launch"',
+    );
+    expect(builtin.launch).not.toHaveBeenCalled();
   });
 
   it('passes selected cookies and user agent to an external Provider as host context', async () => {
@@ -161,6 +191,7 @@ describe('BrowserProviderCoordinator', () => {
     expect(exportCookies).toHaveBeenCalledWith(['example.test']);
     expect(mocks.launchExternal).toHaveBeenCalledWith({
       provider: 'fixture',
+      operation: 'launch',
       providerOptions: {
         copyCookieDomains: { domains: ['example.test'] },
         userAgentMode: 'desktop',

@@ -437,6 +437,31 @@ describe('BrowserManager', () => {
     });
   });
 
+  it('uses the operation selected by the Provider form without changing its options', async () => {
+    const provider = {
+      ...dynamicProvider,
+      browserType: { ...dynamicProvider.browserType, openOperations: ['launch', 'attach'] },
+    };
+    await openDynamicProvider(
+      data => ({
+        ...resourceForm(data.variant, data.values.region),
+        ...(data.variant === 'attach' ? { operation: 'attach' } : {}),
+      }),
+      provider,
+    );
+    await screen.findByText('Choose a resource');
+    fireEvent.click(screen.getByRole('radio', { name: 'Use existing' }));
+    await screen.findByText('Existing resource ready');
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerAdd' }));
+    await waitFor(() =>
+      expect(managerMocks.request).toHaveBeenCalledWith('launch', {
+        operation: 'attach',
+        provider: 'resource-fixture',
+        providerOptions: { attached: true },
+      }),
+    );
+  });
+
   it('localizes provider form metadata without changing query values', async () => {
     managerMocks.locale = 'zh-CN';
     const form = resourceForm();

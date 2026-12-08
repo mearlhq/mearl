@@ -2,6 +2,7 @@ import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync }
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { browserProviderFormOperation } from '@mearl/browser-core';
 import {
   DAEMON_HOME,
   claimRecord,
@@ -29,6 +30,7 @@ import {
 import {
   isOptionalProviderLocales,
   isProviderInputSchema,
+  isProviderOpenOperations,
   validateProviderLaunchForm,
 } from './provider-runtime.js';
 import { assertProviderProtocolVersion, isProviderControlSessionModes } from './protocol.js';
@@ -261,11 +263,7 @@ function isProviderBrowserType(value: unknown): value is ProviderPackageMetadata
   if (!value || typeof value !== 'object') return false;
   const browserType = value as Partial<ProviderPackageMetadata['browserType']>;
   if (typeof browserType.name !== 'string' || !browserType.name.trim()) return false;
-  if (
-    browserType.openOperation !== undefined &&
-    !['launch', 'attach'].includes(browserType.openOperation)
-  )
-    return false;
+  if (!isProviderOpenOperations(browserType.openOperations)) return false;
   if (!isOptionalProviderLocales(browserType.locales, ['name'])) return false;
   if (
     browserType.controlSessionModes !== undefined &&
@@ -293,6 +291,7 @@ function isProviderBrowserType(value: unknown): value is ProviderPackageMetadata
   if (browserType.launchForm !== undefined) {
     try {
       validateProviderLaunchForm(browserType.launchForm);
+      browserProviderFormOperation(browserType, browserType.launchForm);
     } catch {
       return false;
     }

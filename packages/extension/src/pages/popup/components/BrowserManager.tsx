@@ -28,8 +28,9 @@ import type {
   BrowserProviderObjectSchema,
   BrowserProviderLaunchForm,
   BrowserProviderLocales,
+  BrowserProviderOpenOperation,
 } from '@mearl/browser-core';
-import { declaresProviderTaskSessions } from '@mearl/browser-core';
+import { browserProviderFormOperation, declaresProviderTaskSessions } from '@mearl/browser-core';
 import { clsx } from 'clsx';
 import { requestBrowserManager, type BrowserProviderSummary } from '../../../shared/browserManager';
 import { readStoredBrowserId } from '../../../shared/browserIdentity';
@@ -594,7 +595,10 @@ interface LaunchFormProps {
   accountsEnabled: boolean;
   providers: BrowserProviderSummary[];
   onCancel: () => void;
-  onLaunch: (params: BrowserLaunchParams) => Promise<void>;
+  onLaunch: (
+    params: BrowserLaunchParams,
+    operation?: BrowserProviderOpenOperation,
+  ) => Promise<void>;
   onConfigure: (provider: string, options: Record<string, BrowserJsonValue>) => Promise<void>;
 }
 
@@ -1183,7 +1187,9 @@ function LaunchForm({
       : initialProviderLaunchForm(externalProvider);
   const externalSchema = launchForm?.inputSchema ?? externalProvider?.browserType.inputSchema;
   const taskSessions =
-    externalProvider && declaresProviderTaskSessions(externalProvider.browserType.inputSchema);
+    externalProvider !== undefined &&
+    externalProvider.browserType.openOperations === undefined &&
+    declaresProviderTaskSessions(externalProvider.browserType.inputSchema);
   const externalFields = visibleProviderFields(
     Object.entries(externalSchema?.properties ?? {}) as Array<[string, BrowserProviderInputSchema]>,
     providerOptions,
@@ -1337,13 +1343,16 @@ function LaunchForm({
             parseProviderOptions(configurationFields, configurationOptions),
           );
         }
-        await onLaunch({
-          provider: externalProvider.provider.id,
-          providerOptions: {
-            ...parseProviderOptions(externalFields, providerOptions),
-            ...launchForm?.values,
+        await onLaunch(
+          {
+            provider: externalProvider.provider.id,
+            providerOptions: {
+              ...parseProviderOptions(externalFields, providerOptions),
+              ...launchForm?.values,
+            },
           },
-        });
+          browserProviderFormOperation(externalProvider.browserType, launchForm ?? undefined),
+        );
         return;
       }
       const account = effectiveAccountId
@@ -1871,16 +1880,17 @@ export function BrowserManager({
     }
   }, [refresh]);
 
-  const launch = async (params: BrowserLaunchParams) => {
+  const launch = async (
+    params: BrowserLaunchParams,
+    operation: BrowserProviderOpenOperation = 'launch',
+  ) => {
     setBusyAction({ browserId: 'launch', action: 'launch' });
     setError(null);
     try {
       const { provider, providerOptions, ...options } = params;
       const launchOptions = (providerOptions ?? options) as Record<string, BrowserJsonValue>;
       await requestBrowserManager('launch', {
-        operation:
-          providers.find(item => item.provider.id === provider)?.browserType.openOperation ??
-          'launch',
+        operation,
         provider: provider ?? 'local',
         providerOptions: launchOptions,
       });
@@ -1888,7 +1898,9 @@ export function BrowserManager({
       showToast(
         launchOptions.copyCookieDomains
           ? t('browserManagerSyncLoginDone')
-          : t('browserManagerLaunchDone'),
+          : operation === 'attach'
+            ? t('browserManagerAttached')
+            : t('browserManagerLaunchDone'),
         'success',
       );
       await refresh();

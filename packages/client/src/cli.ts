@@ -2,7 +2,7 @@ import { readHelpCapabilities, formatCapabilityHelp } from './capabilityHelp.js'
 import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Command, CommanderError } from 'commander';
-import { declaresProviderTaskSessions } from '@mearl/browser-core';
+import { browserProviderOpenOperations, declaresProviderTaskSessions } from '@mearl/browser-core';
 import { listInstalledProviders } from '@mearl/provider/host';
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import { runUnifiedCheck, parseCheckTimeout, type UnifiedCheckOptions } from './check.js';
@@ -324,10 +324,14 @@ function printProviderHelp(
       '  有必填任务参数时，在 payload 的 providerOptions 对象中填写。',
       `  ${commandName} tab_list --session '<返回的 session.sessionId>'`,
     );
-  } else {
+  }
+  if (!taskSessions || browserType.openOperations) {
     lines.push(
-      '创建：',
-      `  ${commandName} browser_manage --payload '{"operation":"${browserType.openOperation ?? 'launch'}","provider":"${provider.providerId}","providerOptions":{}}'`,
+      '启动或接入：',
+      ...browserProviderOpenOperations(browserType).map(
+        operation =>
+          `  ${commandName} browser_manage --payload '{"operation":"${operation}","provider":"${provider.providerId}","providerOptions":{}}'`,
+      ),
     );
   }
   lines.push('', taskSessions ? '任务参数（providerOptions）：' : '启动参数（providerOptions）：');
