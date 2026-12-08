@@ -1,6 +1,6 @@
 import { nativeHostServiceUpdateInfo } from '../../../shared/extensionServiceRequest';
 import { ControlSessions, useControlSessions } from './ControlSessions';
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowLeft,
   AlertTriangle,
@@ -854,49 +854,63 @@ function ProviderCookieSyncField({ value, onChange, children }: ProviderCookieSy
   );
 }
 
-interface ProviderSwitchFieldProps {
-  fieldKey: string;
-  schema: BrowserProviderInputSchema;
-  value?: string;
-  onChange: (value: string) => void;
+interface BrowserOptionSwitchProps {
+  label: string;
+  description?: string;
+  enabled: boolean;
+  required?: boolean;
+  onToggle: () => void;
 }
 
-function ProviderSwitchField({ fieldKey, schema, value, onChange }: ProviderSwitchFieldProps) {
-  const enabled = value === 'true';
-  const label = providerText(schema, 'title') || fieldKey;
-  const description = providerText(schema, 'description');
+function BrowserOptionSwitch({
+  label,
+  description,
+  enabled,
+  required,
+  onToggle,
+}: BrowserOptionSwitchProps) {
+  const fieldId = useId();
+  const descriptionId = description ? `${fieldId}-description` : undefined;
+  const requiredId = required ? `${fieldId}-required` : undefined;
+  const describedBy = [requiredId, descriptionId].filter(Boolean).join(' ');
   return (
-    <div className="divide-y divide-border rounded border border-border bg-bg-primary px-2.5">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={enabled}
-        aria-label={label}
-        onClick={() => onChange(String(!enabled))}
-        className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 py-1.5 text-left"
+    <button
+      type="button"
+      role="switch"
+      aria-checked={enabled}
+      aria-label={label}
+      aria-describedby={describedBy || undefined}
+      onClick={onToggle}
+      className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-sm py-2 text-left focus-visible:ring-2 focus-visible:ring-accent-blue disabled:cursor-not-allowed disabled:opacity-50"
+    >
+      <span className="flex min-w-0 items-baseline gap-1.5">
+        <span className="truncate text-2xs font-medium text-text-primary">{label}</span>
+        {required && (
+          <span id={requiredId} className="shrink-0 text-3xs text-red-500">
+            {t('browserManagerRequired')}
+          </span>
+        )}
+        {description && (
+          <span id={descriptionId} className="flex-1 truncate text-3xs text-text-secondary/70">
+            {description}
+          </span>
+        )}
+      </span>
+      <span
+        aria-hidden="true"
+        className={clsx(
+          'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors',
+          enabled ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600',
+        )}
       >
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="shrink-0 text-2xs font-medium text-text-primary">{label}</span>
-          {description && (
-            <span className="truncate text-3xs text-text-secondary/70">{description}</span>
-          )}
-        </span>
         <span
-          aria-hidden="true"
           className={clsx(
-            'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors',
-            enabled ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600',
+            'inline-block h-3 w-3 transform rounded-full bg-white transition-transform',
+            enabled ? 'translate-x-3.5' : 'translate-x-0.5',
           )}
-        >
-          <span
-            className={clsx(
-              'inline-block h-3 w-3 transform rounded-full bg-white transition-transform',
-              enabled ? 'translate-x-3.5' : 'translate-x-0.5',
-            )}
-          />
-        </span>
-      </button>
-    </div>
+        />
+      </span>
+    </button>
   );
 }
 
@@ -935,14 +949,25 @@ function ProviderFields({
             </fieldset>
           );
         }
-        if (schema.component === 'switch') {
+        const label = providerText(schema, 'title') || key;
+        const description = providerText(schema, 'description');
+        if (schema.type === 'boolean') {
+          const enabled = values[key] === 'true';
           return (
-            <fieldset key={key} disabled={fieldLoading} className={clsx(widthClass, 'self-end')}>
-              <ProviderSwitchField
-                fieldKey={key}
-                schema={schema}
-                value={values[key]}
-                onChange={value => onChange(key, value)}
+            <fieldset
+              key={key}
+              disabled={fieldLoading}
+              className={clsx(
+                widthClass,
+                'min-w-0 self-end rounded border border-border bg-bg-primary px-2.5',
+              )}
+            >
+              <BrowserOptionSwitch
+                label={label}
+                description={description}
+                enabled={enabled}
+                required={required.has(key)}
+                onToggle={() => onChange(key, String(!enabled))}
               />
             </fieldset>
           );
@@ -950,8 +975,6 @@ function ProviderFields({
         const FieldContainer =
           schema.type === 'string' && (schema.enum || schema.options) ? 'div' : 'label';
         const optional = !required.has(key) && !schema.formHideOptional;
-        const label = providerText(schema, 'title') || key;
-        const description = providerText(schema, 'description');
         return (
           <FieldContainer key={key} className={clsx('block min-w-0', widthClass)}>
             <span className="mb-1 flex items-baseline gap-1.5 text-3xs">
@@ -960,15 +983,7 @@ function ProviderFields({
                 <span className="text-red-500">{t('browserManagerRequired')}</span>
               )}
             </span>
-            {schema.type === 'boolean' ? (
-              <input
-                type="checkbox"
-                disabled={fieldLoading}
-                checked={values[key] === 'true'}
-                onChange={event => onChange(key, String(event.target.checked))}
-                className="h-4 w-4 rounded border-border text-blue-600"
-              />
-            ) : schema.type === 'string' && (schema.enum || schema.options) ? (
+            {schema.type === 'string' && (schema.enum || schema.options) ? (
               <SearchableSelect
                 options={[
                   ...(optional && values[key]
@@ -1628,36 +1643,13 @@ function LaunchForm({
           {launchOptions.length > 0 && (
             <div className="divide-y divide-border rounded border border-border bg-bg-primary px-2.5">
               {launchOptions.map(option => (
-                <button
+                <BrowserOptionSwitch
                   key={option.id}
-                  type="button"
-                  role="switch"
-                  aria-checked={option.enabled}
-                  aria-label={option.label}
-                  onClick={option.onToggle}
-                  className="flex w-full min-w-0 cursor-pointer items-center justify-between gap-3 py-2 text-left"
-                >
-                  <span className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="shrink-0 text-2xs font-medium text-text-primary">
-                      {option.label}
-                    </span>
-                    <span className="truncate text-3xs text-text-secondary/70">{option.hint}</span>
-                  </span>
-                  <span
-                    aria-hidden="true"
-                    className={clsx(
-                      'relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors',
-                      option.enabled ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600',
-                    )}
-                  >
-                    <span
-                      className={clsx(
-                        'inline-block h-3 w-3 transform rounded-full bg-white transition-transform',
-                        option.enabled ? 'translate-x-3.5' : 'translate-x-0.5',
-                      )}
-                    />
-                  </span>
-                </button>
+                  label={option.label}
+                  description={option.hint}
+                  enabled={option.enabled}
+                  onToggle={option.onToggle}
+                />
               ))}
             </div>
           )}

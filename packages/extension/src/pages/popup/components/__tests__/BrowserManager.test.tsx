@@ -1175,7 +1175,7 @@ describe('BrowserManager', () => {
                 name: 'Fixture browser',
                 inputSchema: {
                   type: 'object',
-                  required: ['retries'],
+                  required: ['enabled', 'retries'],
                   properties: {
                     enabled: { type: 'boolean', title: 'Enabled', default: true },
                     retries: { type: 'number', title: 'Retries', integer: true },
@@ -1206,6 +1206,11 @@ describe('BrowserManager', () => {
     fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Fixture browser' }));
 
+    const enabled = await screen.findByRole('switch', { name: 'Enabled' });
+    expect(enabled).toHaveAccessibleDescription('browserManagerRequired');
+    expect(enabled).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(enabled);
+    expect(enabled).toHaveAttribute('aria-checked', 'false');
     fireEvent.change(await screen.findByLabelText(/Retries/), { target: { value: '3' } });
     fireEvent.change(screen.getByLabelText(/Tags/), { target: { value: '["one","two"]' } });
     fireEvent.change(screen.getByLabelText(/Settings/), {
@@ -1222,7 +1227,7 @@ describe('BrowserManager', () => {
         operation: 'launch',
         provider: 'fixture',
         providerOptions: {
-          enabled: true,
+          enabled: false,
           retries: 3,
           tags: ['one', 'two'],
           settings: { region: 'cn' },
