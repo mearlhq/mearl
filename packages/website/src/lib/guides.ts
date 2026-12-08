@@ -24,6 +24,9 @@ interface TopicCopy {
 }
 
 const chooseBrowser = 'mearl browser_list';
+const attachRemoteCdp = `mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"endpointFile":"/path/to/private-cdp-url"}}'
+mearl tab_list --local --browser '<browserId>'
+mearl browser_manage --local --browser '<browserId>' --payload '{"operation":"detach"}'`;
 const newSession = `mearl tab_open --browser '<browserId>' --session new --payload '{"url":"https://example.com","reuse":"prefer"}'`;
 const snapshot = `mearl page_snapshot --payload '{"tabId":12345,"mode":"interactive"}'`;
 const webMcp = `mearl page_snapshot --payload '{"tabId":12345,"includeWebMcp":"full"}'
@@ -101,7 +104,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           text: 'Mearl discovers connected browsers and reports each instance’s browserId and connection state.',
           items: [
             'Chrome extension: use the current Chrome profile and its signed-in pages.',
-            'CDP: connect directly to Chrome or launch a separate managed instance.',
+            'CDP: connect directly to local or remote Chrome, or launch a separate managed instance.',
             'Cloud access: Cloud Server relays requests through Cloud Connector on the Mearl host that manages the configured browser connection.',
             'Browser Provider: connect another browser platform or device. Supported actions and lifecycle operations depend on the Provider.',
           ],
@@ -110,6 +113,15 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             { label: 'Provider reference', path: 'packages/provider/README.md' },
             { label: 'Cloud Connector setup', path: 'packages/cloud/cloud-connector/README.md' },
           ],
+        },
+        {
+          id: 'remote-cdp',
+          title: 'Connect to an existing remote CDP endpoint',
+          text: [
+            'If your browser service supplies a browser-level CDP WebSocket URL (wss://), the local Native Host can connect to it directly through the built-in CDP Provider. Store the full URL in a private file on the machine running the Native Host, with permissions set to 0600 on Unix. Pass only the absolute file path as endpointFile and omit port and userDataDir.',
+            'The --local flag sends these commands to the local Native Host. Use the browserId returned by attach to list tabs and detach when finished. Detach ends the Mearl connection. Your browser service still manages the remote browser’s lifecycle.',
+          ],
+          command: attachRemoteCdp,
         },
         {
           id: 'local-architecture',
@@ -155,7 +167,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           text: 'Mearl 会发现已连接的浏览器，并返回各实例的 browserId 和连接状态。',
           items: [
             'Chrome 扩展用于当前 Chrome 配置和已有登录态的页面。',
-            'CDP 可直接连接 Chrome，也可启动独立的托管实例。',
+            'CDP 可直接连接本机或远程 Chrome，也可启动独立的托管实例。',
             '云端调用经 Cloud Server 和 Cloud Connector 转发到 Mearl 主机，再使用主机上配置的浏览器连接。',
             'Browser Provider 接入其他浏览器平台或设备，动作和生命周期操作由 Provider 声明。',
           ],
@@ -164,6 +176,15 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             { label: 'Provider 文档', path: 'packages/provider/README.md' },
             { label: '云端 Connector 配置', path: 'packages/cloud/cloud-connector/README.md' },
           ],
+        },
+        {
+          id: 'remote-cdp',
+          title: '连接已有的远程 CDP 端点',
+          text: [
+            '如果浏览器服务商提供浏览器级 CDP WebSocket URL（wss://），本机 Native Host 可以通过内置的 CDP Provider 直接连接。把完整 URL 保存在运行 Native Host 的机器上的私有文件中（Unix 系统上将权限设为 0600）。命令只需将文件的绝对路径传给 endpointFile，并省略 port 和 userDataDir。',
+            '--local 将这些命令发给本机 Native Host。用 attach 返回的 browserId 查看标签页，用完后执行 detach。detach 只断开 Mearl 的连接，远程浏览器的生命周期仍由服务商管理。',
+          ],
+          command: attachRemoteCdp,
         },
         {
           id: 'local-architecture',
