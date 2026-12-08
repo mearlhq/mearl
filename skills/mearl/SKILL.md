@@ -1,6 +1,6 @@
 ---
 name: mearl
-description: 使用 Mearl 复用浏览器登录态，操作或调试网页（含手机真机）及已开放 CDP 的 Electron 桌面应用界面，与 agent-browser、Playwright 等工具协作，模拟设备、时区或 App 客户端环境（含 JSBridge 与容器栈），发送 HTTP/Protocol 请求，管理本地、远端浏览器及外部浏览器或设备 Provider；也用于把网站操作或外部浏览器平台沉淀为 Mearl Skill/Provider，安装、更新或卸载 Mearl，以及排查浏览器连接和控制问题。用户未点名 Mearl、只描述这些目标时也应触发；App 客户端或容器模拟仅在明确要求时启用。
+description: 使用 Mearl 复用浏览器登录态操作或调试网页（含手机浏览器与可调试的 App WebView），操作桌面和手机真机上的原生 App 及已开放 CDP 的 Electron 页面，与 agent-browser、Playwright 等工具协作，模拟设备、时区或 App 客户端环境（含 JSBridge 与容器栈），发送 HTTP/Protocol 请求，管理本地、远端浏览器及外部浏览器或设备 Provider；也用于把网站操作或外部浏览器平台沉淀为 Mearl Skill/Provider，安装、更新或卸载 Mearl，以及排查浏览器连接和控制问题。用户未点名 Mearl、只描述这些目标时也应触发；App 客户端或容器模拟仅在明确要求时启用。
 version: "3.5.0"
 ---
 
@@ -12,7 +12,7 @@ version: "3.5.0"
 
 使用 Mearl 操作浏览器、准备测试环境或调试网络。用户已指定工具或任务正在其他浏览器工具中进行时，沿用其选择，按需补充 Mearl 能力。
 
-操作 Electron 桌面应用时，先读 `mearl guide browsers` 的 Electron/CDP 接入说明；应用须开放 CDP，控制范围是其渲染页面，不包括原生菜单或系统弹窗。
+操作 Electron 的渲染页面时，先读 `mearl guide browsers` 的 Electron/CDP 接入说明，并确认应用已开放 CDP。操作原生菜单或窗口控件时，选择下文的 `desktop` Provider。
 
 首次使用当前 CLI 版本时读取同版本核心指南：
 
@@ -36,7 +36,8 @@ App、Provider 和插件的实际可用性以目标浏览器能力目录及已�
 
 | 任务 | Provider ID | npm 包 |
 | --- | --- | --- |
-| 通过 USB 或 Wi-Fi 调试 Android Chrome、iPhone Safari 或已开放调试的 App WebView | `mobile` | `@mearl/provider-mobile` |
+| 操作 Android 和 iOS 真机上的原生 App，或调试 Android Chrome、iPhone Safari 和可调试的 App WebView | `mobile` | `@mearl/provider-mobile` |
+| 启动或接入 macOS、Windows 和 Linux 上的桌面 App，读取窗口界面结构并操作原生控件 | `desktop` | `@mearl/provider-desktop` |
 | 接入已开启 WebDriver BiDi 的 Firefox | `firefox` | `@mearl/provider-firefox` |
 | 接入本机 Ego Lite 浏览器或管理其 Agent Space | `ego` | `@mearl/provider-ego` |
 
