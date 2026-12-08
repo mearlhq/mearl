@@ -24,6 +24,14 @@ Beta 是迭代制品。Action 查询所有公开包的 npm 版本，在源码目
 
 发布使用 npm 受信的 `publish.yml` OIDC 身份。从干净的原源码目录逐个发布已校验 tarball，保留 pnpm 的分支、工作区和远端状态检查。重跑先核对所有已有 npm 版本的完整性摘要；相同产物可跳过，冲突版本会停止。GitHub 标签固定原提交，已有下载附件也须与本次产物一致，不覆盖其他提交或不同附件。
 
+## 独立 Provider
+
+独立 Provider 遵循 Mearl 的[交付约定](../AGENTS.md#agent-delivery)，从各自仓库的 `main` 验证和交付。已发布用户需要新制品才能获得的改动，验收通过后继续发版。仅涉及源码测试、维护文档或 CI 的改动随下次相关发版交付。发布前核对远端候选提交、该提交的 CI、包版本及标签，并验证受影响平台上的实际安装包。
+
+Provider 在自己的 `package.json` 选择未使用的版本。正式大版本和小版本单独提交 `chore: v<version>`，补丁和 Beta 在对应改动提交中更新版本。准备双语发行说明，显式触发各仓库的发布工作流。正式版使用 npm `latest`，Beta 使用 `beta`。发布后核对 GitHub 标签与候选提交、npm 版本及 dist-tag，并确认两处安装包一致。发布失败时核对已有状态并只重试失败的 job，复用已验收制品。
+
+GitHub 上的 Provider 通过 [mearlhq/.github](https://github.com/mearlhq/.github/tree/main/.github/workflows) 复用检查、打包及发布流程。各仓库的 `AGENTS.md` 记录该 Provider 的平台验收和发布入口，仓库内的 `publish.yml` 保留对应 npm 包的受信发布身份。
+
 ## 正式版
 
 新的主版本或次版本（`X.Y.0`）在 `main` 手动选择 `stable`。先运行 `pnpm bump <version>` 并审核版本文件，再单独提交 `chore: v<version>`，提交标题中的版本号与根目录 `package.json` 的版本一致。工作流使用这次提交中的正式版本。npm 使用 `latest` 标签。

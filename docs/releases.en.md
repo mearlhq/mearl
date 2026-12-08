@@ -24,6 +24,14 @@ An Actions cache preserves version records within a workflow run. Build and publ
 
 Publishing uses npm's trusted `publish.yml` OIDC identity. Validated tarballs are published individually from the clean original source directory, preserving pnpm's branch, worktree, and remote checks. Retries first verify integrity digests of existing npm versions: identical artifacts can be skipped, conflicts stop publishing. GitHub tags pin the original commit; existing download attachments must match these artifacts, without overwriting different commits or attachments.
 
+## Standalone Providers
+
+Apply the Mearl [delivery rules](../AGENTS.md#agent-delivery) from each Provider repository's `main`. Release verified changes that need a new artifact to reach installed users. Changes limited to source tests, maintenance documentation, or CI ride with the next relevant release. Verify the exact remote candidate, its CI, the package version and tag, and the installable archive on the affected platform.
+
+Choose an unused version in the Provider's `package.json`. Commit stable major and minor version bumps separately as `chore: v<version>`. Include patch and beta version bumps in the corresponding change commit. Prepare bilingual notes and explicitly dispatch the Provider's publication workflow. Stable versions use npm `latest`. Previews use `beta`. Verify the GitHub tag, npm version and dist-tag, and matching archives after publication. On failure, check published state and retry only the failed job with the verified artifact.
+
+GitHub-hosted Providers reuse checks, packaging, and publication from [mearlhq/.github](https://github.com/mearlhq/.github/tree/main/.github/workflows). Each Provider's `AGENTS.md` records its platform checks and release entry point. Its own `publish.yml` identifies the package's npm trusted publisher.
+
 ## Stable releases
 
 Select `stable` on `main` for a new major or minor release (`X.Y.0`). Run `pnpm bump <version>`, review the synchronized version files, and commit them separately as `chore: v<version>`. The commit version matches root `package.json`. The workflow uses the committed version. npm uses `latest`.
