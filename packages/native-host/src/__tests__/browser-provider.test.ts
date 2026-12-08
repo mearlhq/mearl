@@ -178,6 +178,61 @@ describe('external browser providers', () => {
     },
   );
 
+  it('opens an external task session when attaching through an explicit Provider form', async () => {
+    const providerIdentity = { id: 'ego', name: 'Ego', protocolVersion: 3, builtin: false };
+    const browserId = 'provider:ego:local';
+    const openOperations = ['launch'];
+    mocks.installed.push({
+      providerId: providerIdentity.id,
+      browserType: {
+        openOperations,
+        controlSessionModes: ['external'],
+        inputSchema: {
+          type: 'object',
+          properties: { taskSession: { type: 'object', formHidden: true, properties: {} } },
+        },
+      },
+    });
+    mocks.browsers = [
+      {
+        browserId,
+        providerBrowserId: 'local',
+        browserName: 'Ego',
+        transport: 'provider',
+        status: 'connected',
+        socketPath: '/tmp/fixture.sock',
+        provider: providerIdentity,
+        details: { taskSessionScope: 'browser' },
+        persistence: 'persistent',
+        operations: [],
+      },
+    ];
+    const session = { sessionId: 's_ego' };
+    try {
+      await expect(
+        openProviderTaskFromExtension('attach', 'ego', { spaceId: 8 }),
+      ).resolves.toBeUndefined();
+      expect(mocks.request).not.toHaveBeenCalled();
+      openOperations.push('attach');
+      mocks.request.mockResolvedValueOnce({ session } as any);
+      await expect(
+        openProviderTaskFromExtension('attach', 'ego', { spaceId: 8 }),
+      ).resolves.toMatchObject({ browserId, session });
+      expect(mocks.request).toHaveBeenCalledWith(
+        '/tmp/provider-control.sock',
+        'session_manage',
+        { operation: 'new', providerOptions: { spaceId: 8 } },
+        '1.0.0',
+        expect.any(Number),
+        undefined,
+        undefined,
+        { providerTarget: browserId },
+      );
+    } finally {
+      mocks.installed.pop();
+    }
+  });
+
   it('rejects lifecycle mutations for external control on an older host', async () => {
     const browser = {
       browserId: 'provider:fixture:space',

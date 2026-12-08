@@ -199,8 +199,14 @@ export async function openProviderTaskFromExtension(
 ) {
   const providerId = selector.trim();
   const provider = listInstalledProviders().find(item => item.providerId === providerId);
-  if (provider?.browserType.openOperations) return undefined;
   const taskSessions = provider && declaresProviderTaskSessions(provider.browserType.inputSchema);
+  if (
+    provider?.browserType.openOperations &&
+    (!provider.browserType.openOperations.includes(operation) ||
+      !taskSessions ||
+      !provider.browserType.controlSessionModes?.includes('external'))
+  )
+    return undefined;
   if (operation === 'attach' && !taskSessions) return undefined;
   if (taskSessions) await requireLiveProvider(providerId);
   const matches = listRegisteredBrowsers().filter(
