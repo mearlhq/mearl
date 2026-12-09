@@ -1406,6 +1406,182 @@
 :root[data-theme="dark"] .tok-num { color: #79c0ff; }
 
 /* =========================
+   V.5 Comparison Table
+   ========================= */
+.comparison-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px 32px;
+  margin-bottom: 32px;
+}
+
+.comparison-legend {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 18px;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+.comparison-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.comparison-card {
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-sm);
+}
+:root[data-theme="dark"] .comparison-card {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #0d0f15;
+}
+
+.comparison-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.comparison-table {
+  width: 100%;
+  min-width: 820px;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.comparison-table thead th {
+  padding: 20px 18px 18px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: bottom;
+}
+
+.comparison-dim-head {
+  width: 16%;
+  color: var(--faint);
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.comparison-tool-head {
+  width: 20%;
+}
+.comparison-tool-head.is-mearl {
+  width: 24%;
+}
+
+.comparison-tool-head.is-mearl,
+.comparison-cell.is-mearl {
+  background: var(--accent-surface-soft);
+}
+:root[data-theme="dark"] .comparison-tool-head.is-mearl,
+:root[data-theme="dark"] .comparison-cell.is-mearl {
+  background: rgba(96, 165, 250, 0.065);
+}
+
+.comparison-tool-name {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.comparison-tool-head.is-mearl .comparison-tool-name {
+  color: var(--blue);
+}
+
+.comparison-tool-sub {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 460;
+}
+
+.comparison-table tbody tr {
+  transition: background-color 140ms ease;
+}
+.comparison-table tbody tr:hover {
+  background: var(--home-tint);
+}
+.comparison-table tbody tr:not(:last-child) th,
+.comparison-table tbody tr:not(:last-child) td {
+  border-bottom: 1px solid var(--line);
+}
+
+.comparison-dim-cell {
+  padding: 16px 18px;
+  color: var(--ink);
+  font-weight: 620;
+  vertical-align: top;
+}
+
+.comparison-cell {
+  padding: 16px 18px;
+  color: var(--muted);
+  vertical-align: top;
+}
+.comparison-cell.is-mearl {
+  color: var(--ink);
+}
+
+.comparison-cell-inner {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+}
+
+.comparison-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  border-radius: 999px;
+}
+.comparison-badge.is-yes {
+  background: var(--green-soft);
+  color: var(--green);
+}
+.comparison-badge.is-partial {
+  background: var(--amber-soft);
+  color: var(--amber);
+}
+.comparison-badge.is-no {
+  background: var(--home-tint);
+  color: var(--faint);
+}
+
+.comparison-cell-text {
+  min-width: 0;
+}
+
+.comparison-note {
+  margin: 0;
+  padding: 16px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--home-tint);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+/* =========================
    VI. Closing card with lighthouse scene
    ========================= */
 .finale-horizon { padding-bottom: clamp(24px, 4vw, 48px); }
@@ -1629,6 +1805,11 @@
   .surf-short { display: inline; }
   .surface-cap-list { grid-template-columns: minmax(0, 1fr); }
   .swiss-skills-list { grid-template-columns: minmax(0, 1fr); }
+  .comparison-card { border-radius: 16px; }
+  .comparison-table { min-width: 720px; font-size: 13px; }
+  .comparison-table thead th,
+  .comparison-dim-cell,
+  .comparison-cell { padding: 13px 14px; }
   .finale-card { --finale-pad: 24px; border-radius: 22px; }
   .finale-visual { min-height: 380px; }
   .finale-cmd { width: 100%; justify-content: space-between; }

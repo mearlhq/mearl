@@ -10,20 +10,34 @@
 
 ## 可以做什么
 
-- **操作网页**。读取页面、点击、填表、上传和下载文件，以及截取屏幕。
-- **调试和验证网页**。查看网络请求、响应和控制台日志，用 Mock 响应验证页面行为。
-- **发送带登录态的请求**。用浏览器中匹配目标地址的 Cookie 调用已知 HTTP 接口，或重放已捕获的请求。
+- **操作网页**。基于交互快照与元素引用读取页面、点击、填表、上传和下载文件，以及截取屏幕；支持静默后台交互，也可通过控制会话随时暂停交给人处理登录或确认。
+- **调试和验证网页**。查看网络请求、响应和控制台日志，用实时 Mock 验证空状态或异常分支。
+- **发送带登录态的请求**。无需打开或切换标签页，直接复用浏览器 Cookie 调用已知 HTTP 接口，或重放已捕获的请求。
 - **模拟移动设备**。切换视口、触摸输入、User-Agent 和时区，或按需启用 App WebView 端模拟。
-- **控制桌面 App 与手机**。按需安装官方 Provider，操作 macOS、Windows 和 Linux 原生 App，或调试手机浏览器、App WebView 与 Android / iOS 原生界面。
-- **复用常用流程**。将重复任务做成 Skill，可包含 Agent 操作指引、可执行命令或工具箱界面。
+- **控制桌面 App 与手机**。按需安装官方 Provider，通过系统控件树操作 macOS、Windows 和 Linux 原生 App（macOS 支持后台发送按键），或调试手机浏览器、App WebView、iOS 模拟器与 Android / iOS 原生界面。
+- **低上下文接入与流程复用**。默认支持 CLI、Skill 与 `mearl run` 批量脚本，也提供 TypeScript SDK 与可选 MCP Server；重复任务可封装为带命令或工具箱界面的 Skill。
+
+## 与常见工具的对比
+
+以下对比基于各工具的核心定位与公开能力（完整对比与选型说明见 [产品官网](https://mearlhq.github.io/mearl/#comparison)）：
+
+| 能力维度 | Mearl | Playwright MCP | agent-browser | OpenCLI |
+| --- | --- | --- | --- | --- |
+| 复用已登录浏览器 | Chrome 扩展直连当前配置，或直连 CDP | 配套扩展或 `--cdp-endpoint` | `--cdp` / `--auto-connect` 接现有浏览器 | Browser Bridge 扩展复用当前 Chrome |
+| Agent 接入方式 | CLI、Skill、`mearl run` 脚本、TS SDK、MCP 可选 | MCP 为主，CLI / SDK 需单独集成 | 轻量 Rust CLI 与 `@eN` 快照，可选 MCP | CLI、Skill 与 170+ 预置站点适配器 |
+| 网络诊断与实时 Mock | DevTools 面板、检查点抓包、实时响应 Mock | 可看日志与请求，Mock 需写路由脚本 | 轻量网络追踪，偏页面交互执行 | 偏站点数据抓取与命令化执行，非调试面板 |
+| 免标签页带 Cookie 请求 | `send_request` 复用浏览器 Cookie 直发 HTTP | 需在测试脚本中构造请求上下文 | 以页面会话操作为主 | 站点适配器可封装接口，无通用抓包重放 |
+| 桌面应用控制 | macOS / Windows / Linux 原生控件树（支持 macOS 后台按键） | 仅浏览器与 Electron 渲染页 | 仅浏览器 | 浏览器与 Electron 桌面应用 |
+| 手机真机、模拟器与 WebView | 真机 iPhone / Android 浏览器、WebView、iOS 模拟器、原生界面与 App Profile | 视口模拟为主，Android WebView 实验性 | 视口模拟与 iOS Simulator Safari | 以桌面端浏览器为主 |
+| 人工接管与流程沉淀 | 控制会话暂停交接；可封装 Skill、CLI 与工具箱 | 侧重生成 Playwright 测试代码 | 命令行脚本组合 | YAML / TypeScript 站点适配器生态 |
+
+按场景选择：跨浏览器 E2E 测试套件适合 Playwright MCP；极致轻量 Rust CLI 与无头浏览适合 agent-browser；现成热门站点命令适配器适合 OpenCLI（Chrome 性能火焰图与内存堆分析可选 Chrome DevTools MCP，Python 自主网页循环可选 Browser Use）。使用 Ego Lite 等 AI 浏览器时并非互斥，可通过 `@mearl/provider-ego` 直接接入 Mearl。需要一套工作流同时覆盖已登录 Chrome、实时 Mock、原生桌面 App 与手机真机/模拟器时，Mearl 会更契合。
 
 ## 开始使用
 
-### 1. 安装 Chrome 扩展和本机组件
+### 1. 安装本机组件并配置 Agent
 
-在要接入的 Chrome 配置中安装 [Mearl 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)。需要 Chrome 120 或更高版本。
-
-使用 Node.js 20.18.0 或更高版本运行安装器，按提示选择 Agent 接入方式。
+使用 Node.js 20.18.0 或更高版本运行安装器，按提示选择 CLI / Skill 等 Agent 接入方式：
 
 ```bash
 npx @mearl/setup
@@ -31,9 +45,14 @@ npx @mearl/setup
 
 使用 MCP 客户端时，运行 `npx @mearl/setup --mcp`，然后重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md)
 
-### 2. 确认连接并运行首个任务
+### 2. 选择接入目标（扩展可选）
 
-保持 Chrome 运行，确认列表中出现要使用的浏览器。
+- **复用日常 Chrome 登录态**：在目标 Chrome 配置中安装 [Mearl 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（需要 Chrome 120 或更高版本）。
+- **免扩展接入**：如果不使用 Chrome 扩展，可直接通过下方的 CDP 或官方 Provider 接入独立浏览器、桌面原生 App 与手机。
+
+### 3. 确认连接并运行首个任务
+
+保持目标浏览器或 Provider 就绪，确认列表中出现目标实例：
 
 ```bash
 mearl check
@@ -99,7 +118,7 @@ console.log(page.snapshot);
 | Profile | 定义 App WebView 的 User-Agent、JSBridge 和容器行为，用于端模拟 | [App Profile](packages/app-profiles/README.md) |
 | Preset | 整套安装 Profile、服务集成、Skills 和 Providers，并设置默认配置与权限需求 | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
 
-仓库提供设计稿叠加、双语阅读、格式转换、笔记、标签页管理和图片压缩等 [可安装 Skills](skills/README.md)。
+仓库提供网页终端、设计稿叠加、双语阅读、格式转换、笔记、标签页管理和图片压缩等 [可安装 Skills](skills/README.md)。
 
 ## 源码开发
 

@@ -50,6 +50,38 @@ export interface SkillHighlight {
   summary: string;
 }
 
+export type ComparisonSupport = 'yes' | 'partial' | 'no';
+export type ComparisonToolKey = 'mearl' | 'playwright' | 'agentBrowser' | 'opencli';
+
+export interface ComparisonColumn {
+  id: ComparisonToolKey;
+  name: string;
+  subtitle: string;
+  highlight?: boolean;
+}
+
+export interface ComparisonCell {
+  level: ComparisonSupport;
+  text: string;
+}
+
+export interface ComparisonRow {
+  id: string;
+  capability: string;
+  cells: Record<ComparisonToolKey, ComparisonCell>;
+}
+
+export interface ComparisonCopy {
+  eyebrow: string;
+  title: string;
+  lead: string;
+  dimensionLabel: string;
+  legend: Record<ComparisonSupport, string>;
+  columns: ComparisonColumn[];
+  rows: ComparisonRow[];
+  note: string;
+}
+
 export type SessionPhase = 'act' | 'observe' | 'verify' | 'reuse';
 
 export interface HeroSession {
@@ -129,6 +161,8 @@ export interface HomeCopy {
   skillsAllCta: string;
   skillsBuildCta: string;
   skillsList: SkillHighlight[];
+
+  comparison: ComparisonCopy;
 
   finaleEyebrow: string;
   finaleTitle: string;
@@ -720,6 +754,120 @@ mearl browser_list`,
         summary: '本地快速转换时间戳，以及对 Base64、图片与 URL 编解码。',
       },
     ],
+
+    comparison: {
+      eyebrow: '方案对比',
+      title: '与常见浏览器 Agent 工具的区别',
+      lead: '几类工具面向的研发阶段各不相同。下表按接入形态、调试闭环与跨端能力列出主要差异，方便按场景选用。',
+      dimensionLabel: '能力维度',
+      legend: {
+        yes: '内置支持',
+        partial: '部分支持 / 侧重不同',
+        no: '非目标范围',
+      },
+      columns: [
+        {
+          id: 'mearl',
+          name: 'Mearl',
+          subtitle: '跨端 Agent 工作环境',
+          highlight: true,
+        },
+        {
+          id: 'playwright',
+          name: 'Playwright MCP',
+          subtitle: '跨浏览器自动化与测试',
+        },
+        {
+          id: 'agentBrowser',
+          name: 'agent-browser',
+          subtitle: '轻量 Rust 浏览器 CLI',
+        },
+        {
+          id: 'opencli',
+          name: 'OpenCLI',
+          subtitle: '站点适配器与浏览器 CLI',
+        },
+      ],
+      rows: [
+        {
+          id: 'signed-in',
+          capability: '复用已登录浏览器',
+          cells: {
+            mearl: { level: 'yes', text: 'Chrome 扩展直连当前配置，或直连 CDP' },
+            playwright: { level: 'yes', text: '配套扩展或 --cdp-endpoint 接入' },
+            agentBrowser: { level: 'yes', text: '--cdp / --auto-connect 接现有浏览器' },
+            opencli: { level: 'yes', text: 'Browser Bridge 扩展复用当前 Chrome' },
+          },
+        },
+        {
+          id: 'interfaces',
+          capability: 'Agent 接入与上下文成本',
+          cells: {
+            mearl: { level: 'yes', text: 'CLI、Skill、mearl run 脚本、TS SDK、MCP 可选' },
+            playwright: { level: 'partial', text: 'MCP 为主，CLI / SDK 需单独集成' },
+            agentBrowser: { level: 'yes', text: '轻量 Rust CLI 与 @eN 快照，可选 MCP' },
+            opencli: { level: 'yes', text: 'CLI、Skill 与 170+ 预置站点适配器' },
+          },
+        },
+        {
+          id: 'debug-mock',
+          capability: '网络诊断与实时 Mock',
+          cells: {
+            mearl: { level: 'yes', text: 'DevTools 面板、检查点抓包与实时响应 Mock' },
+            playwright: { level: 'partial', text: '可看日志与请求，Mock 需写路由脚本' },
+            agentBrowser: { level: 'partial', text: '轻量网络追踪，偏页面交互执行' },
+            opencli: { level: 'no', text: '偏站点数据抓取与命令化执行，非调试面板' },
+          },
+        },
+        {
+          id: 'http-request',
+          capability: '免标签页带 Cookie 请求',
+          cells: {
+            mearl: { level: 'yes', text: 'send_request 复用浏览器 Cookie 直发 HTTP' },
+            playwright: { level: 'no', text: '需在测试脚本中自行构造请求上下文' },
+            agentBrowser: { level: 'no', text: '以页面会话操作为主' },
+            opencli: { level: 'partial', text: '站点适配器可封装接口，无通用抓包重放' },
+          },
+        },
+        {
+          id: 'desktop',
+          capability: '桌面应用控制',
+          cells: {
+            mearl: {
+              level: 'yes',
+              text: 'macOS / Windows / Linux 原生控件树（支持 macOS 后台按键）',
+            },
+            playwright: { level: 'no', text: '仅浏览器与 Electron 渲染页' },
+            agentBrowser: { level: 'no', text: '仅浏览器' },
+            opencli: { level: 'partial', text: '支持浏览器与 Electron 桌面应用' },
+          },
+        },
+        {
+          id: 'mobile',
+          capability: '手机真机、模拟器与 WebView',
+          cells: {
+            mearl: {
+              level: 'yes',
+              text: '真机 iPhone / Android 浏览器、WebView、iOS 模拟器、原生界面与 App Profile',
+            },
+            playwright: { level: 'partial', text: '视口模拟为主，Android WebView 实验性' },
+            agentBrowser: { level: 'partial', text: '视口模拟与 iOS Simulator Safari' },
+            opencli: { level: 'no', text: '以桌面端浏览器为主' },
+          },
+        },
+        {
+          id: 'reuse',
+          capability: '人工接管与流程沉淀',
+          cells: {
+            mearl: { level: 'yes', text: '控制会话暂停交接；可封装 Skill、CLI 与工具箱' },
+            playwright: { level: 'no', text: '侧重生成可复现的 Playwright 测试代码' },
+            agentBrowser: { level: 'partial', text: '以命令行脚本组合复用流程' },
+            opencli: { level: 'yes', text: 'YAML / TypeScript 站点适配器生态' },
+          },
+        },
+      ],
+      note: '按场景选用：跨浏览器 E2E 测试选 Playwright MCP，极致轻量 CLI 选 agent-browser，现成站点适配器选 OpenCLI；Chrome 深度性能追踪可选 Chrome DevTools MCP，Python 自主网页循环可选 Browser Use。使用 Ego Lite 时可通过 @mearl/provider-ego 直接协作；需要一套工作流同时覆盖已登录 Chrome、实时 Mock、桌面原生 App 与手机调试时，Mearl 更契合。',
+    },
 
     finaleEyebrow: '两分钟即可开始',
     finaleTitle: '把真正顺手的工作台，交给你的 AI Agent',
@@ -1326,6 +1474,135 @@ mearl browser_list`,
         summary: 'Convert timestamps and encode/decode Base64, images, and URLs locally.',
       },
     ],
+
+    comparison: {
+      eyebrow: 'How Mearl compares',
+      title: 'How Mearl fits alongside other browser agent tools',
+      lead: 'Each tool is built for a different job. Here is how Mearl compares across integration style, debugging loop, and targets beyond desktop Chrome.',
+      dimensionLabel: 'Capability',
+      legend: {
+        yes: 'Built-in',
+        partial: 'Partial / different focus',
+        no: 'Out of scope',
+      },
+      columns: [
+        {
+          id: 'mearl',
+          name: 'Mearl',
+          subtitle: 'Cross-surface agent workspace',
+          highlight: true,
+        },
+        {
+          id: 'playwright',
+          name: 'Playwright MCP',
+          subtitle: 'Cross-browser automation & E2E',
+        },
+        {
+          id: 'agentBrowser',
+          name: 'agent-browser',
+          subtitle: 'Fast Rust browser CLI',
+        },
+        {
+          id: 'opencli',
+          name: 'OpenCLI',
+          subtitle: 'Site adapters & browser CLI',
+        },
+      ],
+      rows: [
+        {
+          id: 'signed-in',
+          capability: 'Signed-in browser reuse',
+          cells: {
+            mearl: { level: 'yes', text: 'Chrome extension on current profile or direct CDP' },
+            playwright: { level: 'yes', text: 'Companion extension or --cdp-endpoint' },
+            agentBrowser: { level: 'yes', text: '--cdp / --auto-connect to running Chrome' },
+            opencli: { level: 'yes', text: 'Browser Bridge extension on your Chrome profile' },
+          },
+        },
+        {
+          id: 'interfaces',
+          capability: 'Agent interfaces & context footprint',
+          cells: {
+            mearl: { level: 'yes', text: 'CLI, Skill, mearl run scripts, TS SDK, optional MCP' },
+            playwright: { level: 'partial', text: 'MCP-first; Playwright CLI / SDK separate' },
+            agentBrowser: { level: 'yes', text: 'Lean Rust CLI with @eN snapshots; optional MCP' },
+            opencli: { level: 'yes', text: 'CLI, Skills, and 170+ built-in site adapters' },
+          },
+        },
+        {
+          id: 'debug-mock',
+          capability: 'Network debug & live mocking',
+          cells: {
+            mearl: { level: 'yes', text: 'DevTools panel, checkpoint logs, in-place Fetch mocks' },
+            playwright: { level: 'partial', text: 'Logs & requests; mocking via route handlers' },
+            agentBrowser: {
+              level: 'partial',
+              text: 'Lightweight traffic tracking; built for page actions',
+            },
+            opencli: {
+              level: 'no',
+              text: 'Built for site data & CLI actions, not DevTools debugging',
+            },
+          },
+        },
+        {
+          id: 'http-request',
+          capability: 'Cookie-backed HTTP (no tab)',
+          cells: {
+            mearl: { level: 'yes', text: 'send_request replays HTTP with browser cookies' },
+            playwright: { level: 'no', text: 'Requires scripting a separate request context' },
+            agentBrowser: { level: 'no', text: 'Focused on browser session actions' },
+            opencli: {
+              level: 'partial',
+              text: 'Site adapters can wrap endpoints; no general capture/replay panel',
+            },
+          },
+        },
+        {
+          id: 'desktop',
+          capability: 'Desktop app control',
+          cells: {
+            mearl: {
+              level: 'yes',
+              text: 'macOS, Windows & Linux accessibility trees (background keys on macOS)',
+            },
+            playwright: { level: 'no', text: 'Browsers and Electron renderers only' },
+            agentBrowser: { level: 'no', text: 'Web browsers only' },
+            opencli: { level: 'partial', text: 'Browsers and Electron desktop apps' },
+          },
+        },
+        {
+          id: 'mobile',
+          capability: 'Real phones, simulators & WebViews',
+          cells: {
+            mearl: {
+              level: 'yes',
+              text: 'Physical iPhone / Android browsers, WebViews, iOS Simulator, native UI & App Profiles',
+            },
+            playwright: {
+              level: 'partial',
+              text: 'Viewport emulation; Android WebView experimental',
+            },
+            agentBrowser: { level: 'partial', text: 'Viewport emulation and iOS Simulator Safari' },
+            opencli: { level: 'no', text: 'Desktop browser automation' },
+          },
+        },
+        {
+          id: 'reuse',
+          capability: 'Human handoff & reusable Skills',
+          cells: {
+            mearl: {
+              level: 'yes',
+              text: 'Pause/handoff sessions; package as Skill, CLI & Toolbox',
+            },
+            playwright: { level: 'no', text: 'Focused on generating Playwright test code' },
+            agentBrowser: { level: 'partial', text: 'Composable shell scripts' },
+            opencli: { level: 'yes', text: 'YAML / TypeScript site adapter ecosystem' },
+          },
+        },
+      ],
+      note: 'Pick Playwright MCP for cross-browser E2E suites, agent-browser for an ultra-light Rust CLI, or OpenCLI for ready-made site adapters (Chrome DevTools MCP for Chrome performance traces; Browser Use for a Python web-agent loop). Ego Lite pairs with Mearl via @mearl/provider-ego. Choose Mearl for one workflow across signed-in Chrome, live mocks, native desktop apps, and phones.',
+    },
 
     finaleEyebrow: 'Ready in two minutes',
     finaleTitle: 'Give your AI agent a real workspace today',

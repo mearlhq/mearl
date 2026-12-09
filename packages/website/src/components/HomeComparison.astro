@@ -1,0 +1,78 @@
+---
+import { Check, CircleDot, Minus } from '@lucide/astro';
+import { homeCopy, type ComparisonSupport } from '../lib/home-copy';
+import type { Locale } from '../lib/site';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const { comparison } = homeCopy[locale];
+const levels: ComparisonSupport[] = ['yes', 'partial', 'no'];
+---
+
+<section class="chapter-band comparison-section" id="comparison" aria-labelledby="comparison-title" data-reveal>
+  <div class="comparison-head">
+    <div>
+      <p class="mono-eyebrow">{comparison.eyebrow}</p>
+      <h2 id="comparison-title">{comparison.title}</h2>
+      <p class="chapter-sub">{comparison.lead}</p>
+    </div>
+
+    <ul class="comparison-legend" role="list" aria-label={comparison.eyebrow}>
+      {levels.map(level => (
+        <li>
+          <span class:list={['comparison-badge', `is-${level}`]} aria-hidden="true">
+            {level === 'yes' && <Check size={12} />}
+            {level === 'partial' && <CircleDot size={12} />}
+            {level === 'no' && <Minus size={12} />}
+          </span>
+          <span>{comparison.legend[level]}</span>
+        </li>
+      ))}
+    </ul>
+  </div>
+
+  <div class="comparison-card">
+    <div class="comparison-scroll">
+      <table class="comparison-table">
+        <thead>
+          <tr>
+            <th scope="col" class="comparison-dim-head">{comparison.dimensionLabel}</th>
+            {comparison.columns.map(col => (
+              <th scope="col" class:list={['comparison-tool-head', { 'is-mearl': col.highlight }]}>
+                <span class="comparison-tool-name">{col.name}</span>
+                <span class="comparison-tool-sub">{col.subtitle}</span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {comparison.rows.map(row => (
+            <tr>
+              <th scope="row" class="comparison-dim-cell">{row.capability}</th>
+              {comparison.columns.map(col => {
+                const cell = row.cells[col.id];
+                return (
+                  <td class:list={['comparison-cell', { 'is-mearl': col.highlight }]}>
+                    <div class="comparison-cell-inner">
+                      <span
+                        class:list={['comparison-badge', `is-${cell.level}`]}
+                        aria-label={comparison.legend[cell.level]}
+                        title={comparison.legend[cell.level]}
+                      >
+                        {cell.level === 'yes' && <Check size={12} aria-hidden="true" />}
+                        {cell.level === 'partial' && <CircleDot size={12} aria-hidden="true" />}
+                        {cell.level === 'no' && <Minus size={12} aria-hidden="true" />}
+                      </span>
+                      <span class="comparison-cell-text">{cell.text}</span>
+                    </div>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <p class="comparison-note">{comparison.note}</p>
+  </div>
+</section>

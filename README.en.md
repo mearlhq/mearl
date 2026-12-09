@@ -10,20 +10,34 @@ Let your agent interact with web pages, inspect network requests and console log
 
 ## What you can do
 
-- **Automate web pages.** Read pages, click, fill forms, upload and download files, and take screenshots.
-- **Debug and verify web pages.** Inspect network requests, responses, and console logs. Mock responses to verify page behavior.
-- **Make authenticated requests.** Use matching browser cookies to call a known HTTP endpoint, or replay a captured request.
+- **Automate web pages.** Use compact snapshots and element refs to read pages, click, fill forms, upload and download files, and take screenshots. Supports silent background interactions and control sessions that pause to hand off login or confirmation steps to a person.
+- **Debug and verify web pages.** Inspect network requests, responses, and console logs. Mock responses in place to verify empty states and error paths.
+- **Make authenticated requests.** Replay a captured request or call a known HTTP endpoint with matching browser cookies without opening or switching tabs.
 - **Emulate mobile devices.** Change the viewport, touch input, user agent, and time zone, or enable App WebView emulation with App Profiles.
-- **Control desktop apps and phones.** Install official Providers to automate native macOS, Windows, and Linux apps, or debug phone browsers, App WebViews, and Android / iOS native interfaces.
-- **Reuse workflows.** Package recurring tasks as Skills with instructions for agents, executable commands, or a Toolbox interface.
+- **Control desktop apps and phones.** Install official Providers to automate native macOS, Windows, and Linux apps via system accessibility trees (including background keystrokes on macOS), or debug phone browsers, App WebViews, iOS simulators, and Android / iOS native interfaces.
+- **Keep agent context lean and reuse workflows.** Use the CLI, Skills, `mearl run` scripts, TypeScript SDK, or optional MCP server. Package recurring tasks as Skills with instructions, executable commands, or a Toolbox interface.
+
+## How Mearl compares
+
+See the [product website comparison](https://mearlhq.github.io/mearl/en.html#comparison) for the visual matrix:
+
+| Capability | Mearl | Playwright MCP | agent-browser | OpenCLI |
+| --- | --- | --- | --- | --- |
+| Signed-in browser reuse | Chrome extension on current profile or direct CDP | Companion extension or `--cdp-endpoint` | `--cdp` / `--auto-connect` to running Chrome | Browser Bridge extension on your Chrome profile |
+| Agent interfaces | CLI, Skill, `mearl run` scripts, TS SDK, optional MCP | MCP-first; Playwright CLI / SDK separate | Lean Rust CLI with `@eN` snapshots; optional MCP | CLI, Skills, and 170+ built-in site adapters |
+| Network debug & live mock | DevTools panel, checkpoint logs, in-place Fetch mocks | Logs & requests; mocking via route handlers | Lightweight traffic tracking; built for page actions | Built for site data & CLI actions, not DevTools debugging |
+| Cookie-backed HTTP (no tab) | `send_request` replays HTTP with browser cookies | Requires scripting a separate request context | Focused on browser session actions | Site adapters can wrap endpoints; no general capture/replay panel |
+| Desktop app control | macOS, Windows & Linux accessibility trees (background keys on macOS) | Browsers and Electron renderers only | Web browsers only | Browsers and Electron desktop apps |
+| Real phones, simulators & WebViews | Physical iPhone / Android browsers, WebViews, iOS Simulator, native UI & App Profiles | Viewport emulation; Android WebView experimental | Viewport emulation and iOS Simulator Safari | Desktop browser automation |
+| Human handoff & reusable Skills | Pause/handoff sessions; package as Skill, CLI & Toolbox | Focused on generating Playwright test code | Composable shell scripts | YAML / TypeScript site adapter ecosystem |
+
+Pick Playwright MCP for cross-browser E2E suites, agent-browser for an ultra-light Rust browser CLI, or OpenCLI for ready-made site CLI adapters (use Chrome DevTools MCP for deep Chrome performance/heap traces, or Browser Use for a standalone Python web-agent loop). Dedicated AI browsers like Ego Lite work alongside Mearl through `@mearl/provider-ego`. Choose Mearl when your agent needs one workflow across signed-in Chrome, live API mocks, native desktop apps, and phones.
 
 ## Get started
 
-### 1. Install the Chrome extension and local components
+### 1. Install local components and configure your agent
 
-Install the [Mearl extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) in the Chrome profile you want to use. It requires Chrome 120 or later.
-
-Run the installer with Node.js 20.18.0 or later. Follow the prompts to select your agent integration.
+Run the installer with Node.js 20.18.0 or later and follow the prompts to select CLI / Skill agent integrations:
 
 ```bash
 npx @mearl/setup
@@ -31,9 +45,14 @@ npx @mearl/setup
 
 For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md)
 
-### 2. Verify the connection and run your first task
+### 2. Choose how to connect (extension optional)
 
-Keep Chrome running and check that your intended browser appears in the list.
+- **Reuse your signed-in Chrome profile:** Install the [Mearl extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) in the target Chrome profile (requires Chrome 120 or later).
+- **Connect without the extension:** Use direct CDP or an official Provider below to control standalone browsers, native desktop apps, or phones.
+
+### 3. Verify the connection and run your first task
+
+Keep your target browser or Provider ready and check that it appears in the list:
 
 ```bash
 mearl check
@@ -99,7 +118,7 @@ See the [CLI / SDK documentation](packages/client/README.en.md) for actions, con
 | Profile | Emulate an App WebView with its User-Agent, JSBridge, and container behavior | [App Profile](packages/app-profiles/README.en.md) |
 | Preset | Install Profiles, integrations, Skills, and Providers together with defaults and permission requirements | [Preset](packages/preset/README.en.md) · [Installation](docs/preset-installation.en.md) |
 
-The repository includes [installable Skills](skills/README.en.md) for design overlays, bilingual reading, format conversion, notes, tab management, and image compression.
+The repository includes [installable Skills](skills/README.en.md) for web terminals, design overlays, bilingual reading, format conversion, notes, tab management, and image compression.
 
 ## Develop from source
 

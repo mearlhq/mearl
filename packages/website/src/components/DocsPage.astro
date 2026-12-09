@@ -3,6 +3,7 @@ import { ArrowRight, ArrowUpRight, Copy } from '@lucide/astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HomeCapabilities from './HomeCapabilities.astro';
 import HomeCodeTabs from './HomeCodeTabs.astro';
+import HomeComparison from './HomeComparison.astro';
 import HomeHeroSession from './HomeHeroSession.astro';
 import HomeSurfaces from './HomeSurfaces.astro';
 import { homeCopy } from '../lib/home-copy';
@@ -106,6 +107,8 @@ const t = siteCopy[locale];
         ))}
       </ul>
     </section>
+
+    <HomeComparison {locale} />
 
     <section class="chapter-band finale-horizon" id="get-started" aria-labelledby="finale-title" data-reveal>
       <div class="finale-card">
