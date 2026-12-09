@@ -1,0 +1,95 @@
+---
+import { ArrowRight, Check, Copy, Terminal } from '@lucide/astro';
+import { homeCopy } from '../lib/home-copy';
+import { siteCopy } from '../lib/site-copy';
+import { sitePath, type Locale } from '../lib/site';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const copy = homeCopy[locale];
+const common = siteCopy[locale];
+---
+
+<section class="chapter-band surfaces-section" id="surfaces" aria-labelledby="surfaces-title" data-tab-group="surfaces-stage" data-reveal>
+  <div class="surfaces-editorial-head">
+    <div>
+      <p class="mono-eyebrow">{copy.surfacesEyebrow}</p>
+      <h2 id="surfaces-title">{copy.surfacesTitle}</h2>
+      <p class="chapter-sub">{copy.surfacesLead}</p>
+    </div>
+
+    <div class="sliding-tablist" role="tablist" aria-label={copy.surfacesTitle} data-sliding-tabs>
+      <span class="sliding-pill" data-sliding-pill aria-hidden="true"></span>
+      {copy.surfaces.map((item, idx) => {
+        const active = idx === 0;
+        return (
+          <button
+            type="button"
+            role="tab"
+            id={`surface-tab-${item.id}`}
+            class:list={['sliding-tab-btn', { 'is-active': active }]}
+            aria-selected={active ? 'true' : 'false'}
+            aria-controls={`surface-panel-${item.id}`}
+            tabindex={active ? 0 : -1}
+            data-tab-trigger={item.id}
+          >
+            <span class="surf-full">{item.label}</span>
+            <span class="surf-short">{item.shortLabel}</span>
+          </button>
+        );
+      })}
+    </div>
+  </div>
+
+  {copy.surfaces.map((item, idx) => {
+    const active = idx === 0;
+    return (
+      <div
+        id={`surface-panel-${item.id}`}
+        role="tabpanel"
+        aria-labelledby={`surface-tab-${item.id}`}
+        class:list={['surface-showcase', { 'is-active': active }]}
+        data-tab-panel={item.id}
+        data-surface-id={item.id}
+        hidden={!active}
+      >
+        <div class="surface-depth-grid" aria-hidden="true"></div>
+        <div class="surface-copy-col">
+          <div class="surface-badges">
+            <span class="quiet-accent-pill">{item.badge}</span>
+            <code class="quiet-host-code">{item.targetHost}</code>
+          </div>
+          <h3>{item.headline}</h3>
+          <p class="surface-desc">{item.description}</p>
+          <ul class="surface-cap-list" role="list">
+            {item.capabilities.map(cap => (
+              <li><Check size={14} aria-hidden="true" /><span>{cap}</span></li>
+            ))}
+          </ul>
+          <a class="editorial-link" href={sitePath(locale, item.page) + (item.anchor ?? '')}>
+            {item.label}<ArrowRight size={14} aria-hidden="true" />
+          </a>
+        </div>
+
+        <div class="surface-cmd-col">
+          <div class="minimal-cmd-box">
+            <div class="minimal-cmd-bar">
+              <span><Terminal size={12} aria-hidden="true" />Shell</span>
+              <button
+                type="button"
+                class="ws-copy-btn"
+                data-copy-target={`#surface-cmd-${item.id}`}
+                aria-label={common.copy}
+              >
+                <Copy size={12} aria-hidden="true" />
+                <span>{common.copy}</span>
+              </button>
+            </div>
+            <pre><code id={`surface-cmd-${item.id}`}>{item.command}</code></pre>
+          </div>
+          <p class="quiet-footnote">{copy.surfacesNote}</p>
+        </div>
+      </div>
+    );
+  })}
+</section>

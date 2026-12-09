@@ -9,7 +9,6 @@ export const referenceDocs = {
   'capability-model': 'docs/capability-model.md',
   presets: 'packages/preset/README.md',
   setup: 'packages/setup/README.md',
-  extension: 'packages/extension/README.md',
 };
 
 export function localizedDocFile(file, locale) {

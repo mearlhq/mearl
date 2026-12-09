@@ -1,8 +1,7 @@
 ---
-import { ArrowRight } from '@lucide/astro';
+import { ArrowRight, ArrowUpRight } from '@lucide/astro';
 import DocsLayout from '../layouts/DocsLayout.astro';
 import ExtensionInstallLinks from './ExtensionInstallLinks.astro';
-import ProductScreenshot from './ProductScreenshot.astro';
 import { docPath, sitePath, type Locale } from '../lib/site';
 import { siteCopy } from '../lib/site-copy';
 import { extensionCopy } from '../lib/extension-copy';
@@ -11,11 +10,13 @@ interface Props { locale: Locale }
 const { locale } = Astro.props;
 const t = siteCopy[locale];
 const copy = extensionCopy[locale];
-const entryPoints = [
-  { id: 'mearl-integration', title: copy.integrationTitle, text: copy.integrationEntry },
-  { id: 'devtools', title: copy.devtoolsTitle, text: copy.devtoolsEntry },
+const topics = [
+  { id: 'mearl-integration', label: copy.integrationTitle },
+  { id: 'agent-chat', label: copy.chatTitle },
+  { id: 'devtools', label: copy.devtoolsTitle },
+  { id: 'toolbox', label: copy.toolsTitle },
+  { id: 'compatibility', label: copy.compatTitle },
 ];
-const topics = [...entryPoints.map(({ id, title }) => ({ id, label: title })), { id: 'toolbox', label: copy.toolsTitle }];
 ---
 <DocsLayout title={`${t.chromeExtension} · Mearl`} description={t.extensionLead} {locale} page="extension" {topics}>
   <header class="docs-detail">
@@ -26,43 +27,172 @@ const topics = [...entryPoints.map(({ id, title }) => ({ id, label: title })), {
       <ExtensionInstallLinks {locale} />
     </div>
     <div class="docs-topic-grid">
-      {entryPoints.map(({ id, title, text }) => (
+      {copy.entryPoints.map(({ id, title, text }) => (
         <a href={`#${id}`}><strong>{title}<ArrowRight size={15} aria-hidden="true" /></strong><span>{text}</span></a>
       ))}
     </div>
   </header>
+
   <section class="docs-section" id="mearl-integration">
     <h2>{copy.integrationTitle}</h2>
     <p>{copy.integrationText}</p>
     <p>{copy.integrationSetup}{' '}<a href={sitePath(locale, 'installation') + '#agent'}>{t.setupGuide}</a></p>
-    <h3 id="agent-chat">{copy.chatTitle}</h3>
-    <p>{copy.chatText}</p>
-    <ProductScreenshot screenshot="agentChart" {locale} />
+
+    <div class="ext-note-grid">
+      <div class="ext-card">
+        <h3>{copy.dndTitle}</h3>
+        <p>{copy.dndText}</p>
+      </div>
+      <div class="ext-card">
+        <h3>{copy.coexistTitle}</h3>
+        <p>{copy.coexistText}</p>
+      </div>
+    </div>
   </section>
+
+  <section class="docs-section" id="agent-chat">
+    <h2>{copy.chatTitle}</h2>
+    <p>{copy.chatText}</p>
+
+    <div class="ext-note-grid">
+      <div class="ext-card">
+        <h3>{copy.chatAgentsTitle}</h3>
+        <p>{copy.chatAgentsText}</p>
+      </div>
+      <div class="ext-card">
+        <h3>{copy.chatChartsTitle}</h3>
+        <p>{copy.chatChartsText}</p>
+      </div>
+    </div>
+  </section>
+
   <section class="docs-section" id="devtools">
     <h2>{copy.devtoolsTitle}</h2>
     <p>{copy.devtoolsText}</p>
+
+    <div class="ext-feature-grid">
+      {copy.devtoolsFeatures.map(item => (
+        <div class="ext-card">
+          <h3>{item.title}</h3>
+          <p>{item.summary}</p>
+        </div>
+      ))}
+    </div>
+
+    <h3>{copy.devtoolsFlowTitle}</h3>
     <ol class="docs-guide-list">
       {copy.devtoolsSteps.map(step => <li>{step}</li>)}
     </ol>
-    <ProductScreenshot screenshot="ordersResponse" {locale} />
     <div class="docs-guide-links">
       <a href={sitePath(locale, 'web-debugging')}>{t.debugging}<ArrowRight size={14} aria-hidden="true" /></a>
+      <a href={sitePath(locale, 'emulation')}>{t.emulation}<ArrowRight size={14} aria-hidden="true" /></a>
     </div>
   </section>
+
   <section class="docs-section" id="toolbox">
     <h2>{copy.toolsTitle}</h2>
     <p>{copy.toolsText}</p>
+    <div class="ext-card ext-card-single">
+      <h3>{copy.updatesTitle}</h3>
+      <p>{copy.updatesText}</p>
+    </div>
     <div class="docs-guide-links">
       <a href={sitePath(locale, 'skill-plugins')}>{t.skillPlugins}<ArrowRight size={14} aria-hidden="true" /></a>
       <a href={sitePath(locale, 'reference/skills')}>{t.skills}<ArrowRight size={14} aria-hidden="true" /></a>
     </div>
   </section>
-  <div class="docs-guide-links">
-    <a href={docPath(locale, 'packages/extension/README.md')}>{t.extensionReference}<ArrowRight size={14} aria-hidden="true" /></a>
-  </div>
+
+  <section class="docs-section" id="compatibility">
+    <h2>{copy.compatTitle}</h2>
+    <p>{copy.compatLead}</p>
+    <div class="ext-table-wrap">
+      <table class="ext-table">
+        <thead>
+          <tr>
+            {copy.compatColumns.map(col => <th>{col}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {copy.compatRows.map(row => (
+            <tr>
+              <td class="ext-ver"><code>{row.version}</code></td>
+              <td class="ext-cap">{row.capability}</td>
+              <td>{row.note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+    <div class="docs-guide-links">
+      <a href={docPath(locale, 'packages/extension/README.md')}>{t.extensionReference}<ArrowUpRight size={14} aria-hidden="true" /></a>
+    </div>
+  </section>
 </DocsLayout>
 
 <style>
   .extension-install-actions { margin-top: 18px; }
+  .ext-note-grid,
+  .ext-feature-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    margin: 18px 0 22px;
+  }
+  .ext-feature-grid > .ext-card:first-child { grid-column: 1 / -1; }
+  .ext-card {
+    padding: 16px 18px;
+    border: 1px solid var(--docs-border);
+    border-radius: 11px;
+    background: var(--card-base);
+    box-shadow: var(--shadow-sm);
+  }
+  .ext-card-single { margin: 16px 0 20px; }
+  .ext-card h3 {
+    margin: 0 0 8px;
+    color: var(--docs-title);
+    font-size: 14.5px;
+    font-weight: 640;
+  }
+  .ext-card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 13.5px;
+    line-height: 1.68;
+  }
+  .ext-table-wrap {
+    margin: 16px 0 22px;
+    overflow-x: auto;
+    border: 1px solid var(--docs-border);
+    border-radius: 11px;
+    background: var(--card-base);
+  }
+  .ext-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+  }
+  .ext-table th,
+  .ext-table td {
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--docs-border);
+    text-align: left;
+    vertical-align: top;
+    line-height: 1.6;
+  }
+  .ext-table tbody tr:last-child td { border-bottom: 0; }
+  .ext-table th {
+    color: var(--docs-title);
+    background: var(--docs-panel);
+    font-size: 12.5px;
+    font-weight: 640;
+    white-space: nowrap;
+  }
+  .ext-ver { white-space: nowrap; }
+  .ext-cap { color: var(--docs-title); font-weight: 560; white-space: nowrap; }
+
+  @media (max-width: 720px) {
+    .ext-note-grid,
+    .ext-feature-grid { grid-template-columns: minmax(0, 1fr); }
+    .ext-cap { white-space: normal; }
+  }
 </style>

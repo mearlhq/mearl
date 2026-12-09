@@ -1,4 +1,5 @@
 import { getPreferenceForTheme, normalizeThemePreference, resolveThemePreference } from '../lib/theme.mjs';
+
 const header = document.querySelector('.site-header');
 const navToggle = document.querySelector('.nav-toggle');
 const navLinks = document.querySelector('.nav-links');
@@ -124,6 +125,14 @@ navLinks?.addEventListener('click', event => {
   navToggle?.setAttribute('aria-expanded', 'false');
 });
 
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && navLinks?.classList.contains('is-open')) {
+    navLinks.classList.remove('is-open');
+    navToggle?.setAttribute('aria-expanded', 'false');
+    if (navToggle instanceof HTMLElement) navToggle.focus();
+  }
+});
+
 document.querySelectorAll('a[data-locale-link="section"]').forEach(link => {
   link.addEventListener('click', () => {
     if (link instanceof HTMLAnchorElement) link.hash = window.location.hash;
@@ -152,7 +161,9 @@ async function copyText(value) {
 }
 
 document.querySelectorAll('[data-copy-target]').forEach(button => {
-  const original = button.textContent;
+  const labelNode = button.querySelector('span') ?? button;
+  const original = labelNode.textContent;
+  const originalAriaLabel = button.getAttribute('aria-label');
   let resetTimer;
   button.addEventListener('click', async () => {
     const selector = button.getAttribute('data-copy-target');
@@ -161,13 +172,116 @@ document.querySelectorAll('[data-copy-target]').forEach(button => {
 
     window.clearTimeout(resetTimer);
     try {
-      await copyText(target.textContent.trim());
-      button.textContent = labels.copied;
+      const text =
+        target instanceof HTMLTemplateElement
+          ? (target.content.textContent ?? '')
+          : (target.textContent ?? '');
+      await copyText(text.trim());
+      // Success shows only a check mark in place of the label, so the button keeps its width.
+      button.setAttribute('aria-label', labels.copied ?? '');
+      button.classList.add('is-copied');
     } catch {
-      button.textContent = labels.copyFailed;
+      labelNode.textContent = labels.copyFailed;
     }
     resetTimer = window.setTimeout(() => {
-      button.textContent = original;
+      labelNode.textContent = original;
+      if (originalAriaLabel === null) button.removeAttribute('aria-label');
+      else button.setAttribute('aria-label', originalAriaLabel);
+      button.classList.remove('is-copied');
     }, 1600);
   });
 });
+
+document.querySelectorAll('[data-tab-group]').forEach(group => {
+  const triggers = Array.from(group.querySelectorAll('[data-tab-trigger]')).filter(
+    el => el.closest('[data-tab-group]') === group,
+  );
+  const panels = Array.from(group.querySelectorAll('[data-tab-panel]')).filter(
+    el => el.closest('[data-tab-group]') === group,
+  );
+  if (triggers.length === 0 || panels.length === 0) return;
+
+  function activate(id, focusTrigger = false) {
+    triggers.forEach(trigger => {
+      const selected = trigger.getAttribute('data-tab-trigger') === id;
+      trigger.classList.toggle('is-active', selected);
+      trigger.setAttribute('aria-selected', String(selected));
+      trigger.setAttribute('tabindex', selected ? '0' : '-1');
+      if (selected && focusTrigger && trigger instanceof HTMLElement) {
+        trigger.focus();
+      }
+    });
+    panels.forEach(panel => {
+      const selected = panel.getAttribute('data-tab-panel') === id;
+      panel.classList.toggle('is-active', selected);
+      if (selected) {
+        panel.removeAttribute('hidden');
+      } else {
+        panel.setAttribute('hidden', '');
+      }
+    });
+  }
+
+  triggers.forEach((trigger, index) => {
+    trigger.addEventListener('click', () => {
+      const id = trigger.getAttribute('data-tab-trigger');
+      if (id) activate(id);
+    });
+
+    trigger.addEventListener('keydown', event => {
+      if (!(event instanceof KeyboardEvent)) return;
+      let nextIndex = -1;
+      if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (index + 1) % triggers.length;
+      else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (index - 1 + triggers.length) % triggers.length;
+      else if (event.key === 'Home') nextIndex = 0;
+      else if (event.key === 'End') nextIndex = triggers.length - 1;
+      if (nextIndex === -1) return;
+
+      event.preventDefault();
+      const nextId = triggers[nextIndex]?.getAttribute('data-tab-trigger');
+      if (nextId) activate(nextId, true);
+    });
+  });
+});
+
+if (
+  'IntersectionObserver' in window &&
+  !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+) {
+  const revealNodes = document.querySelectorAll('[data-reveal]');
+  if (revealNodes.length > 0) {
+    const observer = new IntersectionObserver(
+      entries => {
+        entries.forEach(entry => {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-revealed');
+          observer.unobserve(entry.target);
+        });
+      },
+      { rootMargin: '0px 0px 12% 0px', threshold: 0 },
+    );
+
+    revealNodes.forEach(node => {
+      const rect = node.getBoundingClientRect();
+      if (rect.top < window.innerHeight * 0.94) {
+        node.classList.add('is-revealed');
+      } else {
+        node.classList.add('will-reveal');
+        observer.observe(node);
+      }
+    });
+
+    // Jumping past a section (anchor links, End key) never makes it intersect; reveal anything above the fold.
+    const revealPassed = () => {
+      document.querySelectorAll('.will-reveal:not(.is-revealed)').forEach(node => {
+        if (node.getBoundingClientRect().top < window.innerHeight) {
+          node.classList.add('is-revealed');
+          observer.unobserve(node);
+        }
+      });
+    };
+    window.addEventListener('scroll', revealPassed, { passive: true });
+    window.addEventListener('hashchange', revealPassed);
+  }
+}
+

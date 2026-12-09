@@ -12,7 +12,7 @@ const t = siteCopy[locale];
 const category = reference === 'skills' || reference === 'mcp' ? t.integrations : t.reference;
 const file = localizedDocFile(referenceDocs[reference], locale);
 const sources = import.meta.glob<MarkdownInstance<Record<string, unknown>>>([
-  '../../../../packages/{client,mcp-server,provider,app-profiles,preset,setup,extension}/README{,.en}.md',
+  '../../../../packages/{client,mcp-server,provider,app-profiles,preset,setup}/README{,.en}.md',
   '../../../../skills/README{,.en}.md',
   '../../../../docs/capability-model{,.en}.md',
 ], { eager: true });

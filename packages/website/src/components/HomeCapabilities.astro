@@ -1,0 +1,223 @@
+---
+import { ArrowRight, BatteryFull, ChevronLeft, Hand, Headphones, Keyboard, MousePointer2, Search, Signal, Terminal, Usb, Wifi } from '@lucide/astro';
+import { homeCopy } from '../lib/home-copy';
+import { sitePath, type Locale } from '../lib/site';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const copy = homeCopy[locale];
+const demo = copy.stackDemo;
+const tag = copy.heroSession.badge;
+
+const requests = [
+  { method: 'GET', path: '/api/orders', status: 200, size: '1.2 KB', time: '84 ms', hit: true },
+  { method: 'GET', path: '/api/user/profile', status: 200, size: '0.4 KB', time: '41 ms' },
+  { method: 'POST', path: '/api/track', status: 204, size: '—', time: '23 ms' },
+];
+---
+
+<section class="chapter-band evidence-section" id="capabilities" aria-labelledby="stack-title" data-reveal>
+  <header class="section-head">
+    <p class="mono-eyebrow">{copy.stackEyebrow}</p>
+    <h2 id="stack-title">{copy.stackTitle}</h2>
+    <p class="chapter-sub">{copy.stackLead}</p>
+  </header>
+
+  <div class="evidence-grid" data-tab-group="capabilities">
+    <div class="layer-list" role="tablist" aria-orientation="vertical" aria-label={copy.stackTitle}>
+      {copy.stackLayers.map((layer, idx) => {
+        const active = idx === 0;
+        return (
+          <button
+            type="button"
+            role="tab"
+            id={`cap-tab-${layer.id}`}
+            class:list={['layer-trigger', { 'is-active': active }]}
+            aria-selected={active ? 'true' : 'false'}
+            aria-controls={`cap-panel-${layer.id}`}
+            tabindex={active ? 0 : -1}
+            data-tab-trigger={layer.id}
+          >
+            <span class="layer-num">{layer.num}</span>
+            <span class="layer-copy">
+              <strong>{layer.label}</strong>
+              <span class="layer-summary"><span>{layer.summary}</span></span>
+            </span>
+          </button>
+        );
+      })}
+    </div>
+
+    <div class="evidence-stage">
+      <!-- 01 · Snapshot & actions -->
+      <div id="cap-panel-act" role="tabpanel" aria-labelledby="cap-tab-act" class="evidence-panel is-active" data-tab-panel="act">
+        <div class="demo-window">
+          <div class="frame-bar">
+            <span class="frame-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <code class="frame-title">page_snapshot · shop.example.com/orders</code>
+            <span class="frame-tag">{tag}</span>
+          </div>
+          <ul class="snapshot-tree" role="list">
+            {demo.snapshotLines.map(line => (
+              <li class:list={{ 'is-hit': line.hit }}>
+                <span class="snap-role">{line.role}</span>
+                <span class="snap-name">"{line.name}"</span>
+                <code class="snap-ref">{line.ref}</code>
+                {line.hit && <MousePointer2 class="snap-cursor" size={16} aria-hidden="true" />}
+              </li>
+            ))}
+          </ul>
+          <div class="snapshot-foot">
+            <p class="snap-result"><span class="dot-ok" aria-hidden="true"></span><code>{demo.clickResult}</code></p>
+            <p class="snap-handoff"><Hand size={13} aria-hidden="true" />{demo.handoff}</p>
+          </div>
+        </div>
+        <p class="evidence-caption">{demo.snapshotCaption}</p>
+        <a class="evidence-doc-link" href={sitePath(locale, copy.stackLayers[0].page) + (copy.stackLayers[0].anchor ?? '')}>
+          {copy.stackLayers[0].cta}<ArrowRight size={14} aria-hidden="true" />
+        </a>
+      </div>
+
+      <!-- 02 · Network, logs & mocks -->
+      <div id="cap-panel-debug" role="tabpanel" aria-labelledby="cap-tab-debug" class="evidence-panel" data-tab-panel="debug" hidden>
+        <div class="evidence-compare" data-tab-group="orders-compare">
+          <div class="compare-toggle" role="tablist" aria-label={copy.stackMockToggle.join(' / ')}>
+            {copy.stackMockToggle.map((label, idx) => (
+              <button
+                type="button"
+                role="tab"
+                id={`orders-tab-${idx}`}
+                class:list={['compare-btn', { 'is-active': idx === 0, 'is-mock': idx === 1 }]}
+                aria-selected={idx === 0 ? 'true' : 'false'}
+                aria-controls={`orders-panel-${idx}`}
+                tabindex={idx === 0 ? 0 : -1}
+                data-tab-trigger={`orders-${idx}`}
+              >{label}</button>
+            ))}
+          </div>
+          {[false, true].map((mocked, idx) => (
+            <div id={`orders-panel-${idx}`} role="tabpanel" aria-labelledby={`orders-tab-${idx}`} class:list={['compare-panel', { 'is-active': idx === 0 }]} data-tab-panel={`orders-${idx}`} hidden={idx !== 0}>
+              <div class="demo-window">
+                <div class="frame-bar">
+                  <span class="frame-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <code class="frame-title">get_requests · after cp_3</code>
+                  <span class="frame-tag">{tag}</span>
+                </div>
+                <table class="net-table">
+                  <tbody>
+                    {requests.map(req => (
+                      <tr class:list={{ 'is-hit': req.hit }}>
+                        <td class="net-method">{req.method}</td>
+                        <td class="net-path">{req.path}{req.hit && mocked && <span class="net-mock">MOCK</span>}</td>
+                        <td class:list={['net-status', { 'is-mock': req.hit && mocked }]}>{req.status}</td>
+                        <td class="net-size">{req.hit && mocked ? '0.1 KB' : req.size}</td>
+                        <td class="net-time">{req.hit && mocked ? '2 ms' : req.time}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div class="net-response">
+                  <span class="net-label">{demo.responseLabel} · /api/orders</span>
+                  {mocked ? (
+                    <pre><code>&#123; <span class="tok-key">"orders"</span>: [], <span class="tok-key">"total"</span>: <span class="tok-num">0</span> &#125;</code></pre>
+                  ) : (
+                    <pre><code>&#123; <span class="tok-key">"orders"</span>: [&#123; <span class="tok-key">"id"</span>: <span class="tok-str">"A1031"</span>, … &#125;, … ], <span class="tok-key">"total"</span>: <span class="tok-num">3</span> &#125;</code></pre>
+                  )}
+                </div>
+                <p class="net-console"><span class="dot-ok" aria-hidden="true"></span>{demo.consoleOk}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+        <p class="evidence-caption">{demo.networkCaption}</p>
+        <a class="evidence-doc-link" href={sitePath(locale, copy.stackLayers[1].page) + (copy.stackLayers[1].anchor ?? '')}>
+          {copy.stackLayers[1].cta}<ArrowRight size={14} aria-hidden="true" />
+        </a>
+      </div>
+
+      <!-- 03 · Device & App emulation -->
+      <div id="cap-panel-emulate" role="tabpanel" aria-labelledby="cap-tab-emulate" class="evidence-panel" data-tab-panel="emulate" hidden>
+        <div class="emulate-layout">
+          <div class="phone-stack">
+            <p class="phone-device-bar" aria-hidden="true"><span class="dot-ok"></span>{demo.phoneDevice}</p>
+            <div class="demo-phone" aria-hidden="true">
+              <span class="phone-btn phone-btn-action"></span>
+              <span class="phone-btn phone-btn-vol"></span>
+              <span class="phone-btn phone-btn-power"></span>
+              <div class="phone-screen">
+                <div class="phone-status">
+                  <span>9:41</span>
+                  <span class="phone-island"></span>
+                  <span class="phone-status-icons"><Signal size={11} /><Wifi size={11} /><BatteryFull size={13} /></span>
+                </div>
+                <div class="phone-nav">
+                  <ChevronLeft size={16} />
+                  <strong>{demo.phoneTitle}</strong>
+                  <Search size={14} />
+                </div>
+                <div class="phone-tabs">
+                  {demo.phoneTabs.map((tab, idx) => <span class:list={{ 'is-active': idx === 0 }}>{tab}</span>)}
+                </div>
+                <ul class="phone-orders">
+                  {demo.phoneOrders.map(order => (
+                    <li>
+                      <span class:list={['phone-thumb', `tone-${order.tone}`]}>
+                        {order.icon === 'headphones' ? <Headphones size={17} /> : order.icon === 'keyboard' ? <Keyboard size={17} /> : <Usb size={17} />}
+                      </span>
+                      <span class="phone-order-copy">
+                        <strong>{order.name}</strong>
+                        <span>{order.spec}</span>
+                      </span>
+                      <span class="phone-order-side">
+                        <span class:list={['phone-status-pill', `tone-${order.tone}`]}>{order.status}</span>
+                        <span class="phone-price">{order.price}</span>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                <span class="phone-home"></span>
+              </div>
+            </div>
+          </div>
+          <div class="emulate-side">
+            <ul class="emulate-chips" role="list">
+              {demo.phoneChips.map(chip => <li>{chip}</li>)}
+            </ul>
+            <div class="minimal-cmd-box">
+              <div class="minimal-cmd-bar"><span><Terminal size={12} aria-hidden="true" />Shell</span></div>
+              <pre><code><span class="tok-fn">mearl</span> set_device_emulation \
+  <span class="tok-flag">--payload</span> <span class="tok-str">'&#123;"tabId":12345,
+    "enabled":true,
+    "preset":"iphone-17-pro"&#125;'</span></code></pre>
+            </div>
+            <p class="evidence-caption">{demo.emulateCaption}</p>
+          </div>
+        </div>
+        <a class="evidence-doc-link" href={sitePath(locale, copy.stackLayers[2].page) + (copy.stackLayers[2].anchor ?? '')}>
+          {copy.stackLayers[2].cta}<ArrowRight size={14} aria-hidden="true" />
+        </a>
+      </div>
+
+      <!-- 04 · Authenticated requests -->
+      <div id="cap-panel-request" role="tabpanel" aria-labelledby="cap-tab-request" class="evidence-panel" data-tab-panel="request" hidden>
+        <div class="minimal-cmd-box is-terminal">
+          <div class="minimal-cmd-bar"><span><Terminal size={12} aria-hidden="true" />Shell</span><span class="frame-tag">{tag}</span></div>
+          <pre><code><span class="tok-cmt"># {locale === 'zh-CN' ? '复用浏览器中 api.example.com 的登录态' : 'Reuse the signed-in session for api.example.com'}</span>
+<span class="tok-fn">mearl</span> send_request <span class="tok-flag">--browser</span> <span class="tok-str">'&lt;browserId&gt;'</span> \
+  <span class="tok-flag">--payload</span> <span class="tok-str">'&#123;"url":"https://api.example.com/me"&#125;'</span>
+
+<span class="term-ok">200 OK</span>  <span class="tok-cmt">application/json · 182 ms</span>
+&#123;
+  <span class="tok-key">"id"</span>: <span class="tok-num">1024</span>,
+  <span class="tok-key">"name"</span>: <span class="tok-str">"Ada"</span>,
+  <span class="tok-key">"plan"</span>: <span class="tok-str">"team"</span>
+&#125;</code></pre>
+        </div>
+        <p class="evidence-caption">{copy.stackRequestCaption}</p>
+        <a class="evidence-doc-link" href={sitePath(locale, copy.stackLayers[3].page) + (copy.stackLayers[3].anchor ?? '')}>
+          {copy.stackLayers[3].cta}<ArrowRight size={14} aria-hidden="true" />
+        </a>
+      </div>
+    </div>
+  </div>
+</section>

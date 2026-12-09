@@ -361,7 +361,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           id: 'devtools',
           title: 'Open the Mearl panel',
           text: 'On the page with the issue, open Chrome DevTools and select Mearl. Reproduce the issue, then check the request status, response body, and console errors.',
-          links: [{ label: 'Extension reference', path: 'packages/extension/README.md' }],
+          links: [{ label: 'Chrome extension', page: 'extension' }],
         },
         {
           id: 'trace',
@@ -394,7 +394,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           id: 'devtools',
           title: '打开 Mearl 调试面板',
           text: '在出现问题的网页打开 Chrome DevTools，选择 Mearl。复现问题后，检查请求状态、响应正文和控制台错误。',
-          links: [{ label: '扩展功能参考', path: 'packages/extension/README.md' }],
+          links: [{ label: 'Chrome 扩展', page: 'extension' }],
         },
         {
           id: 'trace',

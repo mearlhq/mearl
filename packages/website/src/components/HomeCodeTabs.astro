@@ -1,0 +1,89 @@
+---
+import { ArrowRight, Copy, Terminal } from '@lucide/astro';
+import { homeCopy } from '../lib/home-copy';
+import { siteCopy } from '../lib/site-copy';
+import { sitePath, type Locale } from '../lib/site';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const copy = homeCopy[locale];
+const common = siteCopy[locale];
+---
+
+<section class="chapter-band code-section" id="interfaces" aria-labelledby="code-title" data-reveal>
+  <div class="code-split-grid">
+    <div class="code-narrative">
+      <p class="mono-eyebrow">{copy.codeEyebrow}</p>
+      <h2 id="code-title">{copy.codeTitle}</h2>
+      <p class="chapter-sub">{copy.codeLead}</p>
+    </div>
+
+    <div class="code-stage" data-tab-group="code-tabs">
+      <div class="sliding-tablist code-sliding-bar" role="tablist" aria-label={copy.codeTitle} data-sliding-tabs>
+        <span class="sliding-pill" data-sliding-pill aria-hidden="true"></span>
+        {copy.codeTabs.map((tab, index) => {
+          const active = index === 0;
+          return (
+            <button
+              type="button"
+              role="tab"
+              id={`code-tab-${tab.id}`}
+              class:list={['sliding-tab-btn', { 'is-active': active }]}
+              aria-selected={active ? 'true' : 'false'}
+              aria-controls={`code-panel-${tab.id}`}
+              tabindex={active ? 0 : -1}
+              data-tab-trigger={tab.id}
+            >
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      {copy.codeTabs.map((tab, index) => {
+        const active = index === 0;
+        return (
+          <div
+            id={`code-panel-${tab.id}`}
+            role="tabpanel"
+            aria-labelledby={`code-tab-${tab.id}`}
+            class:list={['code-tab-view', { 'is-active': active }]}
+            data-tab-panel={tab.id}
+            hidden={!active}
+          >
+            <div class="code-meta-row">
+              <p>{tab.summary}</p>
+              <a class="editorial-link" href={sitePath(locale, tab.page)}>
+                {tab.docLabel}<ArrowRight size={14} aria-hidden="true" />
+              </a>
+            </div>
+            <div class="minimal-cmd-box is-editor">
+              <div class="minimal-cmd-bar">
+                <span><Terminal size={12} aria-hidden="true" />{tab.lang} · {tab.badge}</span>
+                <button
+                  type="button"
+                  class="ws-copy-btn"
+                  data-copy-target={`#home-code-raw-${tab.id}`}
+                  aria-label={common.copy}
+                >
+                  <Copy size={12} aria-hidden="true" />
+                  <span>{common.copy}</span>
+                </button>
+              </div>
+              {tab.lang === 'Prompt' ? (
+                <p class="code-prompt">{tab.rawCode}</p>
+              ) : (
+                <pre class="code-syntax"><code>{tab.lines.map(line => (
+                  <span class="code-line">{line.tokens.map(tok => (
+                    tok.kind ? <span class={`tok-${tok.kind}`}>{tok.text}</span> : tok.text
+                  ))}{'\n'}</span>
+                ))}</code></pre>
+              )}
+              <template id={`home-code-raw-${tab.id}`}>{tab.rawCode}</template>
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  </div>
+</section>

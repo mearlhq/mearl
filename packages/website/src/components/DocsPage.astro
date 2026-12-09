@@ -1,55 +1,158 @@
 ---
-import { ArrowRight, Braces, Cable, Globe, Network, ScanSearch, Smartphone } from '@lucide/astro';
+import { ArrowRight, ArrowUpRight, Copy } from '@lucide/astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { sitePath, type Locale, type Page } from '../lib/site';
+import HomeCapabilities from './HomeCapabilities.astro';
+import HomeCodeTabs from './HomeCodeTabs.astro';
+import HomeHeroSession from './HomeHeroSession.astro';
+import HomeSurfaces from './HomeSurfaces.astro';
+import { homeCopy } from '../lib/home-copy';
+import { setupCommand, sitePath, type Locale } from '../lib/site';
 import { siteCopy } from '../lib/site-copy';
 import '../styles/home.css';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
+const copy = homeCopy[locale];
 const t = siteCopy[locale];
-const capabilities: Array<{
-  key: keyof typeof t.capabilityGroups;
-  Icon: typeof Globe;
-  page: Page;
-  label: string;
-  anchor?: string;
-}> = [
-  { key: 'automate', Icon: Globe, page: 'browser-automation', label: t.automation },
-  { key: 'debug', Icon: ScanSearch, page: 'web-debugging', label: t.debugging },
-  { key: 'request', Icon: Network, page: 'authenticated-requests', label: t.authenticatedRequests },
-  { key: 'emulate', Icon: Smartphone, page: 'emulation', label: t.mobileGuide, anchor: '#device' },
-  { key: 'reuse', Icon: Braces, page: 'skill-plugins', label: t.reuseGuide, anchor: '#reuse-workflow' },
-  { key: 'connect', Icon: Cable, page: 'browsers', label: t.connections },
-];
 ---
-<BaseLayout title={`Mearl · ${t.headline}`} description={t.heroLead} {locale} page="home">
-  <div class="product-home docs-article">
-    <section class="product-hero" aria-labelledby="hero-title">
-      <p class="product-license">{t.openSource}</p>
-      <h1 id="hero-title">{t.headline}</h1>
-      <p class="product-lead">{t.heroLead}</p>
-      <div class="product-actions">
-        <a class="button button-primary" href={sitePath(locale, 'installation')}>{t.installTitle}<ArrowRight size={16} aria-hidden="true" /></a>
-        <a class="button button-secondary" href={sitePath(locale, 'introduction')}>{t.documentation}</a>
+
+<BaseLayout title={copy.metaTitle} description={copy.metaDescription} {locale} page="home">
+  <div class="product-home">
+    <section class="monumental-hero" aria-labelledby="hero-title">
+      <div class="hero-grid-bg" aria-hidden="true">
+        <div class="hero-grid-plane"></div>
+      </div>
+      <div class="hero-content">
+        <div class="hero-meta-pill">
+          <span>{copy.eyebrowLicense}</span>
+          <span class="hero-dot" aria-hidden="true"></span>
+          <span class="hero-scope">{copy.eyebrowScope}</span>
+        </div>
+
+        <h1 id="hero-title">
+          <span>{copy.heroTitleLine1}</span>
+          <span class="hero-line-accent">{copy.heroTitleLine2}</span>
+        </h1>
+
+        <p class="hero-lead-copy">{copy.heroLead}</p>
+
+        <div class="hero-action-bar">
+          <a class="button button-primary button-lg hero-btn-pill" href={sitePath(locale, 'installation')}>
+            {copy.ctaPrimary}
+            <ArrowRight size={16} aria-hidden="true" />
+          </a>
+
+          <div class="hero-cmd-pill">
+            <span class="cmd-dollar" aria-hidden="true">$</span>
+            <code id="hero-setup-cmd">{setupCommand}</code>
+            <button type="button" class="ws-copy-btn" data-copy-target="#hero-setup-cmd" aria-label={t.copy}>
+              <Copy size={12} aria-hidden="true" />
+              <span>{t.copy}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="hero-halo" aria-hidden="true"></div>
+        <HomeHeroSession {locale} />
       </div>
     </section>
 
-    <section class="product-section" id="capabilities" aria-labelledby="capabilities-title">
-      <h2 id="capabilities-title">{t.capabilityOverview}</h2>
-      <ul class="product-capabilities" role="list">
-        {capabilities.map(({ key, Icon, page, label, anchor = '' }) => {
-          const { title, text } = t.capabilityGroups[key];
-          return (
-            <li>
-              <div class="product-capability-icon"><Icon size={20} aria-hidden="true" /></div>
-              <h3>{title}</h3>
-              <p>{text}</p>
-              <a href={sitePath(locale, page) + anchor}>{label}<ArrowRight size={14} aria-hidden="true" /></a>
-            </li>
-          );
-        })}
+    <ul class="hero-facts" role="list">
+      {copy.heroFacts.map(fact => (
+        <li><strong>{fact.value}</strong><span>{fact.label}</span></li>
+      ))}
+    </ul>
+
+    <HomeCapabilities {locale} />
+
+    <HomeSurfaces {locale} />
+
+    <HomeCodeTabs {locale} />
+
+    <section class="chapter-band skills-index-section" id="skills-ecosystem" aria-labelledby="skills-title" data-reveal>
+      <div class="skills-index-head">
+        <div>
+          <p class="mono-eyebrow">{copy.skillsEyebrow}</p>
+          <h2 id="skills-title">{copy.skillsTitle}</h2>
+          <p class="chapter-sub">{copy.skillsLead}</p>
+        </div>
+        <div class="skills-head-links">
+          <a class="editorial-link" href={sitePath(locale, 'reference/skills')}>
+            {copy.skillsAllCta}<ArrowRight size={14} aria-hidden="true" />
+          </a>
+          <a class="editorial-link is-subtle" href={sitePath(locale, 'skill-plugins')}>
+            {copy.skillsBuildCta}<ArrowRight size={14} aria-hidden="true" />
+          </a>
+        </div>
+      </div>
+
+      <ul class="swiss-skills-list" role="list" data-spotlight-grid>
+        {copy.skillsList.map(skill => (
+          <li>
+            <a class="swiss-skill-row" href={sitePath(locale, 'reference/skills')}>
+              <div class="swiss-skill-name">
+                <strong>{skill.name}</strong>
+                <span>{skill.tag}</span>
+              </div>
+              <p>{skill.summary}</p>
+              <div class="swiss-skill-tail">
+                <code>{skill.id}</code>
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </div>
+            </a>
+          </li>
+        ))}
       </ul>
     </section>
+
+    <section class="chapter-band finale-horizon" id="get-started" aria-labelledby="finale-title" data-reveal>
+      <div class="finale-card">
+        <div class="finale-inner">
+          <p class="mono-eyebrow">{copy.finaleEyebrow}</p>
+          <h2 id="finale-title">{copy.finaleTitle}</h2>
+          <p class="finale-sub">{copy.finaleLead}</p>
+
+          <ol class="finale-milestones" role="list">
+            {copy.finaleSteps.map(step => (
+              <li>
+                <span>{step.num}</span>
+                <strong>{step.label}</strong>
+              </li>
+            ))}
+          </ol>
+
+          <div class="hero-cmd-pill finale-cmd">
+            <span class="cmd-dollar" aria-hidden="true">$</span>
+            <code id="finale-setup-cmd">{setupCommand}</code>
+            <button type="button" class="ws-copy-btn" data-copy-target="#finale-setup-cmd" aria-label={t.copy}>
+              <Copy size={12} aria-hidden="true" />
+              <span>{t.copy}</span>
+            </button>
+          </div>
+
+          <div class="finale-cta-row">
+            <a class="button button-primary button-lg hero-btn-pill" href={sitePath(locale, 'installation')}>
+              {copy.finalePrimaryCta}
+              <ArrowRight size={16} aria-hidden="true" />
+            </a>
+            <a class="button button-secondary button-lg hero-btn-pill" href={sitePath(locale, 'quick-start')}>
+              {copy.finaleSecondaryCta}
+            </a>
+            <a class="hero-quiet-link" href={sitePath(locale, 'extension')}>
+              {copy.finaleExtensionCta}<ArrowRight size={15} aria-hidden="true" />
+            </a>
+          </div>
+        </div>
+
+        <div class="finale-visual" data-lighthouse-scene aria-hidden="true">
+          {(['web', 'desktop', 'mobile'] as const).map(id => (
+            <span class="scene-label" data-island={id}>{copy.finaleIslands[id]}</span>
+          ))}
+        </div>
+      </div>
+    </section>
   </div>
+  <script>import '../scripts/home-motion';</script>
 </BaseLayout>

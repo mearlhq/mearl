@@ -1,0 +1,50 @@
+---
+import { Check, RotateCcw, Sparkles } from '@lucide/astro';
+import { homeCopy } from '../lib/home-copy';
+import type { Locale } from '../lib/site';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const session = homeCopy[locale].heroSession;
+---
+
+<figure class="hero-session" data-hero-session aria-label={`${session.title} · ${session.badge}`}>
+  <div class="session-chrome">
+    <span class="session-lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <span class="session-title">{session.title}</span>
+    <span class="session-badge">{session.badge}</span>
+    <button type="button" class="session-replay" data-session-replay aria-label={session.replay} title={session.replay}>
+      <RotateCcw size={13} aria-hidden="true" />
+    </button>
+  </div>
+
+  <ol class="session-phases" aria-hidden="true">
+    {session.phases.map((phase, index) => (
+      <li data-session-phase={phase.id}>
+        <span>{String(index + 1).padStart(2, '0')}</span>{phase.label}
+      </li>
+    ))}
+  </ol>
+
+  <div class="session-body">
+    <p class="session-prompt">{session.prompt}</p>
+    <ol class="session-steps">
+      {session.steps.map(step => (
+        <li
+          class:list={['session-step', step.tone && `is-${step.tone}`]}
+          data-session-step={step.phase}
+          data-step-ms={step.durationMs}
+          data-step-gap={step.gapMs ?? 130}
+        >
+          <span class="step-icon" aria-hidden="true"><Check size={11} /></span>
+          <code class="step-tool">{step.tool}</code>
+          <span class="step-detail">{step.detail}</span>
+        </li>
+      ))}
+    </ol>
+    <p class="session-reply" data-session-reply>
+      <Sparkles size={14} aria-hidden="true" />
+      <span>{session.reply}</span>
+    </p>
+  </div>
+</figure>
