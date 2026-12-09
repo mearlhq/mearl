@@ -1,4 +1,5 @@
 import type { CloudConnectorInfo, CloudConnectorListResult } from '@mearl/cloud-types';
+import { checkProviderPackageUpdate, listInstalledProviders } from '@mearl/provider/host';
 import { inspectNativeHostInstallation, type NativeHostDiagnostic } from './nativeHost.js';
 import { findBrowserMatches, isShortBrowserId } from './browserRoutes.js';
 import type {
@@ -103,6 +104,8 @@ export interface UnifiedCheckUpdate {
   component: string;
   installed: string;
   latest?: string;
+  providerId?: string;
+  packageName?: string;
   status: 'current' | 'available' | 'unavailable';
 }
 
@@ -129,6 +132,8 @@ export interface UnifiedCheckDependencies {
   writeJson?: (json: string) => void;
   writeLine?: (line: string) => void;
   fetchLatestVersion?: (component: string) => Promise<string>;
+  listProviders?: typeof listInstalledProviders;
+  checkProviderUpdate?: typeof checkProviderPackageUpdate;
   inspectNativeHostInstallation?: () => NativeHostDiagnostic[];
 }
 
@@ -290,6 +295,16 @@ export async function runUnifiedCheck(
         (Object.keys(UPDATE_SOURCES) as UpdateComponent[]).map(component =>
           (dependencies.fetchLatestVersion ?? fetchLatestVersion)(component),
         ),
+      )
+    : null;
+  const providerUpdates = options.checkUpdates
+    ? Promise.all(
+        (dependencies.listProviders ?? listInstalledProviders)().map(async provider => ({
+          component: 'provider',
+          providerId: provider.providerId,
+          packageName: provider.packageName,
+          ...(await (dependencies.checkProviderUpdate ?? checkProviderPackageUpdate)(provider)),
+        })),
       )
     : null;
 
@@ -609,6 +624,29 @@ export async function runUnifiedCheck(
           ...unavailable.map(update => `${update.component}: latest version unavailable`),
         ],
       });
+    }
+
+    if (providerUpdates) {
+      const providers = await providerUpdates;
+      if (providers.length) {
+        updates?.push(...providers);
+        const details = providers.map(update => {
+          const label = `${update.providerId} (${update.packageName}) ${update.installed}`;
+          if (update.status === 'available') return `${label} → ${update.latest}`;
+          if (update.status === 'unavailable')
+            return update.latest
+              ? `${label}: release ${update.latest} is incompatible`
+              : `${label}: latest version unavailable`;
+          return `${label}: current`;
+        });
+        if (providers.some(update => update.status === 'available'))
+          details.push('Update standalone Providers: npx @mearl/setup update');
+        environment.push({
+          status: providers.every(update => update.status === 'current') ? 'ok' : 'warning',
+          label: 'Local Provider package updates',
+          details,
+        });
+      }
     }
 
     const hasError =

@@ -286,10 +286,10 @@ Mearl aggregates local and configured cloud-server browsers by default, routing 
 
 `browser_list --help` and `browser_manage --help` show scenario-specific host options. For connection/transport troubleshooting, use
 `mearl check --help`. `mearl check` checks connection/browser status. `mearl check --updates` also concurrently queries
-latest client, native-host, cloud-connector, and extension releases. Release queries wait about 1.5 seconds at most;
-unreachable sources report unconfirmed updates without affecting browser checks. `--json` returns machine-readable results,
-including updates when combined with `--updates`. Available updates show appropriate commands: client/native-host use
-`npx @mearl/setup update`; setup-managed extensions use `npx @mearl/setup extension`.
+latest releases for the client, native-host, cloud-connector, extension, and locally registered Providers.
+Unreachable sources report unconfirmed updates without affecting browser checks. `--json` returns machine-readable results,
+including updates when combined with `--updates`. Use `npx @mearl/setup update` for the client, native host, and
+standalone npm Providers. Setup-managed extensions use `npx @mearl/setup extension`.
 
 By default, globally installed `mearl` launches an independent background updater after the first use each day to query releases and compare
 installed client, native-host, cloud-server, and MCP server versions. When needed, it invokes

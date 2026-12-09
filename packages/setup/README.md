@@ -129,6 +129,10 @@ npx @mearl/setup provider uninstall example-device
 经过校验的包名、安装目录和包内入口；不接受包自行注入启动命令、参数、工作目录或环境变量。
 卸载仅在包管理器成功移除包后清除登记，以便失败时可以重试。
 
+手动运行 `npx @mearl/setup update` 时，setup 也会检查已全局安装且独立登记的 Provider，
+只安装更高的发布版本。预设声明的 Provider 遵循预设的版本要求，开发链接跳过批量更新。
+更新会停止相应 Provider 进程，已连接的调试会话可能需要重新接入。
+
 ## 行为
 
 - Mearl 自有 npm 包优先使用用户配置的 `@mearl:registry`，缺省使用 `https://registry.npmjs.org/`。第三方包沿用包管理器的源配置。`MEARL_SETUP_REGISTRY` 可显式指定本次安装使用的源。

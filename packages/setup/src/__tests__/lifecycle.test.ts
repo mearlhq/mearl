@@ -61,6 +61,7 @@ function dependencies(
     | 'detectProfiles'
     | 'existsSync'
     | 'installManagedPlugins'
+    | 'listProviders'
     | 'preparePreset'
     | 'prepareBrowserPreset'
     | 'resolveInvokingManager'
@@ -87,6 +88,7 @@ function dependencies(
     detectProfiles: vi.fn(() => detected),
     existsSync: vi.fn(() => true),
     installManagedPlugins: vi.fn(async () => 'skipped' as const),
+    listProviders: vi.fn(() => []),
     preparePreset: vi.fn(async () => undefined),
     prepareBrowserPreset: vi.fn(async () => undefined),
     resolveInvokingManager: vi.fn(() => ({
@@ -105,6 +107,30 @@ function dependencies(
 }
 
 describe('runMearlLifecycle', () => {
+  it('updates Provider packages during a regular manual update', async () => {
+    const deps = dependencies(new Map([['mcp', detectedPackage('mcp')]]));
+    const updateProviders = vi.fn(async () => true);
+    await expect(
+      runMearlLifecycle({ operation: 'update' }, { ...deps, updateProviders }),
+    ).resolves.toBe(true);
+    expect(updateProviders).toHaveBeenCalledOnce();
+    expect(vi.mocked(deps.runCommand).mock.invocationCallOrder[0]).toBeLessThan(
+      updateProviders.mock.invocationCallOrder[0]!,
+    );
+  });
+
+  it.each([
+    { mode: 'background', options: { env: { MEARL_AUTO_UPDATE_PROFILES: 'mcp' } } },
+    { mode: 'profile-scoped', options: { profiles: ['mcp' as const] } },
+  ])('limits $mode updates to runtime packages', async ({ options }) => {
+    const deps = dependencies(new Map([['mcp', detectedPackage('mcp')]]));
+    const updateProviders = vi.fn(async () => true);
+    await expect(
+      runMearlLifecycle({ operation: 'update', ...options }, { ...deps, updateProviders }),
+    ).resolves.toBe(true);
+    expect(updateProviders).not.toHaveBeenCalled();
+  });
+
   it.each<{
     manager: GlobalPackageManager;
     args: string[];

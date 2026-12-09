@@ -53,7 +53,7 @@ import { claimPresetInstallation } from './presetInstallationLease.js';
 import { isMearlReleaseLine, isMearlReleaseVersion, mearlPackageSelector } from './version.js';
 import { installManagedPlugins, uninstallManagedPlugins } from './managedPlugins.js';
 import { uninstallPlugin } from './plugin.js';
-import { uninstallProviderPackage } from './provider.js';
+import { uninstallProviderPackage, updateInstalledProviderPackages } from './provider.js';
 import { packageRegistryEnvironment } from './npmRegistry.js';
 import { cleanupUninstalledRuntime } from './runtimeCleanup.js';
 import { prepareSetupPreset } from './setupPreset.js';
@@ -145,6 +145,7 @@ export interface MearlLifecycleDependencies {
   uninstallManagedPlugins?: typeof uninstallManagedPlugins;
   uninstallPlugin?: typeof uninstallPlugin;
   uninstallProvider?: typeof uninstallProviderPackage;
+  updateProviders?: typeof updateInstalledProviderPackages;
   writeLine?: (line: string) => void;
 }
 
@@ -961,7 +962,31 @@ async function executeLifecycle(
     }
   }
 
-  if (packagesOk && skillOk && fullOk) {
+  let providersOk = true;
+  if (
+    packagesOk &&
+    options.operation === 'update' &&
+    !requestedProfiles &&
+    !explicitTarget &&
+    env.MEARL_AUTO_UPDATE_SEARCH_PATH === undefined &&
+    env.MEARL_AUTO_UPDATE_PROFILES === undefined &&
+    env.MEARL_AUTO_UPDATE_CLIENT_ROOT === undefined
+  ) {
+    try {
+      providersOk = await (dependencies.updateProviders ?? updateInstalledProviderPackages)({
+        env: options.env ?? process.env,
+        registry: options.registry,
+        listProviders: dependencies.listProviders,
+        runCommand: runner,
+        writeLine,
+      });
+    } catch (error) {
+      writeLine(`Provider updates: ${error instanceof Error ? error.message : String(error)}`);
+      providersOk = false;
+    }
+  }
+
+  if (packagesOk && skillOk && fullOk && providersOk) {
     if (removeData) {
       try {
         await (dependencies.cleanupRuntime ?? cleanupUninstalledRuntime)();

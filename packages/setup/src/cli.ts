@@ -365,7 +365,7 @@ Usage:
 
 Environment commands:
   install [options]               Install an environment (default command; target: local)
-  update [options]                Update detected or selected environments
+  update [options]                Update environments and standalone Providers
   uninstall [options]             Uninstall detected or selected environments
 
 Integration commands:

@@ -129,6 +129,10 @@ updates and removal reuse the Provider's original manager. Records contain only
 validated package names, installation directories, and package-local entries. Packages cannot inject launch commands, arguments, working directories, or environment variables.
 Registration clears only after successful package removal, allowing retries.
 
+A manual `npx @mearl/setup update` also checks globally installed standalone Providers and installs newer releases.
+Providers declared in a preset follow its version requirements. The bulk update skips development links.
+Updating a Provider stops its process and may require reconnecting to an active debugging session.
+
 ## Behavior
 
 - `install` is optional: `npx @mearl/setup` equals `npx @mearl/setup install`.

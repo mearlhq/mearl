@@ -1,11 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { spawn } from 'node:child_process';
-import { isAlive } from '@mearl/daemon-core';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { isAlive, type CommandRunner } from '@mearl/daemon-core';
+import { MEARL_PROVIDER_PROTOCOL_VERSION } from '@mearl/provider';
 import * as providerHost from '@mearl/provider/host';
 import {
   installProviderPackage,
   parseProviderPackageSpec,
   uninstallProviderPackage,
+  updateInstalledProviderPackages,
   updateProviderPackage,
 } from '../provider.js';
 import { OFFICIAL_NPM_REGISTRY } from '../npmRegistry.js';
@@ -24,11 +29,17 @@ const manifest = {
 describe('Provider package setup', () => {
   it('stops an installed package before replacing its files and keeps failures before the package command', async () => {
     const runCommand = vi.fn().mockResolvedValue({ code: 0, stdout: '', stderr: '' });
-    const stopProvider = vi.fn(async () => { throw new Error('provider is busy'); });
-    await expect(installProviderPackage(manifest.packageName, {
-      listProviders: () => [manifest], stopProvider, runCommand,
-      resolveInvokingManager: () => ({ manager: 'npm', command: '/tools/npm' }),
-    })).rejects.toThrow('provider is busy');
+    const stopProvider = vi.fn(async () => {
+      throw new Error('provider is busy');
+    });
+    await expect(
+      installProviderPackage(manifest.packageName, {
+        listProviders: () => [manifest],
+        stopProvider,
+        runCommand,
+        resolveInvokingManager: () => ({ manager: 'npm', command: '/tools/npm' }),
+      }),
+    ).rejects.toThrow('provider is busy');
     expect(stopProvider).toHaveBeenCalledExactlyOnceWith(manifest.providerId);
     expect(runCommand).not.toHaveBeenCalled();
   });
@@ -120,6 +131,239 @@ describe('Provider package setup', () => {
       }),
     );
     expect(registerPackage).toHaveBeenCalledExactlyOnceWith(manifest.packageRoot);
+  });
+
+  it('reuses each published registry and installs only newer global Provider versions', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-provider-update-'));
+    try {
+      const providers = [
+        'device',
+        'current',
+        'offline',
+        'workspace',
+        'incompatible',
+        'interrupted',
+      ].map(id => {
+        const packageName = `@example/provider-${id}`;
+        const packageRoot = join(
+          id === 'workspace' ? join(directory, 'development') : directory,
+          'lib',
+          'node_modules',
+          packageName,
+        );
+        const protocolVersion =
+          id === 'device' ? MEARL_PROVIDER_PROTOCOL_VERSION - 1 : MEARL_PROVIDER_PROTOCOL_VERSION;
+        mkdirSync(packageRoot, { recursive: true });
+        writeFileSync(join(packageRoot, 'runtime.js'), '');
+        writeFileSync(
+          join(packageRoot, 'package.json'),
+          JSON.stringify({
+            name: packageName,
+            version: id === 'interrupted' ? '0.3.0' : manifest.version,
+            publishConfig: { registry: 'https://packages.example.com/' },
+            mearl: {
+              provider: {
+                providerId: id,
+                protocolVersion,
+                entry: 'runtime.js',
+              },
+            },
+          }),
+        );
+        const registeredRoot = join(directory, 'lib', 'node_modules', packageName);
+        if (registeredRoot !== packageRoot) {
+          mkdirSync(dirname(registeredRoot), { recursive: true });
+          symlinkSync(packageRoot, registeredRoot, 'junction');
+        }
+        return {
+          ...manifest,
+          providerId: id,
+          protocolVersion,
+          browserType: {
+            name: 'Example Device',
+            inputSchema: { type: 'object' as const, properties: {} },
+          },
+          packageName,
+          packageRoot: registeredRoot,
+          entryPath: join(registeredRoot, 'runtime.js'),
+        };
+      });
+      const resolvePackageManager = () => ({ manager: 'npm' as const, command: '/tools/npm' });
+      const runCommand = vi.fn<CommandRunner>(async (_command, args, options) => {
+        expect(options?.env?.npm_config_prefix).toBe(realpathSync(directory));
+        if (args[0] === 'config') return { code: 0, stdout: OFFICIAL_NPM_REGISTRY, stderr: '' };
+        expect(options?.env?.npm_config_registry).toBe('https://packages.example.com/');
+        if (args[0] === 'view') {
+          if (args[1]?.includes('offline')) return { code: 1, stdout: '', stderr: 'offline' };
+          const latest = args[1]?.includes('current') ? '0.1.5' : '0.3.0';
+          const provider = providers.find(item => args[1] === `${item.packageName}@latest`)!;
+          return {
+            code: 0,
+            stdout: JSON.stringify({
+              version: latest,
+              'mearl.provider.providerId': provider.providerId,
+              'mearl.provider.protocolVersion':
+                provider.providerId === 'incompatible'
+                  ? MEARL_PROVIDER_PROTOCOL_VERSION + 1
+                  : MEARL_PROVIDER_PROTOCOL_VERSION,
+            }),
+            stderr: '',
+          };
+        }
+        expect(args).toEqual(['install', '-g', '@example/provider-device@0.3.0']);
+        return { code: 0, stdout: '', stderr: '' };
+      });
+      const install = providers[0]!;
+      const mirrorLookup = vi.fn<CommandRunner>().mockResolvedValue({
+        code: 0,
+        stdout: JSON.stringify({
+          version: '0.2.1',
+          'mearl.provider.providerId': install.providerId,
+          'mearl.provider.protocolVersion': MEARL_PROVIDER_PROTOCOL_VERSION,
+        }),
+        stderr: '',
+      });
+      await expect(
+        providerHost.checkProviderPackageUpdate(install, {
+          env: { NPM_CONFIG_REGISTRY: 'https://mirror.example.com/' },
+          installation: { manager: 'npm', command: '/tools/npm' },
+          runCommand: mirrorLookup,
+        }),
+      ).resolves.toEqual({ installed: '0.2.0', latest: '0.2.1', status: 'available' });
+      expect(mirrorLookup).toHaveBeenCalledWith(
+        '/tools/npm',
+        expect.any(Array),
+        expect.objectContaining({
+          env: expect.objectContaining({ npm_config_registry: 'https://mirror.example.com/' }),
+        }),
+      );
+      const metadata = {
+        version: '0.2.1',
+        mearl: {
+          provider: {
+            providerId: install.providerId,
+            protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+          },
+        },
+      };
+      for (const [manager, command] of [
+        ['pnpm', ['view']],
+        ['yarn', ['info']],
+        ['bun', ['pm', 'view']],
+      ] as const) {
+        const globalConfig = join(directory, 'pnpm-global-rc');
+        const scopedRegistry = 'https://pnpm-scope.example.com/';
+        const lookup = vi.fn<CommandRunner>(async (_command, args) => ({
+          code: 0,
+          stdout:
+            args[0] === 'config'
+              ? ((
+                  {
+                    globalconfig: globalConfig,
+                    registry: 'https://pnpm.example.com/',
+                    '@example:registry': scopedRegistry,
+                  } as Record<string, string>
+                )[args[2]!] ?? '')
+              : JSON.stringify(manager === 'yarn' ? { type: 'inspect', data: metadata } : metadata),
+          stderr: '',
+        }));
+        await expect(
+          providerHost.checkProviderPackageUpdate(install, {
+            env: manager === 'pnpm' ? {} : { NPM_CONFIG_REGISTRY: 'https://mirror.example.com/' },
+            installation: { manager, command: `/tools/${manager}` },
+            runCommand: lookup,
+          }),
+        ).resolves.toEqual({ installed: '0.2.0', latest: '0.2.1', status: 'available' });
+        const query = lookup.mock.calls.at(-1)!;
+        expect(query[0]).toBe(`/tools/${manager}`);
+        expect(query[1].slice(0, command.length)).toEqual(command);
+        if (manager === 'yarn') expect(query[1]).toEqual(['info', install.packageName, '--json']);
+        if (manager === 'pnpm') {
+          expect(query[2]?.env).toMatchObject({
+            npm_config_globalconfig: globalConfig,
+            npm_config_registry: 'https://pnpm.example.com/',
+            'npm_config_@example:registry': scopedRegistry,
+          });
+        }
+      }
+      const stopProvider = vi.fn();
+      const registerPackage = vi.fn((packageRoot: string) => ({
+        ...providers.find(provider => provider.packageRoot === packageRoot)!,
+        version: '0.3.0',
+        protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+      }));
+      const writeLine = vi.fn();
+      await expect(
+        updateInstalledProviderPackages({
+          env: { PATH: process.env.PATH, MEARL_CAPABILITY_DIR: join(directory, 'preset') },
+          listProviders: () => providers,
+          resolvePackageManager,
+          resolvePackageRoot: async (_installation, packageName) =>
+            providers.find(provider => provider.packageName === packageName)!.packageRoot,
+          runCommand,
+          stopProvider,
+          registerPackage,
+          writeLine,
+        }),
+      ).resolves.toBe(true);
+      expect(stopProvider).toHaveBeenCalledExactlyOnceWith('device');
+      expect(registerPackage).toHaveBeenCalledTimes(2);
+      expect(registerPackage).toHaveBeenCalledWith(install.packageRoot);
+      expect(registerPackage).toHaveBeenCalledWith(providers.at(-1)!.packageRoot);
+      expect(runCommand.mock.calls.filter(([, args]) => args[0] === 'install')).toHaveLength(1);
+      expect(writeLine).toHaveBeenCalledWith('Provider device: 0.2.0 → 0.3.0.');
+      expect(writeLine).toHaveBeenCalledWith(
+        'Provider interrupted: refreshed registration for 0.3.0.',
+      );
+      expect(writeLine).toHaveBeenCalledWith(
+        'Provider offline: latest version unavailable; skipped.',
+      );
+      expect(writeLine).toHaveBeenCalledWith(
+        'Provider workspace: no matching global package installation; skipped.',
+      );
+      expect(writeLine).toHaveBeenCalledWith(
+        'Provider incompatible: release 0.3.0 does not declare the matching Provider ID and protocol; skipped.',
+      );
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it('serializes package writes while a standalone Provider update is stopping', async () => {
+    const runCommand = vi
+      .fn<CommandRunner>()
+      .mockResolvedValue({ code: 0, stdout: '', stderr: '' });
+    let entered!: () => void;
+    let resume!: () => void;
+    const stopping = new Promise<void>(resolve => {
+      entered = resolve;
+    });
+    const paused = new Promise<void>(resolve => {
+      resume = resolve;
+    });
+    const update = updateProviderPackage(manifest.providerId, {
+      listProviders: () => [manifest],
+      resolvePackageManager: () => ({ manager: 'npm', command: '/tools/npm' }),
+      stopProvider: async () => {
+        entered();
+        await paused;
+      },
+      runCommand,
+      registerPackage: () => manifest,
+    });
+    try {
+      await Promise.race([stopping, update]);
+      await expect(
+        uninstallProviderPackage(manifest.providerId, {
+          listProviders: () => [manifest],
+          runCommand,
+        }),
+      ).rejects.toThrow('PRESET_INSTALL_BUSY');
+      expect(runCommand).not.toHaveBeenCalled();
+    } finally {
+      resume();
+      await update;
+    }
   });
 
   it('removes registration only after the package manager succeeds', async () => {

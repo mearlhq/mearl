@@ -286,10 +286,10 @@ Mearl 默认聚合当前机器和已配置 cloud-server 下的浏览器，并通
 
 `browser_list --help` 和 `browser_manage --help` 会按场景展示宿主选择参数；连接或传输排障运行
 `mearl check --help`。`mearl check` 检查连接与浏览器状态；`mearl check --updates` 还会并发查询
-client、native-host、cloud-connector 和扩展的最新发布版本。发布版本查询最长等待约 1.5 秒，
-无法访问发布源时会提示无法确认更新，不影响浏览器可用性检查。`--json` 输出机器可读的检查结果，
-与 `--updates` 同用时包含更新状态。发现更新时会提示适用的命令：client/native-host 使用
-`npx @mearl/setup update`，setup 管理的扩展使用 `npx @mearl/setup extension`。
+client、native-host、cloud-connector、扩展和本机已登记 Provider 的最新发布版本。
+无法访问发布源时会提示无法确认更新，浏览器可用性检查照常运行。`--json` 输出机器可读的检查结果，
+与 `--updates` 同用时包含更新状态。client、native-host 和独立安装的 npm Provider 使用
+`npx @mearl/setup update` 更新。setup 管理的扩展使用 `npx @mearl/setup extension`。
 
 全局安装的 `mearl` CLI 默认在每天首次使用后启动独立后台进程，查询最新发布版本，并比较
 client、native-host、cloud-server 和 MCP server 的已安装版本。发现更新时调用

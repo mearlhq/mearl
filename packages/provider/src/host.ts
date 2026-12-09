@@ -11,6 +11,14 @@ export {
 } from './registry.js';
 export type { InstalledProviderManifest, ProviderPackageMetadata } from './types.js';
 export {
+  checkProviderPackageUpdate,
+  installedProviderPackageVersion,
+  providerNpmPrefix,
+  providerPackageCommandDirectory,
+  providerPackageRegistryEnvironment,
+  type ProviderPackageUpdate,
+} from './package-updates.js';
+export {
   ensureProviderControlHost,
   assertProviderControlSessionMode,
   readProviderControlHost,

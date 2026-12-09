@@ -10,6 +10,7 @@ function createDependencies(
   const dependencies: UnifiedCheckDependencies = {
     createClient: vi.fn(() => client),
     inspectNativeHostInstallation: vi.fn(() => []),
+    listProviders: vi.fn(() => []),
     writeLine,
   };
   return { client, dependencies, writeLine };
@@ -241,6 +242,82 @@ describe('runUnifiedCheck', () => {
       'Update cloud-connector with its package manager on the connector machine.',
     );
     expect(details).not.toContain('Update on the affected machine: npx @mearl/setup update');
+  });
+
+  it('reports local registered Provider versions in JSON and readable diagnostics', async () => {
+    const { dependencies, client } = createDependencies(async () => ({ browsers: [] }));
+    const listProviders = vi.fn(
+      () =>
+        ['device', 'browser', 'offline'].map(providerId => ({
+          providerId,
+          packageName: `@example/provider-${providerId}`,
+          version: '1.1.0',
+        })) as ReturnType<NonNullable<UnifiedCheckDependencies['listProviders']>>,
+    );
+    const checkProviderUpdate = vi.fn<NonNullable<UnifiedCheckDependencies['checkProviderUpdate']>>(
+      async provider => {
+        if (provider.providerId === 'device')
+          return { installed: provider.version, latest: '1.2.0', status: 'available' };
+        if (provider.providerId === 'browser')
+          return { installed: provider.version, latest: '1.1.0', status: 'current' };
+        return { installed: provider.version, status: 'unavailable' };
+      },
+    );
+    const configured = {
+      ...dependencies,
+      fetchLatestVersion: async () => '3.5.0',
+      listProviders,
+      checkProviderUpdate,
+      writeJson: () => {},
+    };
+    const result = await runUnifiedCheck(
+      { clientVersion: '3.5.0', checkUpdates: true, local: true, json: true },
+      configured,
+    );
+    expect(result.updates?.filter(update => update.component === 'provider')).toEqual([
+      {
+        component: 'provider',
+        packageName: '@example/provider-device',
+        providerId: 'device',
+        installed: '1.1.0',
+        latest: '1.2.0',
+        status: 'available',
+      },
+      {
+        component: 'provider',
+        packageName: '@example/provider-browser',
+        providerId: 'browser',
+        installed: '1.1.0',
+        latest: '1.1.0',
+        status: 'current',
+      },
+      {
+        component: 'provider',
+        packageName: '@example/provider-offline',
+        providerId: 'offline',
+        installed: '1.1.0',
+        status: 'unavailable',
+      },
+    ]);
+    expect(result.environment).toContainEqual({
+      status: 'warning',
+      label: 'Local Provider package updates',
+      details: [
+        'device (@example/provider-device) 1.1.0 → 1.2.0',
+        'browser (@example/provider-browser) 1.1.0: current',
+        'offline (@example/provider-offline) 1.1.0: latest version unavailable',
+        'Update standalone Providers: npx @mearl/setup update',
+      ],
+    });
+    expect(client.invoke.mock.calls.map(([action]) => action)).toEqual(['browser_list']);
+
+    listProviders.mockClear();
+    const regularCheck = await runUnifiedCheck(
+      { clientVersion: '3.5.0', local: true, json: true },
+      configured,
+    );
+    expect(regularCheck.updates).toBeUndefined();
+    expect(listProviders).not.toHaveBeenCalled();
   });
 
   it('shows capabilities only when checking a selected Provider browser', async () => {

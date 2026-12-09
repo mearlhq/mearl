@@ -1,8 +1,13 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
+  checkProviderPackageUpdate,
+  installedProviderPackageVersion,
   listInstalledProviders,
   validateInstalledProviderManifest,
+  providerPackageRegistryEnvironment,
+  providerNpmPrefix,
+  providerPackageCommandDirectory,
   registerProviderPackage,
   stopProvider,
   readLiveProvider,
@@ -19,11 +24,15 @@ import {
 import { packageRegistryEnvironment } from './npmRegistry.js';
 import {
   isProcessOwnerAlive,
+  keyedConfigFile,
   processIdentity,
   prependCommandPath,
   runCommand,
+  withOwnedCommands,
   type CommandRunner,
 } from '@mearl/daemon-core';
+import { PresetInstallationStore } from './presetStore.js';
+import { claimPresetInstallation } from './presetInstallationLease.js';
 
 interface ProviderPackageSpec {
   packageName: string;
@@ -43,6 +52,7 @@ export interface ProviderSetupDependencies {
     packageName: string,
     runner: CommandRunner,
     env: NodeJS.ProcessEnv,
+    cwd?: string,
   ) => Promise<string>;
   runCommand?: CommandRunner;
   stopProvider?: (providerId: string) => void | boolean | Promise<void | boolean>;
@@ -129,6 +139,7 @@ async function resolveGlobalProviderPackageRoot(
   packageName: string,
   runner: CommandRunner,
   env: NodeJS.ProcessEnv,
+  cwd?: string,
 ): Promise<string> {
   let args: string[];
   let toNodeModules: (value: string) => string;
@@ -151,6 +162,7 @@ async function resolveGlobalProviderPackageRoot(
   }
   const result = await runner(installation.command, args, {
     capture: true,
+    cwd,
     env: prependCommandPath(installation.command, env),
   });
   const root = outputPath(result.stdout);
@@ -173,6 +185,18 @@ function findRegisteredProvider(
   return matches[0]!;
 }
 
+function readLockedProvider(
+  selected: InstalledProviderManifest,
+  listProviders: typeof listInstalledProviders,
+): InstalledProviderManifest {
+  const current = listProviders().find(
+    provider =>
+      provider.providerId === selected.providerId && provider.packageName === selected.packageName,
+  );
+  if (!current) throw new Error(`Provider registration changed: ${selected.providerId}`);
+  return current;
+}
+
 async function runPackageCommand(
   installation: PackageManagerInstallation,
   operation: 'install' | 'update' | 'uninstall',
@@ -180,17 +204,26 @@ async function runPackageCommand(
   target: string,
   runner: CommandRunner,
   env: NodeJS.ProcessEnv,
-  registry?: string,
+  cwd?: string,
 ): Promise<void> {
   const command = buildGlobalPackageCommand(installation, operation, [packageName], target);
-  const commandEnv =
-    operation === 'uninstall' ? env : packageRegistryEnvironment(packageName, env, registry);
   const result = await runner(command.command, command.args, {
-    env: prependCommandPath(command.command, commandEnv),
+    cwd,
+    env: prependCommandPath(command.command, env),
     tee: true,
   });
   if (result.code !== 0) {
     throw new Error(`${packageName} ${operation} failed (exit ${result.code})`);
+  }
+}
+
+async function withProviderPackageWrite<T>(packageName: string, write: () => Promise<T>) {
+  const path = keyedConfigFile('providers/package-writes', packageName);
+  const lease = claimPresetInstallation(path);
+  try {
+    return await withOwnedCommands(lease.lifecycle, write);
+  } finally {
+    lease.release();
   }
 }
 
@@ -199,6 +232,16 @@ export async function installProviderPackage(
   dependencies: ProviderSetupDependencies = {},
 ): Promise<ProviderSetupResult> {
   const { packageName, target } = parseProviderPackageSpec(packageSpec);
+  return withProviderPackageWrite(packageName, () =>
+    installProviderPackageLocked(packageName, target, dependencies),
+  );
+}
+
+async function installProviderPackageLocked(
+  packageName: string,
+  target: string,
+  dependencies: ProviderSetupDependencies,
+): Promise<ProviderSetupResult> {
   const env = dependencies.env ?? process.env;
   const runner = dependencies.runCommand ?? runCommand;
   const installation = providerManager(env, dependencies);
@@ -213,8 +256,7 @@ export async function installProviderPackage(
     packageName,
     target,
     runner,
-    env,
-    dependencies.registry,
+    packageRegistryEnvironment(packageName, env, dependencies.registry),
   );
   const packageRoot = await (dependencies.resolvePackageRoot ?? resolveGlobalProviderPackageRoot)(
     installation,
@@ -236,27 +278,200 @@ export async function updateProviderPackage(
   dependencies: ProviderSetupDependencies = {},
 ): Promise<ProviderSetupResult> {
   const listProviders = dependencies.listProviders ?? listInstalledProviders;
-  const current = findRegisteredProvider(selector, listProviders);
-  const env = dependencies.env ?? process.env;
+  const selected = findRegisteredProvider(selector, listProviders);
+  return withProviderPackageWrite(selected.packageName, async () => {
+    const current = readLockedProvider(selected, listProviders);
+    const env = dependencies.env ?? process.env;
+    const detectedManager =
+      (dependencies.resolvePackageManager ?? resolvePackageManagerInstallation)(
+        current.packageRoot,
+        current.packageName,
+        { env },
+      ) ?? undefined;
+    const installation = providerManager(env, dependencies, detectedManager);
+    return updateRegisteredProvider(current, installation, 'latest', dependencies);
+  });
+}
+
+async function updateRegisteredProvider(
+  current: InstalledProviderManifest,
+  installation: PackageManagerInstallation,
+  target: string,
+  dependencies: ProviderSetupDependencies,
+  assertCurrent?: () => void,
+): Promise<ProviderSetupResult> {
+  const originalEnv = dependencies.env ?? process.env;
+  const prefix =
+    installation.manager === 'npm' ? providerNpmPrefix(current, originalEnv) : undefined;
+  const env = prefix
+    ? { ...originalEnv, npm_config_prefix: prefix, NPM_CONFIG_PREFIX: prefix }
+    : originalEnv;
   const runner = dependencies.runCommand ?? runCommand;
-  const detectedManager =
-    (dependencies.resolvePackageManager ?? resolvePackageManagerInstallation)(
-      current.packageRoot,
-      current.packageName,
-    ) ?? undefined;
-  const installation = providerManager(env, dependencies, detectedManager);
+  const registryEnv = await providerPackageRegistryEnvironment(
+    current,
+    env,
+    dependencies.registry,
+    installation,
+    runner,
+  );
   await (dependencies.stopProvider ?? stopProviderBeforePackageChange)(current.providerId);
+  assertCurrent?.();
   await runPackageCommand(
     installation,
     'update',
     current.packageName,
-    'latest',
+    target,
     runner,
-    env,
-    dependencies.registry,
+    registryEnv,
+    providerPackageCommandDirectory(current, installation),
   );
   const manifest = (dependencies.registerPackage ?? registerProviderPackage)(current.packageRoot);
   return { manifest, manager: installation.manager };
+}
+
+/** Preset components retain their own version policy. Bulk setup updates standalone global packages. */
+export async function updateInstalledProviderPackages(
+  dependencies: ProviderSetupDependencies & { writeLine: (line: string) => void },
+): Promise<boolean> {
+  const { writeLine } = dependencies;
+  const env = dependencies.env ?? process.env;
+  const runner = dependencies.runCommand ?? runCommand;
+  const listProviders = dependencies.listProviders ?? listInstalledProviders;
+  const providers = listProviders();
+  if (!providers.length) return true;
+
+  const { preset } = await new PresetInstallationStore({
+    directory: env.MEARL_CAPABILITY_DIR,
+  }).current({ verifyResources: false });
+  const presetIds = new Set<string>();
+  const presetPackageNames = new Set<string>();
+  for (const [id, entry] of Object.entries(preset?.providers ?? {})) {
+    if (entry.enabled === false) continue;
+    presetIds.add(id);
+    try {
+      if (entry.source)
+        presetPackageNames.add(
+          parseProviderPackageSpec(entry.source.replace(/^npm:/, '')).packageName,
+        );
+    } catch {
+      // Invalid package sources remain under the preset's own validation by Provider ID.
+    }
+  }
+  const candidates = providers.filter(
+    provider =>
+      !presetIds.has(provider.providerId) && !presetPackageNames.has(provider.packageName),
+  );
+  const results = await Promise.all(
+    candidates.map(async provider => {
+      if (!installedProviderPackageVersion(provider)) return { provider };
+      let realRoot: string;
+      let linked: boolean;
+      try {
+        linked = lstatSync(provider.packageRoot).isSymbolicLink();
+        realRoot = realpathSync(provider.packageRoot);
+      } catch {
+        return { provider };
+      }
+      const installation = (
+        dependencies.resolvePackageManager ?? resolvePackageManagerInstallation
+      )(realRoot, provider.packageName, { env });
+      if (
+        !installation ||
+        installation.manager === 'volta' ||
+        (installation.manager === 'npm' && linked)
+      )
+        return { provider, realRoot };
+      const update = await checkProviderPackageUpdate(provider, {
+        env,
+        registry: dependencies.registry,
+        runCommand: runner,
+        installation,
+      });
+      return { provider, realRoot, installation, update };
+    }),
+  );
+
+  let ok = true;
+  for (const { provider, realRoot, installation, update } of results) {
+    const label = `Provider ${provider.providerId}`;
+    if (!realRoot) {
+      writeLine(`${label}: installed package metadata unavailable; skipped.`);
+      continue;
+    }
+    if (!installation || !update) {
+      writeLine(`${label}: no matching global package installation; skipped.`);
+      continue;
+    }
+    const target = update.status === 'available' ? update.latest : undefined;
+    const unavailable =
+      update.status === 'unavailable'
+        ? update.latest
+          ? `release ${update.latest} does not declare the matching Provider ID and protocol`
+          : 'latest version unavailable'
+        : undefined;
+    if (update.installed === provider.version && !target) {
+      if (unavailable) writeLine(`${label}: ${unavailable}; skipped.`);
+      continue;
+    }
+    try {
+      const prefix = installation.manager === 'npm' ? providerNpmPrefix(provider, env) : undefined;
+      const packageEnv = prefix
+        ? { ...env, npm_config_prefix: prefix, NPM_CONFIG_PREFIX: prefix }
+        : env;
+      const globalRoot = await (
+        dependencies.resolvePackageRoot ?? resolveGlobalProviderPackageRoot
+      )(
+        installation,
+        provider.packageName,
+        runner,
+        packageEnv,
+        providerPackageCommandDirectory(provider, installation),
+      );
+      if (realpathSync(globalRoot) !== realRoot) {
+        writeLine(`${label}: no matching global package installation; skipped.`);
+        continue;
+      }
+      await withProviderPackageWrite(provider.packageName, async () => {
+        const readCurrent = () => {
+          const current = listProviders().find(entry => entry.providerId === provider.providerId);
+          if (
+            !current ||
+            current.version !== provider.version ||
+            current.packageRoot !== provider.packageRoot ||
+            current.packageName !== provider.packageName ||
+            realpathSync(current.packageRoot) !== realRoot ||
+            installedProviderPackageVersion(current) !== update.installed
+          )
+            throw new Error('registration changed during the update check');
+          return current;
+        };
+        const current = readCurrent();
+        if (!target) {
+          (dependencies.registerPackage ?? registerProviderPackage)(current.packageRoot);
+          writeLine(`${label}: refreshed registration for ${update.installed}.`);
+          if (unavailable) writeLine(`${label}: ${unavailable}.`);
+          return;
+        }
+        const result = await updateRegisteredProvider(
+          current,
+          installation,
+          target,
+          dependencies,
+          readCurrent,
+        );
+        if (
+          result.manifest.providerId !== provider.providerId ||
+          result.manifest.version !== target
+        )
+          throw new Error(`expected ${provider.packageName}@${target}`);
+        writeLine(`${label}: ${update.installed} → ${result.manifest.version}.`);
+      });
+    } catch (error) {
+      ok = false;
+      writeLine(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return ok;
 }
 
 export async function uninstallProviderPackage(
@@ -264,7 +479,16 @@ export async function uninstallProviderPackage(
   dependencies: ProviderSetupDependencies = {},
 ): Promise<ProviderSetupResult> {
   const listProviders = dependencies.listProviders ?? listInstalledProviders;
-  const manifest = findRegisteredProvider(selector, listProviders);
+  const selected = findRegisteredProvider(selector, listProviders);
+  return withProviderPackageWrite(selected.packageName, () =>
+    uninstallProviderPackageLocked(readLockedProvider(selected, listProviders), dependencies),
+  );
+}
+
+async function uninstallProviderPackageLocked(
+  manifest: InstalledProviderManifest,
+  dependencies: ProviderSetupDependencies,
+): Promise<ProviderSetupResult> {
   const env = process.env;
   const installation =
     (dependencies.resolvePackageManager ?? resolvePackageManagerInstallation)(
