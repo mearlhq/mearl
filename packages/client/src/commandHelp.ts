@@ -1,5 +1,9 @@
 import { COMMANDS, COMMAND_MAP, type CommandDef } from './commands.js';
-import { SDK_METHOD_ACTIONS, SDK_OPTIONS_ONLY_METHODS } from './sdkMethods.js';
+import {
+  ACTION_TO_SDK_METHOD,
+  SDK_METHOD_ACTIONS,
+  SDK_OPTIONS_ONLY_METHODS,
+} from './sdkMethods.js';
 import { listPluginNames } from './plugins/pluginRegistry.js';
 
 const HELPER_HELP: Record<string, string> = {
@@ -19,7 +23,7 @@ export function getCommandHelp(target?: string): string {
     return [
       ...COMMANDS.map(
         (command: CommandDef) =>
-          `${[...SDK_METHOD_ACTIONS].find(([, action]) => action === command.name)?.[0] ?? command.name} (${command.name}) — ${command.summary ?? command.description}`,
+          `${ACTION_TO_SDK_METHOD.get(command.name) ?? command.name} (${command.name}) — ${command.summary ?? command.description}`,
       ),
       ...Object.values(HELPER_HELP),
       ...listPluginNames().map(plugin => `Skill ${plugin} — help({ plugin: '${plugin}' })`),
@@ -43,7 +47,7 @@ export function formatCommandHelp(commandName: string, command: CommandDef): str
     `  ${commandName} ${command.name}${payloadUsage} [常用选项]`,
     '',
   ];
-  const method = [...SDK_METHOD_ACTIONS].find(([, action]) => action === command.name)?.[0];
+  const method = ACTION_TO_SDK_METHOD.get(command.name);
   if (method)
     lines.push(
       'SDK：',

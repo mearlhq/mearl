@@ -52,6 +52,7 @@ global.chrome = {
   webNavigation: {
     onBeforeNavigate: { addListener: vi.fn(), removeListener: vi.fn() },
     onCommitted: { addListener: vi.fn(), removeListener: vi.fn() },
+    onDOMContentLoaded: { addListener: vi.fn(), removeListener: vi.fn() },
     onHistoryStateUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
     onReferenceFragmentUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
   } as any,

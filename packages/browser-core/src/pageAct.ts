@@ -1,5 +1,6 @@
 import {
   resolveNavigationWaitOptions,
+  resolvePageObservationWaitOptions,
   shouldWaitForPotentialNavigation,
   type PageChangeSet,
   type PageNavigationChange,
@@ -266,9 +267,7 @@ interface PageActUnavailableObservation {
 }
 
 export type PageActObservation =
-  | PageChangeSet
-  | PageNavigationChange
-  | PageActUnavailableObservation;
+  PageChangeSet | PageNavigationChange | PageActUnavailableObservation;
 
 export type PageActObservationResponse =
   | (Omit<PageChangeSet, 'url' | 'title'> & Partial<Pick<PageChangeSet, 'url' | 'title'>>)
@@ -360,18 +359,30 @@ export async function runPageAct(
 
   const typedAction = action as PageActAction;
   const dialogs = dependencies.dialogs;
-  const guarded = <T>(work: () => Promise<T>): Promise<T> => dialogs ? dialogs.command(work) : work();
-  const dialogResult = (failure?: ReturnType<typeof describePageActionFailure>, data?: any): PageActResult => ({
-    action: { name: typedAction, success: !failure, ...(data !== undefined ? { data } : {}), ...failure },
+  const guarded = <T>(work: () => Promise<T>): Promise<T> =>
+    dialogs ? dialogs.command(work) : work();
+  const dialogResult = (
+    failure?: ReturnType<typeof describePageActionFailure>,
+    data?: any,
+  ): PageActResult => ({
+    action: {
+      name: typedAction,
+      success: !failure,
+      ...(data !== undefined ? { data } : {}),
+      ...failure,
+    },
     ...(dialogs?.info() ? { dialog: dialogs.info() } : {}),
   });
   let checkpoint: PageObservationCheckpoint;
-  try { checkpoint = await guarded(() => dependencies.startObservation()); }
-  catch (error) {
+  try {
+    checkpoint = await guarded(() => dependencies.startObservation());
+  } catch (error) {
     if (!dialogs?.pending) throw error;
     return dialogResult({ ...describePageActionFailure(error), stage: 'precondition' });
   }
+  const observeOptions = resolvePageObservationWaitOptions(observe);
   const navigationOptions = resolveNavigationWaitOptions(observe);
+  const trackNetwork = observe.network !== false;
   const sourceTabId =
     typeof actionData.tabId === 'number' && Number.isInteger(actionData.tabId)
       ? actionData.tabId
@@ -379,7 +390,7 @@ export async function runPageAct(
   const navigationObserver = await dependencies
     .startNavigationObserver({
       urlBefore: checkpoint.url,
-      trackNetwork: true,
+      trackNetwork,
       networkIdleMs: navigationOptions.networkIdleMs,
       contentReadyAfterMs: navigationOptions.contentReadyAfterMs,
       trackOpenedTabs:
@@ -396,10 +407,11 @@ export async function runPageAct(
     actionFailure = describePageActionFailure(error);
   }
 
-  const dispose = () => Promise.allSettled([
-    Promise.resolve().then(() => navigationObserver?.dispose()),
-    Promise.resolve().then(() => dependencies.disposeObservation?.()),
-  ]);
+  const dispose = () =>
+    Promise.allSettled([
+      Promise.resolve().then(() => navigationObserver?.dispose()),
+      Promise.resolve().then(() => dependencies.disposeObservation?.()),
+    ]);
   if (dialogs?.pending) {
     await dispose();
     return dialogResult(actionFailure, actionResult);
@@ -462,22 +474,56 @@ export async function runPageAct(
         navigationObserver.hasStarted() ||
         (await guarded(() => navigationObserver.waitForStart(navigationOptions.graceMs)));
       if (didNavigate) {
-        observation = await guarded(() => navigationObserver.waitForResult(navigationOptions.timeoutMs));
+        observation = await guarded(() =>
+          navigationObserver.waitForResult(navigationOptions.timeoutMs),
+        );
       }
     }
 
     if (
+      trackNetwork &&
       navigationObserver &&
       (actionFailure === undefined || navigationInterruptedAction) &&
       observation.mode !== 'navigation' &&
       navigationObserver.hasNetworkActivity()
     ) {
-      const network = await guarded(() => navigationObserver.waitForNetworkIdle(navigationOptions.timeoutMs));
+      const elapsed = observation.mode === 'delta' ? observation.elapsed : 0;
+      const remainingObserveMs = Math.max(0, observeOptions.timeoutMs - elapsed);
+      const hasEffect =
+        observation.mode === 'delta' &&
+        (observation.effects.notifications.length > 0 ||
+          observation.effects.interactives.length > 0 ||
+          (observation.effects.texts?.length ?? 0) > 0 ||
+          observation.effects.focus !== undefined);
+      // Bound same-document network settling to the observation budget rather than the
+      // 15s cross-document navigation timeout; cap tighter when UI effects already settled.
+      const cappedObserveMs =
+        hasEffect && observe.timeoutMs === undefined
+          ? Math.min(remainingObserveMs, 1500)
+          : remainingObserveMs;
+      const sameDocumentNetworkTimeoutMs = Math.max(
+        navigationOptions.networkIdleMs + 250,
+        cappedObserveMs,
+      );
+      const network = await guarded(() =>
+        navigationObserver.waitForNetworkIdle(sameDocumentNetworkTimeoutMs),
+      );
       if (navigationObserver.hasStarted()) {
-        observation = await guarded(() => navigationObserver.waitForResult(navigationOptions.timeoutMs));
+        observation = await guarded(() =>
+          navigationObserver.waitForResult(navigationOptions.timeoutMs),
+        );
       } else {
+        const postNetworkObserve: PageObservationWaitOptions = {
+          ...observe,
+          firstChangeTimeoutMs: Math.min(
+            observeOptions.firstChangeTimeoutMs,
+            observeOptions.quietMs,
+          ),
+        };
         try {
-          observation = await guarded(() => dependencies.finishObservation(checkpoint, observe));
+          observation = await guarded(() =>
+            dependencies.finishObservation(checkpoint, postNetworkObserve),
+          );
         } catch (error) {
           observation = unavailableObservation(checkpoint, error);
         }
@@ -501,8 +547,9 @@ export async function runPageAct(
     }
 
     if (navigationObserver) {
-      const openedTabs = await guarded(() => navigationObserver.getOpenedTabs(navigationOptions.timeoutMs))
-        .catch(() => []);
+      const openedTabs = await guarded(() =>
+        navigationObserver.getOpenedTabs(navigationOptions.timeoutMs),
+      ).catch(() => []);
       if (openedTabs.length > 0) observation = { ...observation, openedTabs };
     }
   } catch (error) {

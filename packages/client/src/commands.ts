@@ -51,7 +51,8 @@ const PAGE_OBSERVE_PARAM: ParamDef = {
   details: [
     'quietMs: number，DOM 变化后的稳定窗口，默认 100ms',
     'firstChangeTimeoutMs: number，无 DOM 变化时的观察窗口，默认 500ms',
-    'timeoutMs: number，DOM 观察阶段最大时间，默认 3000ms',
+    'timeoutMs: number，DOM 观察阶段最大时间，默认 3000ms（同时约束同页网络等待上限）',
+    'network: boolean，默认 true；传 false 跳过网络追踪与同页网络静默等待，保留 DOM 增量和 @eN ref（适合纯前端菜单/切换）',
     'navigationGraceMs: number，低信息量点击/按键的导航宽限，默认 1000ms；相关网络活动可延长宽限',
     'navigationTimeoutMs: number，导航就绪最大等待时间，默认 15000ms',
     'networkIdleMs: number，文档完成且相关请求归零后的静默时间，默认 500ms',
@@ -1028,6 +1029,7 @@ export const COMMANDS = [
   {
     name: 'page_press',
     description: '在页面中按下键盘按键或组合键',
+    aliases: ['page_press_key', 'page_key'],
     params: [
       {
         name: 'key',

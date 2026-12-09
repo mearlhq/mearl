@@ -16,9 +16,16 @@
  *   beforeinput → input → change 顺序派发事件，兼容 React/Vue/Preact 受控组件
  *   以及 Slate/Lexical/antd 等监听 beforeinput 的框架。
  *
- * 对于 contenteditable，优先 execCommand('insertText')（最兼容富文本框架的写法），
- *   失败时降级到 textContent 直接拼接，并补发 beforeinput / input 事件。
- *   不派发 change（contenteditable 标准里没有 change）。
+ * 对于 contenteditable：
+ *   - 含换行符的多行文本优先派发 ClipboardEvent('paste')（DataTransfer text/plain），
+ *     让 Quill/ProseMirror/Lexical/Slate 等富文本框架按自身文档模型安全写入多行，
+ *     避免 execCommand('insertText') 遇 \n 触发 insertParagraph/Enter 导致聊天框误提交。
+ *   - 未被自定义 paste 处理器消费时，按行切分并用 execCommand('insertText') 与
+ *     execCommand('insertLineBreak')（软换行）逐段写入，不支持 execCommand 时降级为
+ *     Range/DOM 节点插入并补发 input 事件。
+ *   - 单行文本优先 execCommand('insertText')（浏览器原生派发 beforeinput/input），
+ *     仅当命令未生效且 DOM 未变化时降级写入并补发 beforeinput/input。
+ *   - 不派发 change（contenteditable 标准里没有 change）。
  */
 export function typeIntoElement(
   el: Element | null,
@@ -35,8 +42,12 @@ export function typeIntoElement(
   const isTextArea = el instanceof HTMLTextAreaElement;
   const isFormField = isInput || isTextArea;
   const htmlEl = el as HTMLElement;
+  const contentEditableAttr = el.getAttribute('contenteditable');
   const isEditable =
-    !isFormField && (htmlEl.isContentEditable || el.getAttribute('contenteditable') === 'true');
+    !isFormField &&
+    (htmlEl.isContentEditable ||
+      contentEditableAttr === 'true' ||
+      contentEditableAttr === 'plaintext-only');
 
   if (!isFormField && !isEditable) {
     return {
@@ -94,49 +105,201 @@ export function typeIntoElement(
   const selection = window.getSelection();
 
   if (shouldClear) {
-    // 全选当前内容，再触发 delete，让框架内部状态同步
+    // 已有文本时才全选并触发 delete，避免在空富文本编辑器（如 <p><br></p>）上误清空结构
+    const existingText = htmlEl.textContent ?? '';
+    if (existingText !== '') {
+      if (selection) {
+        const range = document.createRange();
+        range.selectNodeContents(htmlEl);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
+      const beforeClearHtml = htmlEl.innerHTML;
+      let cleared: boolean;
+      try {
+        cleared = document.execCommand('delete');
+      } catch {
+        cleared = false;
+      }
+      const clearUnchanged =
+        !cleared &&
+        (htmlEl.textContent ?? '') === existingText &&
+        htmlEl.innerHTML === beforeClearHtml;
+      if (clearUnchanged) htmlEl.textContent = '';
+      if (inputValue === '') {
+        if (clearUnchanged) {
+          htmlEl.dispatchEvent(
+            new InputEvent('input', {
+              bubbles: true,
+              composed: true,
+              data: null,
+              inputType: 'deleteContentBackward',
+            }),
+          );
+        }
+        return { typed: true, tag: tagName };
+      }
+    } else if (inputValue === '') {
+      return { typed: true, tag: tagName };
+    }
+  } else {
+    if (inputValue === '') {
+      return { typed: true, tag: tagName };
+    }
     if (selection) {
+      // 把光标放到末尾，避免 insertText 插到开头
       const range = document.createRange();
       range.selectNodeContents(htmlEl);
+      range.collapse(false);
       selection.removeAllRanges();
       selection.addRange(range);
     }
-    let cleared: boolean;
-    try {
-      cleared = document.execCommand('delete');
-    } catch {
-      cleared = false;
-    }
-    if (!cleared) htmlEl.textContent = '';
-  } else if (selection) {
-    // 把光标放到末尾，避免 insertText 插到开头
-    const range = document.createRange();
-    range.selectNodeContents(htmlEl);
-    range.collapse(false);
-    selection.removeAllRanges();
-    selection.addRange(range);
   }
 
-  htmlEl.dispatchEvent(
-    new InputEvent('beforeinput', {
-      bubbles: true,
-      cancelable: true,
-      data: inputValue,
-      inputType: 'insertText',
-    }),
-  );
+  const hasNewline = /[\r\n]/.test(inputValue);
+  if (hasNewline) {
+    const normalized = inputValue.replace(/\r\n?/g, '\n');
+    const beforeText = htmlEl.textContent ?? '';
+    const beforeHtml = htmlEl.innerHTML;
+    let pasteHandled = false;
 
+    if (typeof ClipboardEvent === 'function' && typeof DataTransfer === 'function') {
+      try {
+        const dataTransfer = new DataTransfer();
+        dataTransfer.setData('text/plain', normalized);
+        const pasteEvent = new ClipboardEvent('paste', {
+          clipboardData: dataTransfer,
+          bubbles: true,
+          cancelable: true,
+          composed: true,
+        });
+        if (
+          pasteEvent.clipboardData &&
+          pasteEvent.clipboardData.getData('text/plain') === normalized
+        ) {
+          htmlEl.dispatchEvent(pasteEvent);
+          if (
+            pasteEvent.defaultPrevented ||
+            (htmlEl.textContent ?? '') !== beforeText ||
+            htmlEl.innerHTML !== beforeHtml
+          ) {
+            pasteHandled = true;
+          }
+        }
+      } catch {
+        pasteHandled = false;
+      }
+    }
+
+    if (pasteHandled) {
+      return { typed: true, tag: tagName };
+    }
+
+    const insertFallbackNode = (node: Node) => {
+      if (selection && selection.rangeCount > 0) {
+        const range = selection.getRangeAt(0);
+        if (htmlEl.contains(range.commonAncestorContainer)) {
+          range.deleteContents();
+          range.insertNode(node);
+          range.setStartAfter(node);
+          range.collapse(true);
+          selection.removeAllRanges();
+          selection.addRange(range);
+          return;
+        }
+      }
+      htmlEl.appendChild(node);
+    };
+
+    const lines = normalized.split('\n');
+    let fallbackMutated = false;
+    for (let i = 0; i < lines.length; i += 1) {
+      if (i > 0) {
+        const preBreakText = htmlEl.textContent ?? '';
+        const preBreakHtml = htmlEl.innerHTML;
+        let lineBreakInserted: boolean;
+        try {
+          lineBreakInserted = document.execCommand('insertLineBreak');
+        } catch {
+          lineBreakInserted = false;
+        }
+        if (
+          !lineBreakInserted &&
+          (htmlEl.textContent ?? '') === preBreakText &&
+          htmlEl.innerHTML === preBreakHtml
+        ) {
+          insertFallbackNode(document.createElement('br'));
+          fallbackMutated = true;
+        }
+      }
+      const line = lines[i]!;
+      if (line.length > 0) {
+        const preLineText = htmlEl.textContent ?? '';
+        const preLineHtml = htmlEl.innerHTML;
+        let lineInserted: boolean;
+        try {
+          lineInserted = document.execCommand('insertText', false, line);
+        } catch {
+          lineInserted = false;
+        }
+        if (
+          !lineInserted &&
+          (htmlEl.textContent ?? '') === preLineText &&
+          htmlEl.innerHTML === preLineHtml
+        ) {
+          insertFallbackNode(document.createTextNode(line));
+          fallbackMutated = true;
+        }
+      }
+    }
+
+    if (fallbackMutated) {
+      htmlEl.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          composed: true,
+          data: normalized,
+          inputType: 'insertText',
+        }),
+      );
+    }
+
+    return { typed: true, tag: tagName };
+  }
+
+  const beforeText = htmlEl.textContent ?? '';
+  const beforeHtml = htmlEl.innerHTML;
   let inserted: boolean;
   try {
     inserted = document.execCommand('insertText', false, inputValue);
   } catch {
     inserted = false;
   }
-  if (!inserted) htmlEl.textContent = (htmlEl.textContent ?? '') + inputValue;
-
-  htmlEl.dispatchEvent(
-    new InputEvent('input', { bubbles: true, data: inputValue, inputType: 'insertText' }),
-  );
+  if (!inserted && (htmlEl.textContent ?? '') === beforeText && htmlEl.innerHTML === beforeHtml) {
+    const beforeInputEvent = new InputEvent('beforeinput', {
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      data: inputValue,
+      inputType: 'insertText',
+    });
+    htmlEl.dispatchEvent(beforeInputEvent);
+    if (
+      !beforeInputEvent.defaultPrevented &&
+      (htmlEl.textContent ?? '') === beforeText &&
+      htmlEl.innerHTML === beforeHtml
+    ) {
+      htmlEl.textContent = beforeText + inputValue;
+      htmlEl.dispatchEvent(
+        new InputEvent('input', {
+          bubbles: true,
+          composed: true,
+          data: inputValue,
+          inputType: 'insertText',
+        }),
+      );
+    }
+  }
 
   return { typed: true, tag: tagName };
 }

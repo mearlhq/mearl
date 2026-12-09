@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   commandInput,
   findCommandSuggestions,
+  findSdkMethodSuggestions,
   formatCommandSuggestions,
 } from '../commandSuggestions.js';
 import { COMMANDS } from '../commands.js';
@@ -59,5 +60,19 @@ describe('command suggestions', () => {
       '  mearl tab_open --payload \'{"url":"https://example.com"}\'\n' +
         `    ${suggestions[0]!.command.description}`,
     ]);
+  });
+
+  it('suggests canonical SDK methods using camelCase normalization and shared aliases', () => {
+    const methods = ['tabOpen', 'pageClick', 'pageType', 'pagePress', 'pageSnapshot'];
+    const aliases = { page_fill: 'pageType', page_press_key: 'pagePress', tab_new: 'tabOpen' };
+
+    expect(findSdkMethodSuggestions('pageFill', methods, aliases)).toEqual(['pageType']);
+    expect(findSdkMethodSuggestions('pagePressKey', methods, aliases)).toEqual(['pagePress']);
+    expect(findSdkMethodSuggestions('page_click', methods, aliases)).toEqual(['pageClick']);
+    expect(findSdkMethodSuggestions('tabNew', methods, aliases)).toEqual(['tabOpen']);
+    expect(findSdkMethodSuggestions('totallyUnknown', methods, aliases)).toEqual([]);
+    expect(
+      findCommandSuggestions(['page_press_key'], COMMANDS).map(item => item.command.name),
+    ).toEqual(['page_press']);
   });
 });

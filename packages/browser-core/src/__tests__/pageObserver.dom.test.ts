@@ -62,7 +62,11 @@ describe('page observer text updates', () => {
       if (kind === 'ambiguous') document.body.appendChild(replacement.cloneNode(true));
       await new Promise(resolve => setTimeout(resolve, 0));
       const result = await (globalThis as any).__MEARL_PAGE_OBSERVER__.waitSince(
-        checkpoint.version, checkpoint.focus, 10, 50, 1000,
+        checkpoint.version,
+        checkpoint.focus,
+        10,
+        50,
+        1000,
       );
       expect(result.fullSnapshotRecommended).toBe(kind !== 'equivalent');
       if (kind === 'equivalent') {
@@ -439,5 +443,86 @@ describe('page observer text updates', () => {
     });
     expect(result.effects.texts).toEqual([{ selector: '#control', text: '2' }]);
     expect(result.fullSnapshotRecommended).toBe(false);
+  });
+});
+
+describe('page observer interactive selectors and ARIA menu roles', () => {
+  it('anchors deep overlay menu items to a unique ancestor id so refs resolve reliably', async () => {
+    const deepMenu = (label: string) =>
+      `<div><div><div><div><div><div><div><button role="menuitem">${label}</button></div></div></div></div></div></div></div>`;
+    document.body.innerHTML = `
+      <div id="cdk-overlay-1">${deepMenu('Other')}</div>
+      <div id="cdk-overlay-2"></div>
+    `;
+    const checkpoint = installPageObserverInPage();
+    const state = (globalThis as any).__MEARL_PAGE_OBSERVER__;
+    const resultPromise = state.waitSince(checkpoint.version, checkpoint.focus, 10, 50, 1000);
+
+    document.getElementById('cdk-overlay-2')!.innerHTML = deepMenu('Make music');
+
+    const result = await resultPromise;
+    expect(result.effects.interactives).toHaveLength(1);
+    const selector = result.effects.interactives[0]!.node.selector;
+    expect(selector.startsWith('#cdk-overlay-2 >')).toBe(true);
+    expect(document.querySelectorAll(selector)).toHaveLength(1);
+    expect(document.querySelector(selector)?.textContent).toBe('Make music');
+  });
+
+  it('walks past 6 levels without an ancestor id to produce a unique selector for deep menus', async () => {
+    const deepBranch = (label: string) =>
+      `<div><div><div><div><div><div><div><button>${label}</button></div></div></div></div></div></div></div>`;
+    document.body.innerHTML = `<section>${deepBranch('Existing')}</section><aside></aside>`;
+    const checkpoint = installPageObserverInPage();
+    const state = (globalThis as any).__MEARL_PAGE_OBSERVER__;
+    const resultPromise = state.waitSince(checkpoint.version, checkpoint.focus, 10, 50, 1000);
+
+    document.querySelector('aside')!.innerHTML = deepBranch('Submenu Action');
+
+    const result = await resultPromise;
+    expect(result.effects.interactives).toHaveLength(1);
+    const selector = result.effects.interactives[0]!.node.selector;
+    expect(document.querySelectorAll(selector)).toHaveLength(1);
+    expect(document.querySelector(selector)?.textContent).toBe('Submenu Action');
+  });
+
+  it('captures menuitemcheckbox, menuitemradio, treeitem, and plaintext-only editors', async () => {
+    document.body.innerHTML = '<div id="menu"></div>';
+    const checkpoint = installPageObserverInPage();
+    const state = (globalThis as any).__MEARL_PAGE_OBSERVER__;
+    const resultPromise = state.waitSince(checkpoint.version, checkpoint.focus, 10, 50, 1000);
+
+    document.getElementById('menu')!.innerHTML = `
+      <div role="menuitemcheckbox" aria-checked="true">Enable audio</div>
+      <div role="menuitemradio" aria-checked="false">Fast mode</div>
+      <div role="treeitem">Folder A</div>
+      <div contenteditable="plaintext-only" aria-label="Prompt"></div>
+    `;
+
+    const result = await resultPromise;
+    const roles = result.effects.interactives.map((item: any) => item.node.role);
+    const names = result.effects.interactives.map((item: any) => item.node.name);
+    expect(roles).toEqual(['menuitemcheckbox', 'menuitemradio', 'treeitem', undefined]);
+    expect(names).toEqual(['Enable audio', 'Fast mode', 'Folder A', 'Prompt']);
+  });
+
+  it('anchors to unique ancestor data-testid and skips duplicate ancestor ids', async () => {
+    const deepMenu = (label: string) =>
+      `<div><div><div><div><div><div><div><button>${label}</button></div></div></div></div></div></div></div>`;
+    document.body.innerHTML = `
+      <section data-testid="panel-a"><div id="dup">${deepMenu('Left')}</div></section>
+      <section data-testid="panel-b"><div id="dup"></div></section>
+    `;
+    const checkpoint = installPageObserverInPage();
+    const state = (globalThis as any).__MEARL_PAGE_OBSERVER__;
+    const resultPromise = state.waitSince(checkpoint.version, checkpoint.focus, 10, 50, 1000);
+
+    document.querySelector('[data-testid="panel-b"] #dup')!.innerHTML = deepMenu('Right');
+
+    const result = await resultPromise;
+    expect(result.effects.interactives).toHaveLength(1);
+    const selector = result.effects.interactives[0]!.node.selector;
+    expect(selector.startsWith('section[data-testid="panel-b"] >')).toBe(true);
+    expect(document.querySelectorAll(selector)).toHaveLength(1);
+    expect(document.querySelector(selector)?.textContent).toBe('Right');
   });
 });

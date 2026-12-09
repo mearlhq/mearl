@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isPotentialNavigationRequest,
   resolveNavigationWaitOptions,
+  resolveObservedActionTimeoutMs,
   shouldWaitForPotentialNavigation,
 } from '../pageObserver.js';
 
@@ -87,5 +88,17 @@ describe('page observer navigation policy', () => {
     ).toBe(false);
     expect(isPotentialNavigationRequest('Other', 'https://example.test/collect.gif')).toBe(false);
     expect(isPotentialNavigationRequest('Document', 'https://example.test/results')).toBe(false);
+  });
+
+  it('computes authoritative observed-action transport timeouts with and without network tracking', () => {
+    expect(resolveObservedActionTimeoutMs()).toBe(28000);
+    expect(resolveObservedActionTimeoutMs({ network: false })).toBe(24000);
+    expect(
+      resolveObservedActionTimeoutMs({
+        timeoutMs: Number.NaN,
+        navigationGraceMs: -1,
+        navigationTimeoutMs: 99999,
+      }),
+    ).toBe(42000);
   });
 });

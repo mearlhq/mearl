@@ -14,7 +14,7 @@ For long lists, prefer `browser_page_snapshot(mode: "viewport")`. Scope known CS
 
 Use `browser_page_inspect` for counts, bounding boxes, computed styles, and center-point occlusion. Use `selector: "$0"` for the selected DevTools element. `filter: "horizontal-overflow"` lists nodes with `scrollWidth > clientWidth`, overflow pixels, and nearest scroll containers. For text queries, first obtain structured `matches` and refs with snapshot `query`, then inspect the refs.
 
-Set `observe: false` for bare page actions. Do not routinely append wait, snapshot, or screenshot calls after every action.
+Set `observe: false` for bare page actions, or `observe: { network: false }` to keep DOM deltas and `@eN` refs while skipping network tracking and network-idle waiting. Do not routinely append wait, snapshot, or screenshot calls after every action.
 
 Browser tools return the same structures as the CLI and SDK. Snapshot `@eN` refs are directly actionable; internal node mappings remain in the runtime.
 Ordinary response `session` includes session ID, browser, transport, state, and generation. Query tabs with `browser_tab_list`;

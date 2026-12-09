@@ -1,4 +1,8 @@
-import { DOMAIN_PERMISSION_ACTION_TIMEOUT_MS, shouldObservePageAction } from '@mearl/browser-core';
+import {
+  DOMAIN_PERMISSION_ACTION_TIMEOUT_MS,
+  resolveObservedActionTimeoutMs,
+  shouldObservePageAction,
+} from '@mearl/browser-core';
 
 const DEFAULT_TIMEOUT_MS = 15000;
 
@@ -41,19 +45,7 @@ export function toTimeoutMs(action: string, data: any): number {
   // Page interaction actions run with built-in observation unless disabled,
   // so the socket timeout must cover the observation and navigation windows.
   if (shouldObservePageAction(action, data)) {
-    const observationMs = Math.min(Math.max(Number(data?.observe?.timeoutMs ?? 3000), 500), 30000);
-    const navigationGraceMs = Math.min(
-      Math.max(Number(data?.observe?.navigationGraceMs ?? 1000), 0),
-      5000,
-    );
-    const navigationTimeoutMs = Math.min(
-      Math.max(Number(data?.observe?.navigationTimeoutMs ?? 15000), 1000),
-      30000,
-    );
-    return Math.max(
-      DEFAULT_TIMEOUT_MS,
-      observationMs + navigationGraceMs + 4000 + navigationTimeoutMs + 5000,
-    );
+    return Math.max(DEFAULT_TIMEOUT_MS, resolveObservedActionTimeoutMs(data?.observe));
   }
   return DEFAULT_TIMEOUT_MS;
 }

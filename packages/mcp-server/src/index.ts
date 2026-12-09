@@ -534,7 +534,12 @@ async function main() {
       },
       timeoutMs: {
         type: 'number',
-        description: '整个观察阶段的最大时间，默认 3000ms',
+        description: '整个观察阶段的最大时间，默认 3000ms（同时约束同页网络等待上限）',
+      },
+      network: {
+        type: 'boolean',
+        description:
+          '默认 true；传 false 跳过网络追踪与同页网络静默等待，保留 DOM 增量与 @eN ref（适合下拉菜单、单选框等纯前端切换）',
       },
       navigationGraceMs: {
         type: 'number',

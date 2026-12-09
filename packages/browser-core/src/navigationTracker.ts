@@ -4,6 +4,9 @@ import type {
   PageReadinessSample,
 } from './pageObserver.js';
 
+/** Maximum extra grace allowed in waitForStart when action-triggered network requests are still active. */
+export const NAVIGATION_START_NETWORK_EXTENSION_MS = 4000;
+
 export interface NavigationSettlementTrackerOptions {
   urlBefore: string;
   trackNetwork?: boolean;
@@ -217,7 +220,7 @@ export function createNavigationSettlementTracker(
     if (timeoutMs <= 0 || disposed) return Promise.resolve(false);
     return new Promise(resolve => {
       const initialDeadline = performance.now() + timeoutMs;
-      const hardDeadline = initialDeadline + 4000;
+      const hardDeadline = initialDeadline + NAVIGATION_START_NETWORK_EXTENSION_MS;
       let timer: ReturnType<typeof setTimeout>;
       const waiter = (didStart: boolean) => {
         clearTimeout(timer);

@@ -2,6 +2,7 @@ import {
   DOMAIN_PERMISSION_ACTION_TIMEOUT_MS,
   PAGE_ACT_ACTIONS,
   PAGE_UPLOAD_FILE_TRANSFER_TIMEOUT_MS,
+  resolveObservedActionTimeoutMs,
   type PageActAction,
 } from '@mearl/browser-core';
 
@@ -9,20 +10,10 @@ const SEND_REQUEST_FILE_TRANSFER_TIMEOUT_MS = 120_000;
 // Persistent Providers may need to synchronize remote state before closing an instance.
 const BROWSER_CLOSE_TIMEOUT_SEC = 18 * 60;
 
-function boundedNumber(value: unknown, fallback: number, minimum: number, maximum: number): number {
-  const numeric = Number(value);
-  if (!Number.isFinite(numeric)) return fallback;
-  return Math.min(Math.max(numeric, minimum), maximum);
-}
-
 const OBSERVED_PAGE_ACTIONS = new Set<PageActAction>(PAGE_ACT_ACTIONS);
 
 export function resolveObservedActionTimeoutSec(data: Record<string, any>): number {
-  const observe = data.observe ?? {};
-  const observationMs = boundedNumber(observe.timeoutMs, 3000, 500, 30000);
-  const navigationGraceMs = boundedNumber(observe.navigationGraceMs, 1000, 0, 5000);
-  const navigationTimeoutMs = boundedNumber(observe.navigationTimeoutMs, 15000, 1000, 30000);
-  const totalMs = observationMs + navigationGraceMs + 4000 + navigationTimeoutMs + 5000;
+  const totalMs = resolveObservedActionTimeoutMs(data.observe);
   return Math.max(20, Math.ceil(totalMs / 1000));
 }
 

@@ -7,6 +7,7 @@
  */
 
 import type { PageObservationWaitOptions } from './browserActionProtocol.js';
+import { NAVIGATION_START_NETWORK_EXTENSION_MS } from './navigationTracker.js';
 
 export interface PageEffectNode {
   ref?: string;
@@ -184,6 +185,26 @@ export function resolveNavigationWaitOptions(options: PageObservationWaitOptions
   };
 }
 
+/**
+ * Authoritative transport timeout budget covering DOM observation, navigation grace
+ * (including any network-busy extension), navigation readiness, and IPC overhead.
+ */
+export function resolveObservedActionTimeoutMs(
+  observe: PageObservationWaitOptions | undefined | null = {},
+): number {
+  const options = observe && typeof observe === 'object' ? observe : {};
+  const bounded = (value: unknown, fallback: number, minimum: number, maximum: number): number => {
+    const numeric = Number(value);
+    if (!Number.isFinite(numeric)) return fallback;
+    return Math.min(Math.max(numeric, minimum), maximum);
+  };
+  const observationMs = bounded(options.timeoutMs, 3000, 500, 30000);
+  const navigationGraceMs = bounded(options.navigationGraceMs, 1000, 0, 5000);
+  const navigationTimeoutMs = bounded(options.navigationTimeoutMs, 15000, 1000, 30000);
+  const networkExtensionMs = options.network === false ? 0 : NAVIGATION_START_NETWORK_EXTENSION_MS;
+  return observationMs + navigationGraceMs + networkExtensionMs + navigationTimeoutMs + 5000;
+}
+
 export function samplePageReadinessInPage(quietMs = 500): PageReadinessSample {
   const pageGlobal = globalThis as any;
   const globalKey = '__MEARL_READINESS_OBSERVER__';
@@ -266,7 +287,7 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
   const existing = pageGlobal[globalKey];
   if (
     existing &&
-    existing.schemaVersion === 7 &&
+    existing.schemaVersion === 8 &&
     existing.document === document &&
     existing.version >= 0
   ) {
@@ -288,11 +309,15 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
     'textarea',
     'summary',
     '[contenteditable="true"]',
+    '[contenteditable="plaintext-only"]',
     '[tabindex]',
     '[role="button"]',
     '[role="link"]',
     '[role="tab"]',
     '[role="menuitem"]',
+    '[role="menuitemcheckbox"]',
+    '[role="menuitemradio"]',
+    '[role="treeitem"]',
     '[role="option"]',
     '[role="checkbox"]',
     '[role="radio"]',
@@ -364,9 +389,45 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
         } catch {}
       }
     }
+    const isUniqueSelector = (selector: string, expected: Element): boolean => {
+      try {
+        const matches = document.querySelectorAll(selector);
+        return matches.length === 1 && matches[0] === expected;
+      } catch {
+        return false;
+      }
+    };
     const path: string[] = [];
     let current: Element | null = input;
-    while (current && current !== document.documentElement && path.length < 6) {
+    const maxDepth = input.isConnected ? 64 : 6;
+    while (current && current !== document.documentElement && path.length < maxDepth) {
+      // Anchor on a unique ancestor identifier so deep portal/menu subtrees stay short and unique.
+      if (current !== input && path.length > 0) {
+        if (current.id) {
+          const anchor = `#${escapeCss(current.id)}`;
+          const candidate = `${anchor} > ${path.join(' > ')}`;
+          if (
+            !input.isConnected ||
+            (isUniqueSelector(anchor, current) && isUniqueSelector(candidate, input))
+          ) {
+            return candidate;
+          }
+        }
+        const ancestorTag = current.tagName.toLowerCase();
+        for (const attribute of ['data-testid', 'data-test']) {
+          const value = current.getAttribute(attribute);
+          if (value && value.length <= 80) {
+            const anchor = `${ancestorTag}[${attribute}="${escapeAttribute(value)}"]`;
+            const candidate = `${anchor} > ${path.join(' > ')}`;
+            if (
+              !input.isConnected ||
+              (isUniqueSelector(anchor, current) && isUniqueSelector(candidate, input))
+            ) {
+              return candidate;
+            }
+          }
+        }
+      }
       const parent: Element | null = current.parentElement;
       const currentTag = current.tagName.toLowerCase();
       if (!parent) {
@@ -379,10 +440,8 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
       const position = siblings.indexOf(current) + 1;
       path.unshift(siblings.length > 1 ? `${currentTag}:nth-of-type(${position})` : currentTag);
       const candidate = path.join(' > ');
-      if (input.isConnected) {
-        try {
-          if (document.querySelectorAll(candidate).length === 1) return candidate;
-        } catch {}
+      if (input.isConnected && isUniqueSelector(candidate, input)) {
+        return candidate;
       }
       current = parent;
     }
@@ -637,7 +696,7 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
     notificationId(notification);
   }
   const state: any = {
-    schemaVersion: 7,
+    schemaVersion: 8,
     document,
     version: 0,
     batches: [],

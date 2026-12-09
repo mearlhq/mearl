@@ -12,7 +12,7 @@
 
 需要元素数量、边框盒、计算样式或中心点遮挡时使用 `browser_page_inspect`；DevTools 当前选中元素使用 `selector: "$0"`。传 `filter: "horizontal-overflow"` 可直接列出 `scrollWidth > clientWidth` 的节点、溢出像素和最近滚动容器。按文本查询时先用 snapshot `query` 获取结构化 `matches` 和 ref，再检查对应 ref。
 
-页面动作传 `observe: false` 可关闭内置观察仅执行裸动作；不需要在每次动作后固定追加 wait、snapshot 或 screenshot。
+页面动作传 `observe: false` 可关闭内置观察仅执行裸动作；传 `observe: { network: false }` 可保留 DOM 增量与 `@eN` ref 并跳过网络追踪与网络静默等待；不需要在每次动作后固定追加 wait、snapshot 或 screenshot。
 
 打开、导航或快照时，已发现的主文档 WebMCP 工具会随 `webmcp` 数组返回。用工具的 `ref` 和输入 Schema 调用 `browser_page_call_tool`（CLI 为 `page_call_tool`，SDK 为 `pageCallTool`）。默认发现不阻塞页面动作，未发现工具时省略字段。传 `browser_page_snapshot({ tabId, includeWebMcp: "full" })` 可补查，空目录返回 `webmcp: []`。扩展和直连 CDP 都可发现工具。浏览器能按注册实例执行时才会提供可调用的 `ref`，较旧的浏览器返回 `webmcpStatus: "discovery-only"`。页面导航或引用失效后重新获取目录。
 

@@ -326,6 +326,8 @@ type TabLoadSettledBy =
 interface WaitForTabLoadOptions {
   /** 导航命令已返回；在此之前不启动「未产生导航」宽限计时。 */
   navigationCommandSettled?: Promise<void>;
+  /** 默认 load（等完整文档完成）；domcontentloaded 在主文档提交并触发 DOMContentLoaded 后即返回。 */
+  waitUntil?: 'load' | 'domcontentloaded';
   signal?: AbortSignal;
 }
 
@@ -334,6 +336,7 @@ export function waitForTabLoad(
   url: string,
   options: WaitForTabLoadOptions = {},
 ): Promise<TabLoadSettledBy> {
+  const waitUntil = options.waitUntil ?? 'load';
   return new Promise<TabLoadSettledBy>((resolve, reject) => {
     let settled = false;
     let navigationStarted = false;
@@ -359,6 +362,12 @@ export function waitForTabLoad(
         committed = true;
       }
     };
+    const onDomContentLoaded = (
+      details: chrome.webNavigation.WebNavigationFramedCallbackDetails,
+    ) => {
+      if (waitUntil !== 'domcontentloaded') return;
+      if (committed && isTargetFrame(details)) finish('commit');
+    };
     const onSameDocument = (
       details: chrome.webNavigation.WebNavigationTransitionCallbackDetails,
     ) => {
@@ -375,7 +384,7 @@ export function waitForTabLoad(
         navigationStarted = true;
         return;
       }
-      // 只有新文档已提交后的 complete 才算本次导航完成
+      // 只有新文档已提交后的 complete 才算本次导航完成（domcontentloaded 模式下也保留作兜底）
       if (info.status === 'complete' && committed) finish('commit');
     };
 
@@ -383,6 +392,7 @@ export function waitForTabLoad(
       chrome.tabs.onUpdated.removeListener(onTabUpdated);
       chrome.webNavigation.onBeforeNavigate.removeListener(onBeforeNavigate);
       chrome.webNavigation.onCommitted.removeListener(onCommitted);
+      chrome.webNavigation.onDOMContentLoaded?.removeListener(onDomContentLoaded);
       chrome.webNavigation.onHistoryStateUpdated.removeListener(onSameDocument);
       chrome.webNavigation.onReferenceFragmentUpdated.removeListener(onSameDocument);
       options.signal?.removeEventListener('abort', onAbort);
@@ -414,6 +424,9 @@ export function waitForTabLoad(
     chrome.tabs.onUpdated.addListener(onTabUpdated);
     chrome.webNavigation.onBeforeNavigate.addListener(onBeforeNavigate);
     chrome.webNavigation.onCommitted.addListener(onCommitted);
+    if (waitUntil === 'domcontentloaded') {
+      chrome.webNavigation.onDOMContentLoaded?.addListener(onDomContentLoaded);
+    }
     chrome.webNavigation.onHistoryStateUpdated.addListener(onSameDocument);
     chrome.webNavigation.onReferenceFragmentUpdated.addListener(onSameDocument);
     options.signal?.addEventListener('abort', onAbort, { once: true });
@@ -541,6 +554,7 @@ export async function navigateAndWait(
   tabId: number,
   expectedUrl: string,
   navigate: () => Promise<unknown>,
+  options: { waitUntil?: 'load' | 'domcontentloaded' } = {},
 ): Promise<TabLoadSettledBy> {
   let markNavigationCommandSettled!: () => void;
   const navigationCommandSettled = new Promise<void>(resolve => {
@@ -549,6 +563,7 @@ export async function navigateAndWait(
   const controller = new AbortController();
   const settled = waitForTabLoad(tabId, expectedUrl, {
     navigationCommandSettled,
+    waitUntil: options.waitUntil,
     signal: controller.signal,
   });
   try {
@@ -885,7 +900,9 @@ export async function handleTabOpen(
     activation = active
       ? await activateTabForAgent(tabId, tab.windowId, preventForeground, url, signal)
       : undefined;
-    await navigateAndWait(tabId, url, () => navigateTabInSession(tabId, url));
+    await navigateAndWait(tabId, url, () => navigateTabInSession(tabId, url), {
+      waitUntil: !emulation?.deviceShell && !resolvedProfile ? 'domcontentloaded' : 'load',
+    });
 
     if (emulationConfig) {
       const runtimeState = await readEmulationRuntimeState(tabId);

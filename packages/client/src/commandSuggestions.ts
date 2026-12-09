@@ -21,9 +21,45 @@ export interface CommandSuggestion {
 function normalizeCommand(value: string): string {
   return value
     .normalize('NFKC')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1_$2')
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '_')
     .replace(/^_+|_+$/g, '');
+}
+
+export function findSdkMethodSuggestions(
+  methodName: string,
+  methods: readonly string[],
+  aliases: Readonly<Record<string, string>> = {},
+  limit = 3,
+): string[] {
+  const query = normalizeCommand(methodName);
+  if (!query || limit <= 0) return [];
+
+  const keysByMethod = new Map<string, string[]>();
+  for (const method of methods) {
+    keysByMethod.set(method, [normalizeCommand(method)]);
+  }
+  for (const [alias, target] of Object.entries(aliases)) {
+    const keys = keysByMethod.get(target);
+    const normalizedAlias = normalizeCommand(alias);
+    if (keys && normalizedAlias) keys.push(normalizedAlias);
+  }
+
+  const ranked = [...keysByMethod.entries()]
+    .map(([method, keys]) => ({
+      method,
+      score: Math.max(...keys.map(key => similarity(query, key))),
+    }))
+    .filter(suggestion => suggestion.score >= MIN_SIMILARITY)
+    .sort((left, right) => right.score - left.score || left.method.localeCompare(right.method));
+  const bestScore = ranked[0]?.score;
+  if (bestScore === undefined) return [];
+  return ranked
+    .filter(suggestion => bestScore - suggestion.score <= MAX_SCORE_GAP)
+    .slice(0, limit)
+    .map(suggestion => suggestion.method);
 }
 
 function leadingCommandParts(args: readonly string[]): string[] {

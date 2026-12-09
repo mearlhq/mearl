@@ -1,5 +1,8 @@
 import { getStructure } from '@mearl/browser-core';
+import { findSdkMethodSuggestions } from './commandSuggestions.js';
 import { serializeScriptError } from './scriptErrors.js';
+
+const PROXY_PASSTHROUGH_PROPS = new Set(['then', 'toJSON', 'inspect']);
 
 const pending = new Map<
   number,
@@ -26,12 +29,33 @@ process.on('message', async (message: any) => {
   }
   if (message.type !== 'start') return;
   session = message.session;
-  const api = Object.fromEntries(
-    message.methods.map((method: string) => [method, (...args: unknown[]) => call(method, args)]),
+  const methods: string[] = Array.isArray(message.methods) ? message.methods : [];
+  const methodAliases: Record<string, string> =
+    message.methodAliases && typeof message.methodAliases === 'object' ? message.methodAliases : {};
+  const api: Record<string, unknown> = Object.fromEntries(
+    methods.map((method: string) => [method, (...args: unknown[]) => call(method, args)]),
   );
   api.structure = getStructure;
   Object.defineProperty(api, 'session', { get: () => session, enumerable: true });
-  Object.defineProperty(globalThis, 'mearl', { value: Object.freeze(api), configurable: true });
+  const suggestableMethods = [...methods, 'structure'];
+  const frozenApi = Object.freeze(api);
+  const mearlProxy = new Proxy(frozenApi, {
+    get(target, prop, receiver) {
+      if (typeof prop !== 'string' || prop in target || PROXY_PASSTHROUGH_PROPS.has(prop)) {
+        return Reflect.get(target, prop, receiver);
+      }
+      const suggestions = findSdkMethodSuggestions(prop, suggestableMethods, methodAliases);
+      const hint =
+        suggestions.length > 0
+          ? ` Did you mean ${suggestions.map(name => `mearl.${name}`).join(' or ')}?`
+          : '';
+      const errorMessage = `Unknown SDK method "mearl.${prop}".${hint} Run mearl.help() to list available methods.`;
+      return () => {
+        throw new TypeError(errorMessage);
+      };
+    },
+  });
+  Object.defineProperty(globalThis, 'mearl', { value: mearlProxy, configurable: true });
   let failure;
   try {
     const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
@@ -39,7 +63,7 @@ process.on('message', async (message: any) => {
       'mearl',
       '"use strict";\n' + message.code + '\n//# sourceURL=mearl-script.js',
     );
-    await fn(api);
+    await fn(mearlProxy);
     if (pending.size)
       throw Object.assign(new Error('Script finished with unawaited SDK calls'), {
         code: 'SCRIPT_PENDING_CALLS',

@@ -90,12 +90,18 @@ function dependencies(overrides: Partial<PageActDependencies> = {}): PageActDepe
 describe('native dialog observation boundaries', () => {
   it('keeps an acknowledged action successful when only observation opens a dialog', async () => {
     const dialogs = new PageDialogState();
-    const deps = dependencies({ dialogs, finishObservation: async () => {
-      dialogs.opened({ type: 'confirm', message: 'Continue?' });
-      return new Promise(() => {});
-    } });
+    const deps = dependencies({
+      dialogs,
+      finishObservation: async () => {
+        dialogs.opened({ type: 'confirm', message: 'Continue?' });
+        return new Promise(() => {});
+      },
+    });
     const result = await runPageAct({ action: 'page_click' }, deps);
-    expect(result).toMatchObject({ action: { success: true, data: { clicked: true } }, dialog: { type: 'confirm' } });
+    expect(result).toMatchObject({
+      action: { success: true, data: { clicked: true } },
+      dialog: { type: 'confirm' },
+    });
     expect(result).not.toHaveProperty('observation');
   });
 
@@ -104,7 +110,10 @@ describe('native dialog observation boundaries', () => {
     dialogs.opened({ type: 'alert', message: 'Read this' });
     const deps = dependencies({ dialogs });
     const result = await runPageAct({ action: 'page_click' }, deps);
-    expect(result).toMatchObject({ action: { success: false, stage: 'precondition' }, dialog: { type: 'alert' } });
+    expect(result).toMatchObject({
+      action: { success: false, stage: 'precondition' },
+      dialog: { type: 'alert' },
+    });
     expect(deps.startObservation).not.toHaveBeenCalled();
     expect(deps.executeAction).not.toHaveBeenCalled();
   });
@@ -112,15 +121,22 @@ describe('native dialog observation boundaries', () => {
   it('does not claim an unacknowledged eval succeeded or replay its continuation', async () => {
     const dialogs = new PageDialogState();
     const continued = vi.fn();
-    const deps = dependencies({ dialogs, executeAction: () => dialogs.execute(async () => {
-      await dialogs.command(() => {
-        dialogs.opened({ type: 'prompt', message: 'Name?' });
-        return new Promise(() => {});
-      });
-      continued();
-    }) });
+    const deps = dependencies({
+      dialogs,
+      executeAction: () =>
+        dialogs.execute(async () => {
+          await dialogs.command(() => {
+            dialogs.opened({ type: 'prompt', message: 'Name?' });
+            return new Promise(() => {});
+          });
+          continued();
+        }),
+    });
     const result = await runPageAct({ action: 'page_eval' }, deps);
-    expect(result).toMatchObject({ action: { success: false, stage: 'dispatch-uncertain' }, dialog: { type: 'prompt' } });
+    expect(result).toMatchObject({
+      action: { success: false, stage: 'dispatch-uncertain' },
+      dialog: { type: 'prompt' },
+    });
     dialogs.closed();
     expect(continued).not.toHaveBeenCalled();
     await expect(dialogs.execute(async () => 2)).resolves.toBe(2);
@@ -626,5 +642,173 @@ describe('page_act orchestration', () => {
       observe: false,
       diagnostics: { logs: true, requests: true },
     });
+  });
+
+  it('skips network tracking and same-document network waiting when observe.network is false', async () => {
+    const waitForNetworkIdle = vi.fn();
+    const finalizeObservation = vi.fn(async obs =>
+      obs.mode === 'delta'
+        ? {
+            ...obs,
+            effects: {
+              ...obs.effects,
+              interactives: [
+                {
+                  ...obs.effects.interactives[0]!,
+                  node: { ...obs.effects.interactives[0]!.node, ref: '@e4' },
+                },
+              ],
+            },
+          }
+        : obs,
+    );
+    const deps = dependencies({
+      finalizeObservation,
+      startNavigationObserver: vi.fn(async () => ({
+        hasStarted: () => false,
+        hasNetworkActivity: () => true,
+        waitForStart: vi.fn(async () => false),
+        waitForNetworkIdle,
+        waitForResult: vi.fn(),
+        getOpenedTabs: vi.fn(async () => []),
+        dispose: vi.fn(),
+      })),
+    });
+
+    const result = await runPageAct(
+      { action: 'page_click', actionData: { selector: '#menu' }, observe: { network: false } },
+      deps,
+    );
+
+    expect(deps.startNavigationObserver).toHaveBeenCalledWith(
+      expect.objectContaining({ trackNetwork: false }),
+    );
+    expect(waitForNetworkIdle).not.toHaveBeenCalled();
+    expect(finalizeObservation).toHaveBeenCalledOnce();
+    expect(result.observation).toMatchObject({
+      mode: 'delta',
+      effects: { interactives: [{ node: { ref: '@e4' } }] },
+    });
+  });
+
+  it('bounds same-document network-idle waits to the observation budget instead of navigationTimeoutMs', async () => {
+    const waitForNetworkIdle = vi.fn(async () => ({
+      ready: true,
+      settledBy: 'network-idle' as const,
+      pendingRequests: 0,
+      elapsed: 120,
+    }));
+    const finishObservation = vi.fn(async () => delta);
+    const deps = dependencies({
+      finishObservation,
+      startNavigationObserver: vi.fn(async () => ({
+        hasStarted: () => false,
+        hasNetworkActivity: () => true,
+        waitForStart: vi.fn(async () => false),
+        waitForNetworkIdle,
+        waitForResult: vi.fn(),
+        getOpenedTabs: vi.fn(async () => []),
+        dispose: vi.fn(),
+      })),
+    });
+
+    await runPageAct({ action: 'page_click', actionData: { selector: '#menu' } }, deps);
+
+    // UI effects already settled (hasEffect=true), so same-document network wait caps at 1500ms.
+    expect(waitForNetworkIdle).toHaveBeenCalledWith(1500);
+    // Second observation caps firstChangeTimeoutMs to quietMs so non-mutating requests don't stall another 500ms.
+    expect(finishObservation).toHaveBeenNthCalledWith(
+      2,
+      checkpoint,
+      expect.objectContaining({ firstChangeTimeoutMs: 100 }),
+    );
+  });
+
+  it('respects the networkIdleMs floor when DOM observation consumes the full timeout budget', async () => {
+    const waitForNetworkIdle = vi.fn(async () => ({
+      ready: true,
+      settledBy: 'network-idle' as const,
+      pendingRequests: 0,
+      elapsed: 500,
+    }));
+    const deps = dependencies({
+      finishObservation: vi.fn(async () => ({
+        ...delta,
+        elapsed: 3000,
+        effects: { notifications: [], interactives: [] },
+      })),
+      startNavigationObserver: vi.fn(async () => ({
+        hasStarted: () => false,
+        hasNetworkActivity: () => true,
+        waitForStart: vi.fn(async () => false),
+        waitForNetworkIdle,
+        waitForResult: vi.fn(),
+        getOpenedTabs: vi.fn(async () => []),
+        dispose: vi.fn(),
+      })),
+    });
+
+    await runPageAct(
+      {
+        action: 'page_click',
+        actionData: { selector: '#search' },
+        observe: { networkIdleMs: 500 },
+      },
+      deps,
+    );
+
+    expect(waitForNetworkIdle).toHaveBeenCalledWith(750);
+  });
+
+  it('uses the full remaining observation budget when no UI effect has settled yet or when timeoutMs is explicit', async () => {
+    const waitForNoEffect = vi.fn(async () => ({
+      ready: true,
+      settledBy: 'network-idle' as const,
+      pendingRequests: 0,
+      elapsed: 100,
+    }));
+    await runPageAct(
+      { action: 'page_click', actionData: { selector: '#search' } },
+      dependencies({
+        finishObservation: vi.fn(async () => ({
+          ...delta,
+          elapsed: 500,
+          effects: { notifications: [], interactives: [] },
+        })),
+        startNavigationObserver: vi.fn(async () => ({
+          hasStarted: () => false,
+          hasNetworkActivity: () => true,
+          waitForStart: vi.fn(async () => false),
+          waitForNetworkIdle: waitForNoEffect,
+          waitForResult: vi.fn(),
+          getOpenedTabs: vi.fn(async () => []),
+          dispose: vi.fn(),
+        })),
+      }),
+    );
+    expect(waitForNoEffect).toHaveBeenCalledWith(2500);
+
+    const waitForExplicitBudget = vi.fn(async () => ({
+      ready: true,
+      settledBy: 'network-idle' as const,
+      pendingRequests: 0,
+      elapsed: 100,
+    }));
+    await runPageAct(
+      { action: 'page_click', actionData: { selector: '#menu' }, observe: { timeoutMs: 5000 } },
+      dependencies({
+        finishObservation: vi.fn(async () => ({ ...delta, elapsed: 200 })),
+        startNavigationObserver: vi.fn(async () => ({
+          hasStarted: () => false,
+          hasNetworkActivity: () => true,
+          waitForStart: vi.fn(async () => false),
+          waitForNetworkIdle: waitForExplicitBudget,
+          waitForResult: vi.fn(),
+          getOpenedTabs: vi.fn(async () => []),
+          dispose: vi.fn(),
+        })),
+      }),
+    );
+    expect(waitForExplicitBudget).toHaveBeenCalledWith(4800);
   });
 });

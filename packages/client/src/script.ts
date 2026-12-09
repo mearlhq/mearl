@@ -6,9 +6,12 @@ import { loadCloudServerConfig } from './unifiedConfig.js';
 import { stopPluginProcessTree } from './plugins/runtime/pluginProcessTree.js';
 import { SCRIPT_WORKER_PATH } from './runtimePaths.js';
 import {
+  ACTION_TO_SDK_METHOD,
   SDK_METHOD_ACTIONS as METHOD_ACTIONS,
   SDK_OPTIONS_ONLY_METHODS as OPTIONS_ONLY,
 } from './sdkMethods.js';
+import { COMMANDS } from './commands.js';
+import type { SuggestableCommand } from './commandSuggestions.js';
 import { getCommandHelp } from './commandHelp.js';
 import { executeRegisteredPlugin } from './plugins/runtime/pluginExecutor.js';
 import { findPluginRegistration } from './plugins/pluginRegistry.js';
@@ -46,6 +49,14 @@ export interface ScriptExecutionResult {
 }
 
 const METHODS = [...METHOD_ACTIONS.keys(), 'invoke', 'invokePlugin', 'saveArtifact', 'help'];
+const METHOD_ALIASES: Record<string, string> = {};
+for (const command of COMMANDS as readonly SuggestableCommand[]) {
+  const sdkMethod = ACTION_TO_SDK_METHOD.get(command.name);
+  if (!sdkMethod) continue;
+  for (const alias of [...(command.aliases ?? []), ...Object.keys(command.aliasExamples ?? {})]) {
+    METHOD_ALIASES[alias] = sdkMethod;
+  }
+}
 const MAX_SCRIPT_BYTES = 1024 * 1024;
 
 /** Runs trusted agent code in a short-lived Node process, with one shared SDK client. */
@@ -362,7 +373,7 @@ export async function executeScript(
           })
           .catch(reject);
       });
-      send({ type: 'start', code, methods: METHODS, session });
+      send({ type: 'start', code, methods: METHODS, methodAliases: METHOD_ALIASES, session });
     });
   } finally {
     client.disconnect();

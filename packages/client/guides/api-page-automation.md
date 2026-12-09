@@ -24,7 +24,7 @@ AX 空或稀疏时显式使用 dom；interactive 无 AX 控件时只回退到 AX
 
 交互 action 默认返回动作与增量观察。`page_eval` 默认裸执行，`run_actions` 的步骤不带内置观察。
 
-`observe: false` 且未开启 diagnostics 时返回裸动作结果，没有 `action` 或 `observation`；开启 diagnostics 时返回 `{ action, diagnostics }`。按实际返回结构判断，不将缺少 `action.success` 当作失败。
+`observe: false` 且未开启 diagnostics 时返回裸动作结果，没有 `action` 或 `observation`；开启 diagnostics 时返回 `{ action, diagnostics }`。按实际返回结构判断，不将缺少 `action.success` 当作失败。下拉菜单、单选框等纯前端 UI 切换若页面常驻埋点或长连接，可传 `observe: { network: false }`，在保留 DOM 增量与自动 `@eN` ref 的同时跳过网络静默等待。
 
 - **未派发**：`action.stage: "precondition"` 时按 error 修正输入；过期 ref 重建最小快照。此时没有 observation/diagnostics。
 - **确认不确定**：`dispatch-uncertain` 时先看 attempt 中的请求目标、解析目标、命中、坐标、派发模式和输入序列确认状态，再用 observation 或最小快照判断是否已生效，确认未生效后才重试。attempt 本身不证明效果。

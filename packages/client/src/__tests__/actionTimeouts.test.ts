@@ -4,6 +4,7 @@ import { resolveActionTimeoutSec, resolveObservedActionTimeoutSec } from '../act
 describe('action timeouts', () => {
   it('covers the complete observed page action lifecycle', () => {
     expect(resolveObservedActionTimeoutSec({})).toBe(28);
+    expect(resolveObservedActionTimeoutSec({ observe: { network: false } })).toBe(24);
     expect(
       resolveObservedActionTimeoutSec({
         observe: {

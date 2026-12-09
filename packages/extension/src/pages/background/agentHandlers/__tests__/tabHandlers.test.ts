@@ -1250,6 +1250,7 @@ describe('waitForTabLoad', () => {
     navListeners = {
       onBeforeNavigate: [],
       onCommitted: [],
+      onDOMContentLoaded: [],
       onHistoryStateUpdated: [],
       onReferenceFragmentUpdated: [],
     };
@@ -1430,9 +1431,50 @@ describe('waitForTabLoad', () => {
     expect(chrome.tabs.onUpdated.removeListener).toHaveBeenCalled();
     expect(chrome.webNavigation.onBeforeNavigate.removeListener).toHaveBeenCalled();
     expect(chrome.webNavigation.onCommitted.removeListener).toHaveBeenCalled();
+    expect(chrome.webNavigation.onDOMContentLoaded.removeListener).toHaveBeenCalled();
     expect(chrome.webNavigation.onHistoryStateUpdated.removeListener).toHaveBeenCalled();
     expect(chrome.webNavigation.onReferenceFragmentUpdated.removeListener).toHaveBeenCalled();
     expect(tabListeners).toHaveLength(0);
+  });
+
+  it('domcontentloaded 模式下在新文档 onDOMContentLoaded 时即完成，不等完整 load', async () => {
+    setupTab('loading');
+    const pending = waitForTabLoad(1, 'https://example.test/', {
+      waitUntil: 'domcontentloaded',
+    });
+    emitNav('onBeforeNavigate', 1);
+    // 提交前的旧文档 onDOMContentLoaded 和子 frame 的 onDOMContentLoaded 都应忽略
+    emitNav('onDOMContentLoaded', 1);
+    emitNav('onCommitted', 1);
+    emitNav('onDOMContentLoaded', 1, 2);
+
+    expect(await isPending(pending)).toBe(true);
+
+    emitNav('onDOMContentLoaded', 1);
+    await expect(pending).resolves.toBe('commit');
+    expect(chrome.webNavigation.onDOMContentLoaded.removeListener).toHaveBeenCalled();
+  });
+
+  it('domcontentloaded 模式下若未触发 onDOMContentLoaded，仍以 complete 兜底完成', async () => {
+    setupTab('loading');
+    const pending = waitForTabLoad(1, 'https://example.test/file.pdf', {
+      waitUntil: 'domcontentloaded',
+    });
+    emitNav('onCommitted', 1);
+    emitTab(1, 'complete');
+    await expect(pending).resolves.toBe('commit');
+  });
+
+  it('默认 load 模式忽略 onDOMContentLoaded，继续等待 complete', async () => {
+    setupTab('loading');
+    const pending = waitForTabLoad(1, 'https://example.test/');
+    emitNav('onCommitted', 1);
+    emitNav('onDOMContentLoaded', 1);
+
+    expect(await isPending(pending)).toBe(true);
+
+    emitTab(1, 'complete');
+    await expect(pending).resolves.toBe('commit');
   });
 });
 
@@ -1637,6 +1679,56 @@ describe('tab_open 首次导航前应用模拟', () => {
     expect(vi.mocked(startRequestCollection).mock.invocationCallOrder[0]!).toBeLessThan(
       vi.mocked(navigateTabInSession).mock.invocationCallOrder[0]!,
     );
+  });
+
+  it('普通 tab_open 在 onDOMContentLoaded 返回，appProfile 路径保持等 complete', async () => {
+    setupOpen();
+    let dclListeners: Array<(details: any) => void> = [];
+    let commitListeners: Array<(details: any) => void> = [];
+    let updatedListeners: Array<(id: number, info: chrome.tabs.TabChangeInfo) => void> = [];
+    chrome.tabs.onUpdated = {
+      addListener: vi.fn((fn: any) => updatedListeners.push(fn)),
+      removeListener: vi.fn((fn: any) => {
+        updatedListeners = updatedListeners.filter(l => l !== fn);
+      }),
+    } as any;
+    chrome.webNavigation = {
+      onBeforeNavigate: { addListener: vi.fn(), removeListener: vi.fn() },
+      onCommitted: {
+        addListener: vi.fn((fn: any) => commitListeners.push(fn)),
+        removeListener: vi.fn((fn: any) => {
+          commitListeners = commitListeners.filter(l => l !== fn);
+        }),
+      },
+      onDOMContentLoaded: {
+        addListener: vi.fn((fn: any) => dclListeners.push(fn)),
+        removeListener: vi.fn((fn: any) => {
+          dclListeners = dclListeners.filter(l => l !== fn);
+        }),
+      },
+      onHistoryStateUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+      onReferenceFragmentUpdated: { addListener: vi.fn(), removeListener: vi.fn() },
+    } as any;
+
+    vi.mocked(navigateTabInSession).mockImplementationOnce(async () => {
+      for (const fn of [...commitListeners]) fn({ tabId: 91, frameId: 0 });
+      for (const fn of [...dclListeners]) fn({ tabId: 91, frameId: 0 });
+    });
+    const plainResult = await handleTabOpen({ url: 'https://example.test/target' });
+    expect(plainResult).toMatchObject({ tabId: 91, opened: true });
+    expect(chrome.webNavigation.onDOMContentLoaded.addListener).toHaveBeenCalledTimes(1);
+
+    vi.mocked(chrome.webNavigation.onDOMContentLoaded.addListener).mockClear();
+    vi.mocked(navigateTabInSession).mockImplementationOnce(async () => {
+      for (const fn of [...commitListeners]) fn({ tabId: 91, frameId: 0 });
+      for (const fn of [...updatedListeners]) fn(91, { status: 'complete' });
+    });
+    const profileResult = await handleTabOpen({
+      url: 'https://example.test/target',
+      appProfile: 'reader',
+    });
+    expect(profileResult).toMatchObject({ tabId: 91, opened: true });
+    expect(chrome.webNavigation.onDOMContentLoaded.addListener).not.toHaveBeenCalled();
   });
 
   it('采集基线取在最终那次加载之后', async () => {

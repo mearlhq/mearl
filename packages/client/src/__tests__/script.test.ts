@@ -525,6 +525,49 @@ describe('agent script execution', () => {
     expect(pid).toBeGreaterThan(0);
     expect(isAlive(pid)).toBe(false);
   });
+
+  it('suggests canonical SDK methods when calling an unknown or aliased method name', async () => {
+    const fillResult = await executeScript(
+      `await mearl.pageFill({ tabId: 7, selector: '#q', text: 'hi' });`,
+    );
+    expect(fillResult.success).toBe(false);
+    expect(fillResult.error?.message).toContain('Unknown SDK method "mearl.pageFill"');
+    expect(fillResult.error?.message).toContain('Did you mean mearl.pageType?');
+
+    const pressResult = await executeScript(`
+      const { pagePressKey } = mearl;
+      await pagePressKey({ tabId: 7, key: 'Enter' });
+    `);
+    expect(pressResult.success).toBe(false);
+    expect(pressResult.error?.message).toContain('Unknown SDK method "mearl.pagePressKey"');
+    expect(pressResult.error?.message).toContain('Did you mean mearl.pagePress?');
+
+    const metaResult = await executeScript(`
+      const resolved = await Promise.resolve(mearl);
+      console.log(JSON.stringify({
+        same: resolved === mearl,
+        hasUnknown: 'pageFill' in mearl,
+        hasReal: 'pageType' in mearl,
+        hasKey: Object.keys(mearl).includes('pageType'),
+        jsonOk: typeof JSON.stringify(mearl) === 'string',
+      }));
+    `);
+    expect(metaResult.success).toBe(true);
+    expect(JSON.parse(metaResult.stdout)).toEqual({
+      same: true,
+      hasUnknown: false,
+      hasReal: true,
+      hasKey: true,
+      jsonOk: true,
+    });
+
+    const unrelatedResult = await executeScript(`await mearl.totallyUnrelatedMethod();`);
+    expect(unrelatedResult.success).toBe(false);
+    expect(unrelatedResult.error?.message).toContain(
+      'Unknown SDK method "mearl.totallyUnrelatedMethod".',
+    );
+    expect(unrelatedResult.error?.message).not.toContain('Did you mean');
+  });
 });
 
 describe('mearl run', () => {

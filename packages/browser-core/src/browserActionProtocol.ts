@@ -737,6 +737,8 @@ export interface PageObservationWaitOptions {
   quietMs?: number;
   firstChangeTimeoutMs?: number;
   timeoutMs?: number;
+  /** Set to false to skip network tracking and same-document network-idle waiting while keeping DOM delta and ref enrichment. */
+  network?: boolean;
   navigationGraceMs?: number;
   navigationTimeoutMs?: number;
   networkIdleMs?: number;
