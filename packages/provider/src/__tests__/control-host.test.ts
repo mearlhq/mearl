@@ -24,6 +24,7 @@ vi.mock('@mearl/daemon-core', () => ({
     state.record = record;
     return true;
   },
+  resolveExecutableSpawn: (command: string, args: string[]) => ({ command, args }),
 }));
 
 afterEach(() => {
@@ -35,14 +36,22 @@ afterEach(() => {
 describe('shared Provider control host startup', () => {
   it('treats missing mode support as Mearl-only without replacing the live host', async () => {
     state.record = {
-      pid: 123, ready: true, token: 'old', socketPath: '/tmp/old.sock',
+      pid: 123,
+      ready: true,
+      token: 'old',
+      socketPath: '/tmp/old.sock',
       protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
     };
-    const { assertProviderControlSessionMode, ensureProviderControlHost } = await import('../control-host.js');
+    const { assertProviderControlSessionMode, ensureProviderControlHost } =
+      await import('../control-host.js');
     const host = await ensureProviderControlHost();
     expect(() => assertProviderControlSessionMode(host)).not.toThrow();
-    expect(() => assertProviderControlSessionMode(host, 'external')).toThrow('CONTROL_SESSION_MODE_UNSUPPORTED');
-    expect(() => assertProviderControlSessionMode({ controlSessionModes: ['mearl', 'external'] }, 'external')).not.toThrow();
+    expect(() => assertProviderControlSessionMode(host, 'external')).toThrow(
+      'CONTROL_SESSION_MODE_UNSUPPORTED',
+    );
+    expect(() =>
+      assertProviderControlSessionMode({ controlSessionModes: ['mearl', 'external'] }, 'external'),
+    ).not.toThrow();
     expect(state.spawn).not.toHaveBeenCalled();
     expect(state.record.token).toBe('old');
   });

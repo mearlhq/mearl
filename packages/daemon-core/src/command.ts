@@ -239,19 +239,98 @@ export function findExecutable(
 ): string | null {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
+  const pathOps = platform === 'win32' ? path.win32 : path.posix;
+  const delimiter = platform === 'win32' ? ';' : ':';
   const existsSync = options.existsSync ?? (candidate => isExecutable(candidate, platform));
   const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') || 'PATH';
   const directories = [
     ...(options.extraDirectories ?? []),
-    ...(env[pathKey] ?? '').split(path.delimiter).filter(Boolean),
+    ...(env[pathKey] ?? '').split(delimiter).filter(Boolean),
   ];
   for (const directory of directories) {
     for (const executableName of executableNames(name, platform)) {
-      const candidate = path.join(directory, executableName);
+      const candidate = pathOps.join(directory, executableName);
       if (existsSync(candidate)) return candidate;
     }
   }
   return null;
+}
+
+/**
+ * Resolve the JavaScript entry point invoked by an npm/pnpm/yarn `.cmd` shim on Windows.
+ * Spawning `node.exe <entry>` directly preserves the Node process PID and avoids `cmd.exe` quoting issues.
+ */
+export function resolveNodeCliEntryFromCmdShim(
+  cmdPath: string,
+  options: {
+    readFileSync?: (filePath: string, encoding: BufferEncoding) => string;
+    existsSync?: (filePath: string) => boolean;
+  } = {},
+): string | null {
+  const readFile = options.readFileSync ?? ((file, encoding) => fs.readFileSync(file, encoding));
+  const exists = options.existsSync ?? (candidate => fs.existsSync(candidate));
+  let content: string;
+  try {
+    content = readFile(cmdPath, 'utf8');
+  } catch {
+    return null;
+  }
+  const baseDir = path.win32.dirname(cmdPath);
+  const pattern = /(?:%dp0%|%~dp0)[\\/]([^"\r\n]+?\.(?:mjs|cjs|js))/gi;
+  for (const match of content.matchAll(pattern)) {
+    const relativeTarget = match[1]?.trim();
+    if (!relativeTarget) continue;
+    const resolved = path.win32.resolve(baseDir, relativeTarget);
+    if (exists(resolved)) return resolved;
+  }
+  return null;
+}
+
+/**
+ * Resolve a CLI command name into a spawnable command+args pair.
+ * On Windows, npm/pnpm global binaries are `.cmd` shims that fail under `spawn(name)` without a shell
+ * and would report `cmd.exe`'s PID rather than Node's PID if wrapped in `cmd /c`.
+ */
+export function resolveExecutableSpawn(
+  name: string,
+  args: string[],
+  options: {
+    env?: NodeJS.ProcessEnv;
+    platform?: NodeJS.Platform;
+    nodeExecutable?: string;
+    extraDirectories?: string[];
+    existsSync?: (filePath: string) => boolean;
+    readFileSync?: (filePath: string, encoding: BufferEncoding) => string;
+    commandInterpreter?: string;
+  } = {},
+): SpawnCommand {
+  const platform = options.platform ?? process.platform;
+  if (platform !== 'win32') return { command: name, args };
+
+  const env = options.env ?? process.env;
+  const nodeExecutable = options.nodeExecutable ?? process.execPath;
+  const extraDirectories = [
+    ...(options.extraDirectories ?? []),
+    ...(env.APPDATA ? [path.win32.join(env.APPDATA, 'npm')] : []),
+    path.win32.dirname(nodeExecutable),
+  ];
+  const resolved = findExecutable(name, {
+    env,
+    platform: 'win32',
+    extraDirectories,
+    existsSync: options.existsSync,
+  });
+  if (!resolved) return { command: name, args };
+
+  if (/\.(?:cmd|bat)$/i.test(resolved)) {
+    const jsEntry = resolveNodeCliEntryFromCmdShim(resolved, {
+      readFileSync: options.readFileSync,
+      existsSync: options.existsSync,
+    });
+    if (jsEntry) return { command: nodeExecutable, args: [jsEntry, ...args] };
+    return resolveSpawnCommand(resolved, args, 'win32', options.commandInterpreter);
+  }
+  return { command: resolved, args };
 }
 
 export const runCommand: CommandRunner = (command, args, options: RunCommandOptions = {}) =>

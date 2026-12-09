@@ -6,6 +6,8 @@ import {
   findExecutable,
   npmExecEnvironment,
   prependPathDirectory,
+  resolveExecutableSpawn,
+  resolveNodeCliEntryFromCmdShim,
   resolveSpawnCommand,
   runCommand,
   withOwnedCommands,
@@ -222,5 +224,73 @@ describe('versionManagerExecutableCandidates', () => {
     const root =
       expectedRoot ?? path.join('C:\\Users\\test\\AppData\\Roaming', 'fnm', 'node-versions');
     expect(roots).toContain(root);
+  });
+});
+
+describe('resolveExecutableSpawn', () => {
+  it('passes through unchanged on non-Windows platforms', () => {
+    expect(
+      resolveExecutableSpawn('mearl-native-host', ['--daemon'], { platform: 'darwin' }),
+    ).toEqual({
+      command: 'mearl-native-host',
+      args: ['--daemon'],
+    });
+  });
+
+  it('resolves npm .cmd shims directly to node.exe + JS entry on Windows', () => {
+    const cmdPath = 'C:\\Users\\dev\\AppData\\Roaming\\npm\\mearl-native-host.cmd';
+    const jsEntry =
+      'C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@mearl\\native-host\\dist\\index.js';
+    const shim = [
+      '@ECHO off',
+      'SETLOCAL',
+      'SET dp0=%~dp0',
+      '"%_prog%"  "%dp0%\\node_modules\\@mearl\\native-host\\dist\\index.js" %*',
+    ].join('\r\n');
+
+    expect(
+      resolveExecutableSpawn('mearl-native-host', ['--daemon', '--inventory'], {
+        platform: 'win32',
+        nodeExecutable: 'C:\\Program Files\\nodejs\\node.exe',
+        env: { APPDATA: 'C:\\Users\\dev\\AppData\\Roaming', PATH: 'C:\\Windows\\System32' },
+        existsSync: candidate => candidate === cmdPath || candidate === jsEntry,
+        readFileSync: () => shim,
+      }),
+    ).toEqual({
+      command: 'C:\\Program Files\\nodejs\\node.exe',
+      args: [jsEntry, '--daemon', '--inventory'],
+    });
+  });
+
+  it('resolves pnpm %~dp0 .cmd shims directly to node.exe + JS entry on Windows', () => {
+    const cmdPath = 'C:\\Users\\dev\\AppData\\Local\\pnpm\\mearl-native-host.cmd';
+    const jsEntry =
+      'C:\\Users\\dev\\AppData\\Local\\pnpm\\global\\5\\node_modules\\@mearl\\native-host\\dist\\index.js';
+    const shim =
+      '@echo off\r\n"node.exe" "%~dp0\\global\\5\\node_modules\\@mearl\\native-host\\dist\\index.js" %*\r\n';
+
+    expect(
+      resolveNodeCliEntryFromCmdShim(cmdPath, {
+        readFileSync: () => shim,
+        existsSync: candidate => candidate === jsEntry,
+      }),
+    ).toBe(jsEntry);
+  });
+
+  it('falls back to cmd.exe wrapper when a Windows .cmd has no parseable JS entry', () => {
+    const cmdPath = 'C:\\tools\\custom.cmd';
+    expect(
+      resolveExecutableSpawn('custom', ['--flag'], {
+        platform: 'win32',
+        env: { PATH: 'C:\\tools' },
+        commandInterpreter: 'C:\\Windows\\System32\\cmd.exe',
+        existsSync: candidate => candidate === cmdPath,
+        readFileSync: () => '@echo off\r\necho custom\r\n',
+      }),
+    ).toEqual({
+      command: 'C:\\Windows\\System32\\cmd.exe',
+      args: ['/d', '/s', '/c', '"C:\\tools\\custom.cmd ^"--flag^""'],
+      windowsVerbatimArguments: true,
+    });
   });
 });

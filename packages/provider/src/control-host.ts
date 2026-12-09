@@ -11,6 +11,7 @@ import {
   readRecord,
   removeInvalidRecord,
   removeRecordIfPid,
+  resolveExecutableSpawn,
   writeRecordIfPid,
   type DaemonRecord,
 } from '@mearl/daemon-core';
@@ -89,11 +90,15 @@ export function ensureProviderControlHost(timeoutMs = 10_000): Promise<ProviderC
         ) {
           try {
             const entry = process.env.MEARL_NATIVE_HOST_ENTRY;
-            const child = spawn(
-              entry ? process.execPath : 'mearl-native-host',
-              [...(entry ? [entry] : []), '--provider-control', token],
-              { detached: true, stdio: 'ignore', windowsHide: true },
-            );
+            const launch = entry
+              ? { command: process.execPath, args: [entry, '--provider-control', token] }
+              : resolveExecutableSpawn('mearl-native-host', ['--provider-control', token]);
+            const child = spawn(launch.command, launch.args, {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: true,
+              ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
+            });
             await new Promise<void>((resolve, reject) => {
               child.once('error', reject);
               child.once('spawn', resolve);
@@ -109,7 +114,10 @@ export function ensureProviderControlHost(timeoutMs = 10_000): Promise<ProviderC
             });
           } catch (error) {
             removeRecordIfPid(file, process.pid);
-            throw error;
+            throw new Error(
+              `Failed to start Provider control host: ${error instanceof Error ? error.message : String(error)}`,
+              { cause: error },
+            );
           }
         }
       }

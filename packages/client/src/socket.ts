@@ -12,7 +12,11 @@ import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { readOwnedSocketIdentity, removeStaleSocket } from '@mearl/daemon-core';
+import {
+  readOwnedSocketIdentity,
+  removeStaleSocket,
+  resolveExecutableSpawn,
+} from '@mearl/daemon-core';
 import { CLIENT_VERSION } from './runtimePaths.js';
 import { StringDecoder } from 'node:string_decoder';
 import {
@@ -329,11 +333,16 @@ function inventoryCacheKey(): string {
 
 async function spawnNativeHost(args: string[]): Promise<number | undefined> {
   const { spawn } = await import('node:child_process');
+  const entry = process.env.MEARL_NATIVE_HOST_ENTRY;
+  const launch = entry
+    ? { command: process.execPath, args: [entry, ...args] }
+    : resolveExecutableSpawn('mearl-native-host', args);
   return new Promise((resolve, reject) => {
-    const child = spawn('mearl-native-host', args, {
+    const child = spawn(launch.command, launch.args, {
       detached: true,
       stdio: 'ignore',
       windowsHide: true,
+      ...(launch.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}),
     });
     child.once('error', reject);
     child.once('spawn', () => {
