@@ -114,7 +114,7 @@ Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次点击、�
 
 Provider 的参数、配置和生命周期随独立包演进，Skill 只保留能力与安装入口。安装后必须读取 Provider 自带的当前帮助，不从本文件推断字段。
 
-常用可选 Provider 的任务、命令和 npm 安装入口见 [Mearl 主 Skill](https://github.com/mearlhq/mearl/blob/main/skills/mearl/SKILL.md#按需安装浏览器-provider)。本机清单的 `providers` 会列出已注册的外部 Provider，即使还没有连接实例。
+常用可选 Provider 的任务、命令和 npm 安装入口见 [Mearl 主 Skill](https://github.com/mearlhq/mearl/blob/main/skills/mearl/SKILL.md#on-demand-browser-providers)。本机清单的 `providers` 会列出已注册的外部 Provider，即使还没有连接实例。
 
 只询问能力或配置时不创建实例。执行任务前先运行 `mearl browser_list`：已有符合目标且 `status: "connected"` 的实例时直接复用；需要创建、配对、接入或收尾时，遵循对应 Provider 命令帮助。实例返回的全局 `browserId` 用于选择目标，无会话时后续统一页面 action 继续使用该 ID。
 
