@@ -239,7 +239,6 @@ export function findExecutable(
 ): string | null {
   const env = options.env ?? process.env;
   const platform = options.platform ?? process.platform;
-  const pathOps = platform === 'win32' ? path.win32 : path.posix;
   const delimiter = platform === 'win32' ? ';' : ':';
   const existsSync = options.existsSync ?? (candidate => isExecutable(candidate, platform));
   const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') || 'PATH';
@@ -248,8 +247,12 @@ export function findExecutable(
     ...(env[pathKey] ?? '').split(delimiter).filter(Boolean),
   ];
   for (const directory of directories) {
+    const joinPath =
+      platform === 'win32' && (/^[a-zA-Z]:/.test(directory) || directory.includes('\\'))
+        ? path.win32.join
+        : path.join;
     for (const executableName of executableNames(name, platform)) {
-      const candidate = pathOps.join(directory, executableName);
+      const candidate = joinPath(directory, executableName);
       if (existsSync(candidate)) return candidate;
     }
   }
