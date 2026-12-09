@@ -1,12 +1,24 @@
-# Mearl
+<div align="center">
 
-[简体中文](README.md) | [English](README.en.md)
+<img src="docs/assets/banner.webp" alt="Mearl" width="100%" />
 
-用 AI Agent 操作网页、桌面与手机。
+<p><strong>用 AI Agent 操作网页、桌面与手机。</strong></p>
+
+<p>
+  <a href="https://mearlhq.github.io/mearl/">产品官网</a> ·
+  <a href="https://mearlhq.github.io/mearl/installation.html">安装指南</a> ·
+  <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome 应用商店</a> ·
+  <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a>
+</p>
+
+<p>
+  <b>简体中文</b> ·
+  <a href="README.en.md">English</a>
+</p>
+
+</div>
 
 让 Agent 在浏览器里操作页面、查看网络请求和控制台日志，并验证结果。可接入日常使用的 Chrome，沿用已有标签页和登录态；安装官方 Provider 后，还能用同一套命令控制桌面原生 App 与手机。
-
-[产品官网](https://mearlhq.github.io/mearl/) · [Chrome 应用商店](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [GitHub Releases](https://github.com/mearlhq/mearl/releases)
 
 ## 可以做什么
 

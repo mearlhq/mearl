@@ -1,12 +1,24 @@
-# Mearl
+<div align="center">
 
-[简体中文](README.md) | [English](README.en.md)
+<img src="docs/assets/banner.webp" alt="Mearl" width="100%" />
 
-Browser, desktop, and mobile automation for AI agents.
+<p><strong>Browser, desktop, and mobile automation for AI agents.</strong></p>
+
+<p>
+  <a href="https://mearlhq.github.io/mearl/en.html">Website</a> ·
+  <a href="https://mearlhq.github.io/mearl/en/installation.html">Installation</a> ·
+  <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome Web Store</a> ·
+  <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a>
+</p>
+
+<p>
+  <a href="README.md">简体中文</a> ·
+  <b>English</b>
+</p>
+
+</div>
 
 Let your agent interact with web pages, inspect network requests and console logs, and verify results. Reuse open tabs and signed-in sessions in Chrome, and install official Providers to control native desktop apps and phones with the same workflow.
-
-[Product website](https://mearlhq.github.io/mearl/en.html) · [Chrome Web Store](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [GitHub Releases](https://github.com/mearlhq/mearl/releases)
 
 ## What you can do
 
