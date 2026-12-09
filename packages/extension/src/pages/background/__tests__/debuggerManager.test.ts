@@ -395,6 +395,109 @@ describe('Debugger Manager', () => {
     });
   });
 
+  describe('refreshFetchPatterns', () => {
+    it('updates Fetch patterns in place without disabling Fetch and skips identical updates', async () => {
+      mockChrome.debugger.attach.mockResolvedValue(undefined);
+      mockChrome.debugger.sendCommand.mockResolvedValue(undefined);
+
+      const { enableModificationForTab, refreshFetchPatterns, cleanupTab } =
+        await import('../debuggerManager');
+      const tabId = 99041;
+      try {
+        await enableModificationForTab(tabId);
+        mockChrome.debugger.sendCommand.mockClear();
+
+        // Already enabled with includeGeneric = false -> no redundant CDP call
+        await refreshFetchPatterns(tabId, false);
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalled();
+
+        // Switching to includeGeneric = true must call Fetch.enable in place (never Fetch.disable)
+        await refreshFetchPatterns(tabId, true);
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.disable',
+          expect.anything(),
+        );
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.enable',
+          expect.objectContaining({
+            patterns: expect.arrayContaining([
+              expect.objectContaining({ resourceType: 'Script', requestStage: 'Response' }),
+              expect.objectContaining({ resourceType: 'Stylesheet', requestStage: 'Response' }),
+            ]),
+          }),
+        );
+
+        mockChrome.debugger.sendCommand.mockClear();
+        // Repeating true is a no-op
+        await refreshFetchPatterns(tabId, true);
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalled();
+
+        // Switching back to false also updates in place without Fetch.disable
+        await refreshFetchPatterns(tabId, false);
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.disable',
+          expect.anything(),
+        );
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.enable',
+          expect.objectContaining({
+            patterns: expect.not.arrayContaining([
+              expect.objectContaining({ resourceType: 'Script' }),
+            ]),
+          }),
+        );
+      } finally {
+        cleanupTab(tabId);
+      }
+    });
+
+    it('syncs updated generic patterns when enabling modification on an existing app-profile Fetch lease', async () => {
+      mockChrome.debugger.attach.mockResolvedValue(undefined);
+      mockChrome.debugger.sendCommand.mockImplementation(async (_target, method) => {
+        if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script-1' };
+        return {};
+      });
+
+      const {
+        enableAppProfileDocumentBootstrapForTab,
+        enableModificationForTab,
+        refreshFetchPatterns,
+        cleanupTab,
+      } = await import('../debuggerManager');
+      const tabId = 99042;
+      try {
+        await enableAppProfileDocumentBootstrapForTab(tabId, resolveAppProfile('wallet').injected);
+        mockChrome.debugger.sendCommand.mockClear();
+
+        await refreshFetchPatterns(tabId, true);
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalled();
+
+        await enableModificationForTab(tabId);
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.enable',
+          expect.objectContaining({
+            patterns: expect.arrayContaining([
+              expect.objectContaining({ resourceType: 'Script', requestStage: 'Response' }),
+            ]),
+          }),
+        );
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.disable',
+          expect.anything(),
+        );
+      } finally {
+        cleanupTab(tabId);
+      }
+    });
+  });
+
   describe('timezone override', () => {
     it('attaches debugger and applies the CDP timezone', async () => {
       mockChrome.debugger.attach.mockResolvedValue(undefined);

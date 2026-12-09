@@ -214,6 +214,7 @@ interface TabState {
   responseOverrideCallCounts: Map<string, number>;
   requestStates: Map<string, { startTime: number; selectedOverride?: ResponseOverride }>;
   interceptGenericRequests: boolean;
+  appliedGenericFetchPatterns?: boolean;
   timezoneOverrides: Partial<Record<TimezoneOverrideSource, string>>;
   timezoneSettingsKnown: boolean;
   safeAreaInsetsOverride?: SafeAreaInsets;
@@ -475,16 +476,28 @@ export async function enableModificationForTab(tabId: number) {
   await startRequestCollection(tabId, 'response-modification');
   let lease: DebuggerLease | undefined;
   try {
+    const hadAppProfileFetch = Boolean(state.appProfilePageLease);
+    const includeGeneric = state.interceptGenericRequests;
     lease = await acquireDebuggerLease(tabId, {
       consumer: 'response-modification',
       domains: ['Fetch', 'Runtime'],
       domainParams: {
-        Fetch: { patterns: buildFetchPatterns(state.interceptGenericRequests) },
+        Fetch: { patterns: buildFetchPatterns(includeGeneric) },
       },
       onInvalidated: () => {
         state.modificationLease = undefined;
+        state.appliedGenericFetchPatterns = undefined;
       },
     });
+    if (
+      hadAppProfileFetch &&
+      state.appliedGenericFetchPatterns !== state.interceptGenericRequests
+    ) {
+      await chrome.debugger.sendCommand({ tabId }, 'Fetch.enable', {
+        patterns: buildFetchPatterns(state.interceptGenericRequests),
+      });
+    }
+    state.appliedGenericFetchPatterns = state.interceptGenericRequests;
     state.modificationLease = lease;
     state.modificationActive = true;
     await updateWebViewFetch(tabId, state);
@@ -492,6 +505,7 @@ export async function enableModificationForTab(tabId: number) {
   } catch (error) {
     state.modificationLease = undefined;
     state.modificationActive = false;
+    if (!state.appProfilePageLease) state.appliedGenericFetchPatterns = undefined;
     await updateWebViewFetch(tabId, state).catch(() => {});
     await lease?.release();
     await stopRequestCollection(tabId, 'response-modification');
@@ -510,6 +524,7 @@ export async function disableModificationForTab(tabId: number) {
   const lease = state.modificationLease;
   state.modificationLease = undefined;
   state.modificationActive = false;
+  if (!state.appProfilePageLease) state.appliedGenericFetchPatterns = undefined;
   await updateWebViewFetch(tabId, state).catch(() => {});
   await lease?.release();
   notifyDebuggerStatusChanged(tabId, false);
@@ -521,19 +536,26 @@ export async function refreshFetchPatterns(tabId: number, includeGeneric: boolea
   const state = tabStates.get(tabId);
   if (!state) return;
 
+  const previous = state.interceptGenericRequests;
   state.interceptGenericRequests = includeGeneric;
 
-  // 仅在 modification 开启时重新注册规则
-  if (state.modificationActive) {
-    try {
-      await chrome.debugger.sendCommand({ tabId }, 'Fetch.disable', {});
-      await chrome.debugger.sendCommand({ tabId }, 'Fetch.enable', {
-        patterns: buildFetchPatterns(includeGeneric),
-      });
-      await updateWebViewFetch(tabId, state);
-    } catch {
-      // debugger 可能已被其他方式断开，忽略错误
+  // 仅在 modification 开启时原地更新 Fetch.enable 规则；
+  // 不能先 Fetch.disable，否则 Chromium 会丢弃已在途请求的 Response 阶段拦截。
+  if (!state.modificationActive) return;
+  if (previous === includeGeneric && state.appliedGenericFetchPatterns === includeGeneric) return;
+
+  state.appliedGenericFetchPatterns = undefined;
+  try {
+    const current = state.interceptGenericRequests;
+    await chrome.debugger.sendCommand({ tabId }, 'Fetch.enable', {
+      patterns: buildFetchPatterns(current),
+    });
+    await updateWebViewFetch(tabId, state);
+    if (state.modificationActive && state.interceptGenericRequests === current) {
+      state.appliedGenericFetchPatterns = current;
     }
+  } catch {
+    // debugger 可能已被其他方式断开，忽略错误
   }
 }
 
@@ -834,10 +856,11 @@ function buildDeviceShellChildTargetBootstrapScript(
 async function retainAppProfilePageDomain(tabId: number): Promise<void> {
   const state = ensureTabState(tabId);
   if (!state.appProfilePageLease) {
+    const includeGeneric = state.interceptGenericRequests;
     const pending = acquireDebuggerLease(tabId, {
       consumer: 'app-profile-page',
       domains: ['Page', 'Fetch'],
-      domainParams: { Fetch: { patterns: buildFetchPatterns(state.interceptGenericRequests) } },
+      domainParams: { Fetch: { patterns: buildFetchPatterns(includeGeneric) } },
       onInvalidated: () => {
         if (state.appProfilePageLease !== pending) return;
         state.appProfilePageLease = undefined;
@@ -846,12 +869,23 @@ async function retainAppProfilePageDomain(tabId: number): Promise<void> {
         state.appProfileUserAgent = undefined;
         state.rootWebViewNavigation?.dispose();
         state.rootWebViewNavigation = undefined;
+        if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
       },
     });
     state.appProfilePageLease = pending;
-    void pending.catch(() => {
-      if (state.appProfilePageLease === pending) state.appProfilePageLease = undefined;
-    });
+    void pending.then(
+      () => {
+        if (
+          state.appProfilePageLease === pending &&
+          state.appliedGenericFetchPatterns === undefined
+        ) {
+          state.appliedGenericFetchPatterns = includeGeneric;
+        }
+      },
+      () => {
+        if (state.appProfilePageLease === pending) state.appProfilePageLease = undefined;
+      },
+    );
   }
   await state.appProfilePageLease;
 }
@@ -933,6 +967,7 @@ export async function enableAppProfileDocumentBootstrapForTab(
         .catch(() => {});
       const pageLease = state.appProfilePageLease;
       state.appProfilePageLease = undefined;
+      if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
       await pageLease?.then(lease => lease.release()).catch(() => {});
     }
     throw error;
@@ -944,7 +979,10 @@ export async function disableAppProfileDocumentBootstrapForTab(tabId: number): P
   const state = ensureTabState(tabId);
   const current = state?.appProfileDocumentBootstrap;
   const pageLease = state.appProfileChildTargetEnvironment ? undefined : state.appProfilePageLease;
-  if (pageLease) state.appProfilePageLease = undefined;
+  if (pageLease) {
+    state.appProfilePageLease = undefined;
+    if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
+  }
 
   await withDebuggerSession(tabId, 'app-profile-document-bootstrap', async () => {
     state.appProfileDocumentBootstrap = undefined;
@@ -1213,6 +1251,7 @@ export async function prepareDeviceShellWebViewEnvironmentForTab(
       if (!state.appProfileDocumentBootstrap) {
         const lease = state.appProfilePageLease;
         state.appProfilePageLease = undefined;
+        if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
         state.rootWebViewNavigation?.dispose();
         state.rootWebViewNavigation = undefined;
         await lease?.then(current => current.release()).catch(() => {});
@@ -1255,6 +1294,7 @@ export async function clearDeviceShellWebViewEnvironmentForTab(tabId: number): P
     if (!state.appProfileDocumentBootstrap) {
       const lease = state.appProfilePageLease;
       state.appProfilePageLease = undefined;
+      if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
       await lease?.then(current => current.release()).catch(() => {});
     }
   });
@@ -2382,6 +2422,7 @@ export function handleDebuggerDetach(tabId: number, reason?: string) {
   const wasModificationActive = state.modificationActive;
   state.modificationActive = false;
   state.modificationLease = undefined;
+  state.appliedGenericFetchPatterns = undefined;
   state.timezoneOverrides = {};
   state.hostEnvironment = undefined;
   state.safeAreaInsetsOverride = undefined;
