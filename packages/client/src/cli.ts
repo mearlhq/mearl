@@ -1,6 +1,6 @@
 import { readHelpCapabilities, formatCapabilityHelp } from './capabilityHelp.js';
-import { readFileSync, writeFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { Command, CommanderError } from 'commander';
 import {
   browserProviderOpenOperations,
@@ -8,7 +8,7 @@ import {
   type BrowserProviderDefinition,
   type BrowserProviderInputSchema,
 } from '@mearl/browser-core';
-import { listInstalledProviders } from '@mearl/provider/host';
+import { listInstalledProviders, resolveProviderCliEntry } from '@mearl/provider/host';
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import { runUnifiedCheck, parseCheckTimeout, type UnifiedCheckOptions } from './check.js';
 import {
@@ -23,12 +23,17 @@ import { CLIENT_VERSION } from './socket.js';
 import { UnifiedClient } from './unified.js';
 import { findOfficialPlugin, listOfficialPluginNames } from './plugins/officialPluginCatalog.js';
 import {
+  assertPluginName,
   findPluginEntry,
   findPluginRegistration,
   listPluginNames,
   PluginError,
 } from './plugins/pluginRegistry.js';
-import type { PluginProgress } from './plugins/sdk/plugin.js';
+import type {
+  PluginExecutionContext,
+  PluginInvokeOptions,
+  PluginProgress,
+} from './plugins/sdk/plugin.js';
 import { resolveServer } from './unifiedConfig.js';
 import type { InstalledProviderManifest } from '@mearl/provider';
 
@@ -411,15 +416,59 @@ function printProviderHelp(
   console.error(lines.join('\n'));
 }
 
-async function sameNamePluginHelp(commandName: string, name: string): Promise<string | undefined> {
+function providerCliEntry(provider: InstalledProviderManifest | undefined): string | undefined {
+  if (provider?.cliEntryPath === undefined) return undefined;
+  const name = provider.providerId;
+  assertPluginName(name);
+  const registered = findPluginRegistration(name);
+  if (registered) {
+    const path = relative(provider.packageRoot, registered.entry);
+    const isPackageEntry =
+      path && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+    // A removed entry from the same package can be replaced by its new CLI contribution.
+    if (!isPackageEntry || existsSync(registered.entry)) return undefined;
+  }
+  return resolveProviderCliEntry(provider);
+}
+
+async function loadCliPlugin(
+  name: string,
+  context: PluginExecutionContext,
+  options?: PluginInvokeOptions,
+  entry?: string,
+) {
+  const { loadRegisteredPlugin } = await import('./plugins/sdk/plugin.js');
+  return loadRegisteredPlugin(
+    name,
+    {
+      ...context,
+      ...(entry && {
+        resolveRegistration: plugin =>
+          plugin === name ? { entry } : findPluginRegistration(plugin),
+      }),
+    },
+    options,
+  );
+}
+
+async function sameNamePluginHelp(
+  commandName: string,
+  provider: InstalledProviderManifest,
+): Promise<string | undefined> {
   try {
-    if (!findPluginEntry(name)) return undefined;
-    const { loadRegisteredPlugin } = await import('./plugins/sdk/plugin.js');
-    const plugin = await loadRegisteredPlugin(name, {
-      async invoke() {
-        throw new Error('生成插件帮助时不能调用宿主能力');
+    const name = provider.providerId;
+    const entry = providerCliEntry(provider);
+    if (!entry && !findPluginEntry(name)) return undefined;
+    const plugin = await loadCliPlugin(
+      name,
+      {
+        async invoke() {
+          throw new Error('生成插件帮助时不能调用宿主能力');
+        },
       },
-    });
+      undefined,
+      entry,
+    );
     return plugin.commandHelp(`${commandName} ${name}`);
   } catch (error) {
     return `  （扩展命令帮助不可用：${error instanceof Error ? error.message : String(error)}）`;
@@ -684,7 +733,7 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
   };
 }
 
-async function runPluginCli(args: string[], commandName: string): Promise<number> {
+async function runPluginCli(args: string[], commandName: string, entry?: string): Promise<number> {
   let parsed: ParsedArgs;
   try {
     parsed = parseClientArgs(args, true);
@@ -694,7 +743,6 @@ async function runPluginCli(args: string[], commandName: string): Promise<number
   }
   let client: UnifiedClient | undefined;
   try {
-    const { loadRegisteredPlugin } = await import('./plugins/sdk/plugin.js');
     const invokeOptions = {
       ...(parsed.timeoutOption ? { timeoutSec: parsed.timeoutSec } : {}),
       ...(parsed.browser ? { browser: parsed.browser } : {}),
@@ -702,7 +750,7 @@ async function runPluginCli(args: string[], commandName: string): Promise<number
       ...(parsed.connector ? { connector: parsed.connector } : {}),
       ...(parsed.local ? { local: true } : {}),
     };
-    const plugin = await loadRegisteredPlugin(
+    const plugin = await loadCliPlugin(
       parsed.action,
       {
         async invoke(action, payload, options) {
@@ -724,6 +772,7 @@ async function runPluginCli(args: string[], commandName: string): Promise<number
             }
           : {}),
       },
+      entry,
     );
     if (parsed.version) {
       console.log(plugin.version ?? 'unknown');
@@ -806,7 +855,7 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
     provider &&
     (args.length === 1 || args.slice(1).every(arg => arg === '--help' || arg === '-h'))
   ) {
-    const extensionHelp = await sameNamePluginHelp(commandName, provider.providerId);
+    const extensionHelp = await sameNamePluginHelp(commandName, provider);
     printProviderHelp(commandName, provider, extensionHelp);
     return 0;
   }
@@ -820,8 +869,10 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
     !COMMAND_MAP.has(args[0])
   ) {
     try {
-      const entry = findPluginEntry(args[0]);
-      if (entry || findOfficialPlugin(args[0])) return await runPluginCli(args, commandName);
+      const entry = providerCliEntry(provider);
+      if (entry || findPluginEntry(args[0]) || findOfficialPlugin(args[0])) {
+        return await runPluginCli(args, commandName, entry);
+      }
       if (
         args.some(arg => arg === '--connector' || arg.startsWith('--connector=')) &&
         args.some(arg => arg === '--help' || arg === '-h')

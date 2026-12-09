@@ -79,8 +79,7 @@ pnpm add @mearl/provider
 
 Schemas support string, number, boolean, array, and recursive object. Provider configuration can use
 `browserType.configuration.inputSchema`. `mearl <providerId>` and
-`mearl <providerId> --help` display `browserType.help`, so operation guidance evolves with the package version. If a same-name Skill plugin is registered,
-the CLI appends a plugin command summary automatically; do not duplicate that list in `browserType.help`.
+`mearl <providerId> --help` display `browserType.help`, so operation guidance evolves with the package version. The CLI appends commands contributed by the Provider or by a registered plugin with the same name.
 `local` is a reserved built-in ID.
 
 Providers can declare UI translations in `locales` on the browser type, form fields, options,
@@ -89,6 +88,18 @@ and `locales: { en: { title: "Task name" } }`. The extension tries the regional 
 (such as `zh_CN`), then the base language (such as `zh`), then the default text.
 Browser references can declare detail labels with `label` and `locales`, and use `summary: true`
 to show the identifier in the collapsed row.
+
+### Contribute CLI commands
+
+A Provider can declare `"cli": { "entry": "./dist/cli.js" }` in `mearl.provider`. The entry is a `.js`, `.mjs`, or `.cjs` file inside the package and uses the existing plugin `register(app)` interface. For example:
+
+```js
+export default function register(app) {
+  app.command('status', () => ({ ready: true }), 'Show runtime status');
+}
+```
+
+With a Mearl version that supports this declaration, install the Provider and run `mearl <providerId> status` to execute the command or `mearl <providerId> --help` for its arguments. The entry is updated or removed with the Provider, and commands execute on the host running the CLI. A manually registered plugin with the same name takes precedence. If it points to a file that was removed from the Provider package, the CLI uses the package's declared entry.
 
 ## Minimal external runtime
 

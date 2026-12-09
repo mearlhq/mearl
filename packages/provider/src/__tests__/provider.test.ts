@@ -1,5 +1,14 @@
 import net from 'node:net';
-import { existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -15,6 +24,7 @@ import {
 import {
   listInstalledProviders,
   registerProviderPackage,
+  resolveProviderCliEntry,
   uninstallProvider,
   validateInstalledProviderManifest,
 } from '../host.js';
@@ -777,6 +787,72 @@ describe('@mearl/provider', () => {
       'providerId local is reserved for a built-in Provider',
     );
   });
+
+  it('deploys and removes a CLI entry with the existing Provider installation record', () => {
+    const providerId = uniqueId('cli');
+    const packageRoot = mkdtempSync(join(tmpdir(), 'mearl-provider-cli-'));
+    const entry = join(packageRoot, 'plugin.mjs');
+    temporaryDirectories.push(packageRoot);
+    installedIds.push(providerId);
+    writeFileSync(join(packageRoot, 'runtime.js'), 'export {};');
+    writeFileSync(entry, 'throw new Error("Registration must not run the CLI module");');
+    const writePackage = (cli?: { entry: string }) =>
+      writeFileSync(
+        join(packageRoot, 'package.json'),
+        JSON.stringify({
+          name: `@example/${providerId}`,
+          version: '1.0.0',
+          mearl: {
+            provider: {
+              providerId,
+              name: 'CLI fixture',
+              protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+              entry: './runtime.js',
+              cli,
+              browserType: { name: 'Browser', inputSchema: { type: 'object', properties: {} } },
+            },
+          },
+        }),
+      );
+
+    writePackage({ entry: './plugin.mjs' });
+    expect(registerProviderPackage(packageRoot).cliEntryPath).toBe(entry);
+    const registered = () =>
+      listInstalledProviders().find(provider => provider.providerId === providerId);
+    expect(resolveProviderCliEntry(registered()!)).toBe(realpathSync(entry));
+
+    for (const invalid of [entry, '../plugin.mjs', './missing.mjs', './runtime.py']) {
+      writePackage({ entry: invalid });
+      expect(() => registerProviderPackage(packageRoot)).toThrow(/cli\.entry|cliEntryPath/);
+      expect(registered()?.cliEntryPath).toBe(entry);
+    }
+
+    writePackage();
+    expect(registerProviderPackage(packageRoot).cliEntryPath).toBeUndefined();
+    expect(registered()?.cliEntryPath).toBeUndefined();
+
+    writePackage({ entry: './plugin.mjs' });
+    registerProviderPackage(packageRoot);
+    uninstallProvider(providerId);
+    expect(registered()).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects a CLI symlink that leaves the Provider package',
+    () => {
+      const directory = mkdtempSync(join(tmpdir(), 'mearl-provider-cli-link-'));
+      temporaryDirectories.push(directory);
+      const packageRoot = join(directory, 'package');
+      const entryPath = join(packageRoot, 'plugin.mjs');
+      const outside = join(directory, 'outside.mjs');
+      mkdirSync(packageRoot);
+      writeFileSync(outside, 'export default () => {};');
+      symlinkSync(outside, entryPath);
+      expect(() => resolveProviderCliEntry({ packageRoot, cliEntryPath: entryPath })).toThrow(
+        'cliEntryPath must resolve to a JavaScript file inside packageRoot',
+      );
+    },
+  );
 
   it('publishes browsers and dispatches actions through one provider socket', async () => {
     const providerId = uniqueId('server');

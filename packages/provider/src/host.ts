@@ -3,6 +3,7 @@ export {
   listInstalledProviders,
   validateInstalledProviderManifest,
   registerProviderPackage,
+  resolveProviderCliEntry,
   stopProvider,
   readLiveProvider,
   readProviderStart,

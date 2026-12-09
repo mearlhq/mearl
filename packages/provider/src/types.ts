@@ -226,6 +226,7 @@ export interface InstalledProviderManifest extends ProviderDescriptor {
   packageName: string;
   packageRoot: string;
   entryPath: string;
+  cliEntryPath?: string;
 }
 
 export interface ProviderPackageMetadata {
@@ -234,6 +235,8 @@ export interface ProviderPackageMetadata {
   name: string;
   protocolVersion: number;
   entry: string;
+  /** Package-relative JavaScript plugin entry for commands under the Provider's CLI name. */
+  cli?: { entry: string };
   browserType: ProviderBrowserType;
 }
 

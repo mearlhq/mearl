@@ -79,14 +79,25 @@ pnpm add @mearl/provider
 
 Schema 支持 string、number、boolean、array 和递归 object；Provider 配置也可通过
 `browserType.configuration.inputSchema` 声明。`browserType.help` 由 `mearl <providerId>` 和
-`mearl <providerId> --help` 展示，让 Provider 的操作说明随独立包版本演进。同名 Skill 插件已注册时，
-CLI 会在其后自动追加插件命令摘要，Provider 不需要在 `browserType.help` 中重复维护命令清单。
+`mearl <providerId> --help` 展示，让 Provider 的操作说明随独立包版本演进。CLI 会在其后自动追加 Provider 贡献的命令或同名注册插件的命令摘要。
 `local` 是内置保留 ID。
 
 Provider 可在浏览器类型、表单字段、选项、连接方式和动态表单提示上通过 `locales` 声明
 多语言文案。例如，字段可设置 `title: "任务名称"` 和 `locales: { en: { title: "Task name" } }`。
 扩展依次按地区语言（如 `zh_CN`）、基础语言（如 `zh`）和字段默认值选择文案。
 实例引用可通过 `label` 和 `locales` 声明详情标签，通过 `summary: true` 在折叠行展示标识。
+
+### 贡献 CLI 命令
+
+Provider 可在 `mearl.provider` 中声明 `"cli": { "entry": "./dist/cli.js" }`。入口须为包内的 `.js`、`.mjs` 或 `.cjs` 文件，并使用现有的插件 `register(app)` 接口，例如：
+
+```js
+export default function register(app) {
+  app.command('status', () => ({ ready: true }), '查看运行状态');
+}
+```
+
+使用支持该声明的 Mearl 时，安装 Provider 后即可用 `mearl <providerId> status` 运行命令，`mearl <providerId> --help` 会列出参数。入口随 Provider 更新和卸载，命令在运行 CLI 的宿主执行。已有手动注册的同名插件优先使用。如果它指向 Provider 包内已移除的文件，CLI 会使用包声明的入口。
 
 ## 最小外部运行时
 

@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -10,7 +10,8 @@ vi.mock('../capabilityHelp.js', async importOriginal => ({
 
 const registeredProviders = vi.hoisted(() => [] as Array<Record<string, unknown>>);
 
-vi.mock('@mearl/provider/host', () => ({
+vi.mock('@mearl/provider/host', async importOriginal => ({
+  ...(await importOriginal<typeof import('@mearl/provider/host')>()),
   listInstalledProviders: () => registeredProviders,
 }));
 
@@ -363,6 +364,95 @@ describe('runMearlCli', () => {
     await expect(runMearlCli(['example-mobile', '--connector', 'lab', '--help'])).resolves.toBe(0);
     expect(error.mock.lastCall?.[0]).toContain('查询远程设备池');
     expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it('discovers and executes CLI commands from a Provider installation without a plugin registration', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-provider-cli-'));
+    temporaryDirectories.push(directory);
+    const registry = join(directory, 'registry');
+    vi.stubEnv('MEARL_PLUGIN_DIR', registry);
+    const entry = join(directory, 'cli.mjs');
+    writeFileSync(
+      entry,
+      `export default app => {
+      app.command('probe <target>', input => ({ target: input.target }), 'Probe a device');
+      app.command('other', () => app.invoke('helper', { command: 'status', input: {} }));
+    };`,
+    );
+    registeredProviders.push({
+      providerId: 'example-device',
+      name: 'Example Device',
+      version: '1.0.0',
+      packageName: '@example/device',
+      packageRoot: directory,
+      cliEntryPath: entry,
+      browserType: { name: 'Device', inputSchema: { type: 'object', properties: {} } },
+    });
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+
+    await expect(runMearlCli(['example-device', '--help'])).resolves.toBe(0);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('mearl example-device probe <target>'),
+    );
+    await expect(runMearlCli(['example-device', 'probe', '--help'])).resolves.toBe(0);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('Probe a device'));
+    await expect(runMearlCli(['example-device', 'probe', 'lab'])).resolves.toBe(0);
+    expect(JSON.parse(String(output.mock.lastCall?.[0]))).toEqual({ target: 'lab' });
+    await expect(
+      runMearlCli(['example-device', '--payload', '{"command":"probe","input":{"target":"qa"}}']),
+    ).resolves.toBe(0);
+    expect(JSON.parse(String(output.mock.lastCall?.[0]))).toEqual({ target: 'qa' });
+    expect(existsSync(join(registry, 'example-device.json'))).toBe(false);
+
+    const helper = join(directory, 'helper.mjs');
+    writeFileSync(helper, "export default app => app.command('status', () => ({ ready: true }));");
+    registerPlugin('helper', helper);
+    await expect(runMearlCli(['example-device', 'other'])).resolves.toBe(0);
+    expect(JSON.parse(String(output.mock.lastCall?.[0]))).toEqual({ ready: true });
+
+    registeredProviders.length = 0;
+    await expect(runMearlCli(['example-device', 'probe', 'lab'])).resolves.toBe(2);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('PLUGIN_NOT_REGISTERED'));
+  });
+
+  it('preserves an explicit same-name plugin and replaces a removed entry from the Provider package', async () => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-provider-cli-conflict-'));
+    temporaryDirectories.push(directory);
+    const packageRoot = join(directory, 'provider');
+    mkdirSync(packageRoot);
+    vi.stubEnv('MEARL_PLUGIN_DIR', join(directory, 'registry'));
+    const entry = join(packageRoot, 'cli.mjs');
+    const oldEntry = join(packageRoot, 'legacy.mjs');
+    const customEntry = join(directory, 'custom.mjs');
+    writeFileSync(entry, "export default app => app.command('probe', () => 'provider');");
+    writeFileSync(oldEntry, "export default app => app.command('probe', () => 'legacy');");
+    writeFileSync(customEntry, "export default app => app.command('probe', () => 'custom');");
+    registeredProviders.push({
+      providerId: 'example-device',
+      name: 'Example Device',
+      version: '1.0.0',
+      packageName: '@example/device',
+      packageRoot,
+      cliEntryPath: entry,
+      browserType: { name: 'Device', inputSchema: { type: 'object', properties: {} } },
+    });
+    const output = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    registerPlugin('example-device', oldEntry);
+    await expect(runMearlCli(['example-device', 'probe'])).resolves.toBe(0);
+    expect(output).toHaveBeenLastCalledWith('legacy\n');
+    rmSync(oldEntry);
+    await expect(runMearlCli(['example-device', 'probe'])).resolves.toBe(0);
+    expect(output).toHaveBeenLastCalledWith('provider\n');
+
+    registerPlugin('example-device', customEntry);
+    await expect(runMearlCli(['example-device', 'probe'])).resolves.toBe(0);
+    expect(output).toHaveBeenLastCalledWith('custom\n');
+    rmSync(customEntry);
+    await expect(runMearlCli(['example-device', 'probe'])).resolves.toBe(2);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('PLUGIN_ENTRY_MISSING'));
   });
 
   it('reads help for a Provider installed only on the selected connector', async () => {

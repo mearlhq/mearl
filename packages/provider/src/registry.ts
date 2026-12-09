@@ -1,7 +1,15 @@
-import { existsSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { browserProviderFormOperation } from '@mearl/browser-core';
 import {
   DAEMON_HOME,
@@ -222,22 +230,53 @@ export function validateInstalledProviderManifest(
   if (typeof manifest.entryPath !== 'string' || !isAbsolute(manifest.entryPath)) {
     return 'entryPath must be an absolute path';
   }
-  const entryRelative = relative(manifest.packageRoot, manifest.entryPath);
-  if (
-    entryRelative === '' ||
-    isAbsolute(entryRelative) ||
-    entryRelative === '..' ||
-    entryRelative.startsWith(`..${sep}`)
-  ) {
+  if (!isInsidePackage(manifest.packageRoot, manifest.entryPath)) {
     return 'entryPath must be a file inside packageRoot';
   }
   if (!isFile(manifest.entryPath)) return 'entryPath does not exist or is not a file';
   return null;
 }
 
+function isInsidePackage(root: string, entry: string): boolean {
+  const path = relative(root, entry);
+  return path !== '' && path !== '..' && !path.startsWith(`..${sep}`) && !isAbsolute(path);
+}
+
+function isJavaScriptEntry(entry: string): boolean {
+  return ['.js', '.mjs', '.cjs'].includes(extname(entry));
+}
+
+export function resolveProviderCliEntry(
+  manifest: Pick<InstalledProviderManifest, 'packageRoot' | 'cliEntryPath'>,
+): string | undefined {
+  const { packageRoot, cliEntryPath } = manifest;
+  if (cliEntryPath === undefined) return undefined;
+  if (
+    typeof cliEntryPath !== 'string' ||
+    !isAbsolute(cliEntryPath) ||
+    !isJavaScriptEntry(cliEntryPath)
+  ) {
+    throw new Error('cliEntryPath must be an absolute JavaScript entry path');
+  }
+  if (
+    typeof packageRoot !== 'string' ||
+    !isAbsolute(packageRoot) ||
+    !isInsidePackage(packageRoot, cliEntryPath) ||
+    !isFile(cliEntryPath)
+  ) {
+    throw new Error('cliEntryPath must be an existing file inside packageRoot');
+  }
+  const entry = realpathSync(cliEntryPath);
+  if (!isJavaScriptEntry(entry) || !isInsidePackage(realpathSync(packageRoot), entry)) {
+    throw new Error('cliEntryPath must resolve to a JavaScript file inside packageRoot');
+  }
+  return entry;
+}
+
 export function installProvider(manifest: InstalledProviderManifest): void {
   const invalid = validateInstalledProviderManifest(manifest);
   if (invalid) throw new Error(`Invalid provider manifest: ${invalid}`);
+  resolveProviderCliEntry(manifest);
   writeManifest(installedProviderFile(manifest.providerId), manifest);
 }
 
@@ -351,15 +390,17 @@ export function registerProviderPackage(packageRoot: string): InstalledProviderM
   if (isAbsolute(metadata.entry)) {
     throw new Error(`Provider entry must be relative to ${packageFile(packageRoot)}`);
   }
+  if (
+    metadata.cli !== undefined &&
+    (typeof metadata.cli?.entry !== 'string' ||
+      !metadata.cli.entry.trim() ||
+      isAbsolute(metadata.cli.entry))
+  ) {
+    throw new Error(`Provider cli.entry must be relative to ${packageFile(packageRoot)}`);
+  }
   const normalizedRoot = resolve(packageRoot);
   const entryPath = resolve(normalizedRoot, metadata.entry);
-  const entryRelative = relative(normalizedRoot, entryPath);
-  if (
-    isAbsolute(entryRelative) ||
-    entryRelative === '..' ||
-    entryRelative.startsWith(`..${sep}`) ||
-    !isFile(entryPath)
-  ) {
+  if (!isInsidePackage(normalizedRoot, entryPath) || !isFile(entryPath)) {
     throw new Error(`Provider entry must be an existing file inside ${normalizedRoot}`);
   }
 
@@ -395,6 +436,7 @@ export function registerProviderPackage(packageRoot: string): InstalledProviderM
     packageName: packageJson.name,
     packageRoot: normalizedRoot,
     entryPath,
+    ...(metadata.cli && { cliEntryPath: resolve(normalizedRoot, metadata.cli.entry) }),
   };
   installProvider(manifest);
   return manifest;
