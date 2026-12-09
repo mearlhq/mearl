@@ -14,8 +14,10 @@ export interface MCPClientConfig {
   useServersFormat?: boolean;
   // Codex 使用 TOML 格式
   useTomlFormat?: boolean;
-  format?: 'opencode' | 'pi' | 'dsh';
+  format?: 'opencode' | 'mcp-servers' | 'dsh';
   cleanupPaths?: string[];
+  // 目录存在即视为已安装；未指定时默认检查 configPath 所在目录
+  detectPaths?: string[];
 }
 
 function homePath(value: string | undefined, fallback: string): string {
@@ -50,6 +52,17 @@ function getPlatformConfigPath(paths: { win32?: string; darwin?: string; linux?:
 }
 
 export const MCP_CLIENTS: Record<string, MCPClientConfig> = {
+  antigravity: {
+    name: 'Antigravity',
+    get configPath() {
+      return join(homedir(), '.gemini', 'config', 'mcp_config.json');
+    },
+    get detectPaths() {
+      const geminiDir = join(homedir(), '.gemini');
+      return [join(geminiDir, 'antigravity'), join(geminiDir, 'antigravity-cli')];
+    },
+    format: 'mcp-servers',
+  },
   opencode: {
     name: 'OpenCode',
     get configPath() {
@@ -69,7 +82,7 @@ export const MCP_CLIENTS: Record<string, MCPClientConfig> = {
         'mcp.json',
       );
     },
-    format: 'pi',
+    format: 'mcp-servers',
   },
   dsh: {
     name: 'DeepSeek Harness',
@@ -195,12 +208,8 @@ export function getMCPServerConfig(useServersFormat?: boolean, useNpx?: boolean)
 export function detectInstalledClients(): string[] {
   const installed: string[] = [];
 
-  for (const [id, config] of Object.entries(MCP_CLIENTS)) {
-    // 检查配置文件的父目录是否存在
-    // 因为配置文件本身可能不存在，但如果应用已安装，其配置目录应该存在
-    const configDir = dirname(config.configPath);
-
-    if (existsSync(configDir)) {
+  for (const id of Object.keys(MCP_CLIENTS)) {
+    if (isClientInstalled(id)) {
       installed.push(id);
     }
   }
@@ -219,6 +228,6 @@ export function isClientInstalled(clientId: string): boolean {
     return false;
   }
 
-  const configDir = dirname(config.configPath);
-  return existsSync(configDir);
+  const paths = config.detectPaths ?? [dirname(config.configPath)];
+  return paths.some(path => existsSync(path));
 }

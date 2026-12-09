@@ -14,7 +14,7 @@
 npx @mearl/setup --mcp
 ```
 
-选择你的 MCP 客户端，完成后重启客户端。支持 VSCode Copilot、Claude Code、Cursor、Qoder、Codex、OpenCode、Pi 和 DeepSeek Harness。
+选择你的 MCP 客户端，完成后重启客户端。支持 VSCode Copilot、Claude Code、Cursor、Antigravity、Qoder、Codex、OpenCode、Pi 和 DeepSeek Harness。
 
 配置向导会显式准备 Chrome 扩展的 Native Messaging 接入。MCP 服务仍通过桌面宿主 IPC 访问浏览器，也可使用已接入的桌面 CDP 浏览器。仅安装 npm 运行包时，扩展注册保持原状。
 

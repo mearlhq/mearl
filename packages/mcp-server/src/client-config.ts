@@ -69,6 +69,7 @@ export function editClientConfig(
     !remove &&
     current &&
     (current.url !== undefined ||
+      current.serverUrl !== undefined ||
       (current.type !== undefined && current.type !== 'local' && current.type !== 'stdio'))
   ) {
     throw new Error('Existing remote mearl entry must be removed before installing a local server');

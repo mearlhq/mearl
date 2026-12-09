@@ -69,12 +69,13 @@ npm install -g @mearl/mcp-server
 mearl-mcp-configure
 ```
 
-The wizard supports **VSCode Copilot**, **Claude Code**, **Cursor**, **Qoder**, **Codex**, **OpenCode v1/v2**, **Pi**, and **DeepSeek Harness (dsh)**. Restart the MCP client afterward.
+The wizard supports **VSCode Copilot**, **Claude Code**, **Cursor**, **Antigravity**, **Qoder**, **Codex**, **OpenCode v1/v2**, **Pi**, and **DeepSeek Harness (dsh)**. Restart the MCP client afterward.
 
-The added clients are detected by their configuration directories. `--yes` configures detected clients; clients that have not been initialized can be selected interactively.
+These clients are detected by their installation or configuration directories. `--yes` configures detected clients; clients that have not been initialized can be selected interactively.
 
 | Client | User configuration |
 | --- | --- |
+| Antigravity | `~/.gemini/config/mcp_config.json` (detected through `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`) |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/opencode.json` (default directory `~/.config/opencode/`); edits `opencode.jsonc` preferentially when present |
 | Pi | `$PI_CODING_AGENT_DIR/mcp.json` (default `~/.pi/agent/mcp.json`); requires Pi with native MCP support |
 | DeepSeek Harness | `$DSH_HOME/cordis.patch.yml` (default `~/.dsh/cordis.patch.yml`); inserts `mcp-mearl` for all profiles |

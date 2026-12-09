@@ -29,16 +29,16 @@ afterEach(() => {
 });
 
 describe('client configuration lifecycle', () => {
-  it.each(['pi', 'opencode', 'dsh'] as const)(
+  it.each(['mcp-servers', 'opencode', 'dsh'] as const)(
     'rejects converting an existing %s remote entry without changing the file',
     format => {
       const content =
         format === 'dsh'
           ? '- insert:\n    - id: mcp-mearl\n      name: "@deepseek-ai/dsh-mcp-client"\n      config:\n        serverName: mearl\n        transport: streamable-http\n        url: https://example.com/mcp\n'
           : JSON.stringify({
-              [format === 'pi' ? 'mcpServers' : 'mcp']: {
+              [format === 'opencode' ? 'mcp' : 'mcpServers']: {
                 mearl: {
-                  type: format === 'pi' ? 'http' : 'remote',
+                  type: format === 'opencode' ? 'remote' : 'http',
                   url: 'https://example.com/mcp',
                 },
               },
@@ -151,6 +151,40 @@ describe('client configuration lifecycle', () => {
     expect(config.mcp.servers.type.command).toEqual(['other']);
   });
 
+  it('preserves Antigravity settings, comments, other servers and rejects legacy serverUrl remotes', () => {
+    const original = JSON.stringify(
+      {
+        mcpServers: {
+          other: { command: 'other' },
+          mearl: { command: 'old', env: { EXAMPLE: 'value' }, timeoutSeconds: 120 },
+        },
+      },
+      null,
+      2,
+    ).replace('"mcpServers"', '// Keep this comment\n  "mcpServers"');
+    const updated = editClientConfig(original, 'mcp-servers', true)!;
+    expect(updated).toContain('// Keep this comment');
+    expect(parse(updated).mcpServers.mearl).toMatchObject({
+      command: 'npx',
+      env: { EXAMPLE: 'value' },
+      timeoutSeconds: 120,
+    });
+    const removed = editClientConfig(updated, 'mcp-servers', false, true)!;
+    expect(removed).toContain('// Keep this comment');
+    expect(parse(removed)).toEqual({
+      mcpServers: { other: { command: 'other' } },
+    });
+    expect(() =>
+      editClientConfig(
+        JSON.stringify({
+          mcpServers: { mearl: { serverUrl: 'https://example.com/mcp' } },
+        }),
+        'mcp-servers',
+        false,
+      ),
+    ).toThrow('Existing remote mearl entry');
+  });
+
   it('preserves Pi settings, other servers and custom Mearl options', () => {
     const original = {
       custom: true,
@@ -159,13 +193,13 @@ describe('client configuration lifecycle', () => {
         mearl: { command: 'old', env: { EXAMPLE: 'value' }, timeout: 90 },
       },
     };
-    const updated = editClientConfig(JSON.stringify(original), 'pi', true)!;
+    const updated = editClientConfig(JSON.stringify(original), 'mcp-servers', true)!;
     expect(parse(updated).mcpServers.mearl).toMatchObject({
       command: 'npx',
       env: { EXAMPLE: 'value' },
       timeout: 90,
     });
-    expect(parse(editClientConfig(updated, 'pi', false, true)!)).toEqual({
+    expect(parse(editClientConfig(updated, 'mcp-servers', false, true)!)).toEqual({
       custom: true,
       mcpServers: { other: { command: 'other' } },
     });
@@ -204,7 +238,7 @@ describe('client configuration lifecycle', () => {
     ).toThrow('belongs to another');
   });
 
-  it.each(['pi', 'opencode', 'dsh'] as const)(
+  it.each(['mcp-servers', 'opencode', 'dsh'] as const)(
     'writes and cleans %s on disk without damaging malformed input',
     format => {
       const configPath = join(temp(), 'nested', 'config');
@@ -242,5 +276,29 @@ describe('client discovery', () => {
     expect(MCP_CLIENTS.opencode.configPath).toBe(join(root, 'opencode', 'opencode.jsonc'));
     vi.stubEnv('DSH_HOME', '~/custom-dsh');
     expect(MCP_CLIENTS.dsh.configPath).toBe(join(homedir(), 'custom-dsh', 'cordis.patch.yml'));
+  });
+
+  it('detects Antigravity via its app or CLI directories instead of shared .gemini/config', () => {
+    const fakeHome = temp();
+    vi.stubEnv('HOME', fakeHome);
+    vi.stubEnv('USERPROFILE', fakeHome);
+    expect(MCP_CLIENTS.antigravity.configPath).toBe(
+      join(fakeHome, '.gemini', 'config', 'mcp_config.json'),
+    );
+    mkdirSync(join(fakeHome, '.gemini', 'config'), { recursive: true });
+    expect(isClientInstalled('antigravity')).toBe(false);
+    expect(detectInstalledClients()).not.toContain('antigravity');
+
+    const cliDir = join(fakeHome, '.gemini', 'antigravity-cli');
+    mkdirSync(cliDir, { recursive: true });
+    expect(isClientInstalled('antigravity')).toBe(true);
+    expect(detectInstalledClients()).toContain('antigravity');
+
+    rmSync(cliDir, { recursive: true, force: true });
+    expect(isClientInstalled('antigravity')).toBe(false);
+
+    mkdirSync(join(fakeHome, '.gemini', 'antigravity'), { recursive: true });
+    expect(isClientInstalled('antigravity')).toBe(true);
+    expect(detectInstalledClients()).toContain('antigravity');
   });
 });

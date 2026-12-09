@@ -69,12 +69,13 @@ npm install -g @mearl/mcp-server
 mearl-mcp-configure
 ```
 
-配置向导支持 **VSCode Copilot**、**Claude Code**、**Cursor**、**Qoder**、**Codex**、**OpenCode v1/v2**、**Pi** 和 **DeepSeek Harness (dsh)**。完成后重启 MCP 客户端即可使用。
+配置向导支持 **VSCode Copilot**、**Claude Code**、**Cursor**、**Antigravity**、**Qoder**、**Codex**、**OpenCode v1/v2**、**Pi** 和 **DeepSeek Harness (dsh)**。完成后重启 MCP 客户端即可使用。
 
-新增客户端按配置目录检测，`--yes` 配置已检测客户端；未初始化的客户端可在交互向导中选择。
+这些客户端按安装或配置目录检测，`--yes` 配置已检测客户端；未初始化的客户端可在交互向导中选择。
 
 | 客户端 | 用户配置 |
 | --- | --- |
+| Antigravity | `~/.gemini/config/mcp_config.json`（按 `~/.gemini/antigravity` 或 `~/.gemini/antigravity-cli` 检测安装） |
 | OpenCode | `$XDG_CONFIG_HOME/opencode/opencode.json`（默认 `~/.config/opencode/`）；存在 `opencode.jsonc` 时优先编辑它 |
 | Pi | `$PI_CODING_AGENT_DIR/mcp.json`（默认 `~/.pi/agent/mcp.json`），需要支持原生 MCP 的 Pi |
 | DeepSeek Harness | `$DSH_HOME/cordis.patch.yml`（默认 `~/.dsh/cordis.patch.yml`），插入 `mcp-mearl`，适用于所有 profile |
