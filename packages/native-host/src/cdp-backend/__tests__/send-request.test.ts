@@ -1,8 +1,9 @@
+import { createServer } from 'node:http';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
-import { prepareBrowserRequest } from '../send-request.js';
+import { describe, expect, it, vi } from 'vitest';
+import { cdpSendRequest, prepareBrowserRequest } from '../send-request.js';
 
 describe('prepareBrowserRequest', () => {
   it('prepares exact raw file bytes and content type for Chrome', async () => {
@@ -71,5 +72,73 @@ describe('prepareBrowserRequest', () => {
     await expect(prepareBrowserRequest({ url: 'file:///etc/hosts' })).rejects.toThrow(
       'requires an HTTP(S) URL',
     );
+  });
+});
+
+describe('cdpSendRequest host fallback', () => {
+  it('falls back to host fetch with tab cookies when Target.createBrowserContext is unsupported', async () => {
+    const server = createServer((req, res) => {
+      res.writeHead(200, {
+        'Content-Type': 'application/json',
+        'Set-Cookie': 'updated=yes; Path=/',
+      });
+      res.end(
+        JSON.stringify({
+          cookie: req.headers.cookie ?? null,
+          xsrf: req.headers['x-xsrf-token'] ?? null,
+        }),
+      );
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    try {
+      const pageClient = {
+        sendCommand: vi.fn(async (method: string) => {
+          if (method === 'Network.getAllCookies') {
+            return {
+              cookies: [
+                { name: 'sid', value: 'android12', domain: '127.0.0.1', path: '/' },
+                { name: 'XSRF-TOKEN', value: 'tok42', domain: '127.0.0.1', path: '/' },
+              ],
+            };
+          }
+          if (method === 'Network.setCookie') return { success: true };
+          return {};
+        }),
+      };
+      const browserClient = {
+        sendCommand: vi.fn(async (method: string) => {
+          if (method === 'Target.createBrowserContext') {
+            throw new Error('Failed to create browser context.');
+          }
+          return {};
+        }),
+      };
+      const session = {
+        getBrowserClient: vi.fn().mockResolvedValue(browserClient),
+        getPageSession: vi.fn().mockResolvedValue({ client: pageClient }),
+      } as any;
+
+      const res = await cdpSendRequest(session, {
+        tabId: 1000,
+        url: `http://127.0.0.1:${port}/api/ping`,
+        method: 'GET',
+        withCookies: true,
+      });
+
+      expect(res.success).toBe(true);
+      expect(res.status).toBe(200);
+      expect(res.attachedCookieCount).toBe(2);
+      expect(res.body).toEqual({
+        cookie: 'sid=android12; XSRF-TOKEN=tok42',
+        xsrf: 'tok42',
+      });
+      expect(pageClient.sendCommand).toHaveBeenCalledWith(
+        'Network.setCookie',
+        expect.objectContaining({ name: 'updated', value: 'yes' }),
+      );
+    } finally {
+      server.close();
+    }
   });
 });

@@ -318,4 +318,58 @@ describe('native CDP tab handlers', () => {
       count: 1,
     });
   });
+
+  it('resolves Android Chrome frame targetId when Target.createTarget returns a numeric tab id', async () => {
+    let created = false;
+    const browserClient = {
+      sendCommand: vi.fn(async (method: string, params?: Record<string, unknown>) => {
+        if (method === 'Target.getTargets') {
+          return {
+            targetInfos: created
+              ? [
+                  { targetId: 'FRAME-NEW', type: 'page', url: 'about:blank', title: '' },
+                  { targetId: 'FRAME-OLD', type: 'page', url: 'https://old.test/', title: 'Old' },
+                ]
+              : [{ targetId: 'FRAME-OLD', type: 'page', url: 'https://old.test/', title: 'Old' }],
+          };
+        }
+        if (method === 'Target.createTarget') {
+          created = true;
+          return { targetId: '1' };
+        }
+        if (method === 'Target.getTargetInfo') {
+          expect(params).toEqual({ targetId: 'FRAME-NEW' });
+          return {
+            targetInfo: {
+              targetId: 'FRAME-NEW',
+              url: 'https://android.test/',
+              title: 'Android',
+            },
+          };
+        }
+        return {};
+      }),
+    };
+    const pageSession = {
+      client: {
+        on: vi.fn(() => () => {}),
+        sendCommand: vi.fn(async (method: string) =>
+          method === 'Runtime.evaluate' ? { result: { value: 'complete' } } : {},
+        ),
+      },
+      tabId: 1001,
+      buffers: createBuffers(1001),
+      targetId: 'FRAME-NEW',
+      url: 'about:blank',
+    };
+    const session = {
+      getBrowserClient: vi.fn().mockResolvedValue(browserClient),
+      registerTarget: vi.fn().mockResolvedValue(1001),
+      getPageSession: vi.fn().mockResolvedValue(pageSession),
+    } as any;
+
+    const opened = await cdpTabOpen(session, { url: 'https://android.test/' });
+    expect(session.registerTarget).toHaveBeenCalledWith('FRAME-NEW');
+    expect(opened).toMatchObject({ tabId: 1001, url: 'https://android.test/', title: 'Android' });
+  });
 });

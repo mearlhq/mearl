@@ -47,6 +47,37 @@ function currentCapture(pageSession: PageSession): CaptureCheckpointResult {
   };
 }
 
+async function resolveCreatedPageTargetId(
+  browserClient: {
+    sendCommand(method: string, params?: Record<string, unknown>, timeoutMs?: number): Promise<any>;
+  },
+  createdTargetId: string,
+  beforePageIds: Set<string> | undefined,
+): Promise<string> {
+  if (!beforePageIds) return createdTargetId;
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const after = await browserClient.sendCommand('Target.getTargets', {}).catch(() => null);
+    const infos = Array.isArray(after?.targetInfos)
+      ? (after.targetInfos as Array<{ targetId?: string; type?: string; url?: string }>)
+      : null;
+    if (!infos) return createdTargetId;
+    if (infos.some(info => info.targetId === createdTargetId)) return createdTargetId;
+    // Android Chrome's Target.createTarget returns the numeric Android Tab ID (matching /json/list)
+    // while Target.getTargets exposes the WebContents frame targetId.
+    const addedPages = infos.filter(
+      info =>
+        info.type === 'page' &&
+        typeof info.targetId === 'string' &&
+        !beforePageIds.has(info.targetId),
+    );
+    const blankMatch = addedPages.find(info => !info.url || info.url === 'about:blank');
+    const resolved = blankMatch?.targetId ?? addedPages[0]?.targetId;
+    if (resolved) return resolved;
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  return createdTargetId;
+}
+
 export async function cdpTabOpen(
   session: CdpSession,
   data: TabOpenParams,
@@ -145,12 +176,20 @@ export async function cdpTabOpen(
 
   // 先建空白 tab 并下发 emulation，再导航到目标 URL，确保首个请求和首屏均为移动态。
   assertBrowserRequestDeadline(deadline);
+  const beforeTargets = await browserClient.sendCommand('Target.getTargets', {}).catch(() => null);
+  const beforePageIds = Array.isArray(beforeTargets?.targetInfos)
+    ? new Set<string>(
+        (beforeTargets.targetInfos as Array<{ targetId?: string; type?: string }>)
+          .filter(info => info.type === 'page' && typeof info.targetId === 'string')
+          .map(info => info.targetId!),
+      )
+    : undefined;
   const result = await browserClient.sendCommand('Target.createTarget', {
     url: 'about:blank',
     background: !active,
   });
 
-  const targetId: string = result.targetId;
+  const targetId = await resolveCreatedPageTargetId(browserClient, result.targetId, beforePageIds);
   const activation = active ? await activateCdpTarget(browserClient, targetId) : undefined;
   const tabId = await session.registerTarget(targetId);
 

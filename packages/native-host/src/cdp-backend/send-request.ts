@@ -11,8 +11,11 @@ import {
   type SendRequestParams,
 } from '@mearl/browser-core';
 import { resolveSendRequestFiles } from '../send-request-file-utils.js';
-import type { CdpSession } from './cdp-session.js';
+import type { CdpSession, PageSession } from './cdp-session.js';
+import { getCookiesForUrl, nodeFetch } from './cdp-utils.js';
+import { selectRequestCookies } from './request-cookies.js';
 import { sendBrowserRequest, type BrowserRequest } from './request-transport.js';
+import { syncResponseCookies } from './response-cookies.js';
 
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS']);
 
@@ -187,9 +190,85 @@ export async function prepareBrowserRequest(data: SendRequestParams): Promise<Br
   };
 }
 
+function isUnsupportedBrowserContextError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    /failed to create browser context/i.test(message) ||
+    /Target\.createBrowserContext.*not available/i.test(message)
+  );
+}
+
+async function sendHostFallbackRequest(
+  session: CdpSession,
+  request: BrowserRequest,
+  tabId: number | undefined,
+  deadline: number,
+): Promise<Awaited<ReturnType<typeof sendBrowserRequest>>> {
+  const timeoutMs = deadline - Date.now();
+  if (timeoutMs <= 0) throw new Error('send_request timed out');
+  const headers: Record<string, string> = { ...request.headers };
+  let pageSession: PageSession | undefined;
+  let attachedCookieCount = 0;
+
+  if (request.withCookies) {
+    let cookies;
+    if (typeof tabId === 'number' && Number.isSafeInteger(tabId)) {
+      pageSession = await session.getPageSession(tabId);
+      cookies = await getCookiesForUrl(pageSession, request.url);
+    } else {
+      try {
+        const browser = await session.getBrowserClient();
+        const stored = await browser.sendCommand('Storage.getCookies', {});
+        cookies = selectRequestCookies(stored.cookies ?? [], request.url);
+      } catch {
+        pageSession = await session.getPageSession();
+        cookies = await getCookiesForUrl(pageSession, request.url);
+      }
+    }
+    attachedCookieCount = cookies.length;
+    if (cookies.length) {
+      headers.Cookie = cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ');
+      if (!findSendRequestHeaderName(headers, 'x-xsrf-token')) {
+        const token = cookies.find(cookie => cookie.name === 'XSRF-TOKEN');
+        if (token) headers['X-XSRF-TOKEN'] = token.value;
+      }
+    }
+  }
+
+  const response = await nodeFetch(request.url, {
+    method: request.method,
+    headers,
+    ...(request.body !== undefined ? { body: Buffer.from(request.body, 'base64') } : {}),
+    timeoutMs: Math.min(timeoutMs, 0x7fffffff),
+  });
+
+  if (request.withCookies && response.setCookies.length) {
+    if (!pageSession && typeof tabId === 'number' && Number.isSafeInteger(tabId)) {
+      pageSession = await session.getPageSession(tabId).catch(() => undefined);
+    }
+    if (pageSession) {
+      await syncResponseCookies(pageSession, request.url, response.setCookies).catch(() => {});
+    }
+  }
+
+  const sanitizedHeaders = Object.fromEntries(
+    Object.entries(response.headers)
+      .filter(([name]) => !/^set-cookie2?$/i.test(name))
+      .map(([name, value]) => [name.toLowerCase(), value]),
+  );
+
+  return {
+    status: response.status,
+    statusText: response.statusText,
+    headers: sanitizedHeaders,
+    body: response.bodyBuffer.toString('base64'),
+    attachedCookieCount,
+  };
+}
+
 export async function cdpSendRequest(
   session: CdpSession,
-  data: SendRequestParams,
+  data: SendRequestParams & { tabId?: number },
   _controlSource?: ControlSource,
   deadline?: number,
 ) {
@@ -198,7 +277,13 @@ export async function cdpSendRequest(
     throw new Error('timeout must be a positive number');
   const requestDeadline = Math.min(Date.now() + Math.ceil(timeout), deadline ?? Infinity);
   const request = await prepareBrowserRequest(data);
-  const result = await sendBrowserRequest(session, request, requestDeadline);
+  let result;
+  try {
+    result = await sendBrowserRequest(session, request, requestDeadline);
+  } catch (error) {
+    if (!isUnsupportedBrowserContextError(error)) throw error;
+    result = await sendHostFallbackRequest(session, request, data.tabId, requestDeadline);
+  }
   const contentType = (result.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
 
   let responseBody: unknown;
