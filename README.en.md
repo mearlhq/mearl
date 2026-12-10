@@ -55,7 +55,7 @@ Run the installer with Node.js 20.18.0 or later and follow the prompts to select
 npx @mearl/setup
 ```
 
-For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md)
+For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md) · [Glama MCP](https://glama.ai/mcp/servers/@mearlhq/mearl)
 
 ### 2. Choose how to connect (extension optional)
 

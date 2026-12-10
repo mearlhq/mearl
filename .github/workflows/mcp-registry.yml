@@ -1,0 +1,54 @@
+name: Publish MCP Registry
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Published @mearl/mcp-server npm version (defaults to npm latest)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish-mcp-registry:
+    name: Publish io.github.mearlhq/mearl to Official MCP Registry
+    if: github.repository == 'mearlhq/mearl'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Resolve published npm version and prepare server.json
+        id: resolve
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          VERSION="${INPUT_VERSION:-$(npm view @mearl/mcp-server version)}"
+          echo "Resolved @mearl/mcp-server version: $VERSION"
+          node -e '
+            const fs = require("node:fs");
+            const version = process.argv[1];
+            const server = JSON.parse(fs.readFileSync("packages/mcp-server/server.json", "utf8"));
+            server.version = version;
+            for (const pkg of server.packages) pkg.version = version;
+            fs.writeFileSync("/tmp/server.json", JSON.stringify(server, null, 2) + "\n");
+          ' "$VERSION"
+          cat /tmp/server.json
+
+      - name: Install mcp-publisher
+        run: |
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin mcp-publisher
+          mcp-publisher --help >/dev/null
+
+      - name: Validate and publish to Official MCP Registry
+        run: |
+          mcp-publisher validate /tmp/server.json
+          mcp-publisher login github-oidc
+          mcp-publisher publish /tmp/server.json

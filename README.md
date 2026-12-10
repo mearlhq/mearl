@@ -55,7 +55,7 @@
 npx @mearl/setup
 ```
 
-使用 MCP 客户端时，运行 `npx @mearl/setup --mcp`，然后重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md)
+使用 MCP 客户端时，运行 `npx @mearl/setup --mcp`，然后重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md) · [Glama MCP](https://glama.ai/mcp/servers/@mearlhq/mearl)
 
 ### 2. 选择接入目标（扩展可选）
 

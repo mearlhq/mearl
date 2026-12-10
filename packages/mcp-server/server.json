@@ -1,8 +1,15 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.mearlhq/mearl",
-  "description": "用 AI Agent 操作和调试网页（请求、日志、Mock），并可通过 Provider 控制桌面 App 与手机。",
+  "title": "Mearl",
+  "description": "Browser, desktop, and mobile automation & debugging for AI agents with live Fetch mocks.",
   "version": "3.5.0",
+  "websiteUrl": "https://mearlhq.github.io/mearl/en.html",
+  "repository": {
+    "url": "https://github.com/mearlhq/mearl",
+    "source": "github",
+    "subfolder": "packages/mcp-server"
+  },
   "packages": [
     {
       "registryType": "npm",

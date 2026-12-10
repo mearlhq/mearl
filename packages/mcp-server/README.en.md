@@ -37,5 +37,6 @@ The agent should return the title “Example Domain” and a screenshot of the p
 - <a id="browser-interaction-workflow"></a>Find controls with a snapshot, then read each action's result to decide what to do next. [Browser automation guide](https://mearlhq.github.io/mearl/en/browser-automation.html#observe)
 - <a id="code-composition"></a>Use `browser_run_code` to loop over pages or filter results in one call. [Agent scripts](https://mearlhq.github.io/mearl/en/reference/cli-sdk.html#agent-scripts)
 - <a id="troubleshooting"></a><a id="uninstall"></a><a id="local-development"></a>The [tool and configuration reference](https://github.com/mearlhq/mearl/blob/main/packages/mcp-server/REFERENCE.en.md) covers tool parameters, Skill plugins, client settings, troubleshooting, and uninstalling.
+- Browse tools, inspect quality scores, or test the server online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Glama MCP listing](https://glama.ai/mcp/servers/@mearlhq/mearl).
 
 <a id="license"></a>[Apache-2.0](../../LICENSE)
