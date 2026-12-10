@@ -32,8 +32,15 @@
   },
   "keywords": [
     "mearl",
-    "browser-provider"
+    "browser-provider",
+    "ai-agent",
+    "browser-automation",
+    "computer-use",
+    "phone-use",
+    "cdp",
+    "webdriver-bidi"
   ],
+  "homepage": "https://mearlhq.github.io/mearl/",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=20.18.0"

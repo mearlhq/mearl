@@ -19,6 +19,11 @@ const t = siteCopy[locale];
 const otherLocale = locale === 'en' ? 'zh-CN' : 'en';
 const localeLink = sitePath(otherLocale, page);
 const home = sitePath(locale);
+const canonicalUrl = Astro.site ? new URL(sitePath(locale, page), Astro.site).href : undefined;
+const ogImageUrl = Astro.site ? new URL(`${siteBase}og-image.png`, Astro.site).href : undefined;
+const ogLocale = locale === 'en' ? 'en_US' : 'zh_CN';
+const ogAlternateLocale = locale === 'en' ? 'zh_CN' : 'en_US';
+const securityUrl = `${repositoryUrl}/blob/main/${locale === 'en' ? 'SECURITY.en.md' : 'SECURITY.md'}`;
 const isDocsActive =
   page !== 'home' &&
   page !== 'installed' &&
@@ -32,12 +37,28 @@ const isDocsActive =
     <meta name="description" content={description} />
     <title>{title}</title>
     <link rel="icon" href={`${siteBase}favicon.ico`} />
-    {Astro.site && (
+    {Astro.site && canonicalUrl && ogImageUrl && (
       <>
-        <link rel="canonical" href={new URL(sitePath(locale, page), Astro.site).href} />
+        <link rel="canonical" href={canonicalUrl} />
         <link rel="alternate" hreflang={otherLocale} href={new URL(localeLink, Astro.site).href} />
-        <link rel="alternate" hreflang={locale} href={new URL(sitePath(locale, page), Astro.site).href} />
+        <link rel="alternate" hreflang={locale} href={canonicalUrl} />
         <link rel="alternate" hreflang="x-default" href={new URL(sitePath('zh-CN', page), Astro.site).href} />
+        <meta property="og:type" content={page === 'home' ? 'website' : 'article'} />
+        <meta property="og:site_name" content="Mearl" />
+        <meta property="og:title" content={title} />
+        <meta property="og:description" content={description} />
+        <meta property="og:url" content={canonicalUrl} />
+        <meta property="og:locale" content={ogLocale} />
+        <meta property="og:locale:alternate" content={ogAlternateLocale} />
+        <meta property="og:image" content={ogImageUrl} />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content={t.ogImageAlt} />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content={title} />
+        <meta name="twitter:description" content={description} />
+        <meta name="twitter:image" content={ogImageUrl} />
+        <meta name="twitter:image:alt" content={t.ogImageAlt} />
       </>
     )}
     <ThemeBootstrap />
@@ -133,6 +154,7 @@ const isDocsActive =
             <a href={sitePath(locale, 'reference/skills')}>{t.skills}</a>
             <a href={`${repositoryUrl}/releases`}>{t.releases}<ArrowUpRight size={12} aria-hidden="true" /></a>
             <a href={`${repositoryUrl}/issues`}>{t.issues}<ArrowUpRight size={12} aria-hidden="true" /></a>
+            <a href={securityUrl}>{t.security}<ArrowUpRight size={12} aria-hidden="true" /></a>
           </div>
         </div>
       </div>

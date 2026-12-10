@@ -37,6 +37,6 @@ Agent 应返回标题「Example Domain」和一张页面截图。
 - <a id="浏览器交互工作流"></a>先读快照找到控件，再根据动作结果决定下一步。[自动化操作网页](https://mearlhq.github.io/mearl/browser-automation.html#observe)
 - <a id="代码组合调用"></a>要在一次调用里循环读取页面或筛选结果，可用 `browser_run_code`。[Agent 脚本指南](https://github.com/mearlhq/mearl/blob/main/packages/client/guides/scripting.md)
 - <a id="故障排查"></a><a id="卸载"></a><a id="本地开发"></a>[工具与配置参考](https://github.com/mearlhq/mearl/blob/main/packages/mcp-server/REFERENCE.md)涵盖工具参数、Skill 插件、客户端配置、排查和卸载。
-- 可在 [Glama MCP 页面](https://glama.ai/mcp/servers/@mearlhq/mearl)查看工具列表、评分，并通过 [MCP Inspector](https://glama.ai/mcp/inspector) 在线检查服务。
+- 可在 [Glama MCP 页面](https://glama.ai/mcp/servers/mearlhq/mearl)查看工具列表、评分，并通过 [MCP Inspector](https://glama.ai/mcp/inspector) 在线检查服务。
 
 <a id="license"></a>[Apache-2.0](../../LICENSE)

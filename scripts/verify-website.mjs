@@ -52,6 +52,7 @@ const MIME = {
   '.webp': 'image/webp',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
 
 const failedRequests = [];
@@ -109,6 +110,28 @@ try {
       const parsed = await res.json();
       assert.equal(typeof parsed, 'object', `${jsonPath} must return JSON object`);
     }
+  });
+
+  await report.step('seo-and-social-assets', async () => {
+    const robotsRes = await fetch(`${siteBase}/robots.txt`);
+    assert.equal(robotsRes.status, 200, `/robots.txt returned ${robotsRes.status}`);
+    const robots = await robotsRes.text();
+    assert.match(robots, /Sitemap:\s+https:\/\/.+\/sitemap\.xml/);
+
+    const sitemapRes = await fetch(`${siteBase}/sitemap.xml`);
+    assert.equal(sitemapRes.status, 200, `/sitemap.xml returned ${sitemapRes.status}`);
+    const sitemap = await sitemapRes.text();
+    const zhHomeUrl = new URL('./', site.url).href;
+    const enHomeUrl = new URL('en.html', site.url).href;
+    assert.ok(sitemap.includes(`<loc>${zhHomeUrl}</loc>`), `sitemap.xml missing ${zhHomeUrl}`);
+    assert.ok(sitemap.includes(`<loc>${enHomeUrl}</loc>`), `sitemap.xml missing ${enHomeUrl}`);
+    assert.ok(!sitemap.includes('bridge.html'), 'sitemap.xml must exclude noindex bridge.html');
+    assert.ok(!sitemap.includes('en/index.html'), 'sitemap.xml must exclude noindex en/index.html');
+    assert.ok(!sitemap.includes('google6df041177c91bb9c'), 'sitemap.xml must exclude verification files');
+
+    const ogImageRes = await fetch(`${siteBase}/og-image.png`);
+    assert.equal(ogImageRes.status, 200, `/og-image.png returned ${ogImageRes.status}`);
+    assert.ok((await ogImageRes.arrayBuffer()).byteLength > 1024, '/og-image.png is unexpectedly small');
   });
 
   chrome = await launchChrome({ chromePath, profileDir, headless: true });
@@ -171,16 +194,26 @@ try {
             .filter(item => item.right > doc.clientWidth + 2)
             .slice(0, 5)
         : [];
+      const meta = name =>
+        document.querySelector('meta[property="' + name + '"], meta[name="' + name + '"]')?.getAttribute('content') ?? '';
       return {
         title: document.title,
         pathname: location.pathname,
         clientWidth: doc.clientWidth,
         scrollWidth: doc.scrollWidth,
         offenders,
+        ogTitle: meta('og:title'),
+        ogDescription: meta('og:description'),
+        ogImage: meta('og:image'),
+        twitterCard: meta('twitter:card'),
       };
     })()`);
 
     assert.ok(metrics.title.length > 0, `${label}: empty document.title`);
+    assert.ok(metrics.ogTitle.length > 0, `${label}: missing og:title`);
+    assert.ok(metrics.ogDescription.length > 0, `${label}: missing og:description`);
+    assert.match(metrics.ogImage, /^https:\/\/.+\/og-image\.png$/, `${label}: invalid og:image (${metrics.ogImage})`);
+    assert.equal(metrics.twitterCard, 'summary_large_image', `${label}: missing twitter:card`);
     assert.ok(
       metrics.scrollWidth <= metrics.clientWidth + 2,
       `${label}: horizontal overflow scrollWidth=${metrics.scrollWidth} > clientWidth=${metrics.clientWidth} offenders=${JSON.stringify(metrics.offenders)}`,

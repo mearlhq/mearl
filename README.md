@@ -8,7 +8,15 @@
   <a href="https://mearlhq.github.io/mearl/">产品官网</a> ·
   <a href="https://mearlhq.github.io/mearl/installation.html">安装指南</a> ·
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome 应用商店</a> ·
-  <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a>
+  <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
+  <a href="SECURITY.md">安全策略</a>
+</p>
+
+<p>
+  <a href="https://www.npmjs.com/package/@mearl/client"><img src="https://img.shields.io/npm/v/@mearl/client?label=npm&color=2563eb" alt="npm version" /></a>
+  <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm"><img src="https://img.shields.io/chrome-web-store/v/aoehhjnofngknnjefamjbplchbolghkm?label=Chrome%20Web%20Store&color=2563eb" alt="Chrome Web Store" /></a>
+  <a href="https://glama.ai/mcp/servers/mearlhq/mearl"><img src="https://glama.ai/mcp/servers/mearlhq/mearl/badges/score.svg" alt="Glama MCP Score" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/mearlhq/mearl?color=64748b" alt="Apache-2.0 License" /></a>
 </p>
 
 <p>
@@ -55,7 +63,7 @@
 npx @mearl/setup
 ```
 
-使用 MCP 客户端时，运行 `npx @mearl/setup --mcp`，然后重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md) · [Glama MCP](https://glama.ai/mcp/servers/@mearlhq/mearl)
+使用 MCP 客户端时，运行 `npx @mearl/setup --mcp`，然后重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md) · [Glama MCP](https://glama.ai/mcp/servers/mearlhq/mearl)
 
 ### 2. 选择接入目标（扩展可选）
 

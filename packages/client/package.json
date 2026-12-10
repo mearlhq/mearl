@@ -61,10 +61,20 @@
   },
   "keywords": [
     "mearl",
+    "ai-agent",
+    "browser-automation",
+    "browser-use",
+    "computer-use",
+    "phone-use",
     "chrome-extension",
+    "cdp",
     "devtools",
+    "mock",
+    "cli",
+    "sdk",
     "socket-client"
   ],
+  "homepage": "https://mearlhq.github.io/mearl/",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=20.18.0"

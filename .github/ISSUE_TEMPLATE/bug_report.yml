@@ -1,0 +1,38 @@
+name: Bug Report
+description: Report a bug in Mearl (extension, CLI/SDK, MCP server, setup, or website)
+title: 'fix: '
+labels: ['bug']
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened? / 问题描述
+      description: Describe the unexpected behavior and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / 复现步骤
+      placeholder: |
+        1. Run `...`
+        2. Observe `...`
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment / 运行环境
+      description: Output of `mearl check`, OS, Node.js version, Chrome version, and relevant Provider versions.
+      placeholder: |
+        - OS: macOS / Windows / Linux
+        - Node.js:
+        - Mearl version:
+        - Chrome / Provider:
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs or screenshots / 日志或截图
+      description: Paste relevant CLI output, console errors, or screenshots (redact sensitive cookies/tokens).

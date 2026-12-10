@@ -6,6 +6,7 @@ import { INSTALLATION_CONFIG_MAX_BYTES } from '@mearl/preset/installation';
 import { parseInstallationConfig } from './src/lib/installation.mjs';
 import { localizedDocFile, referenceDocs } from './src/lib/reference-docs.mjs';
 import { referenceLinksPlugin } from './src/lib/reference-links.mjs';
+import { buildRobotsTxt, buildSitemapXml, collectSitemapEntries } from './src/lib/seo.mjs';
 
 const site = JSON.parse(readFileSync(new URL('../preset/installation-site.json', import.meta.url), 'utf8')).url;
 const siteUrl = new URL(site);
@@ -40,6 +41,8 @@ export default defineConfig({
     hooks: {
       'astro:build:done': ({ dir }) => {
         writeFileSync(new URL('installation.json', dir), `${JSON.stringify(installation, null, 2)}\n`);
+        writeFileSync(new URL('robots.txt', dir), buildRobotsTxt(siteUrl));
+        writeFileSync(new URL('sitemap.xml', dir), buildSitemapXml(collectSitemapEntries(fileURLToPath(dir))));
       },
       'astro:server:setup': ({ server }) => {
         server.middlewares.use('/installation.json', (_request, response) => {

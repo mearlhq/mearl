@@ -1,6 +1,12 @@
 name: Publish MCP Registry
 
 on:
+  workflow_call:
+    inputs:
+      version:
+        description: Published @mearl/mcp-server npm version
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       version:
@@ -12,18 +18,26 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: mcp-registry-publish
+  cancel-in-progress: false
+
 jobs:
   publish-mcp-registry:
     name: Publish io.github.mearlhq/mearl to Official MCP Registry
-    if: github.repository == 'mearlhq/mearl'
+    if: github.repository == 'mearlhq/mearl' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
 
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
+          package-manager-cache: false
 
       - name: Resolve published npm version and prepare server.json
         id: resolve
@@ -32,6 +46,16 @@ jobs:
         run: |
           VERSION="${INPUT_VERSION:-$(npm view @mearl/mcp-server version)}"
           echo "Resolved @mearl/mcp-server version: $VERSION"
+          for attempt in $(seq 1 12); do
+            if npm view "@mearl/mcp-server@$VERSION" version >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 12 ]; then
+              echo "Timed out waiting for @mearl/mcp-server@$VERSION on npm" >&2
+              exit 1
+            fi
+            sleep 5
+          done
           node -e '
             const fs = require("node:fs");
             const version = process.argv[1];
@@ -44,7 +68,7 @@ jobs:
 
       - name: Install mcp-publisher
         run: |
-          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin mcp-publisher
+          curl -fsSL --retry 3 --max-time 60 "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_linux_amd64.tar.gz" | tar -xz -C /usr/local/bin mcp-publisher
           mcp-publisher --help >/dev/null
 
       - name: Validate and publish to Official MCP Registry

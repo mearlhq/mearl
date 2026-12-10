@@ -73,11 +73,18 @@
   },
   "keywords": [
     "mearl",
+    "ai-agent",
+    "browser-automation",
+    "browser-use",
+    "mcp",
+    "chrome-extension",
+    "cli",
     "setup",
     "installer",
     "update",
     "uninstall"
   ],
+  "homepage": "https://mearlhq.github.io/mearl/",
   "license": "Apache-2.0",
   "engines": {
     "node": ">=20.18.0"

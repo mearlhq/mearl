@@ -8,7 +8,15 @@
   <a href="https://mearlhq.github.io/mearl/en.html">Website</a> ·
   <a href="https://mearlhq.github.io/mearl/en/installation.html">Installation</a> ·
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome Web Store</a> ·
-  <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a>
+  <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
+  <a href="SECURITY.en.md">Security</a>
+</p>
+
+<p>
+  <a href="https://www.npmjs.com/package/@mearl/client"><img src="https://img.shields.io/npm/v/@mearl/client?label=npm&color=2563eb" alt="npm version" /></a>
+  <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm"><img src="https://img.shields.io/chrome-web-store/v/aoehhjnofngknnjefamjbplchbolghkm?label=Chrome%20Web%20Store&color=2563eb" alt="Chrome Web Store" /></a>
+  <a href="https://glama.ai/mcp/servers/mearlhq/mearl"><img src="https://glama.ai/mcp/servers/mearlhq/mearl/badges/score.svg" alt="Glama MCP Score" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/mearlhq/mearl?color=64748b" alt="Apache-2.0 License" /></a>
 </p>
 
 <p>
@@ -55,7 +63,7 @@ Run the installer with Node.js 20.18.0 or later and follow the prompts to select
 npx @mearl/setup
 ```
 
-For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md) · [Glama MCP](https://glama.ai/mcp/servers/@mearlhq/mearl)
+For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md) · [Glama MCP](https://glama.ai/mcp/servers/mearlhq/mearl)
 
 ### 2. Choose how to connect (extension optional)
 

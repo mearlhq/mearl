@@ -28,11 +28,21 @@
   },
   "keywords": [
     "mcp",
+    "mcp-server",
+    "model-context-protocol",
+    "ai-agent",
+    "browser-automation",
+    "browser-use",
+    "computer-use",
+    "phone-use",
     "chrome-extension",
+    "cdp",
     "devtools",
+    "mock",
     "mearl",
     "ai"
   ],
+  "homepage": "https://mearlhq.github.io/mearl/",
   "author": "",
   "license": "Apache-2.0",
   "engines": {

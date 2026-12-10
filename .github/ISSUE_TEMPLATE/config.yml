@@ -1,0 +1,11 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a Security Vulnerability / 报告安全漏洞
+    url: https://github.com/mearlhq/mearl/security/advisories/new
+    about: Please report security issues privately through GitHub Security Advisories instead of opening a public issue.
+  - name: Discussions / 问答与交流
+    url: https://github.com/mearlhq/mearl/discussions
+    about: Ask questions, share Skills or Providers, and discuss ideas with the community.
+  - name: Documentation / 产品文档
+    url: https://mearlhq.github.io/mearl/
+    about: Read installation guides, task walkthroughs, and CLI / SDK / MCP references.
