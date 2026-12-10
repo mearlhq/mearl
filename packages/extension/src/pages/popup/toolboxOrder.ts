@@ -15,10 +15,14 @@ export function readPinnedToolCount(): number {
 export const BUILT_IN_TOOL_IDS = [
   'builtin:formatter',
   'builtin:chat',
-  'builtin:rules',
   'builtin:browsers',
+  'builtin:rules',
   'builtin:capture',
 ] as const;
+
+const DEFAULT_TOOL_ORDER_INDEX = new Map<string, number>(
+  BUILT_IN_TOOL_IDS.map((id, index) => [id, index]),
+);
 
 export function readToolOrder(): string[] {
   try {
@@ -33,9 +37,13 @@ export function readToolOrder(): string[] {
 
 export function sortToolsByOrder<T extends { id: string }>(tools: T[], order: string[]): T[] {
   const orderIndex = new Map(order.map((id, index) => [id, index]));
-  return [...tools].sort(
-    (left, right) =>
-      (orderIndex.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
-      (orderIndex.get(right.id) ?? Number.MAX_SAFE_INTEGER),
-  );
+  return [...tools].sort((left, right) => {
+    const leftCustom = orderIndex.get(left.id) ?? Number.MAX_SAFE_INTEGER;
+    const rightCustom = orderIndex.get(right.id) ?? Number.MAX_SAFE_INTEGER;
+    if (leftCustom !== rightCustom) return leftCustom - rightCustom;
+    return (
+      (DEFAULT_TOOL_ORDER_INDEX.get(left.id) ?? Number.MAX_SAFE_INTEGER) -
+      (DEFAULT_TOOL_ORDER_INDEX.get(right.id) ?? Number.MAX_SAFE_INTEGER)
+    );
+  });
 }

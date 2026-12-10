@@ -518,17 +518,17 @@ describe('Popup Agent side panel shortcut', () => {
     });
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
-    expect(screen.queryByRole('button', { name: 'popupToolBrowsers' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'popupToolRules' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
-    fireEvent.click(screen.getByRole('button', { name: 'open hidden browsers' }));
-    expect(await screen.findByText('browser manager content')).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe('popupToolBrowsers - Mearl'));
+    fireEvent.click(screen.getByRole('button', { name: 'open hidden rules' }));
+    expect(await screen.findByText('request rules content')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('popupToolRules - Mearl'));
     fireEvent.click(screen.getByRole('button', { name: 'toolboxBack' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'popupToolRules' }));
-    const rulesContent = await screen.findByText('request rules content');
-    expect(rulesContent).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe('popupToolRules - Mearl'));
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolBrowsers' }));
+    const browsersContent = await screen.findByText('browser manager content');
+    expect(browsersContent).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('popupToolBrowsers - Mearl'));
 
     fireEvent.click(await screen.findByRole('button', { name: 'popupToolToolbox' }));
     expect(screen.getByText('toolbox content')).toBeInTheDocument();
@@ -543,12 +543,14 @@ describe('Popup Agent side panel shortcut', () => {
     window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', String(count));
     render(<Popup bootstrapConfig={bootstrapConfig} />);
     expect(Boolean(screen.queryByRole('button', { name: 'popupToolFormatter' }))).toBe(count > 0);
-    expect(Boolean(screen.queryByRole('button', { name: 'popupToolBrowsers' }))).toBe(count >= 4);
+    expect(Boolean(screen.queryByRole('button', { name: 'popupToolBrowsers' }))).toBe(count >= 3);
+    expect(Boolean(screen.queryByRole('button', { name: 'popupToolRules' }))).toBe(count >= 4);
     expect(screen.getByRole('button', { name: 'popupToolToolbox' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
     fireEvent.click(await screen.findByRole('button', { name: 'pin-one-tool' }));
     expect(screen.getByRole('button', { name: 'popupToolFormatter' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'popupToolBrowsers' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'popupToolRules' })).toBeNull();
   });
 
   it.each(['formatter', 'toolbox'])(
@@ -914,17 +916,17 @@ describe('Popup Agent side panel shortcut', () => {
   it('restores the last selected popup mode and lets an explicit URL mode override it', async () => {
     const first = render(<Popup bootstrapConfig={bootstrapConfig} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'popupToolRules' }));
-    expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('rules');
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolBrowsers' }));
+    expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('browsers');
     first.unmount();
 
     const restored = render(<Popup bootstrapConfig={bootstrapConfig} />);
-    expect(await screen.findByText('request rules content')).toBeInTheDocument();
+    expect(await screen.findByText('browser manager content')).toBeInTheDocument();
     restored.unmount();
 
-    window.history.replaceState({}, '', '?view=browsers');
+    window.history.replaceState({}, '', '?view=rules');
     render(<Popup bootstrapConfig={bootstrapConfig} />);
-    expect(await screen.findByText('browser manager content')).toBeInTheDocument();
+    expect(await screen.findByText('request rules content')).toBeInTheDocument();
   });
 
   it.each(['rules', 'browsers'] as const)(

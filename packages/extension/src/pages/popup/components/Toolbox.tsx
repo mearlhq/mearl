@@ -14,7 +14,6 @@ import {
   Bot,
   Braces,
   Check,
-  Globe2,
   ListOrdered,
   LoaderCircle,
   Monitor,
@@ -43,7 +42,7 @@ import {
   removeCachedToolboxTool,
   sameToolboxToolMetadata,
 } from '../../../shared/toolboxPageBundle';
-import { ToolboxIcon, type ToolboxIconSource } from '../../../shared/toolboxIcons';
+import { GlobeCheck, ToolboxIcon, type ToolboxIconSource } from '../../../shared/toolboxIcons';
 import { requestToolbox, toolboxNativeHostUpdateInfo } from '../toolboxRequest';
 import { requestNativeHost } from '../../sidepanel/nativeHostRequest';
 import {
@@ -911,18 +910,18 @@ export function Toolbox({
       onClick: () => onSelectBuiltIn?.('chat'),
     },
     {
-      id: 'builtin:rules',
-      title: t('popupToolRules'),
-      description: t('toolboxRulesDescription'),
-      icon: Globe2,
-      onClick: () => onSelectBuiltIn?.('rules'),
-    },
-    {
       id: 'builtin:browsers',
       title: t('popupToolBrowsers'),
       description: t('toolboxBrowsersDescription'),
       icon: Monitor,
       onClick: () => onSelectBuiltIn?.('browsers'),
+    },
+    {
+      id: 'builtin:rules',
+      title: t('popupToolRules'),
+      description: t('toolboxRulesDescription'),
+      icon: GlobeCheck,
+      onClick: () => onSelectBuiltIn?.('rules'),
     },
     {
       id: 'builtin:capture',

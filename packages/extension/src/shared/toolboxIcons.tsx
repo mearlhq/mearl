@@ -2,6 +2,7 @@ import {
   AppWindow,
   Blocks,
   ChartNoAxesCombined,
+  createLucideIcon,
   FolderGit2,
   GitBranch,
   Layers,
@@ -30,6 +31,17 @@ const PLUGIN_ICONS: Record<string, LucideIcon> = {
   terminal: Terminal,
   wrench: Wrench,
 };
+
+export const GlobeCheck = createLucideIcon('GlobeCheck', [
+  ['path', { d: 'm15 6 2 2 4-4', key: 'check' }],
+  [
+    'path',
+    {
+      d: 'M2 12h20A10 10 0 1 1 12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 4-10',
+      key: 'globe',
+    },
+  ],
+]);
 
 export function toolboxIcon(name?: string): LucideIcon {
   return (name && PLUGIN_ICONS[name]) || Blocks;

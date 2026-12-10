@@ -785,8 +785,8 @@ describe('Toolbox', () => {
     fireEvent.click(screen.getByTitle('Close (ESC)'));
 
     expect(screen.queryByRole('button', { name: /Workspace Notes/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /popupToolBrowsers/ }));
-    expect(onSelectBuiltIn).toHaveBeenCalledExactlyOnceWith('browsers');
+    fireEvent.click(screen.getByRole('button', { name: /popupToolRules/ }));
+    expect(onSelectBuiltIn).toHaveBeenCalledExactlyOnceWith('rules');
   });
 
   it('persists the header divider, restores it and resets it with the order', async () => {

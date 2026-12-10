@@ -21,7 +21,6 @@ import {
   Monitor,
   Rotate3d,
   Wrench,
-  createLucideIcon,
   Maximize2,
   QrCode,
   Cloud,
@@ -42,14 +41,9 @@ import { requestToolbox } from './toolboxRequest';
 import type { ToolboxPluginTool } from '@mearl/browser-core';
 import { cacheToolboxNavigation, readToolboxNavigationCache } from './toolboxNavigationCache';
 import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
-import { ToolboxIcon } from '../../shared/toolboxIcons';
+import { GlobeCheck, ToolboxIcon } from '../../shared/toolboxIcons';
 import { ToolSwitcher } from './components/ToolSwitcher';
-import {
-  BUILT_IN_TOOL_IDS,
-  readPinnedToolCount,
-  readToolOrder,
-  sortToolsByOrder,
-} from './toolboxOrder';
+import { readPinnedToolCount, readToolOrder, sortToolsByOrder } from './toolboxOrder';
 import { togglePresetInQuery, type UrlQueryPreset } from '../panel/utils/urlQueryPresets';
 import { useSearchUI } from '../panel/hooks/useSearchUI';
 import { useJsonInput, type JsonInputSnapshot } from './hooks/useJsonInput';
@@ -102,17 +96,6 @@ const BrowserManager = lazy(() =>
     default: module.BrowserManager,
   })),
 );
-
-const GlobeCheck = createLucideIcon('GlobeCheck', [
-  ['path', { d: 'm15 6 2 2 4-4', key: 'check' }],
-  [
-    'path',
-    {
-      d: 'M2 12h20A10 10 0 1 1 12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 4-10',
-      key: 'globe',
-    },
-  ],
-]);
 
 interface PopupProps {
   isSidePanel?: boolean;
@@ -578,31 +561,31 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const navigationTools = sortToolsByOrder(
     [
       {
-        id: BUILT_IN_TOOL_IDS[0],
+        id: 'builtin:formatter',
         view: 'formatter' as PopupView,
         icon: Braces,
         label: t('popupToolFormatter'),
       },
       {
-        id: BUILT_IN_TOOL_IDS[1],
+        id: 'builtin:chat',
         view: 'chat' as PopupView,
         icon: Bot,
         label: t('agentChatTitle'),
       },
       {
-        id: BUILT_IN_TOOL_IDS[2],
-        view: 'rules' as PopupView,
-        icon: GlobeCheck,
-        label: t('popupToolRules'),
-      },
-      {
-        id: BUILT_IN_TOOL_IDS[3],
+        id: 'builtin:browsers',
         view: 'browsers' as PopupView,
         icon: Monitor,
         label: t('popupToolBrowsers'),
       },
       {
-        id: BUILT_IN_TOOL_IDS[4],
+        id: 'builtin:rules',
+        view: 'rules' as PopupView,
+        icon: GlobeCheck,
+        label: t('popupToolRules'),
+      },
+      {
+        id: 'builtin:capture',
         view: 'capture' as PopupView,
         icon: Rotate3d,
         label: t('popupToolDeviceCapture'),

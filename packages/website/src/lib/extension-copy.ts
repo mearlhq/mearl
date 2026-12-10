@@ -84,7 +84,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     chatTitle: 'Agent 对话与图表预览',
     chatText:
-      '从工具栏弹窗或 Agent 侧边栏直接围绕当前标签页发起对话。点击对话工具栏里的侧边栏图标可在侧边栏继续，并在网页上选取元素或添加批注。浏览器管理默认收在工具箱内，可查看本机连接及已安装的外部 Provider（如桌面 App、手机等）。',
+      '从工具栏弹窗或 Agent 侧边栏直接围绕当前标签页发起对话。点击对话工具栏里的侧边栏图标可在侧边栏继续，并在网页上选取元素或添加批注。弹窗顶部默认提供浏览器管理，可查看本机连接及已安装的外部 Provider（如桌面 App、手机等）。',
     chatAgentsTitle: '选择与登录 Agent',
     chatAgentsText:
       '可在 Agent 菜单中切换 Codex 或 Qoder。若缺少本地组件，点击「安装」即可直接补齐；点击「登录 Qoder」在浏览器完成授权后，回到对话点击「重发」即可重新发送之前失败的纯文本消息。',
@@ -129,7 +129,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     toolsTitle: '工具箱与扩展更新',
     toolsText:
-      '点击 Chrome 工具栏图标打开 Mearl 工具箱，可直接使用 JSON 与 URL 格式化、请求规则、浏览器管理器，以及通过 Skill 插件安装的自定义工具界面。',
+      '点击 Chrome 工具栏图标打开 Mearl 弹窗，可直接使用 JSON 与 URL 格式化、浏览器管理、请求规则（默认收在工具箱内），以及通过 Skill 插件安装的自定义工具界面。',
     updatesTitle: '更新提示',
     updatesText:
       '通过 setup 安装的版本按远端配置检测更新，Chrome 商店管理的版本在后台下载完成后提示；两种方式都由用户主动点击重新加载，并可直接查看对应版本日志。',
@@ -200,7 +200,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     chatTitle: 'Agent Chat & chart previews',
     chatText:
-      'Chat about the current tab from the toolbar popup or Agent side panel. Click the side panel icon in the Chat toolbar to continue in the side panel, pick page elements, and add annotations. Browser Management lives inside the Toolbox by default so you can inspect local connections and installed external Providers (such as desktop apps or phones).',
+      'Chat about the current tab from the toolbar popup or Agent side panel. Click the side panel icon in the Chat toolbar to continue in the side panel, pick page elements, and add annotations. Browser Management is pinned in the popup header by default so you can inspect local connections and installed external Providers (such as desktop apps or phones).',
     chatAgentsTitle: 'Agents & sign-in',
     chatAgentsText:
       'Switch between Codex and Qoder from the Agent menu. Choose Install to add missing local components directly. For Qoder, choose Sign in to Qoder to authorize in the browser, then return to Agent Chat and click Resend for any failed plain-text message.',
@@ -245,7 +245,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     toolsTitle: 'Toolbox & updates',
     toolsText:
-      'Open Mearl from the Chrome toolbar for JSON/URL formatting, request rules, Browser Management, and custom tool UIs installed from Skill plugins.',
+      'Open Mearl from the Chrome toolbar for JSON/URL formatting, Browser Management, request rules (in the Toolbox by default), and custom tool UIs installed from Skill plugins.',
     updatesTitle: 'Update notifications',
     updatesText:
       'Setup-managed installs check remote configuration, while Chrome-managed installs notify once an update finishes downloading. Both wait for you to reload explicitly and link directly to the matching release notes.',
