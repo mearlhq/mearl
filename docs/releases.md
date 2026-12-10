@@ -20,7 +20,7 @@ Beta 是迭代制品。Action 查询所有公开包的 npm 版本，在源码目
 
 发布流程代码变更时自动运行仅验证流程：执行完整构建、Node 20.18.0 运行检查、类型检查、测试与打包，保存 Actions artifact；npm 发布与 GitHub 标签、预发布写入只在手动运行时执行。
 
-同一个工作流运行通过 Actions cache 保存版本记录。构建和发布是两个 job：构建完成后保存不可覆盖的 artifact，发布 job 下载并校验该制品。发布失败时选择 **Re-run failed jobs**（CLI 为 `gh run rerun <run-id> --failed`），只重试发布，沿用原版本和原字节，不重新构建打包。不要重跑已成功的构建 job 来替换制品；artifact 缺失或过期时停止，核对部分发布状态后开启新运行。构建重试时若版本缓存丢失也会停止。新运行会重新查询已发布记录。当前源码目标版本已正式发布时，beta 自动进入下一个未发布的 patch 版本。
+同一个工作流运行通过 Actions cache 保存版本记录。构建、制品验证与发布分属独立 job：构建完成后保存不可覆盖的 artifact，发布前验证与发布 job 分别下载并校验该制品。发布失败时选择 **Re-run failed jobs**（CLI 为 `gh run rerun <run-id> --failed`），只重试失败阶段，沿用原版本和原字节，不重新构建打包。不要重跑已成功的构建 job 来替换制品；artifact 缺失或过期时停止，核对部分发布状态后开启新运行。构建重试时若版本缓存丢失也会停止。新运行会重新查询已发布记录。当前源码目标版本已正式发布时，beta 自动进入下一个未发布的 patch 版本。
 
 发布使用 npm 受信的 `publish.yml` OIDC 身份。从干净的原源码目录逐个发布已校验 tarball，保留 pnpm 的分支、工作区和远端状态检查。重跑先核对所有已有 npm 版本的完整性摘要；相同产物可跳过，冲突版本会停止。GitHub 标签固定原提交，已有下载附件也须与本次产物一致，不覆盖其他提交或不同附件。
 
@@ -64,10 +64,21 @@ GitHub 扩展附件的下载权限由仓库可见性决定。开发验证可加�
 
 `stable` 和 `patch` 完成 npm 与 GitHub Release 发布后，自动提交该标签下 `skills/<name>/SKILL.md` 对应的全部 Skill。工作流保留各 Skill 的资源，在临时副本中加入 SkillHub 字段并统一为发行版本。提交后在 SkillHub「我的 Skill」查看审核状态。失败可重跑该 job，或手动用同一标签补发。平台确认同账号的同版本已在审核或已通过时，工作流会跳过该项。
 
-## Native Host 安装验收
+## 自动化验收与跨平台验证
 
-Linux CI 使用候选 npm tarball，开启 npm 生命周期脚本，在独立目录验证纯装包、进程内 CDP、桌面 Unix socket、显式注册后的 Chrome 扩展握手和已有安装的 Setup 升级。构建后可用 `node scripts/verify-native-host-installation.mjs --chrome <Chrome for Testing 路径>` 在 macOS 或 Linux 复跑。已有同版 tarball 时，可通过 `--tarballs <npm 制品目录>` 使用现成制品。发布制品另检查 Native Host 的 npm 安装钩子。
+- **PR 与分支 CI（`.github/workflows/ci.yml`）**：Linux 侧覆盖构建、Lint、类型检查、Node 20.18 运行时兼容、Native Messaging 协调校验、单元测试，以及真实 Chrome 上的 `verify-page-runtime`、`verify-ui`（含明暗主题与视口截图产物）、`verify-browser-e2e`（Extension 与 CDP 双通道交互对拍、SDK、MCP stdio、Cloud 回环）和 `verify-website`；Windows 侧覆盖运行时 CLI 与批处理命令校验；合入 `main` 时另跑 Linux 候选 tarball 安装与旧版升级。
+- **官网部署门禁（`.github/workflows/website.yml`）**：部署 GitHub Pages 前在真实 Chrome 上运行 `verify-website.mjs`，校验路由、`/en/` 重定向、JSON 配置接口与响应式布局。
+- **每日定时跨平台验证（`.github/workflows/nightly-verify.yml`）**：每天定时在 Linux、macOS 与 Windows 上执行候选包安装、旧版升级、真实 Chrome 握手与端到端交互验证。
+- **发布前制品门禁（`.github/workflows/publish.yml`）**：发布流程验证与正式发布（`beta`、`patch`、`stable`）均会在发布 npm 之前，用本次打包的真实 tarball 与扩展 ZIP 在 Linux（`verify-native-host-installation.mjs --tarballs --version`）和 Windows（`SMOKE_MODE=candidate smoke-windows.mjs`）完成真 Chrome 安装、握手、交互与清理验证。
+
+构建后可在 macOS 或 Linux 本地直接复跑：
+
+```bash
+pnpm verify:e2e -- --artifacts /tmp/mearl-e2e
+pnpm verify:ui -- --artifacts /tmp/mearl-ui
+pnpm verify:install -- [--chrome <Chrome 路径>] [--tarballs <npm 制品目录>] [--version <版本号>]
+```
 
 ## Windows 发行包回查
 
-通过 `gh workflow run windows-smoke.yml --ref main -f version=<已发布的完整-beta-版本>` 手动验收指定版本。临时 Windows runner 开启 npm 生命周期脚本安装官方运行包，检查纯装包未写入注册，再用 `mearl-native-host --init` 显式注册。流程使用同版 GitHub 扩展 ZIP 和独立 Chrome for Testing 配置，核验 Skills 与 MCP 握手、CLI 命名管道往返和注册清理，并保存 `windows-runtime-smoke` 证据附件。该流程服务于发行包回查，候选源码 CI、完整 Windows UI 和第三方服务仍各自验收。
+除发布前门禁与每日候选验证外，仍可通过 `gh workflow run windows-smoke.yml --ref main -f version=<已发布的完整-beta-版本>` 对已发布的官方 npm beta 与 GitHub Release 扩展 ZIP 做独立回查，核验纯装包未写入注册、`mearl-native-host --init` 显式注册、Skills 与 MCP 握手、CLI 命名管道页面交互和注册清理，并保存 `windows-runtime-smoke` 证据附件。

@@ -4,9 +4,18 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
-  check:
+  static-and-unit:
+    name: Build, static checks & unit tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -21,27 +30,57 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - run: npx --yes --package=node@20.18.0 -- node scripts/verify-node-runtime.mjs
+      - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm check:skills
       - run: pnpm check:preset-browser
       - run: pnpm check:core-browser
-      - name: Prepare Chrome for Testing
-        run: |
-          url=$(curl --fail --silent --show-error --retry 3 https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json | jq --exit-status --raw-output '.channels.Stable.downloads.chrome[] | select(.platform == "linux64").url')
-          curl --fail --silent --show-error --retry 3 "$url" -o "$RUNNER_TEMP/chrome-for-testing.zip"
-          unzip -q "$RUNNER_TEMP/chrome-for-testing.zip" -d "$RUNNER_TEMP/chrome-for-testing"
-          chrome_dir="$RUNNER_TEMP/chrome-for-testing/chrome-linux64"
-          sudo install -o root -g root -m 4755 "$chrome_dir/chrome_sandbox" "$RUNNER_TEMP/chrome-sandbox"
-          printf 'SMOKE_CHROME=%s\nCHROME_DEVEL_SANDBOX=%s\n' "$chrome_dir/chrome" "$RUNNER_TEMP/chrome-sandbox" >> "$GITHUB_ENV"
-      - name: Smoke test the built Chrome extension
-        run: node scripts/smoke-chrome-extension.mjs "$SMOKE_CHROME"
-      - name: Verify candidate npm installation, Chromium and Setup upgrade
-        run: node scripts/verify-native-host-installation.mjs --chrome "$SMOKE_CHROME"
+      - name: Verify Extension & Native Host coordination
+        run: node scripts/verify-extension-agent-coordination.mjs
       - run: pnpm test --maxWorkers=2
 
-  windows-commands:
+  browser-e2e:
+    name: Real-Chrome E2E, UI & Website
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Prepare Chrome for Testing
+        uses: ./.github/actions/setup-chrome-for-testing
+      - name: Verify CDP page runtime & desktop daemon IPC
+        run: node scripts/verify-page-runtime.mjs "$SMOKE_CHROME"
+      - name: Verify Extension UI flows, themes, layout & screenshots
+        run: node scripts/verify-ui.mjs --chrome "$SMOKE_CHROME" --artifacts "$RUNNER_TEMP/verify-artifacts/ui"
+      - name: Verify full-stack E2E (Extension, CDP parity, SDK, MCP stdio & Cloud loopback)
+        run: node scripts/verify-browser-e2e.mjs --chrome "$SMOKE_CHROME" --artifacts "$RUNNER_TEMP/verify-artifacts/e2e"
+      - name: Verify built website routes, redirects & layout
+        run: node scripts/verify-website.mjs --chrome "$SMOKE_CHROME" --artifacts "$RUNNER_TEMP/verify-artifacts/website"
+      - name: Verify candidate npm installation & legacy upgrade (main push)
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: node scripts/verify-native-host-installation.mjs --chrome "$SMOKE_CHROME"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-verify-artifacts
+          if-no-files-found: ignore
+          retention-days: 7
+          path: ${{ runner.temp }}/verify-artifacts
+
+  windows-runtime:
+    name: Windows runtime & command compatibility
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -52,5 +91,11 @@ jobs:
           node-version: '24'
           cache: pnpm
       - run: pnpm install --frozen-lockfile --ignore-scripts
-      - name: Verify Windows batch commands
+      - name: Build runtime CLIs for Windows verification
+        env:
+          npm_config_script_shell: 'C:\Program Files\Git\bin\bash.exe'
+        run: pnpm -r --filter '!@mearl/website' --filter '!@mearl/extension' build
+      - name: Verify packaged CLIs, script worker & guide on Windows
+        run: node scripts/verify-node-runtime.mjs
+      - name: Verify Windows batch command handling
         run: pnpm --filter @mearl/daemon-core test src/__tests__/command.test.ts -t "Windows batch commands"

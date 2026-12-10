@@ -9,13 +9,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { prepareCapabilitySnapshot } from '../packages/preset/dist/index.js';
-import { until } from './chrome-smoke-helpers.mjs';
+import { resolveChromePath, until } from './harness/index.mjs';
 
 if (process.platform === 'win32') throw new Error('The fixture uses POSIX Unix sockets');
-const chrome = process.argv[2] ?? (process.platform === 'darwin'
-  ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-  : 'chromium');
+const chrome = resolveChromePath(process.argv[2]);
 const directory = await mkdtemp(join(process.platform === 'darwin' ? '/tmp' : tmpdir(), 'mearl-rt-'));
 const capabilities = join(directory, 'capabilities');
 const profile = join(directory, 'chrome');
@@ -53,7 +50,7 @@ async function stop(child) {
 
 const digest = text => createHash('sha256').update(text).digest('hex');
 
-async function installFixture() {
+async function installFixture(prepareCapabilitySnapshot) {
   const pageSource = `
     module.exports.install = config => {
       window.__mearlAppProfile__ = config.profile;
@@ -232,12 +229,20 @@ async function inspectTarget(cdp, targetId) {
 }
 
 try {
-  await installFixture();
+  // Import the published entry only after preparing its isolated capability directory.
+  process.env.MEARL_CAPABILITY_DIR = capabilities;
+  const installed = process.argv[3] ? await import(pathToFileURL(resolve(process.argv[3])).href) : undefined;
+  const prepareCapabilitySnapshot =
+    installed?.prepareCapabilitySnapshot ??
+    (await import('../packages/preset/dist/index.js')).prepareCapabilitySnapshot;
+  await installFixture(prepareCapabilitySnapshot);
   fixture.listen(0, '127.0.0.1');
   await once(fixture, 'listening');
   const origin = `http://127.0.0.1:${fixture.address().port}`;
   spawnFixture(chrome, [
-    '--headless=new', '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
+    '--headless=new',
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+    '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
     `--user-data-dir=${profile}`, '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--disable-component-update', '--disable-sync', '--no-proxy-server', 'about:blank',
   ]);
@@ -249,9 +254,6 @@ try {
   cleanups.push(cdp.close);
   await cdp.ready;
 
-  // Import the published entry only after preparing its isolated capability directory.
-  process.env.MEARL_CAPABILITY_DIR = capabilities;
-  const installed = process.argv[3] ? await import(pathToFileURL(resolve(process.argv[3])).href) : undefined;
   const { createPageRuntime } = installed ?? await import('../packages/native-host/dist/page-runtime.js');
   const createTarget = async suffix => {
     const url = origin + suffix;

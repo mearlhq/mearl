@@ -56,6 +56,17 @@ jobs:
           MEARL_INSTALLATION_CONFIG: ${{ secrets.MEARL_INSTALLATION_CONFIG }}
       - run: pnpm --filter @mearl/website typecheck
       - run: pnpm --filter @mearl/website test
+      - name: Prepare Chrome for Testing
+        uses: ./.github/actions/setup-chrome-for-testing
+      - name: Verify built website routes, redirects & layout
+        run: node scripts/verify-website.mjs --chrome "$SMOKE_CHROME" --artifacts "$RUNNER_TEMP/website-verify"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: website-verify-failure
+          if-no-files-found: ignore
+          retention-days: 7
+          path: ${{ runner.temp }}/website-verify
       - uses: actions/upload-pages-artifact@v3
         with:
           path: packages/website/dist

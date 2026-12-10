@@ -1,0 +1,43 @@
+name: Setup Chrome for Testing
+description: Download the current Stable Chrome for Testing build and export SMOKE_CHROME (and CHROME_DEVEL_SANDBOX on Linux).
+
+runs:
+  using: composite
+  steps:
+    - name: Download Chrome for Testing (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        set -euo pipefail
+        url=$(curl --fail --silent --show-error --retry 3 https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json | jq --exit-status --raw-output '.channels.Stable.downloads.chrome[] | select(.platform == "linux64").url')
+        curl --fail --silent --show-error --retry 3 "$url" -o "$RUNNER_TEMP/chrome-for-testing.zip"
+        unzip -q -o "$RUNNER_TEMP/chrome-for-testing.zip" -d "$RUNNER_TEMP/chrome-for-testing"
+        chrome_dir="$RUNNER_TEMP/chrome-for-testing/chrome-linux64"
+        sudo install -o root -g root -m 4755 "$chrome_dir/chrome_sandbox" "$RUNNER_TEMP/chrome-sandbox"
+        printf 'SMOKE_CHROME=%s\nCHROME_DEVEL_SANDBOX=%s\n' "$chrome_dir/chrome" "$RUNNER_TEMP/chrome-sandbox" >> "$GITHUB_ENV"
+
+    - name: Download Chrome for Testing (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        set -euo pipefail
+        platform=$([[ "$(uname -m)" == "arm64" ]] && echo "mac-arm64" || echo "mac-x64")
+        url=$(curl --fail --silent --show-error --retry 3 https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json | jq --exit-status --raw-output --arg p "$platform" '.channels.Stable.downloads.chrome[] | select(.platform == $p).url')
+        curl --fail --silent --show-error --retry 3 "$url" -o "$RUNNER_TEMP/chrome-for-testing.zip"
+        unzip -q -o "$RUNNER_TEMP/chrome-for-testing.zip" -d "$RUNNER_TEMP/chrome-for-testing"
+        chrome_bin="$RUNNER_TEMP/chrome-for-testing/chrome-${platform}/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing"
+        printf 'SMOKE_CHROME=%s\n' "$chrome_bin" >> "$GITHUB_ENV"
+
+    - name: Download Chrome for Testing (Windows)
+      if: runner.os == 'Windows'
+      shell: pwsh
+      run: |
+        $ErrorActionPreference = 'Stop'
+        $assets = Join-Path $env:RUNNER_TEMP 'chrome-for-testing'
+        New-Item -ItemType Directory -Force $assets | Out-Null
+        $stable = (Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json').channels.Stable
+        $download = $stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
+        $zip = Join-Path $assets 'chrome.zip'
+        Invoke-WebRequest $download.url -OutFile $zip
+        Expand-Archive $zip (Join-Path $assets 'browser') -Force
+        "SMOKE_CHROME=$(Join-Path $assets 'browser/chrome-win64/chrome.exe')" >> $env:GITHUB_ENV

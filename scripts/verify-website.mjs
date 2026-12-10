@@ -1,0 +1,239 @@
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { existsSync, statSync } from 'node:fs';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { extname, join, normalize, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
+import {
+  cleanupDir,
+  createHarnessReport,
+  launchChrome,
+  navigateAndWait,
+  resolveChromePath,
+  until,
+} from './harness/index.mjs';
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    chrome: { type: 'string' },
+    artifacts: { type: 'string' },
+    dist: { type: 'string' },
+  },
+});
+
+const chromePath = resolveChromePath(values.chrome ?? positionals[0]);
+const distDir = resolve(
+  values.dist ?? fileURLToPath(new URL('../packages/website/dist', import.meta.url)),
+);
+assert.ok(existsSync(join(distDir, 'index.html')), `Built website not found at ${distDir}. Run pnpm build:website first.`);
+const site = JSON.parse(
+  await readFile(new URL('../packages/preset/installation-site.json', import.meta.url), 'utf8'),
+);
+const basePath = new URL(site.url).pathname.replace(/\/+$/, '');
+
+const report = await createHarnessReport({ name: 'website', artifactsDir: values.artifacts });
+report.setMeta('chromePath', chromePath);
+report.setMeta('distDir', distDir);
+report.setMeta('basePath', basePath || '/');
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.mjs': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+  '.webp': 'image/webp',
+  '.woff2': 'font/woff2',
+  '.txt': 'text/plain; charset=utf-8',
+};
+
+const failedRequests = [];
+const server = createServer(async (request, response) => {
+  const url = new URL(request.url ?? '/', 'http://127.0.0.1');
+  let relPath = decodeURIComponent(url.pathname);
+  if (basePath && (relPath === basePath || relPath.startsWith(`${basePath}/`))) {
+    relPath = relPath.slice(basePath.length) || '/';
+  } else if (basePath) {
+    failedRequests.push({ path: url.pathname, status: 404 });
+    response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    response.end('Not Found');
+    return;
+  }
+  if (relPath.endsWith('/')) relPath += 'index.html';
+  const safePath = normalize(relPath).replace(/^(\.\.[/\\])+/, '').replace(/^[/\\]+/, '');
+  let filePath = join(distDir, safePath);
+
+  if (existsSync(filePath) && statSync(filePath).isDirectory()) {
+    // Match GitHub Pages trailing-slash directory redirect.
+    response.writeHead(301, { location: `${url.pathname}/${url.search}` });
+    response.end();
+    return;
+  }
+  if (!existsSync(filePath) && existsSync(`${filePath}.html`)) {
+    filePath = `${filePath}.html`;
+  }
+  if (!existsSync(filePath)) {
+    failedRequests.push({ path: url.pathname, status: 404 });
+    response.writeHead(404, { 'content-type': 'text/plain; charset=utf-8' });
+    response.end('Not Found');
+    return;
+  }
+  const content = await readFile(filePath);
+  const contentType = MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream';
+  response.writeHead(200, { 'content-type': contentType });
+  response.end(content);
+});
+
+const profileDir = await mkdtemp(join(tmpdir(), 'mearl-website-verify-'));
+let chrome;
+let passed = false;
+let failure;
+
+try {
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const siteBase = `${origin}${basePath}`;
+
+  await report.step('static-json-endpoints', async () => {
+    for (const jsonPath of ['/installation.json', '/config.json', '/toolbox.json']) {
+      const res = await fetch(siteBase + jsonPath);
+      assert.equal(res.status, 200, `${jsonPath} returned ${res.status}`);
+      const parsed = await res.json();
+      assert.equal(typeof parsed, 'object', `${jsonPath} must return JSON object`);
+    }
+  });
+
+  chrome = await launchChrome({ chromePath, profileDir, headless: true });
+  const { targetId } = await chrome.cdp.call('Target.createTarget', { url: 'about:blank' });
+  const { sessionId } = await chrome.cdp.call('Target.attachToTarget', { targetId, flatten: true });
+
+  const exceptions = [];
+  await chrome.cdp.call('Runtime.enable', {}, sessionId);
+  chrome.cdp.on('Runtime.exceptionThrown', (params, sid) => {
+    if (sid !== sessionId) return;
+    exceptions.push(
+      params.exceptionDetails?.exception?.description ??
+        params.exceptionDetails?.text ??
+        'Uncaught exception',
+    );
+  });
+
+  const evaluate = async expression => {
+    const { result, exceptionDetails } = await chrome.cdp.call(
+      'Runtime.evaluate',
+      { expression, awaitPromise: true, returnByValue: true },
+      sessionId,
+    );
+    if (exceptionDetails) {
+      throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
+    }
+    return result.value;
+  };
+
+  async function verifyRoute({ label, path, expectedPath, viewport = { width: 1280, height: 800 }, screenshot }) {
+    const errorStart = exceptions.length;
+    const failedStart = failedRequests.length;
+    await chrome.cdp.call(
+      'Emulation.setDeviceMetricsOverride',
+      { width: viewport.width, height: viewport.height, deviceScaleFactor: 1, mobile: viewport.width < 500 },
+      sessionId,
+    );
+    const targetUrl = `${siteBase}${path}`;
+    const fullExpectedPath = `${basePath}${expectedPath}`;
+    // Navigate through about:blank so re-visiting the same route (e.g. desktop -> mobile) never reads stale DOM.
+    await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
+    await chrome.cdp.call('Page.navigate', { url: targetUrl }, sessionId);
+    await until(
+      async () => {
+        const state = await evaluate('[document.readyState, location.pathname, document.body?.innerText?.trim().length ?? 0]');
+        if (!Array.isArray(state)) return false;
+        const [ready, currentPath, textLen] = state;
+        return ready === 'complete' && currentPath === fullExpectedPath && textLen > 20;
+      },
+      `${label} (${path} -> ${fullExpectedPath})`,
+      15_000,
+    );
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+
+    const metrics = await evaluate(`(() => {
+      const doc = document.documentElement;
+      return {
+        title: document.title,
+        pathname: location.pathname,
+        clientWidth: doc.clientWidth,
+        scrollWidth: doc.scrollWidth,
+      };
+    })()`);
+
+    assert.ok(metrics.title.length > 0, `${label}: empty document.title`);
+    assert.ok(
+      metrics.scrollWidth <= metrics.clientWidth + 2,
+      `${label}: horizontal overflow scrollWidth=${metrics.scrollWidth} > clientWidth=${metrics.clientWidth}`,
+    );
+    assert.equal(
+      exceptions.length,
+      errorStart,
+      `${label}: uncaught exceptions: ${exceptions.slice(errorStart).join('; ')}`,
+    );
+    assert.equal(
+      failedRequests.length,
+      failedStart,
+      `${label}: broken local assets: ${JSON.stringify(failedRequests.slice(failedStart))}`,
+    );
+
+    if (screenshot) {
+      const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact(screenshot, Buffer.from(shot.data, 'base64'));
+    }
+    return metrics;
+  }
+
+  await report.step('zh-home-desktop', () =>
+    verifyRoute({ label: 'zh-home-desktop', path: '/', expectedPath: '/', screenshot: 'screenshots/zh-desktop.png' }),
+  );
+  await report.step('zh-home-mobile', () =>
+    verifyRoute({
+      label: 'zh-home-mobile',
+      path: '/',
+      expectedPath: '/',
+      viewport: { width: 390, height: 844 },
+      screenshot: 'screenshots/zh-mobile.png',
+    }),
+  );
+  await report.step('en-trailing-slash-redirect', () =>
+    verifyRoute({
+      label: 'en-redirect',
+      path: '/en/',
+      expectedPath: '/en.html',
+      screenshot: 'screenshots/en-desktop.png',
+    }),
+  );
+  await report.step('installed-guide-page', () =>
+    verifyRoute({ label: 'installed-guide', path: '/installed.html', expectedPath: '/installed.html' }),
+  );
+  await report.step('quick-start-page', () =>
+    verifyRoute({ label: 'quick-start', path: '/quick-start.html', expectedPath: '/quick-start.html' }),
+  );
+
+  passed = true;
+} catch (error) {
+  failure = error;
+  if (chrome) {
+    await report.saveArtifact('chrome-stderr.log', chrome.getStderr());
+  }
+  throw error;
+} finally {
+  if (chrome) await chrome.close();
+  server.close();
+  const summary = await report.finalize({ passed, error: failure });
+  console.log(JSON.stringify({ passed: summary.passed, durationMs: summary.durationMs, steps: summary.steps.length }));
+  await cleanupDir(profileDir);
+}

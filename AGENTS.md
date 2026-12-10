@@ -27,9 +27,15 @@ pnpm build:website
 pnpm typecheck
 pnpm test
 
-# Runtime compatibility, after building
+# Runtime compatibility & self-verification harness, after building
 pnpm verify:node-runtime
 npx --yes --package=node@20.18.0 -- node scripts/verify-node-runtime.mjs
+pnpm verify:coordination
+pnpm verify:page-runtime
+pnpm verify:ui -- --artifacts /tmp/mearl-verify-ui
+pnpm verify:e2e -- --artifacts /tmp/mearl-verify-e2e
+pnpm verify:website -- --artifacts /tmp/mearl-verify-website
+pnpm verify:install
 
 # Bundled Skill resources and browser boundaries
 pnpm check:skills
@@ -164,6 +170,7 @@ Commands capture their source and resources when accepted and execute in isolate
 - Keep tests outside installable Skill directories. Use `.test.ts`, `.test.tsx` or `.test.mjs` as configured by the owning Vitest project.
 - On macOS, use `--use-mock-keychain` with a fresh `--user-data-dir=<temporary directory>` for disposable Chrome or Chromium test profiles. This avoids system Keychain dialogs. Keep the browser's normal `HOME` and scope any temporary `HOME` to the CLI or Native Host.
 - Add tests for behavior, branching, transformations and meaningful regression risks. Do not add dedicated tests for mechanical list ordering, copy or styling changes.
+- Reuse the shared verification harness (`scripts/harness/`, real-browser `pnpm verify:e2e` / `verify:ui` / `verify:website` / `verify:page-runtime` / `verify:install`, and Node/IPC `pnpm verify:coordination`) instead of writing disposable ad-hoc scripts. When fixing a real browser interaction regression, add coverage to `scripts/harness/interaction-lab.mjs` and `scripts/verify-browser-e2e.mjs` (or `scripts/verify-ui.mjs` for extension UI). Pass `--artifacts <dir>` to `verify:e2e`, `verify:ui`, or `verify:website` to capture structured `proof.json` and light/dark UI screenshots for visual review.
 - Run focused checks first, then the full suite for implementation changes. Do not overlap full tests with builds or other test runs. Use the full root build for changes spanning packages.
 - Documentation-only changes need referenced path/command checks and `git diff --check`, not runtime builds or full tests.
 - Once relevant checks pass, repeat them only after a material change, failure or unresolved concern. Respect the user's explicit validation scope.

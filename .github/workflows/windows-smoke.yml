@@ -34,7 +34,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Runtime installation failed' }
           "SMOKE_VERSION=$version" >> $env:GITHUB_ENV
           "SMOKE_RUNTIME=$runtime" >> $env:GITHUB_ENV
-      - name: Download the matching release extension and Chrome for Testing
+      - name: Download the matching release extension
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -46,12 +46,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
           $extension = Join-Path $assets 'extension'
           Expand-Archive (Join-Path $assets "mearl-chrome-v$env:SMOKE_VERSION.zip") $extension
-          $stable = (Invoke-RestMethod 'https://googlechromelabs.github.io/chrome-for-testing/last-known-good-versions-with-downloads.json').channels.Stable
-          $download = $stable.downloads.chrome | Where-Object { $_.platform -eq 'win64' }
-          Invoke-WebRequest $download.url -OutFile (Join-Path $assets 'chrome.zip')
-          Expand-Archive (Join-Path $assets 'chrome.zip') (Join-Path $assets 'browser')
           "SMOKE_EXTENSION=$extension" >> $env:GITHUB_ENV
-          "SMOKE_CHROME=$(Join-Path $assets 'browser/chrome-win64/chrome.exe')" >> $env:GITHUB_ENV
+      - name: Prepare Chrome for Testing
+        uses: ./.github/actions/setup-chrome-for-testing
       - name: Verify registration, Chrome handshake and CLI transport
         run: node scripts/smoke-windows.mjs
       - uses: actions/upload-artifact@v4

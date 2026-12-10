@@ -7,11 +7,17 @@ on:
     paths:
       - .github/workflows/publish.yml
       - .github/workflows/skillhub.yml
+      - .github/actions/setup-chrome-for-testing/**
       - scripts/ci-release.mjs
       - scripts/chrome-webstore.mjs
       - scripts/publish-skillhub.mjs
       - scripts/publish.mjs
       - scripts/bump-version.mjs
+      - scripts/install-candidate-runtime.mjs
+      - scripts/smoke-windows.mjs
+      - scripts/verify-native-host-installation.mjs
+      - scripts/verify-page-runtime.mjs
+      - scripts/harness/**
       - scripts/__tests__/ci-release.test.mjs
       - scripts/__tests__/chrome-webstore.test.mjs
       - scripts/__tests__/publish-skillhub.test.mjs
@@ -137,9 +143,75 @@ jobs:
           if-no-files-found: error
           path: ${{ runner.temp }}/mearl-release-artifacts
 
+  verify-release-linux:
+    name: Pre-release Linux artifact verification
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mearl-${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}/mearl-release-artifacts
+      - name: Prepare Chrome for Testing
+        uses: ./.github/actions/setup-chrome-for-testing
+      - name: Verify packed release tarballs, CDP runtime, Chrome handshake & Setup upgrade
+        run: node scripts/verify-native-host-installation.mjs --chrome "$SMOKE_CHROME" --tarballs "$RUNNER_TEMP/mearl-release-artifacts/npm" --version "${{ needs.build.outputs.version }}"
+
+  verify-release-windows:
+    name: Pre-release Windows artifact verification
+    needs: build
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mearl-${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}/mearl-release-artifacts
+      - name: Install packed release tarballs into isolated runtime
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $artifacts = Join-Path $env:RUNNER_TEMP 'mearl-release-artifacts'
+          $runtime = Join-Path $env:RUNNER_TEMP 'mearl runtime'
+          node scripts/install-candidate-runtime.mjs --prefix $runtime --tarballs (Join-Path $artifacts 'npm') --version $env:RELEASE_VERSION
+          if ($LASTEXITCODE -ne 0) { throw 'Release tarball installation failed' }
+          $extension = Join-Path $env:RUNNER_TEMP 'mearl release extension'
+          Expand-Archive (Join-Path $artifacts "mearl-chrome-v$env:RELEASE_VERSION.zip") $extension
+          "SMOKE_MODE=candidate" >> $env:GITHUB_ENV
+          "SMOKE_VERSION=$env:RELEASE_VERSION" >> $env:GITHUB_ENV
+          "SMOKE_RUNTIME=$runtime" >> $env:GITHUB_ENV
+          "SMOKE_EXTENSION=$extension" >> $env:GITHUB_ENV
+      - name: Prepare Chrome for Testing
+        uses: ./.github/actions/setup-chrome-for-testing
+      - name: Verify registration, Chrome handshake, CLI interaction & cleanup
+        run: node scripts/smoke-windows.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pre-release-windows-smoke
+          if-no-files-found: ignore
+          path: ${{ runner.temp }}/mearl-windows-smoke/proof.json
+
   publish:
     name: Publish verified artifacts
-    needs: build
+    needs: [build, verify-release-linux, verify-release-windows]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15

@@ -20,7 +20,7 @@ The extension, CLI checks, and stable setup read default update configuration fr
 
 Release workflow code changes automatically run validation only: full build, Node 20.18.0 runtime checks, type checks, tests, and packaging, saved as an Actions artifact. npm publishing and GitHub tag/prerelease writes run only on manual invocation.
 
-An Actions cache preserves version records within a workflow run. Build and publish are separate jobs: the build saves an immutable artifact; publishing downloads and validates it. On publish failure, choose **Re-run failed jobs** (`gh run rerun <run-id> --failed`) to retry only publishing with the same version and bytes, without rebuilding. Do not rerun a successful build to replace its artifact. If the artifact is missing or expired, stop, check partial publication state, and start a new run. Build retries also stop if the version cache is missing. New runs requery published versions. If the source target version is already stable, beta advances to the next unpublished patch version.
+An Actions cache preserves version records within a workflow run. Build, artifact verification, and publish are separate jobs: the build saves an immutable artifact; pre-release verification and publishing each download and validate it. On failure, choose **Re-run failed jobs** (`gh run rerun <run-id> --failed`) to retry only failed jobs with the same version and bytes, without rebuilding. Do not rerun a successful build to replace its artifact. If the artifact is missing or expired, stop, check partial publication state, and start a new run. Build retries also stop if the version cache is missing. New runs requery published versions. If the source target version is already stable, beta advances to the next unpublished patch version.
 
 Publishing uses npm's trusted `publish.yml` OIDC identity. Validated tarballs are published individually from the clean original source directory, preserving pnpm's branch, worktree, and remote checks. Retries first verify integrity digests of existing npm versions: identical artifacts can be skipped, conflicts stop publishing. GitHub tags pin the original commit; existing download attachments must match these artifacts, without overwriting different commits or attachments.
 
@@ -64,10 +64,21 @@ Create a personal API key in [SkillHub API Keys](https://skillhub.cn/dashboard/k
 
 After npm publishing and GitHub Release creation, `stable` and `patch` automatically submit every Skill with a `skills/<name>/SKILL.md` in that tag. The workflow preserves each Skill's resources and adds SkillHub metadata and the release version in temporary copies. Check review status under **My Skills** on SkillHub. If submission fails, rerun the job or manually submit the same tag. The workflow skips a version when SkillHub confirms it is already under review or approved for the same account.
 
-## Native Host installation smoke checks
+## Automated acceptance & cross-platform verification
 
-Linux CI installs candidate npm tarballs with lifecycle scripts enabled in an isolated environment. It checks package-only installation, in-process CDP, desktop Unix socket IPC, the Chrome extension handshake after explicit registration, and a Setup upgrade of an existing installation. After building, run `node scripts/verify-native-host-installation.mjs --chrome <Chrome for Testing path>` on macOS or Linux to reproduce the checks. Pass `--tarballs <npm artifact directory>` to reuse archives of the same version. Release verification also checks the Native Host artifact for npm installation hooks.
+- **PR and branch CI (`.github/workflows/ci.yml`)**: On Linux, runs build, lint, typecheck, Node 20.18 runtime checks, Native Messaging coordination checks, unit tests, and real-Chrome `verify-page-runtime`, `verify-ui` (with light/dark viewport screenshot artifacts), `verify-browser-e2e` (Extension & CDP interaction parity, SDK worker, MCP stdio, and Cloud loopback), and `verify-website`. On Windows, runs runtime CLI and batch command checks. Pushes to `main` also run Linux candidate tarball installation and legacy upgrade verification.
+- **Website deploy gate (`.github/workflows/website.yml`)**: Runs `verify-website.mjs` in real Chrome before deploying to GitHub Pages, verifying routes, `/en/` redirect, JSON config endpoints, and responsive layout.
+- **Nightly cross-platform verification (`.github/workflows/nightly-verify.yml`)**: Runs daily across Linux, macOS, and Windows to verify candidate package installation, legacy upgrades, real Chrome handshakes, and end-to-end interactions.
+- **Pre-release artifact gate (`.github/workflows/publish.yml`)**: Both release validation runs and `beta`, `patch`, or `stable` dispatches verify the exact packed tarballs and extension ZIP before npm publishing on Linux (`verify-native-host-installation.mjs --tarballs --version`) and Windows (`SMOKE_MODE=candidate smoke-windows.mjs`) with real Chrome registration, handshakes, page interaction, and cleanup.
+
+To reproduce locally on macOS or Linux after building:
+
+```bash
+pnpm verify:e2e -- --artifacts /tmp/mearl-e2e
+pnpm verify:ui -- --artifacts /tmp/mearl-ui
+pnpm verify:install -- [--chrome <Chrome path>] [--tarballs <npm artifact directory>] [--version <version>]
+```
 
 ## Windows release smoke checks
 
-Run `gh workflow run windows-smoke.yml --ref main -f version=<exact-published-beta-version>` to verify a specific release. A temporary Windows runner installs official runtime packages with npm lifecycle scripts enabled, checks that the package-only installation wrote no registration, and explicitly registers with `mearl-native-host --init`. It uses the matching GitHub extension ZIP in a separate Chrome for Testing profile to check the Skills and MCP handshakes, CLI named-pipe round trips, and registration cleanup. It saves evidence as the `windows-runtime-smoke` artifact. Candidate-source CI, full Windows UI, and third-party services have their own acceptance checks.
+In addition to the pre-release gate and nightly candidate checks, run `gh workflow run windows-smoke.yml --ref main -f version=<exact-published-beta-version>` to audit an already-published npm beta and GitHub Release extension ZIP. A temporary Windows runner installs the official runtime packages with lifecycle scripts enabled, checks that package-only installation wrote no registration, explicitly registers with `mearl-native-host --init`, verifies Skills and MCP handshakes plus CLI named-pipe page interaction and cleanup, and saves the `windows-runtime-smoke` artifact.

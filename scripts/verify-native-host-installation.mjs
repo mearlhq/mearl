@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { createHash, generateKeyPairSync } from 'node:crypto';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
@@ -8,7 +7,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import { workspaceManifests } from './bump-version.mjs';
-import { connect, until } from './chrome-smoke-helpers.mjs';
+import {
+  connectCdp as connect,
+  generateExtensionKey,
+  nativeHostDir as hostDir,
+  resolveChromePath,
+  until,
+} from './harness/index.mjs';
 
 const script = fileURLToPath(import.meta.url);
 const hostPackage = '@mearl/native-host';
@@ -21,9 +26,6 @@ const modes = ['skills', 'mcp'];
 const node = process.execPath;
 const json = async file => JSON.parse(await readFile(file, 'utf8'));
 const modules = prefix => join(prefix, 'lib', 'node_modules');
-const hostDir = home => process.platform === 'darwin'
-  ? join(home, 'Library/Application Support/Google/Chrome/NativeMessagingHosts')
-  : join(home, '.config/google-chrome/NativeMessagingHosts');
 
 function run(command, args, env) {
   try {
@@ -69,14 +71,11 @@ async function exerciseSetupUpdate({ prefix, candidateModules, archives, extensi
 }
 
 async function extensionFixture(directory, version) {
-  const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const key = publicKey.export({ type: 'spki', format: 'der' });
-  const id = createHash('sha256').update(key).digest('hex').slice(0, 32)
-    .replace(/./g, char => String.fromCharCode(97 + Number.parseInt(char, 16)));
+  const { base64, id } = generateExtensionKey();
   await mkdir(directory);
   await writeFile(join(directory, 'manifest.json'), JSON.stringify({
     manifest_version: 3, name: 'Mearl installation fixture', version: '1.0.0',
-    key: key.toString('base64'), permissions: ['nativeMessaging'],
+    key: base64, permissions: ['nativeMessaging'],
   }));
   await writeFile(join(directory, 'probe.html'), '<!doctype html><script src="probe.js"></script>');
   await writeFile(join(directory, 'probe.js'), [
@@ -96,7 +95,9 @@ async function verifyExtension(chromePath, fixture, env, expectedVersion) {
   // Chrome resolves per-user manifests under its selected user-data directory.
   await symlink(hostDir(env.HOME), join(profile, 'NativeMessagingHosts'));
   const child = spawn(chromePath, [
-    '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+    '--headless=new',
+    ...(process.platform === 'darwin' ? ['--use-mock-keychain'] : []),
+    '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
     '--disable-component-update', '--disable-sync', '--no-proxy-server', '--remote-debugging-port=0',
     '--user-data-dir=' + profile, '--disable-extensions-except=' + fixture.directory,
     '--load-extension=' + fixture.directory, 'about:blank',
@@ -141,9 +142,10 @@ async function verifyExtension(chromePath, fixture, env, expectedVersion) {
   }
 }
 
-async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, tarballs }) {
+async function verifyInstallation({ chrome: explicitChrome, 'cdp-chrome': explicitCdpChrome, tarballs, version: explicitVersion }) {
   assert.ok(['darwin', 'linux'].includes(process.platform), 'This fixture uses POSIX registration paths and sockets');
-  assert.ok(chrome, 'Pass a Chrome for Testing executable with --chrome');
+  const chrome = resolveChromePath(explicitChrome, { requireExtensions: true });
+  const cdpChrome = explicitCdpChrome ? resolveChromePath(explicitCdpChrome) : chrome;
   const directory = await mkdtemp('/tmp/mearl-install-');
   const tools = join(directory, 'tools');
   const isolatedNode = join(tools, 'node');
@@ -169,7 +171,7 @@ async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, ta
     const manifests = new Map();
     for (const manifest of await workspaceManifests()) {
       const { name, private: isPrivate, version, dependencies = {} } = await json(manifest);
-      if (!isPrivate) manifests.set(name, { version, dependencies, directory: dirname(manifest) });
+      if (!isPrivate) manifests.set(name, { version: explicitVersion || version, dependencies, directory: dirname(manifest) });
     }
     const output = tarballs ? resolve(tarballs) : join(directory, 'tarballs');
     if (!tarballs) await mkdir(output);
@@ -213,6 +215,7 @@ async function verifyInstallation({ chrome, 'cdp-chrome': cdpChrome = chrome, ta
 
     const bootstrap = join(fresh.npm_config_prefix, 'lib', 'page-runtime.mjs');
     await writeFile(bootstrap, "export { createPageRuntime } from '@mearl/native-host/page-runtime';\n" +
+      "export { prepareCapabilitySnapshot } from '@mearl/preset';\n" +
       "export const runtimeEntry = import.meta.resolve('@mearl/native-host/runtime');\n");
     console.log(run(node, [join(dirname(script), 'verify-page-runtime.mjs'), cdpChrome, bootstrap], fresh));
     assert.equal(existsSync(hostDir(fresh.HOME)), false, 'CDP or desktop IPC created Native Messaging registration');
@@ -253,7 +256,7 @@ if (process.argv[2] === '--run-upgrade') {
   await exerciseSetupUpdate(await json(process.argv[3]));
 } else {
   const { values } = parseArgs({ options: {
-    chrome: { type: 'string' }, 'cdp-chrome': { type: 'string' }, tarballs: { type: 'string' },
+    chrome: { type: 'string' }, 'cdp-chrome': { type: 'string' }, tarballs: { type: 'string' }, version: { type: 'string' },
   } });
   await verifyInstallation(values);
 }
