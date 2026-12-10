@@ -65,6 +65,11 @@ export class ControlSessionManager {
   readonly artifacts = new BrowserArtifactStore();
   private recordings?: PageRecordings;
   private activityQueues = new Map<string, Promise<unknown>>();
+  private closingTabs = new Map<string, { removed: boolean }>();
+
+  private closingTabKey(transport: ControlSessionInfo['transport'], tabId: number): string {
+    return `${transport}:${tabId}`;
+  }
   private uploads = new Map<
     string,
     {
@@ -179,10 +184,17 @@ export class ControlSessionManager {
     sessionId: string,
   ): Promise<void> {
     for (const tabId of tabs) {
+      const key = this.closingTabKey(transport, tabId);
+      const tracker = { removed: false };
+      this.closingTabs.set(key, tracker);
       try {
         const result = await this.dependencies.invoke('tab_close', { tabId }, transport);
         this.registry.recordResult(sessionId, 'tab_close', result, { tabId });
       } catch (error) {
+        if (tracker.removed) {
+          this.registry.recordResult(sessionId, 'tab_close', {}, { tabId });
+          continue;
+        }
         const current = await this.dependencies.invoke('tab_list', {}, transport);
         if (
           !Array.isArray(current.tabs) ||
@@ -190,8 +202,46 @@ export class ControlSessionManager {
         )
           throw error;
         this.registry.recordResult(sessionId, 'tab_close', {}, { tabId });
+      } finally {
+        if (this.closingTabs.get(key) === tracker) this.closingTabs.delete(key);
       }
     }
+  }
+
+  async handleTabRemoved(
+    tabId: number,
+    transport?: ControlSessionInfo['transport'],
+  ): Promise<void> {
+    if (!Number.isSafeInteger(tabId) || tabId < 0) return;
+    if (transport) {
+      const closing = this.closingTabs.get(this.closingTabKey(transport, tabId));
+      if (closing) {
+        closing.removed = true;
+        return;
+      }
+    } else {
+      for (const [key, closing] of this.closingTabs) {
+        if (key.endsWith(`:${tabId}`)) {
+          closing.removed = true;
+          return;
+        }
+      }
+    }
+    const detached = this.registry.detachRemovedTab(tabId, transport);
+    if (!detached) return;
+    await this.recordings?.discard(detached.transport, { tabIds: [tabId] }).catch(() => {});
+    this.dependencies.notify();
+    if (!detached.empty) return;
+    while (true) {
+      await this.registry.waitForSettled(detached.sessionId);
+      const activity = this.activityQueues.get(detached.sessionId);
+      if (!activity) break;
+      await activity.catch(() => {});
+    }
+    const current = this.registry.find(detached.sessionId);
+    if (!current || current.tabs.length > 0) return;
+    if (current.status !== 'active' && current.status !== 'user') return;
+    await this.endSession(detached.sessionId, { closeCreatedTabs: false }).catch(() => {});
   }
 
   async userControl(
@@ -282,7 +332,9 @@ export class ControlSessionManager {
     const session = await this.registry.release(id, releaseParams, async (tabs, close) => {
       await this.recordings?.discard(transport, { sessionId: id });
       await this.recordings?.discard(transport, { tabIds: tabs });
-      await this.dependencies.cleanup(tabs, transport, params.preserveEnvironment !== false);
+      if (tabs.length > 0 || this.dependencies.finishTask) {
+        await this.dependencies.cleanup(tabs, transport, params.preserveEnvironment !== false);
+      }
       if (this.dependencies.finishTask) await this.dependencies.finishTask(close);
       else await this.closeTabs(close, transport, id);
       await this.artifacts.release(id, params.keepArtifactIds);
@@ -384,46 +436,76 @@ export class ControlSessionManager {
         }
         payload = { ...payload, __mearlBlockedTabIds: this.registry.blockedTabs(sessionId) };
       }
-      if (batch) {
-        if (transport === 'provider') {
+      const closingTabId =
+        name === 'tab_close' && typeof payload?.tabId === 'number' ? payload.tabId : undefined;
+      const closingKey =
+        closingTabId !== undefined ? this.closingTabKey(transport, closingTabId) : undefined;
+      const closingTracker = closingKey ? { removed: false } : undefined;
+      if (closingKey && closingTracker) this.closingTabs.set(closingKey, closingTracker);
+      let recordedClose = false;
+      try {
+        if (batch) {
+          if (transport === 'provider') {
+            const result = await dispatch(
+              name,
+              { ...payload, __mearlControlSource: origin },
+              trustedUpload,
+            );
+            if (sessionId) {
+              this.registry.recordResult(sessionId, name, result, payload);
+              if (closingTabId !== undefined) recordedClose = true;
+            }
+            if (result?.action?.success === false) return { ...result.action, success: false };
+            if (result?.success === false) return { ...result, success: false };
+            return { success: true, data: result };
+          }
           const result = await dispatch(
-            name,
-            { ...payload, __mearlControlSource: origin },
+            'run_actions',
+            {
+              tabId: payload.tabId,
+              actions: [{ action: name, data: payload }],
+              __mearlControlSource: origin,
+            },
             trustedUpload,
           );
-          if (sessionId) this.registry.recordResult(sessionId, name, result, payload);
-          if (result?.action?.success === false) return { ...result.action, success: false };
-          if (result?.success === false) return { ...result, success: false };
-          return { success: true, data: result };
+          const outcome = result.results?.[0] ?? {
+            success: false,
+            error: result.error ?? 'Batch step returned no result',
+            stage: result.stage,
+            attempt: result.attempt,
+          };
+          if (sessionId && outcome.success) {
+            this.registry.recordResult(sessionId, name, outcome.data, payload);
+            if (closingTabId !== undefined) recordedClose = true;
+          }
+          return outcome;
         }
         const result = await dispatch(
-          'run_actions',
-          {
-            tabId: payload.tabId,
-            actions: [{ action: name, data: payload }],
-            __mearlControlSource: origin,
-          },
+          name,
+          { ...payload, __mearlControlSource: origin },
           trustedUpload,
         );
-        const outcome = result.results?.[0] ?? {
-          success: false,
-          error: result.error ?? 'Batch step returned no result',
-          stage: result.stage,
-          attempt: result.attempt,
-        };
-        if (sessionId && outcome.success)
-          this.registry.recordResult(sessionId, name, outcome.data, payload);
-        return outcome;
+        if (name === 'tab_close' && typeof payload.tabId === 'number')
+          await this.recordings?.discard(transport, { tabIds: [payload.tabId] });
+        if (sessionId) {
+          this.registry.recordResult(sessionId, name, result, payload);
+          if (closingTabId !== undefined) recordedClose = true;
+        }
+        return result;
+      } finally {
+        if (closingKey && this.closingTabs.get(closingKey) === closingTracker) {
+          this.closingTabs.delete(closingKey);
+        }
+        if (closingTracker?.removed && !recordedClose && closingTabId !== undefined) {
+          const detached = this.registry.detachRemovedTab(closingTabId, transport);
+          if (detached) {
+            await this.recordings
+              ?.discard(detached.transport, { tabIds: [closingTabId] })
+              .catch(() => {});
+            this.dependencies.notify();
+          }
+        }
       }
-      const result = await dispatch(
-        name,
-        { ...payload, __mearlControlSource: origin },
-        trustedUpload,
-      );
-      if (name === 'tab_close' && typeof payload.tabId === 'number')
-        await this.recordings?.discard(transport, { tabIds: [payload.tabId] });
-      if (sessionId) this.registry.recordResult(sessionId, name, result, payload);
-      return result;
     };
     const performStep = async (name: string, payload: any, batch = false): Promise<any> => {
       if (name !== 'page_upload') return dispatchStep(name, payload, batch);

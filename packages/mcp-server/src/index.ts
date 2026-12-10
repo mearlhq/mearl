@@ -513,7 +513,7 @@ async function main() {
         tools: {},
       },
       instructions:
-        '取得 tabId 后持续显式复用，默认后台操作。首次进入或导航后取一次 browser_page_snapshot，按 viewport、局部根节点或 query 控制范围；AX 稀疏时才用 dom，每次快照只用本次新 ref。交互默认返回 { action, observation }，先检查 action.success 再核验业务效果；precondition 表示未派发，没有 observation/diagnostics；dispatch-uncertain 表示可能已生效，先检查 action.attempt 与可用观察或最小快照，避免直接重试。delta 优先复用 effects 中的 ref/selector，changed=true 且 effects 为空不表示失败；navigation 的 ready 表示就绪，openedTabs 已提供可操作 tabId。增量缺少下一步目标、ref 失效、需要新滚动视口或 fullSnapshotRecommended 提示时补最小快照，不固定追加 wait/snapshot/screenshot。布局和遮挡用 inspect，视觉任务用 screenshot，结构化工具无法表达时才用最小 page_eval。observe:false 且未开启 diagnostics 时返回裸动作结果，没有 action/observation；仅开启诊断时返回 { action, diagnostics }，诊断不等待 DOM/导航稳定。page_eval 默认返回 { result }。run_actions 只用于无需中间判断的紧密序列，步骤没有内置观察。按用户目标核验终态；需要结束会话时使用 session_manage end；清理整个浏览器的调试状态时使用 browser_manage release。',
+        '取得 tabId 后持续显式复用，默认后台操作。首次进入或导航后取一次 browser_page_snapshot，按 viewport、局部根节点或 query 控制范围；AX 稀疏时才用 dom，每次快照只用本次新 ref。交互默认返回 { action, observation }，先检查 action.success 再核验业务效果；precondition 表示未派发，没有 observation/diagnostics；dispatch-uncertain 表示可能已生效，先检查 action.attempt 与可用观察或最小快照，避免直接重试。delta 优先复用 effects 中的 ref/selector，changed=true 且 effects 为空不表示失败；navigation 的 ready 表示就绪，openedTabs 已提供可操作 tabId。增量缺少下一步目标、ref 失效、需要新滚动视口或 fullSnapshotRecommended 提示时补最小快照，不固定追加 wait/snapshot/screenshot。布局和遮挡用 inspect，视觉任务用 screenshot，结构化工具无法表达时才用最小 page_eval。observe:false 且未开启 diagnostics 时返回裸动作结果，没有 action/observation；仅开启诊断时返回 { action, diagnostics }，诊断不等待 DOM/导航稳定。page_eval 默认返回 { result }。run_actions 只用于无需中间判断的紧密序列，步骤没有内置观察。按用户目标核验终态；建立控制会话后必须在任务完成或退出前使用 session_manage end 收尾；清理整个浏览器的调试状态时使用 browser_manage release。',
     },
   );
 
@@ -613,7 +613,7 @@ async function main() {
     {
       name: 'session_manage',
       description:
-        '创建、交接、恢复或结束控制会话。new 用 browser 选择浏览器；其余操作用 sessionId 或 session。外部 Provider 用 browser 指定任务。仅在用户明确交还后 resume。',
+        '创建、交接、恢复或结束控制会话。new 用 browser 选择浏览器；其余操作用 sessionId 或 session。建立会话后必须在结束或退出前调用 end 收尾。外部 Provider 用 browser 指定任务。仅在用户明确交还后 resume。',
       inputSchema: {
         type: 'object',
         properties: {
@@ -1329,7 +1329,7 @@ async function main() {
           group: {
             type: 'string',
             description:
-              '把新标签页加入指定标题的标签页分组（同窗口同名分组存在则加入，否则新建）。仅扩展模式支持，CDP 模式忽略',
+              '把新标签页加入指定标题的标签页分组（同窗口同名分组存在则加入，否则新建）。默认仅在控制会话内新建页时自动归入 Mearl 标签组，无会话调用不自动建组。仅扩展模式支持，CDP 模式忽略',
           },
           reuse: {
             type: 'string',

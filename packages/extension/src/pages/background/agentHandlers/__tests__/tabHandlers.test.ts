@@ -395,11 +395,16 @@ describe('extension tab lifecycle', () => {
       update: vi.fn().mockResolvedValue(undefined),
     } as any;
 
-    await handleTabOpen({
-      url: 'https://example.test/target',
-      openerTabId: 11,
-      active: input.active,
-    });
+    await handleTabOpen(
+      {
+        url: 'https://example.test/target',
+        openerTabId: 11,
+        active: input.active,
+      },
+      'local',
+      undefined,
+      { managedGroup: true },
+    );
 
     expect(chrome.tabs.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -439,7 +444,12 @@ describe('extension tab lifecycle', () => {
         update: vi.fn().mockResolvedValue(undefined),
       } as any;
 
-      await handleTabOpen({ url: 'https://example.test/target', closeExisting: true });
+      await handleTabOpen(
+        { url: 'https://example.test/target', closeExisting: true },
+        'local',
+        undefined,
+        { managedGroup: true },
+      );
 
       expect(chrome.tabs.create).toHaveBeenCalledWith({
         url: 'about:blank',
@@ -535,13 +545,82 @@ describe('extension tab lifecycle', () => {
         update: vi.fn().mockResolvedValue(undefined),
       } as any;
 
-      await handleTabOpen({ url: 'https://example.test/target', openerTabId: 11, active });
+      await handleTabOpen(
+        { url: 'https://example.test/target', openerTabId: 11, active },
+        'local',
+        undefined,
+        { managedGroup: true },
+      );
 
       expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'about:blank', active, windowId: 9 });
       expect(bindAgentChatTabFromSource).toHaveBeenCalledWith(11, 7);
       if (active) expect(chrome.windows.update).toHaveBeenCalledWith(9, { focused: true });
     },
   );
+
+  it('does not create a Mearl tab group or redirect windows for standalone tab_open', async () => {
+    const source = { id: 11, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
+    const opened = { id: 7, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
+    chrome.tabs.create = vi.fn().mockResolvedValue(opened);
+    chrome.tabs.get = vi.fn((tabId: number, callback?: (tab: chrome.tabs.Tab) => void) => {
+      const tab = tabId === 11 ? source : opened;
+      if (callback) {
+        callback(tab);
+        return undefined;
+      }
+      return Promise.resolve(tab);
+    }) as any;
+    chrome.tabs.onUpdated = { addListener: vi.fn(), removeListener: vi.fn() } as any;
+    vi.mocked(chrome.tabs.query).mockResolvedValue([]);
+    chrome.tabs.group = vi.fn().mockResolvedValue(55);
+    chrome.tabGroups = {
+      query: vi.fn().mockResolvedValue([{ id: 44, title: 'Mearl', windowId: 9 }]),
+      update: vi.fn().mockResolvedValue(undefined),
+    } as any;
+
+    await handleTabOpen({ url: 'https://example.test/target', openerTabId: 11 });
+
+    expect(chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'about:blank',
+      active: false,
+      windowId: 3,
+      openerTabId: 11,
+    });
+    expect(chrome.tabs.group).not.toHaveBeenCalled();
+  });
+
+  it('ungroups Mearl-managed tabs before removing them in tab_close while preserving custom groups', async () => {
+    chrome.tabs.ungroup = vi.fn().mockResolvedValue(undefined);
+    chrome.tabGroups = {
+      query: vi.fn().mockResolvedValue([
+        { id: 44, title: 'Mearl', windowId: 3 },
+        { id: 88, title: 'Custom', windowId: 3 },
+      ]),
+    } as any;
+    vi.mocked(chrome.tabs.get).mockResolvedValueOnce({
+      id: 7,
+      windowId: 3,
+      groupId: 44,
+    } as chrome.tabs.Tab);
+
+    await handleTabClose({ tabId: 7 });
+
+    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([7]);
+    expect(chrome.tabs.ungroup).toHaveBeenCalledBefore(vi.mocked(chrome.tabs.remove));
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(7);
+
+    vi.mocked(chrome.tabs.ungroup).mockClear();
+    vi.mocked(chrome.tabs.get).mockResolvedValueOnce({
+      id: 8,
+      windowId: 3,
+      groupId: 88,
+    } as chrome.tabs.Tab);
+
+    await handleTabClose({ tabId: 8 });
+
+    expect(chrome.tabs.ungroup).not.toHaveBeenCalled();
+    expect(chrome.tabs.remove).toHaveBeenCalledWith(8);
+  });
 
   it('keeps a reused foreground page in its original window and group', async () => {
     const page = {

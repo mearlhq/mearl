@@ -1102,6 +1102,247 @@ describe('background page activity lifetime', () => {
       await manager.artifacts.dispose();
     }
   });
+
+  it('detaches externally closed tabs and auto-releases sessions once all owned tabs are gone', async () => {
+    const cleanup = vi.fn(async () => {});
+    const notify = vi.fn();
+    let nextTab = 91;
+    const manager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      invoke: vi.fn(async action => {
+        if (action === 'tab_open') return { tabId: nextTab++, opened: true };
+        return {};
+      }),
+      cleanup,
+      download: vi.fn(),
+      notify,
+    });
+    try {
+      const { session: empty } = await manager.manageSession({ operation: 'new' });
+      const first = await manager.invoke('tab_open', {}, 'new');
+      const sessionId = first.session.sessionId;
+      await manager.invoke('tab_open', {}, sessionId);
+      const { artifactId } = await manager.artifacts.create('temp.txt', sessionId);
+      await manager.artifacts.write(artifactId, 0, 'YWJj', sessionId);
+      manager.artifacts.complete(artifactId, 3, sessionId);
+
+      // Unrelated tab close does not affect empty or active sessions.
+      await manager.handleTabRemoved(999, 'extension');
+      expect(manager.registry.info(empty.sessionId).status).toBe('active');
+      expect(manager.registry.info(sessionId).tabs.map(t => t.tabId)).toEqual([91, 92]);
+
+      // Closing one of two tabs detaches it while keeping the session active.
+      await manager.handleTabRemoved(91, 'extension');
+      expect(manager.registry.info(sessionId)).toMatchObject({
+        status: 'active',
+        tabs: [{ tabId: 92, source: 'created' }],
+      });
+      expect(manager.registry.blockedTabs()).toEqual([92]);
+
+      // Closing the last tab releases the session and cleans up artifacts without invoking cleanup([]).
+      await manager.handleTabRemoved(92, 'extension');
+      expect(manager.registry.info(sessionId)).toMatchObject({
+        status: 'released',
+        tabs: [],
+      });
+      expect(manager.registry.list()).toEqual([empty]);
+      expect(manager.registry.blockedTabs()).toEqual([]);
+      expect(cleanup).not.toHaveBeenCalled();
+      expect(() => manager.artifacts.describe(artifactId, sessionId)).toThrow();
+      expect(notify).toHaveBeenCalled();
+    } finally {
+      await manager.artifacts.dispose();
+    }
+  });
+
+  it('auto-releases a handed-off user session when its last tab is closed externally', async () => {
+    const manager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      invoke: vi.fn(async () => ({ tabId: 101, opened: true })),
+      cleanup: vi.fn(async () => {}),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const opened = await manager.invoke('tab_open', {}, 'new');
+      const sessionId = opened.session.sessionId;
+      await manager.manageSession({ operation: 'handoff', reason: 'Login' }, sessionId);
+      expect(manager.registry.info(sessionId).status).toBe('user');
+
+      await manager.handleTabRemoved(101, 'extension');
+      expect(manager.registry.info(sessionId)).toMatchObject({ status: 'released', tabs: [] });
+      expect(manager.registry.list()).toEqual([]);
+    } finally {
+      await manager.artifacts.dispose();
+    }
+  });
+
+  it('does not auto-release a session during session-initiated tab_close or in-flight tab_open', async () => {
+    let finishOpen!: () => void;
+    let openStarted!: () => void;
+    const openRunning = new Promise<void>(resolve => {
+      openStarted = resolve;
+    });
+    let call = 0;
+    const manager: ControlSessionManager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      invoke: vi.fn(async (action, data) => {
+        if (action === 'tab_close') {
+          // Simulate extension tabs.onRemoved firing before tab_close resolves.
+          await manager.handleTabRemoved(data.tabId, 'extension');
+          return { success: true };
+        }
+        call += 1;
+        if (call === 1) return { tabId: 111, opened: true };
+        if (call === 2) return { tabId: 112, opened: true };
+        openStarted();
+        await new Promise<void>(resolve => {
+          finishOpen = resolve;
+        });
+        return { tabId: 113, opened: true };
+      }),
+      cleanup: vi.fn(async () => {}),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const opened = await manager.invoke('tab_open', {}, 'new');
+      const sessionId = opened.session.sessionId;
+      await manager.invoke('tab_close', { tabId: 111 }, sessionId);
+      expect(manager.registry.info(sessionId)).toMatchObject({ status: 'active', tabs: [] });
+
+      // Re-populate with tab 112, then start opening tab 113 while tab 112 closes externally.
+      await manager.invoke('tab_open', {}, sessionId);
+      const opening = manager.invoke('tab_open', {}, sessionId);
+      await openRunning;
+      const removed = manager.handleTabRemoved(112, 'extension');
+      finishOpen();
+      await Promise.all([opening, removed]);
+      expect(manager.registry.info(sessionId)).toMatchObject({
+        status: 'active',
+        tabs: [{ tabId: 113, source: 'created' }],
+      });
+    } finally {
+      finishOpen?.();
+      await manager.artifacts.dispose();
+    }
+  });
+
+  it('waits for an in-flight resume to settle before releasing an externally emptied session', async () => {
+    let finishResume!: () => void;
+    let resumeStarted!: () => void;
+    const resumeRunning = new Promise<void>(resolve => {
+      resumeStarted = resolve;
+    });
+    const manager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      invoke: vi.fn(async () => ({ tabId: 121, opened: true })),
+      cleanup: vi.fn(async () => {
+        resumeStarted();
+        await new Promise<void>(resolve => {
+          finishResume = resolve;
+        });
+      }),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const opened = await manager.invoke('tab_open', {}, 'new');
+      const sessionId = opened.session.sessionId;
+      await manager.manageSession({ operation: 'handoff' }, sessionId);
+      const resuming = manager.manageSession({ operation: 'resume' }, sessionId);
+      await resumeRunning;
+      const removed = manager.handleTabRemoved(121, 'extension');
+      finishResume();
+      await Promise.all([resuming, removed]);
+      expect(manager.registry.info(sessionId)).toMatchObject({ status: 'released', tabs: [] });
+    } finally {
+      finishResume?.();
+      await manager.artifacts.dispose();
+    }
+  });
+
+  it('auto-releases when external tab close overlaps handoff deactivation and a queued resume', async () => {
+    let finishDeactivate!: () => void;
+    let deactivateStarted!: () => void;
+    const deactivateRunning = new Promise<void>(resolve => {
+      deactivateStarted = resolve;
+    });
+    let finishResume!: () => void;
+    let resumeStarted!: () => void;
+    const resumeRunning = new Promise<void>(resolve => {
+      resumeStarted = resolve;
+    });
+    const manager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      invoke: vi.fn(async () => ({ tabId: 131, opened: true })),
+      deactivate: vi.fn(async () => {
+        deactivateStarted();
+        await new Promise<void>(resolve => {
+          finishDeactivate = resolve;
+        });
+      }),
+      cleanup: vi.fn(async () => {
+        resumeStarted();
+        await new Promise<void>(resolve => {
+          finishResume = resolve;
+        });
+      }),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const opened = await manager.invoke('tab_open', {}, 'new');
+      const sessionId = opened.session.sessionId;
+      const handoff = manager.manageSession({ operation: 'handoff', reason: 'Login' }, sessionId);
+      await deactivateRunning;
+      const resuming = manager.manageSession({ operation: 'resume' }, sessionId);
+      const removed = manager.handleTabRemoved(131, 'extension');
+      finishDeactivate();
+      await handoff;
+      await resumeRunning;
+      finishResume();
+      await Promise.all([resuming, removed]);
+      expect(manager.registry.info(sessionId)).toMatchObject({ status: 'released', tabs: [] });
+    } finally {
+      finishDeactivate?.();
+      finishResume?.();
+      await manager.artifacts.dispose();
+    }
+  });
+
+  it('detaches a tab without auto-releasing if tab_close fails after Chrome already removed it', async () => {
+    const manager: ControlSessionManager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      invoke: vi.fn(async (action, data) => {
+        if (action === 'tab_close') {
+          await manager.handleTabRemoved(data.tabId, 'extension');
+          throw new Error('tab_close timed out after remove');
+        }
+        return { tabId: 141, opened: true };
+      }),
+      cleanup: vi.fn(async () => {}),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const opened = await manager.invoke('tab_open', {}, 'new');
+      const sessionId = opened.session.sessionId;
+      await expect(manager.invoke('tab_close', { tabId: 141 }, sessionId)).rejects.toThrow(
+        'timed out after remove',
+      );
+      expect(manager.registry.info(sessionId)).toMatchObject({ status: 'active', tabs: [] });
+      expect(manager.registry.blockedTabs()).toEqual([]);
+    } finally {
+      await manager.artifacts.dispose();
+    }
+  });
 });
 
 describe('read-only capability targets', () => {

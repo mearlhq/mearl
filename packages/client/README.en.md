@@ -140,8 +140,8 @@ mearl page_upload --session '<sessionId>' --payload '{"tabId":12345,"selector":"
 mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keepTabIds":[12345]}'
 ```
 
-- Sessions live in the control host's memory, route automatically across CLI invocations, and expire if the host exits. `end` closes tabs created by the session while preserving reused user tabs (override with `keepTabIds` or `closeCreatedTabs: false`).
-- Under the Chrome extension, background tabs join the collapsed `Mearl` tab group, while foreground or handed-off tabs move into the expanded `Mearl · Action Needed` group.
+- Sessions live in the control host's memory, route automatically across CLI invocations, and expire if the host exits. Always finish a created session with `end` (which detaches Mearl-managed tab groups before closing created tabs while preserving reused user tabs; override with `keepTabIds` or `closeCreatedTabs: false`). If all tabs owned by a session are closed externally, the session transitions to `released` automatically.
+- Under the Chrome extension, only tabs created inside a control session join the collapsed `Mearl` tab group (or the expanded `Mearl · Action Needed` group for foreground or handed-off tabs); standalone `tab_open` calls do not create a Mearl group unless `group` is specified.
 - `page_download` returns a browser artifact exportable via `--output` or SDK `saveArtifact`; `page_upload.files` accepts caller `{ filePath }` or `{ artifactId }` (up to 256 MiB per file, without requiring "Allow access to file URLs" in extension mode). See [`guides/api-browser-setup.md`](guides/api-browser-setup.md) for details.
 
 ### External browser Providers

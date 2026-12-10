@@ -49,7 +49,7 @@ export class ControlSessionRegistry {
   private pending = new Map<string | undefined, Set<Promise<unknown>>>();
   private browserReleasing = false;
   private queuedOperations = new AbortController();
-  private resuming = new Set<string>();
+  private resuming = new Map<string, Promise<void>>();
 
   constructor(private browserId: () => string) {}
 
@@ -319,6 +319,45 @@ export class ControlSessionRegistry {
     await Promise.allSettled([...(this.pending.get(id) ?? [])]);
   }
 
+  async waitForSettled(id: string): Promise<void> {
+    while (true) {
+      const pending = [...(this.pending.get(id) ?? [])];
+      const resuming = this.resuming.get(id);
+      if (pending.length === 0 && !resuming) return;
+      await Promise.allSettled(resuming ? [...pending, resuming] : pending);
+    }
+  }
+
+  detachRemovedTab(
+    tabId: number,
+    transport?: ControlSessionInfo['transport'],
+  ):
+    | {
+        sessionId: string;
+        transport: ControlSessionInfo['transport'];
+        status: ControlSessionInfo['status'];
+        empty: boolean;
+      }
+    | undefined {
+    const sessionId = this.owners.get(tabId);
+    if (!sessionId || this.internalSessions.has(sessionId)) return undefined;
+    const record = this.sessions.get(sessionId);
+    if (!record || record.browserId !== this.browserId()) {
+      this.owners.delete(tabId);
+      return undefined;
+    }
+    if (transport && record.transport !== transport) return undefined;
+    if (record.status === 'releasing' || record.status === 'released') return undefined;
+    this.owners.delete(tabId);
+    record.tabs = record.tabs.filter(tab => tab.tabId !== tabId);
+    return {
+      sessionId,
+      transport: record.transport,
+      status: record.status,
+      empty: record.tabs.length === 0,
+    };
+  }
+
   assertStep(id: string, generation: number): void {
     this.assertActive(id, generation);
   }
@@ -359,7 +398,11 @@ export class ControlSessionRegistry {
     const record = this.require(id);
     if (record.status !== 'user') throw new Error('Session is not waiting for the user');
     if (this.resuming.has(id)) throw new Error('CONTROL_SESSION_RESUMING');
-    this.resuming.add(id);
+    let finishResume!: () => void;
+    const resumeDone = new Promise<void>(resolve => {
+      finishResume = resolve;
+    });
+    this.resuming.set(id, resumeDone);
     try {
       await this.waitForIdle(id);
       await cleanup();
@@ -369,6 +412,7 @@ export class ControlSessionRegistry {
       return this.info(id);
     } finally {
       this.resuming.delete(id);
+      finishResume();
     }
   }
 

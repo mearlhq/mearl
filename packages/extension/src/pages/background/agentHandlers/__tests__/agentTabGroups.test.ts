@@ -6,6 +6,7 @@ import {
   groupOpenedAgentTab,
   handoffAgentTabGroups,
   resumeAgentTabGroups,
+  ungroupManagedAgentTabs,
 } from '../agentTabGroups';
 
 const USER_GROUP = 'agentUserTabGroup';
@@ -60,6 +61,19 @@ describe('agent tab presentation', () => {
           if (![...tabs.values()].some(tab => tab.groupId === oldId)) groups.delete(oldId);
         }
         return id;
+      }),
+      ungroup: vi.fn(async (tabIds: number | number[]) => {
+        const ids = Array.isArray(tabIds) ? tabIds : [tabIds];
+        const previous: number[] = [];
+        for (const tabId of ids) {
+          const tab = tabs.get(tabId);
+          if (!tab) throw new Error('Tab closed');
+          previous.push(tab.groupId);
+          tab.groupId = -1;
+        }
+        for (const oldId of previous) {
+          if (![...tabs.values()].some(tab => tab.groupId === oldId)) groups.delete(oldId);
+        }
       }),
       move: vi.fn(async (ids, { windowId }) => {
         const previous = ids.map((id: number) => tabs.get(id)!.groupId);
@@ -330,5 +344,36 @@ describe('agent tab presentation', () => {
     expect(tabs.get(5)!.windowId).toBe(2);
     expect(tabs.get(5)!.groupId).not.toBe(tabs.get(2)!.groupId);
     expect(chrome.tabs.move).not.toHaveBeenCalled();
+  });
+
+  it('ungroups only Mearl-managed tabs and leaves custom groups intact', async () => {
+    addTab(4);
+    await groupOpenedAgentTab(2);
+    await handoffAgentTabGroups([2]);
+    await groupOpenedAgentTab(3);
+    await groupOpenedAgentTab(4, 'My Project');
+
+    await ungroupManagedAgentTabs([1, 2, 3, 4, 99]);
+
+    expect(chrome.tabs.ungroup).toHaveBeenCalledWith([2, 3]);
+    expect(tabs.get(2)!.groupId).toBe(-1);
+    expect(tabs.get(3)!.groupId).toBe(-1);
+    expect(groups.get(tabs.get(4)!.groupId)!.title).toBe('My Project');
+    expect([...groups.values()].map(group => group.title)).toEqual(['My Project']);
+  });
+
+  it('falls back to per-tab ungroup when one managed tab closes mid-batch', async () => {
+    await Promise.all([groupOpenedAgentTab(2), groupOpenedAgentTab(3)]);
+    const originalUngroup = chrome.tabs.ungroup;
+    vi.mocked(chrome.tabs.ungroup).mockImplementationOnce(async () => {
+      tabs.delete(2);
+      throw new Error('No tab with id: 2');
+    });
+
+    await expect(ungroupManagedAgentTabs([2, 3])).resolves.toBeUndefined();
+
+    expect(originalUngroup).toHaveBeenCalledTimes(3);
+    expect(tabs.get(3)!.groupId).toBe(-1);
+    expect(groups.size).toBe(0);
   });
 });

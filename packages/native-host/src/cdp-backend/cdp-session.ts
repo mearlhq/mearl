@@ -55,6 +55,7 @@ export interface CdpSessionOptions {
   endpointUrl?: string;
   endpointResolver?: () => Promise<string>;
   targetRegistryFile?: string;
+  onTabRemoved?: (tabId: number) => void;
 }
 
 export interface CdpAvailabilityProbe {
@@ -96,6 +97,7 @@ export class CdpSession {
   private readonly requireActivePortFile: boolean = false;
   private readonly endpointResolver?: () => Promise<string>;
   private readonly targetRegistryFile?: string;
+  private readonly onTabRemoved?: (tabId: number) => void;
   private browserClient: CdpClient | null = null;
   private runtimeBrowserOwner?: Omit<PageRuntimeOwner, 'target'>;
   private browserClientPromise: Promise<CdpClient> | null = null;
@@ -122,6 +124,7 @@ export class CdpSession {
     this.endpointUrl = options.endpointUrl;
     this.endpointResolver = options.endpointResolver;
     this.targetRegistryFile = options.targetRegistryFile;
+    this.onTabRemoved = options.onTabRemoved;
   }
 
   // ── Browser-level ──────────────────────────────────────────────────────────
@@ -400,8 +403,10 @@ export class CdpSession {
     for (const listener of this.browserConnectedListeners) listener();
     client.on('Target.targetDestroyed', (params: any) => {
       this.requestTargets.delete(params.targetId);
+      let removedTabId: number | undefined;
       for (const [virtualId, targetId] of this.tabIdMap) {
         if (targetId === params.targetId) {
+          removedTabId = virtualId;
           this.tabIdMap.delete(virtualId);
           try {
             this.saveTargetRegistry();
@@ -417,7 +422,11 @@ export class CdpSession {
       } catch (error) {
         console.warn('[cdp] Could not release page runtime reference', error);
       }
+      if (removedTabId !== undefined) this.onTabRemoved?.(removedTabId);
     });
+    if (this.onTabRemoved) {
+      void client.sendCommand('Target.setDiscoverTargets', { discover: true }).catch(() => {});
+    }
 
     return client;
   }

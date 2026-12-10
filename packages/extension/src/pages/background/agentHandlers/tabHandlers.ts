@@ -67,6 +67,7 @@ import {
   getAgentGroupWindowId,
   groupOpenedAgentTab,
   handoffAgentTabGroups,
+  ungroupManagedAgentTabs,
 } from './agentTabGroups';
 
 // ─── DNR session rule for request collection flag ─────────────────────────────
@@ -587,6 +588,7 @@ export async function navigateAndWait(
 async function closeControlledTabs(scope?: number[]): Promise<void> {
   try {
     const tabIds = scope ?? (await listControlledTabIds());
+    await ungroupManagedAgentTabs(tabIds);
 
     // Closing the tab invalidates any stalled debugger command before collection releases its lease.
     await Promise.all(
@@ -626,6 +628,7 @@ async function getWorkWindowReplacement(scope?: number[]) {
 
 async function rollbackOpenedTab(tabId: number): Promise<void> {
   await setBackgroundPageActivity(tabId, false).catch(() => {});
+  await ungroupManagedAgentTabs([tabId]);
   await chrome.tabs.remove(tabId).catch(() => {});
   cleanupControlledTab(tabId);
   cleanupCollector(tabId);
@@ -657,6 +660,7 @@ export async function handleTabOpen(
   data: TabOpenParams,
   controlSource: ControlSource = 'local',
   signal?: AbortSignal,
+  options?: { managedGroup?: boolean },
 ): Promise<{
   tabId: number;
   url: string;
@@ -806,11 +810,14 @@ export async function handleTabOpen(
   let openerTab: chrome.tabs.Tab | undefined;
   let replacedTabIds: number[] | undefined;
   const foreground = active && !preventForeground;
+  const managedGroup = options?.managedGroup === true;
 
   if (closeExisting) {
     const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
     const replacement =
-      group === undefined && !foreground ? await getWorkWindowReplacement(scope) : undefined;
+      managedGroup && group === undefined && !foreground
+        ? await getWorkWindowReplacement(scope)
+        : undefined;
     if (replacement) {
       targetWindowId = replacement.windowId;
       replacedTabIds = replacement.tabIds;
@@ -826,7 +833,7 @@ export async function handleTabOpen(
     // tabs clustered in one window.
     targetWindowId = await getControlledWindowId();
   }
-  if (group === undefined && !replacedTabIds) {
+  if (managedGroup && group === undefined && !replacedTabIds) {
     targetWindowId = (await getAgentGroupWindowId(openerTab?.incognito)) ?? targetWindowId;
   }
 
@@ -857,7 +864,9 @@ export async function handleTabOpen(
     // silent no-op and the real document gets injected after load.
     await markTabControlled(tabId, controlSource);
 
-    await groupOpenedAgentTab(tabId, group, foreground);
+    if (group !== undefined || managedGroup) {
+      await groupOpenedAgentTab(tabId, group, foreground);
+    }
     // The replacement keeps the window and group open until the old tabs close.
     if (replacedTabIds) await closeControlledTabs(replacedTabIds);
 
@@ -976,6 +985,7 @@ export async function handleTabClose(data: TabCloseParams): Promise<{
     throw new Error('Invalid tabId: tabId must be a number');
   }
   const restoreTarget = await takeRestoreTarget(data.tabId);
+  await ungroupManagedAgentTabs([data.tabId]);
   // Close first so Chrome invalidates stalled Input/Network commands on the debugger target.
   await chrome.tabs.remove(data.tabId);
   cleanupControlledTab(data.tabId);

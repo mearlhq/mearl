@@ -62,7 +62,7 @@ Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次点击、�
 
 用 `session_list` 列出当前会话。用 `session_manage` 的 `new` 和 `--browser` 显式创建空会话，或在首次 `tab_open` / `page_snapshot` / `page_screenshot` 传 `--session new`，后续命令传 `--session <sessionId>`，使用响应的完整 `session.sessionId`。会话绑定浏览器与传输，页面操作同时指定 `tabId`；仅支持视觉感知的 Provider 可从截图建立会话。
 
-扩展新建的受控页面会自动归入 Mearl 标签组管理（复用用户的普通页面保留原分组，`tab_open.group` 可指定分组）；纯 CDP 和外部 Provider 沿用各自的页面组织方式。常规响应的 `session` 仅含 ID、浏览器、传输、状态与代次；页面清单用 `tab_list` 查询。
+扩展控制会话内新建的页面会自动归入 Mearl 标签组管理（无会话的普通 `tab_open` 不自动建组；复用用户的普通页面保留原分组，`tab_open.group` 可显式指定分组）；纯 CDP 和外部 Provider 沿用各自的页面组织方式。常规响应的 `session` 仅含 ID、浏览器、传输、状态与代次；页面清单用 `tab_list` 查询。
 
 会话自动记录新建与复用页面，串行执行同页面操作，并阻止其他会话或无会话调用占用其页面。不同任务使用独立会话。会话共享 Cookie 与存储，账号或资源冲突时使用独立浏览器。支持任务会话的 Provider 可在 `session_manage new` 绑定原生任务，交接和收尾通过同一会话的 ID 执行。
 
@@ -71,7 +71,7 @@ Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次点击、�
 - `CONTROL_SESSION_PAUSED`：停止派发动作，交还后重新快照或截图，根据当前状态继续，不重放未完成批次；已派发的操作可能仍然生效。
 - `CONTROL_SESSION_NOT_FOUND`：会话不存在或已失效，在原浏览器以普通调用执行 `tab_list`，获取当前 `tabId` 并检查操作结果，再按任务需要建立新会话，避免重复写操作。
 
-任务结束调用 `session_manage --session <sessionId> --payload '{"operation":"end"}'`，释放控制归属，关闭会话新建的标签页，并清理临时文件。复用的用户页面始终保留。payload 支持以下选项：
+建立控制会话后，无论任务完成还是中途退出，都必须调用 `session_manage --session <sessionId> --payload '{"operation":"end"}'` 收尾。`end` 会释放控制归属、将相关页面移出 Mearl 管理标签组、关闭会话新建的标签页并清理临时文件；复用的用户页面始终保留。若会话拥有的全部标签页在外部被关闭，会话会自动转为 `released`。payload 支持以下选项：
 
 | 参数 | 行为 |
 | --- | --- |

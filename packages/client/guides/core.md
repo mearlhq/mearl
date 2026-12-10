@@ -45,7 +45,7 @@ App 可用性以当前目标的 `set_app_profile --help` 或 `get_capabilities` 
 
 扫码、验证码或系统交互需要用户时，用 `session_manage` 的 handoff 交接，说明原因。用户接管或 `CONTROL_SESSION_PAUSED` 后停止派发；交回后重新观察，不重放未完成批次。无扩展 UI 时，须在用户明确确认交还后再 resume。
 
-核验结果后，用 `session_manage --session <id> --payload '{"operation":"end"}'` 结束会话。默认关闭会话新建的标签页，用户原有页始终保留。用户需要查看或继续使用结果页时，在 `keepTabIds` 传入相应 ID。保留页上的 Mock 和模拟环境默认保留。不带 session 的浏览器级释放仅用于用户要求结束调试或清理环境；外部工具按其自身约定收尾。详见[控制会话](./api-browser-setup.md#control-sessions)。
+建立控制会话后，无论任务完成还是中途退出，都必须调用 `session_manage --session <id> --payload '{"operation":"end"}'` 收尾。`end` 会先移出 Mearl 管理标签组，再默认关闭会话新建的标签页并释放控制归属，用户原有页始终保留。用户需要查看或继续使用结果页时，在 `keepTabIds` 传入相应 ID。保留页上的 Mock 和模拟环境默认保留。不带 session 的浏览器级释放仅用于用户要求结束调试或清理环境；外部工具按其自身约定收尾。详见[控制会话](./api-browser-setup.md#control-sessions)。
 
 ## 按需深入
 

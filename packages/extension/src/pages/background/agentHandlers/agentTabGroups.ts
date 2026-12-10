@@ -215,6 +215,40 @@ export async function resumeAgentTabGroups(tabIds: number[]): Promise<void> {
   }
 }
 
+/**
+ * Detach tabs from Mearl-managed groups before closing or releasing them.
+ * Chrome archives auto-saved tab groups as empty bookmark-bar entries when their
+ * last tab is closed directly, whereas ungrouping first destroys the empty group.
+ */
+export function ungroupManagedAgentTabs(tabIds: number[]): Promise<void> {
+  const unique = [...new Set(tabIds.filter(id => Number.isInteger(id) && id >= 0))];
+  if (unique.length === 0) return Promise.resolve();
+  groupQueue = groupQueue
+    .catch(() => {})
+    .then(async () => {
+      if (!chrome.tabGroups?.query || !chrome.tabs.ungroup) return;
+      try {
+        const groupIds = new Set((await getAgentGroups()).map(group => group.id));
+        if (groupIds.size === 0) return;
+        const managed: number[] = [];
+        for (const tabId of unique) {
+          const tab = await chrome.tabs.get(tabId).catch(() => undefined);
+          if (tab && groupIds.has(tab.groupId)) managed.push(tabId);
+        }
+        if (managed.length === 0) return;
+        try {
+          await chrome.tabs.ungroup(managed);
+        } catch (error) {
+          if (managed.length === 1) throw error;
+          await Promise.allSettled(managed.map(id => chrome.tabs.ungroup(id)));
+        }
+      } catch (error) {
+        console.warn('[AgentBridge] Failed to ungroup managed agent tabs:', error);
+      }
+    });
+  return groupQueue;
+}
+
 /** Page-created tabs inherit the presentation of their Mearl opener. */
 export async function groupAgentNavigationTarget(
   details: Pick<chrome.webNavigation.WebNavigationSourceCallbackDetails, 'sourceTabId' | 'tabId'>,

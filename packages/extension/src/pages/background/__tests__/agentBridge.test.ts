@@ -43,6 +43,7 @@ const toolboxTabMocks = vi.hoisted(() => ({
 const tabGroupMocks = vi.hoisted(() => ({
   handoffAgentTabGroups: vi.fn().mockResolvedValue(undefined),
   resumeAgentTabGroups: vi.fn().mockResolvedValue(undefined),
+  ungroupManagedAgentTabs: vi.fn().mockResolvedValue(undefined),
   handleBrowserRelease: vi.fn(),
 }));
 
@@ -50,6 +51,7 @@ vi.mock('../agentHandlers/agentTabGroups', async importOriginal => ({
   ...(await importOriginal<typeof import('../agentHandlers/agentTabGroups')>()),
   handoffAgentTabGroups: tabGroupMocks.handoffAgentTabGroups,
   resumeAgentTabGroups: tabGroupMocks.resumeAgentTabGroups,
+  ungroupManagedAgentTabs: tabGroupMocks.ungroupManagedAgentTabs,
 }));
 vi.mock('../agentHandlers/releaseHandlers', () => ({
   handleBrowserRelease: tabGroupMocks.handleBrowserRelease,
@@ -965,11 +967,14 @@ describe('AgentBridge native handshake', () => {
   });
 
   it.each([
-    { returningToAgent: true, released: true, folds: true },
-    { returningToAgent: undefined, released: true, folds: false },
-    { returningToAgent: true, released: false, folds: false },
-  ])('folds session pages only after successful return: %j', async input => {
+    { returningToAgent: true, released: true, folds: true, ungroups: false },
+    { returningToAgent: undefined, released: true, folds: false, ungroups: true },
+    { returningToAgent: true, released: false, folds: false, ungroups: false },
+    { returningToAgent: undefined, released: false, folds: false, ungroups: false },
+  ])('folds or ungroups session pages only after successful cleanup: %j', async input => {
     bridge = new AgentBridge(new Map());
+    tabGroupMocks.resumeAgentTabGroups.mockClear();
+    tabGroupMocks.ungroupManagedAgentTabs.mockClear();
     tabGroupMocks.handleBrowserRelease.mockResolvedValue({ released: input.released });
     await (bridge as any).dispatchSingleAction(
       '__control_cleanup',
@@ -979,6 +984,66 @@ describe('AgentBridge native handshake', () => {
     );
     if (input.folds) expect(tabGroupMocks.resumeAgentTabGroups).toHaveBeenCalledWith([7]);
     else expect(tabGroupMocks.resumeAgentTabGroups).not.toHaveBeenCalled();
+    if (input.ungroups) expect(tabGroupMocks.ungroupManagedAgentTabs).toHaveBeenCalledWith([7]);
+    else expect(tabGroupMocks.ungroupManagedAgentTabs).not.toHaveBeenCalled();
+  });
+
+  it('ungroups affected managed tabs on browser-level release', async () => {
+    bridge = new AgentBridge(new Map());
+    tabGroupMocks.ungroupManagedAgentTabs.mockClear();
+    tabGroupMocks.handleBrowserRelease.mockResolvedValue({
+      released: true,
+      hadActiveControl: true,
+      affectedTabIds: [7, 8],
+    });
+    await (bridge as any).dispatchSingleAction('__control_release', {}, {}, 'local');
+    expect(tabGroupMocks.ungroupManagedAgentTabs).toHaveBeenCalledWith([7, 8]);
+  });
+
+  it('forwards tab_removed events to native host when tabs close', () => {
+    let onRemovedListener: ((tabId: number) => void) | undefined;
+    const origAdd = chrome.tabs.onRemoved.addListener;
+    vi.mocked(chrome.tabs.onRemoved.addListener).mockImplementation(cb => {
+      onRemovedListener = cb as (tabId: number) => void;
+    });
+    try {
+      bridge = new AgentBridge(new Map());
+      const postMessage = vi.fn();
+      (bridge as any).nativePort = { postMessage, disconnect: vi.fn() };
+      onRemovedListener?.(42);
+      expect(postMessage).toHaveBeenCalledWith({ type: 'tab_removed', tabId: 42 });
+    } finally {
+      chrome.tabs.onRemoved.addListener = origAdd;
+    }
+  });
+
+  it.each([
+    { controlSession: true, expectedTargetId: undefined, expectedCtx: true },
+    { controlSession: undefined, expectedTargetId: undefined, expectedCtx: false },
+  ])('threads message.controlSession into handler context: %j', async input => {
+    bridge = new AgentBridge(new Map());
+    const internals = bridge as any;
+    internals.canHandleAgentActions = () => true;
+    permissionMocks.isAgentDomainAuthorized.mockResolvedValue(true);
+    const dispatchSpy = vi
+      .spyOn(internals, 'dispatchSingleAction')
+      .mockResolvedValue({ tabId: 7, url: 'https://example.test/', title: 'Test', opened: true });
+    const postMessage = vi.fn();
+    internals.nativePort = { postMessage, disconnect: vi.fn() };
+
+    await internals.handleAgentMessage({
+      id: 'req-cs',
+      action: 'tab_open',
+      data: { url: 'https://example.test/' },
+      controlSession: input.controlSession,
+    });
+
+    expect(dispatchSpy).toHaveBeenCalledWith(
+      'tab_open',
+      { url: 'https://example.test/' },
+      expect.objectContaining({ controlSession: input.expectedCtx }),
+      'local',
+    );
   });
 
   it.each(['__control_cleanup', '__control_deactivate'])(

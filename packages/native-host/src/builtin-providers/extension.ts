@@ -41,6 +41,7 @@ interface ExtensionProviderOptions {
   onDisconnect: (code: number) => void;
   onRequest: (message: any, respond: (response: Record<string, any>) => void) => Promise<void>;
   onPing: (message: any) => void;
+  onTabRemoved?: (tabId: number) => void;
   onDiscoveryChange: () => void;
   getPresetInstallationRevision: () => Promise<string | null>;
 }
@@ -257,6 +258,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   }
 
   async cleanup(tabIds: number[], preserveEnvironment: boolean, returningToAgent?: boolean) {
+    if (tabIds.length === 0) return;
     const result = await this.request(
       '__control_cleanup',
       { tabIds, preserveEnvironment, ...(returningToAgent ? { returningToAgent } : {}) },
@@ -395,6 +397,12 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     }
     if (message?.type === 'browser_focus') {
       if (this.agentAllowed && this.discoveryAllowed) touchFocus();
+      return;
+    }
+    if (message?.type === 'tab_removed') {
+      if (Number.isSafeInteger(message.tabId) && message.tabId >= 0) {
+        this.options.onTabRemoved?.(message.tabId);
+      }
       return;
     }
     if (!message || typeof message !== 'object' || !message.id) return;

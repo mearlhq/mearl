@@ -140,8 +140,8 @@ mearl page_upload --session '<sessionId>' --payload '{"tabId":12345,"selector":"
 mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keepTabIds":[12345]}'
 ```
 
-- 会话保存在常驻控制宿主内存中，新 CLI 进程自动路由，宿主退出后失效。`end` 默认关闭会话新建的标签页并保留复用的用户页面（可用 `keepTabIds` 或 `closeCreatedTabs: false` 保留）。
-- 扩展连接下后台新页默认归入折叠的 `Mearl` 标签组，前台或交接页面进入展开的 `Mearl · 待操作` 组。
+- 会话保存在常驻控制宿主内存中，新 CLI 进程自动路由，宿主退出后失效。建立会话后须在任务结束或退出前调用 `end` 收尾（先移出 Mearl 管理标签组，再关闭会话新建页并保留复用页，可用 `keepTabIds` 或 `closeCreatedTabs: false` 保留）；会话拥有的标签页在外部全部关闭时会自动标记为 `released`。
+- 扩展连接下，仅控制会话内新建的后台页默认归入折叠的 `Mearl` 标签组，前台或交接页面进入展开的 `Mearl · 待操作` 组；无会话的 `tab_open` 默认不自动建组（显式传 `group` 除外）。
 - `page_download` 返回浏览器产物并支持 `--output` 或 SDK `saveArtifact` 分块导出；`page_upload.files` 支持调用方绝对路径 `{ filePath }` 或 `{ artifactId }`（单文件上限 256 MiB，扩展模式无需开启「允许访问文件网址」）。详细规则见 [`guides/api-browser-setup.md`](guides/api-browser-setup.md)。
 
 ### 外部浏览器 Provider

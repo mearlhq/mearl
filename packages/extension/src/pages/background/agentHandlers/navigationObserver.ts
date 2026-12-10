@@ -83,6 +83,7 @@ export async function startExtensionNavigationObserver(
     networkIdleMs?: number;
     contentReadyAfterMs?: number;
     trackOpenedTabs?: boolean;
+    groupOpenedTabs?: boolean;
     sourceTabId?: number;
   } = {},
 ): Promise<PageActNavigationObserver> {
@@ -97,7 +98,10 @@ export async function startExtensionNavigationObserver(
       initialUrl: existing?.initialUrl || initialUrl,
       grouped:
         existing?.grouped ??
-        groupAgentNavigationTarget({ sourceTabId: openerTabId, tabId: openedTabId }, true),
+        groupAgentNavigationTarget(
+          { sourceTabId: openerTabId, tabId: openedTabId },
+          options.groupOpenedTabs === true,
+        ),
     });
   };
   const tracker = createNavigationSettlementTracker({

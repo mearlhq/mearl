@@ -217,4 +217,50 @@ describe('extension navigation adapter', () => {
     await expect(disposed).resolves.toBeUndefined();
     expect(leaseMocks.release).toHaveBeenCalledOnce();
   });
+
+  it('groups child tabs opened from an ordinary page only when groupOpenedTabs is enabled', async () => {
+    tabsById.set(7, { id: 7, windowId: 1, groupId: -1 } as chrome.tabs.Tab);
+    tabsById.set(12, {
+      id: 12,
+      windowId: 1,
+      groupId: -1,
+      url: 'https://example.test/child',
+      title: 'Child',
+      status: 'complete',
+    } as chrome.tabs.Tab);
+    chrome.tabs.query = vi.fn(async () => [...tabsById.values()]) as any;
+    chrome.tabs.group = vi.fn(async () => 55) as any;
+    chrome.tabGroups = {
+      TAB_GROUP_ID_NONE: -1,
+      get: vi.fn(async () => undefined),
+      query: vi.fn(async () => []),
+      update: vi.fn(async () => undefined),
+    } as any;
+
+    const standalone = await startExtensionNavigationObserver(7, 'https://example.test/start', {
+      trackOpenedTabs: true,
+      sourceTabId: 7,
+    });
+    createdTabListener({ id: 12, openerTabId: 7 } as chrome.tabs.Tab);
+    await standalone.getOpenedTabs(100);
+    await standalone.dispose();
+    expect(chrome.tabs.group).not.toHaveBeenCalled();
+
+    const sessionObserver = await startExtensionNavigationObserver(
+      7,
+      'https://example.test/start',
+      {
+        trackOpenedTabs: true,
+        groupOpenedTabs: true,
+        sourceTabId: 7,
+      },
+    );
+    createdTabListener({ id: 12, openerTabId: 7 } as chrome.tabs.Tab);
+    await sessionObserver.getOpenedTabs(100);
+    await sessionObserver.dispose();
+    expect(chrome.tabs.group).toHaveBeenCalledWith({
+      tabIds: [12],
+      createProperties: { windowId: 1 },
+    });
+  });
 });

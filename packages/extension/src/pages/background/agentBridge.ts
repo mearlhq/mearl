@@ -69,7 +69,11 @@ import {
   prepareTabForAgent,
 } from './agentHandlers/tabHandlers';
 import { markTabControlled } from './agentHandlers/controlledTabs';
-import { handoffAgentTabGroups, resumeAgentTabGroups } from './agentHandlers/agentTabGroups';
+import {
+  handoffAgentTabGroups,
+  resumeAgentTabGroups,
+  ungroupManagedAgentTabs,
+} from './agentHandlers/agentTabGroups';
 import {
   handlePageClick,
   handlePageDrag,
@@ -486,6 +490,13 @@ export class AgentBridge {
           .catch(() => {
             this.currentTabId = null;
           });
+      }
+      if (this.nativePort) {
+        try {
+          this.nativePort.postMessage({ type: 'tab_removed', tabId });
+        } catch {
+          // Native port may disconnect while a tab closes.
+        }
       }
     });
   }
@@ -977,7 +988,9 @@ export class AgentBridge {
       case 'page_screenshot':
         return handlePageScreenshot(data, () => this.getActiveTabId());
       case 'tab_open': {
-        const result = await handleTabOpen(data, controlSource, ctx.signal);
+        const result = await handleTabOpen(data, controlSource, ctx.signal, {
+          managedGroup: ctx.controlSession === true,
+        });
         const observation = watchExtensionWebMcp(result.tabId);
         void refreshExtensionWebMcp(result.tabId, observation);
         return { ...result, ...observation.fields(result.url) };
@@ -1130,7 +1143,10 @@ export class AgentBridge {
       case '__control_cleanup': {
         this.cancelSessionInteractions(data.tabIds);
         const result = await handleBrowserRelease(data);
-        if (result.released && data.returningToAgent) await resumeAgentTabGroups(data.tabIds);
+        if (result.released) {
+          if (data.returningToAgent) await resumeAgentTabGroups(data.tabIds);
+          else await ungroupManagedAgentTabs(data.tabIds);
+        }
         return result;
       }
       case '__capture_download':
@@ -1164,8 +1180,11 @@ export class AgentBridge {
         );
       case '__page_record_status':
         return { active: hasPageRecording(data.recordingId) };
-      case '__control_release':
-        return handleBrowserRelease();
+      case '__control_release': {
+        const result = await handleBrowserRelease();
+        if (result.released) await ungroupManagedAgentTabs(result.affectedTabIds);
+        return result;
+      }
       case 'request_permission':
         return handleRequestPermission(data);
       case '__export_cookies':
@@ -1263,6 +1282,7 @@ export class AgentBridge {
         getActiveTabId: () => this.getActiveTabId(),
         signal,
         sessionInteractionSignal: interaction && AbortSignal.any([signal, interaction.signal]),
+        controlSession: message.controlSession === true && expectedTargetId === undefined,
       };
 
       const targetTabId = actionData?.tabId;
@@ -1448,11 +1468,11 @@ export class AgentBridge {
             options,
           ),
         startNavigationObserver: options =>
-          startExtensionNavigationObserver(
-            tabId,
-            options.urlBefore,
-            extensionCheckpoint?.containerFrameId ? { ...options, trackNetwork: false } : options,
-          ),
+          startExtensionNavigationObserver(tabId, options.urlBefore, {
+            ...options,
+            ...(extensionCheckpoint?.containerFrameId ? { trackNetwork: false } : {}),
+            groupOpenedTabs: ctx.controlSession === true,
+          }),
         detectNavigation: (_checkpoint, timeoutMs) =>
           extensionCheckpoint
             ? detectExtensionContainerNavigation(tabId, extensionCheckpoint, timeoutMs)

@@ -33,6 +33,7 @@ interface CdpProviderOptions {
   log: (...args: any[]) => void;
   onPublish: () => void;
   onAttachDisconnect: () => void;
+  onTabRemoved?: (tabId: number) => void;
   pluginService: ConstructorParameters<typeof CdpPluginPageHost>[1];
 }
 
@@ -160,6 +161,7 @@ export class CdpBrowserProvider implements HostBrowserProvider {
   }
 
   async cleanup(tabIds: number[], preserveEnvironment: boolean): Promise<void> {
+    if (tabIds.length === 0) return;
     await this.deactivate(tabIds);
     for (const tabId of tabIds) {
       if (!this.session?.listRegisteredTabIds().includes(tabId)) continue;
@@ -268,6 +270,7 @@ export class CdpBrowserProvider implements HostBrowserProvider {
       this.session = cdpEndpointFile
         ? new CdpSession({
             targetRegistryFile,
+            onTabRemoved: this.options.onTabRemoved,
             endpointResolver: async () => {
               const endpoint = fs.readFileSync(cdpEndpointFile, 'utf8').trim();
               const url = new URL(endpoint);
@@ -283,6 +286,7 @@ export class CdpBrowserProvider implements HostBrowserProvider {
             useActivePortFile: this.options.useActivePortFile,
             requireActivePortFile: this.options.args.attachCdp && this.options.useActivePortFile,
             targetRegistryFile,
+            onTabRemoved: this.options.onTabRemoved,
           });
       this.session.onBrowserConnected(() => {
         this.getPageHost();

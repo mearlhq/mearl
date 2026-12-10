@@ -1148,6 +1148,9 @@ const extensionProvider = new ExtensionBrowserProvider({
     setAnalyticsClientId(message.analyticsClientId);
     nativeHostUpdateCoordinator.evaluate(message.version, message.checkForUpdates);
   },
+  onTabRemoved: tabId => {
+    void getControlSessionManager().handleTabRemoved(tabId, 'extension');
+  },
   onDiscoveryChange: () => void syncLegacySocket(),
   getPresetInstallationRevision: () =>
     presetBrowserTransfer.selectedRevision(nativeCapabilities.status().installationRevision),
@@ -1162,6 +1165,9 @@ const cdpProvider = new CdpBrowserProvider({
   log,
   onPublish: cancelInventoryExit,
   onAttachDisconnect: scheduleInventoryExit,
+  onTabRemoved: tabId => {
+    void getControlSessionManager().handleTabRemoved(tabId, 'cdp');
+  },
   pluginService: (action, data) =>
     callPluginPageService(
       String(data.plugin ?? ''),

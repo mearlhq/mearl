@@ -564,6 +564,7 @@ export const COMMANDS = [
     ],
     notes: [
       'new 通过 --browser 选择浏览器，返回 session.sessionId。handoff、resume、end 使用已有会话 ID。',
+      '创建会话后必须在任务完成或退出前执行 operation:"end" 收尾，以释放控制并清理 Mearl 管理标签组与自建页。',
       '仅在用户明确交还后 resume。外部 Provider 自行管理任务时通过 --browser 执行 handoff、resume 或 end。',
     ],
     examples: [
@@ -645,6 +646,7 @@ export const COMMANDS = [
       },
     ],
     notes: [
+      '仅在控制会话内新建页时自动归入 Mearl 标签组；无会话调用默认不建组（显式传 group 除外）。',
       'emulation / appProfile 只应用到新建 Tab；复用 Tab 要切换状态时用对应设置 action。',
       'closeExisting 不能与复用或 openerTabId 组合；多匹配默认报错，match.onMultiple=first 可显式选择第一个。',
     ],
