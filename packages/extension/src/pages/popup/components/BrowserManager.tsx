@@ -400,13 +400,53 @@ function BrowserRow({
     session => session.browserId === browser.browserId,
   );
   const [expanded, setExpanded] = useState(browser.status === 'pairing');
-  const [confirmingAction, setConfirmingAction] = useState<'close' | 'cleanup' | null>(null);
+  const [confirmingAction, setConfirmingAction] = useState<'close' | 'cleanup' | 'detach' | null>(
+    null,
+  );
+  const cancelConfirmRef = useRef<HTMLButtonElement | null>(null);
+  const confirmTriggerRefs = useRef<
+    Partial<Record<'close' | 'cleanup' | 'detach', HTMLButtonElement | null>>
+  >({});
+  const restoreFocusToRef = useRef<'close' | 'cleanup' | 'detach' | null>(null);
   const managed = browser.type === 'managed' ? browser : null;
   const operations = managed?.operations ?? [];
   const canStart = operations.includes('start');
   const canClose = operations.includes('close');
   const canCleanup = browser.status === 'stopped' && operations.includes('deleteData');
   const canDetach = operations.includes('detach');
+  const activeConfirmingAction =
+    confirmingAction === 'close'
+      ? canClose
+        ? 'close'
+        : null
+      : confirmingAction === 'cleanup'
+        ? canCleanup
+          ? 'cleanup'
+          : null
+        : confirmingAction === 'detach'
+          ? canDetach
+            ? 'detach'
+            : null
+          : null;
+  useEffect(() => {
+    if (confirmingAction && !activeConfirmingAction) {
+      setConfirmingAction(null);
+      return;
+    }
+    if (activeConfirmingAction && !busyAction) {
+      cancelConfirmRef.current?.focus();
+      return;
+    }
+    if (!activeConfirmingAction && restoreFocusToRef.current) {
+      const target = restoreFocusToRef.current;
+      restoreFocusToRef.current = null;
+      confirmTriggerRefs.current[target]?.focus();
+    }
+  }, [activeConfirmingAction, busyAction, confirmingAction]);
+  const cancelConfirmation = () => {
+    restoreFocusToRef.current = activeConfirmingAction;
+    setConfirmingAction(null);
+  };
   const canSync = operations.includes('syncCookies');
   const canCopyAccess = operations.includes('access');
   const summaryReference = browser.references?.find(item => item.summary);
@@ -468,17 +508,36 @@ function BrowserRow({
             className="flex shrink-0 items-center gap-1"
             onClick={event => event.stopPropagation()}
           >
-            {confirmingAction && !busyAction ? (
-              <div className="flex items-center gap-1">
-                <span className="text-2xs text-text-secondary">
-                  {confirmingAction === 'close'
+            {activeConfirmingAction && !busyAction ? (
+              <div
+                className="flex items-center gap-1"
+                onKeyDown={event => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    cancelConfirmation();
+                  }
+                }}
+              >
+                <span
+                  className="text-2xs text-text-secondary"
+                  title={
+                    activeConfirmingAction === 'detach'
+                      ? t('browserManagerDetachConfirm')
+                      : undefined
+                  }
+                >
+                  {activeConfirmingAction === 'close'
                     ? t('browserManagerCloseConfirmInline')
-                    : t('browserManagerCleanupConfirmInline')}
+                    : activeConfirmingAction === 'cleanup'
+                      ? t('browserManagerCleanupConfirmInline')
+                      : t('browserManagerDetachConfirmInline')}
                 </span>
                 <button
                   type="button"
                   onClick={() => {
-                    const action = confirmingAction;
+                    const action = activeConfirmingAction;
+                    restoreFocusToRef.current = null;
                     setConfirmingAction(null);
                     onAction(action, browser);
                   }}
@@ -489,8 +548,9 @@ function BrowserRow({
                   <Check className="h-3.5 w-3.5" />
                 </button>
                 <button
+                  ref={cancelConfirmRef}
                   type="button"
-                  onClick={() => setConfirmingAction(null)}
+                  onClick={cancelConfirmation}
                   className="cursor-pointer rounded p-0.5 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
                   title={t('cancel')}
                   aria-label={t('cancel')}
@@ -546,6 +606,9 @@ function BrowserRow({
                 )}
                 {canClose && (
                   <button
+                    ref={node => {
+                      confirmTriggerRefs.current.close = node;
+                    }}
                     type="button"
                     onClick={() => setConfirmingAction('close')}
                     disabled={actionDisabled}
@@ -562,6 +625,9 @@ function BrowserRow({
                 )}
                 {canCleanup && (
                   <button
+                    ref={node => {
+                      confirmTriggerRefs.current.cleanup = node;
+                    }}
                     type="button"
                     onClick={() => setConfirmingAction('cleanup')}
                     disabled={actionDisabled}
@@ -578,8 +644,11 @@ function BrowserRow({
                 )}
                 {canDetach && (
                   <button
+                    ref={node => {
+                      confirmTriggerRefs.current.detach = node;
+                    }}
                     type="button"
-                    onClick={() => onAction('detach', managed)}
+                    onClick={() => setConfirmingAction('detach')}
                     disabled={actionDisabled}
                     className={actionButtonClass}
                     title={t('browserManagerDetach')}
@@ -2020,7 +2089,6 @@ export function BrowserManager({
       if (browser.type === 'managed') setSyncTarget(browser);
       return;
     }
-    if (action === 'detach' && !window.confirm(t('browserManagerDetachConfirm'))) return;
 
     setBusyAction({ browserId: browser.browserId, action });
     setError(null);

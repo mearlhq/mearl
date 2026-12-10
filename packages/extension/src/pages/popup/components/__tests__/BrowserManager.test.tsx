@@ -1975,14 +1975,88 @@ describe('BrowserManager', () => {
     expect(screen.getByText('context-123')).toBeInTheDocument();
     expect(screen.getByText('browserManagerSourceRemote · office-mac')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'browserManagerDetach' }));
+    const detachPrompt = screen.getByText('browserManagerDetachConfirmInline');
+    expect(detachPrompt).toHaveAttribute('title', 'browserManagerDetachConfirm');
+    expect(screen.getByRole('button', { name: 'cancel' })).toHaveFocus();
+    expect(managerMocks.request).not.toHaveBeenCalledWith('detach', expect.anything());
+    expect(window.confirm).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(screen.queryByText('browserManagerDetachConfirmInline')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'browserManagerDetach' })).toHaveFocus();
+    expect(managerMocks.request).not.toHaveBeenCalledWith('detach', expect.anything());
+
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerDetach' }));
+    expect(screen.getByRole('button', { name: 'cancel' })).toHaveFocus();
+    const escapeEvent = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    });
+    document.activeElement!.dispatchEvent(escapeEvent);
+    expect(escapeEvent.defaultPrevented).toBe(true);
+    await waitFor(() =>
+      expect(screen.queryByText('browserManagerDetachConfirmInline')).not.toBeInTheDocument(),
+    );
+    expect(screen.getByRole('button', { name: 'browserManagerDetach' })).toHaveFocus();
+    expect(managerMocks.request).not.toHaveBeenCalledWith('detach', expect.anything());
+
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerDetach' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
 
     await waitFor(() =>
       expect(managerMocks.request).toHaveBeenCalledWith('detach', {
         browser: 'managed:example-cloud:session:session-123',
       }),
     );
-    expect(window.confirm).toHaveBeenCalledWith('browserManagerDetachConfirm');
+    expect(window.confirm).not.toHaveBeenCalled();
     expect(managerMocks.toast).toHaveBeenCalledWith('browserManagerDetachDone', 'success');
+  });
+
+  it('clears stale inline confirmation permanently when operations disappear and return on refresh', async () => {
+    let canDetachNow = true;
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return {
+          count: 1,
+          connectedCount: 1,
+          defaultBrowserId: 'managed:example-cloud:session:session-456',
+          browsers: [
+            {
+              ...managedFixture({
+                browserId: 'managed:example-cloud:session:session-456',
+                name: 'session-456',
+                type: 'managed',
+                status: 'connected',
+                provider: 'example-cloud',
+                headless: false,
+                persistent: false,
+                createdAt: '2026-09-03T00:00:00.000Z',
+                cloudSessionId: 'session-456',
+                cloudSessionMode: 'attached',
+              }),
+              operations: canDetachNow ? ['detach'] : [],
+            },
+          ],
+        };
+      }
+      return {};
+    });
+
+    render(<BrowserManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'browserManagerDetach' }));
+    expect(screen.getByText('browserManagerDetachConfirmInline')).toBeInTheDocument();
+
+    canDetachNow = false;
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerRefresh' }));
+    await waitFor(() =>
+      expect(screen.queryByText('browserManagerDetachConfirmInline')).not.toBeInTheDocument(),
+    );
+
+    canDetachNow = true;
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerRefresh' }));
+    await screen.findByRole('button', { name: 'browserManagerDetach' });
+    expect(screen.queryByText('browserManagerDetachConfirmInline')).not.toBeInTheDocument();
   });
   it.each([false, true])(
     'starts and syncs an external instance (additional site: %s)',

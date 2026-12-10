@@ -1510,6 +1510,9 @@
   "browserManagerDetachConfirm": {
     "message": "确认解除本机连接？实例会继续运行。"
   },
+  "browserManagerDetachConfirmInline": {
+    "message": "确认解除连接？"
+  },
   "browserManagerDetachDone": {
     "message": "已解除本机连接"
   },

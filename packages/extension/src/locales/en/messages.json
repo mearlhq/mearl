@@ -1517,6 +1517,9 @@
   "browserManagerDetachConfirm": {
     "message": "Detach from this computer? The instance will keep running."
   },
+  "browserManagerDetachConfirmInline": {
+    "message": "Detach?"
+  },
   "browserManagerDetachDone": {
     "message": "Detached from this computer"
   },
