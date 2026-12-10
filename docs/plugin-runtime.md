@@ -2,7 +2,28 @@
 
 [简体中文](plugin-runtime.md) | [English](plugin-runtime.en.md)
 
-插件运行时提供命令执行、任务恢复、页面实例和持久状态服务。CLI、SDK、MCP 与工具箱通过同一宿主合同访问这些服务。
+插件运行时提供命令执行、持久任务、模型执行、任务恢复、页面实例、事务状态与统一诊断服务。CLI、SDK、MCP 与工具箱通过同一宿主合同访问这些服务；工具页面的存活不决定后台能力的存活。
+
+## 所有权与命令执行器
+
+- 执行环境使用持久 `hostId`（保存在插件注册目录），每次宿主进程启动产生独立 `epoch`。身份只描述执行环境，不授予权限。
+- 每个执行环境的用户级执行服务由 `@mearl/client` 提供，通过 `PluginHost` 统一组装 `tasks/state/pages/models` 并管理关闭顺序与诊断；浏览器 Native Host 负责连接与目标适配。浏览器目标与模型执行位置独立选择，启动后固定，不随默认浏览器变化。
+- 每次命令拥有 `invocationId`、来源、插件及可选父调用。可信入口构造上下文，业务 input 无法替换；嵌套插件调用继承宿主和来源，产生新的调用 ID。
+- 注册安装 ID、逻辑名称与不可变代码 revision 分开。任务和页面实例固定 revision；更新仅影响新执行，不中断活动任务或页面实例。需要切换到新构建时，确认无活动任务后调用 `tasks.stopHost()`。
+- 命令 handler 接收 `(input, context)`，上下文提供 `identity`、`signal`、`invoke` 与 `progress`，在该次执行结束后失效。JS/Python 插件属于可信本机代码，执行器隔离用于调度与进程树清理，不构成操作系统权限沙箱。
+- `executeRegisteredPlugin` 为每次调用建立监督进程与业务子进程（Python 入口转接到 Python 子进程）。监督进程独立观察宿主连接，调用方断线或取消时收割整个进程树（POSIX 收割进程组，Windows 使用 `taskkill /T`）；清理无法确认时报告 `PLUGIN_EXECUTOR_CLEANUP_FAILED`。Python 注册信息与执行终态均须经宿主 ACK 后才退出。
+- 公开调用与工具页面命令白名单分别校验。结果经独立 JSON 通道完整提交，上限 64 MiB；Native Messaging 按 192 KiB 原始数据的 Base64 分块传输并校验总长度和 SHA-256。
+
+## 任务与模型执行
+
+任务服务提供 `start/get/list/events/subscribe/wait/cancel/result`，按插件注册目录分区并监听本机 Unix socket / Windows named pipe，由 lease（记录 PID、OS 进程创建身份、协议版本、`hostId` 和 `epoch`）与启动锁保障单写者。
+
+- **状态与保留**：状态区分排队、运行、取消中、成功、失败、已取消和中断；重启后原执行代次未结束的任务标为 `interrupted`，不自动重放。终态任务与结果保留 7 天，定期清理并回收无任务引用的 revision；页面事件与挂载回调记录在结束 1 小时后可清理。
+- **快照与限额**：接受任务时固定工作目录、环境（不落盘）、安装 ID、源码只读快照（不复制 `node_modules`，第三方 JS 依赖需预打包）和浏览器路由。命令默认并发 4、模型默认并发 2，分别最多排队 128；业务 input 上限 256 KiB，单次进度 64 KiB，历史最多 256 条 / 512 KiB；结果上限 64 MiB。
+- **路由与幂等**：公开后台浏览器任务须显式指定 `browser`（接受前解析为固定 `browserId`）；工具箱浏览器调用绑定原 Native Host 连接。显式 `idempotencyKey` 在安装与入口范围内去重，参数、revision、路由或期限改变时冲突。`wait` 超时或中止只结束观察，`cancel(taskId)` 才取消执行。
+- **模型任务**：模型作为 `kind: model` 的持久任务，复用事件、取消与结果通道，默认期限 120 秒。`app.model(request)` / `context.model(request)` 创建关联当前任务的模型子任务，父任务取消或结束时先清理子任务。
+- **模型能力与目录**：先调用 `capabilities()` 查询支持范围；当前 Codex 仅提供显式 `{ provider: 'codex', mode: 'agent', permissions: 'read-only' }`，禁用已配置 MCP/Apps/搜索/插件与写入/网络，不降级为 `mode: 'generate'`。模型列表通过 SDK `PluginModelClient.list()` 或工具箱 `host.model.list` 查询，携带可用时的 `reasoningEfforts` / `defaultReasoningEffort`，合并并发发现并在过期后后台刷新。
+- **结构化输出与会话**：请求最多 256 KiB，`outputSchema` 最多 64 KiB，最终文本上限 32 MiB，返回 `{ text, output?, provider, mode, model? }`；`model.delta` 仅供临时展示，插件须校验最终业务结构。后台连续调用可显式传 `conversation`（1–80 个字母、数字或 `:_-`），仅在当前页面实例或当前受管理命令的内存中复用，空闲 5 分钟释放，每 32 轮重建临时会话。
 
 ## 检查点与显式恢复
 
@@ -116,10 +137,34 @@ SDK 使用 `PluginPageClient`。工具箱调用 `host.page.*`，或 `window.mear
 
 同一命名空间已有状态时，memory 与磁盘存储之间切换须使用新的集合名或作用域；不支持跨存储介质迁移。
 
-`get/list/transact` 在用户级任务服务串行处理，集合的值、CAS 版本、schema 版本、TTL 与最近 64 次幂等回执一起写入单个原子记录。每个 put/delete 必须携带读取获得的 opaque `expectedVersion`；集合版本单调递增，删除和过期不会重用版本。多键事务最多 128 项、512 KiB，单值最多 256 KiB，默认每集合 1024 项/8 MiB，磁盘状态每插件总量 64 MiB；memory 按前述全宿主上限管理。list 返回有界分页，调用方带 `expectedRevision` 检测翻页期间的变动。
+`get/get-many/list/transact` 在用户级任务服务串行处理，集合的值、CAS 版本、schema 版本、TTL 与最近 64 次幂等回执一起写入单个原子记录。`get-many`（SDK `getMany`、工具箱 `host.state.getMany`）一次读取同一 revision 的最多 128 个键（含缺失键的 CAS version），结果上限 1 MiB。每个 put/delete 必须携带读取获得的 opaque `expectedVersion`；集合版本单调递增，删除和过期不会重用版本。多键事务最多 128 项、512 KiB，单值最多 256 KiB，默认每集合 1024 项/8 MiB，磁盘状态每插件总量 64 MiB；memory 按前述全宿主上限管理。list 返回有界分页，调用方带 `expectedRevision` 检测翻页期间的变动。
 
 变更 schema 或存储类型需要提升 `schemaVersion`。迁移事务明确带 `migrateFromVersion` 与 `expectedRevision`，插件验证全部保留值符合新 schema 后提交迁移事务，宿主检查 JSON、大小、版本及事务约束后原子提交；旧 revision 禁止回写新 schema。同步 handler 也校验加载时的声明签名，避免代码更新期间误写。更换安装不会继承旧安装命名空间。
 
 命令使用 `app.state(collection, operation, input)`，或通过自动绑定当前页面实例的 `context.state(...)` 调用。SDK `PluginStateClient` 与工具箱 `host.state.*` 使用同一服务。素材和设置可使用 browser-session memory，并通过有界分块读写。用户显式导出的图片不属于缓存。
 
 插件声明可用 URL 范围与激活入口，用户规则决定是否启用、匹配范围和跨重启保留。激活维护页面实例，业务命令由显式调用或事件触发。扩展、浏览器和执行服务分别重启时，通过握手对账实例及任务，防止重复恢复。
+
+工具箱用户发起的页面 attach 在缺少站点权限时复用宿主权限弹窗，批准后仅重试未派发的 resolve；后台页面运行时、心跳与事件不自动弹窗。
+
+## 跨插件调用
+
+受管理任务的跨插件 `app.invoke(name, { command, input })` 建立独立子任务，固定子插件自己的 installation/revision 及 state/model/page/checkpoint 归属。子调用只可执行公开命令，不继承工具箱或 runtime 隐藏命令权限；循环调用和超过 16 层的调用明确失败。父任务取消、到期或结束时取消并等待整个子执行树。子插件不能换浏览器路由，也不能借用父插件页面实例。等待子任务的父命令让出调度名额并在继续前重新获取（最多 32 个等待中的父执行器）。
+
+## 统一诊断
+
+`PluginTaskClient.diagnose({ taskId?, plugin?, instanceId?, includeErrorMessages?, includeLocalPaths? })` 和工具箱 `host.task.diagnose` 读取同一有界元数据报告（筛选条件取交集，工具箱固定当前插件）。诊断不启动模型、不发浏览器请求、不改变页面绑定。
+
+报告默认省略业务输入、提示词、进度正文、检查点数据、结果正文、完整 URL、环境变量、凭证、错误消息与本地路径（后两项可显式开启，始终不输出 error details/metadata/stack；CLI 导出为 `0600`）。报告上限 256 KiB、128 个任务、64 个页面、每任务最近 8 条非进度事件；扫描上限 2048 个目录项、512 份记录、16 MiB 数据，超出通过 `coverage` 与 `history.gap` 标明。
+
+## 公开接口
+
+| 能力 | SDK | CLI | MCP | 工具箱 |
+| --- | --- | --- | --- | --- |
+| 持久任务、结果、取消、检查点恢复 | `PluginTaskClient` | 插件按需提供业务命令 | `plugin_invoke` | `host.task.start/get/list/events/result/cancel`（恢复由 SDK 发起） |
+| 诊断导出 | `tasks.diagnose` | — | — | `host.task.diagnose` |
+| 固定文档运行时与激活 | `PluginPageClient` | 插件业务命令 | `plugin_invoke` | `host.page.*` |
+| 事务状态 | `PluginStateClient` | 插件业务命令 | `plugin_invoke` | `host.state.*` |
+| 受管理模型 | `PluginModelClient` | 插件业务命令 | `plugin_invoke` | `host.model.*` |
+
+任务、模型、状态、页面实例和宿主诊断不单独暴露为全局 CLI/MCP 命令。SDK 通过 `PluginHostConnection` 管理共享 RPC 连接：Task/Model/State 客户端可通过构造选项 `connection`（Page 客户端通过第二个参数）复用同一调用范围内的连接，注入连接由创建者负责关闭；Native Host 按插件、交互渠道和来源分别缓存连接，避免共享连接改变权限申请行为。

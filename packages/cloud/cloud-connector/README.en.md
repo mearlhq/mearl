@@ -107,52 +107,27 @@ Run `npx --yes @mearl/cloud-connector stop --server-url-file <path>` with the sa
 
 Startup before login depends on the platform starting the systemd user manager and mounting the home directory at boot. For managed images with a resettable system disk, the platform must preserve its boot entry point across the reset. Verify this after maintenance by launching a browser from the controlling host before opening the remote desktop.
 
-#### Configure a user service manually
+#### Configure a systemd user service manually
 
-Run the foreground connector under the operating system's user service manager. Keep Node.js, the connector, the connection file, and the service definition in a home directory that survives reboot. Run the service as the same user as the browser. Use a reusable WebSocket URL issued by cloud-server. If the URL or token changes, replace the line in the file and restart the user service. For one-time pairing URLs, follow the integration's pairing instructions.
+To supervise the foreground connector yourself, save the WebSocket URL in a user-readable file (`chmod 600 ~/.config/mearl/cloud-connector.url`) and run `--server-url-file` from `~/.config/systemd/user/mearl-cloud-connector.service`:
 
-1. For example, run `npm install --global --prefix "$HOME/.local" @mearl/cloud-connector` to install into your home directory. Run `export PATH="$HOME/.local/bin:$PATH"`, then check that `mearl-cloud-connector --help` includes `--server-url-file`.
-2. Create the connection file in your home directory and use an editor to save the full WebSocket URL issued by cloud-server. Write one URL per file.
+```ini
+[Unit]
+Description=Mearl Cloud Connector
 
-   ```bash
-   umask 077
-   mkdir -p "$HOME/.config/mearl" "$HOME/.config/systemd/user"
-   touch "$HOME/.config/mearl/cloud-connector.url"
-   chmod 600 "$HOME/.config/mearl/cloud-connector.url"
-   ```
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/node %h/.local/bin/mearl-cloud-connector --server-url-file %h/.config/mearl/cloud-connector.url
+UMask=0077
+Restart=on-failure
+RestartSec=5s
 
-3. Save the configuration below to `~/.config/systemd/user/mearl-cloud-connector.service`. `%h` is the service user's home directory. Set the absolute paths for Node.js and the connector entry point. The example assumes Node.js is at `~/.local/bin/node`. If related executables are also installed in your home directory, add their directory to `PATH`.
+[Install]
+WantedBy=default.target
+```
 
-   ```ini
-   [Unit]
-   Description=Mearl Cloud Connector
-
-   [Service]
-   Type=simple
-   Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-   ExecStart=%h/.local/bin/node %h/.local/bin/mearl-cloud-connector --server-url-file %h/.config/mearl/cloud-connector.url
-   UMask=0077
-   Restart=on-failure
-   RestartSec=5s
-
-   [Install]
-   WantedBy=default.target
-   ```
-
-4. If you already have a manually started connector for the same URL, find its PID with `mearl-cloud-connector list` and stop that instance with `mearl-cloud-connector stop <pid>`. Then enable the service.
-
-   ```bash
-   systemctl --user daemon-reload
-   systemctl --user enable --now mearl-cloud-connector.service
-   mearl-cloud-connector status
-   journalctl --user -u mearl-cloud-connector.service -n 30
-   ```
-
-The user service normally starts at login. To start before login, have the platform administrator configure a supported boot task or enable and retain systemd lingering for the account. The home directory must be mounted when the service starts. Check lingering with `loginctl show-user "$(id -un)" -p Linger`. If the platform resets the system disk, verify that the setting survives a reboot. To disable automatic startup and stop the connector, run `systemctl --user disable --now mearl-cloud-connector.service`.
-
-If the platform has no systemd user services, run the same foreground command through its login startup mechanism. For example, a desktop that supports XDG Autostart can use a `.desktop` file under `~/.config/autostart/`. Substitute the actual home path for `%h` in the `ExecStart` command and put that command in `Exec`.
-
-The connector keeps retrying when the network is unavailable. After it reports `healthy`, run `mearl browser_list` on the Agent machine and verify the expected browser appears. A graphical browser also needs a desktop session and an authorized extension or CDP connection. Start it at login using the platform's supported mechanism. If the system disk is reset, verify that the browser profile and local Mearl installation are still available after reboot.
+Stop any manually started connector for the same URL, then run `systemctl --user daemon-reload && systemctl --user enable --now mearl-cloud-connector.service`. Enable systemd lingering (`loginctl show-user "$(id -un)" -p Linger`) if it must start before login; on systems without systemd, run the same foreground command via XDG Autostart or your platform's login startup mechanism.
 
 ### Programmatic usage
 

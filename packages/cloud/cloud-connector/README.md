@@ -107,52 +107,27 @@ npx --yes @mearl/cloud-connector start --autostart --server-url-file "$HOME/.con
 
 无人登录时能否启动取决于平台是否在开机时启动该用户的 systemd 实例，并挂载用户目录。受管镜像重置系统盘时，平台需要让该开机入口在重置后继续生效。用实际维护重启验证，在打开远程桌面之前从控制端启动一个浏览器。
 
-#### 手动配置用户服务
+#### 手动配置 systemd 用户服务
 
-将前台连接器交给操作系统的用户服务管理。把 Node.js、连接器、连接文件和用户服务都放在重启后保留的用户目录中，并使用运行浏览器的同一账号。使用 cloud-server 提供的可重复连接的 WebSocket 地址。如果地址或 token 更新，替换文件中的一行内容，再重启用户服务。一次性配对地址按对应集成的流程重新配对。
+若需自行托管前台连接器，可将地址写入仅当前用户可读的文件（`chmod 600 ~/.config/mearl/cloud-connector.url`），并在 `~/.config/systemd/user/mearl-cloud-connector.service` 中以 `--server-url-file` 运行前台进程：
 
-1. 例如用 `npm install --global --prefix "$HOME/.local" @mearl/cloud-connector` 把连接器安装到用户目录。运行 `export PATH="$HOME/.local/bin:$PATH"`，再用 `mearl-cloud-connector --help` 确认支持 `--server-url-file`。
-2. 在用户目录中创建连接文件，再用编辑器保存 cloud-server 给出的完整 WebSocket 地址。每个文件只写一行地址。
+```ini
+[Unit]
+Description=Mearl Cloud Connector
 
-   ```bash
-   umask 077
-   mkdir -p "$HOME/.config/mearl" "$HOME/.config/systemd/user"
-   touch "$HOME/.config/mearl/cloud-connector.url"
-   chmod 600 "$HOME/.config/mearl/cloud-connector.url"
-   ```
+[Service]
+Type=simple
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/bin/node %h/.local/bin/mearl-cloud-connector --server-url-file %h/.config/mearl/cloud-connector.url
+UMask=0077
+Restart=on-failure
+RestartSec=5s
 
-3. 将下面的配置保存为 `~/.config/systemd/user/mearl-cloud-connector.service`。`%h` 指当前用户的 home。按实际安装位置填写 Node.js 和连接器入口的绝对路径，示例假定 Node.js 位于 `~/.local/bin/node`。如果相关工具也安装在用户目录，把二进制所在目录加到 `PATH`。
+[Install]
+WantedBy=default.target
+```
 
-   ```ini
-   [Unit]
-   Description=Mearl Cloud Connector
-
-   [Service]
-   Type=simple
-   Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
-   ExecStart=%h/.local/bin/node %h/.local/bin/mearl-cloud-connector --server-url-file %h/.config/mearl/cloud-connector.url
-   UMask=0077
-   Restart=on-failure
-   RestartSec=5s
-
-   [Install]
-   WantedBy=default.target
-   ```
-
-4. 如果同一地址已有手动启动的连接器，用 `mearl-cloud-connector list` 找到 PID，然后用 `mearl-cloud-connector stop <pid>` 停止该实例，再启用用户服务。
-
-   ```bash
-   systemctl --user daemon-reload
-   systemctl --user enable --now mearl-cloud-connector.service
-   mearl-cloud-connector status
-   journalctl --user -u mearl-cloud-connector.service -n 30
-   ```
-
-通常用户服务会在登录后启动。需要在登录前恢复时，由平台管理员配置受支持的开机任务，或为该账号启用并持久保留 systemd linger，并确保用户目录在启动时已经挂载。可以用 `loginctl show-user "$(id -un)" -p Linger` 检查 linger。若平台每次重置系统盘，重启后应再次确认该设置仍然生效。禁用自启并停止连接器可运行 `systemctl --user disable --now mearl-cloud-connector.service`。
-
-如果平台没有 systemd 用户服务，也可以让平台提供的登录自启功能运行相同的前台命令。例如，在支持 XDG Autostart 的桌面上，可用 `~/.config/autostart/` 下的 `.desktop` 文件启动，将 `ExecStart` 中的 `%h` 换成实际的 home 路径，并把命令写入 `Exec`。
-
-连接器会在网络恢复后继续重试。连接器状态变为 `healthy` 后，在控制端运行 `mearl browser_list`，确认看到预期的浏览器。图形浏览器还需要桌面会话及已授权的扩展或 CDP 链路，按平台支持的方式在登录后启动。系统盘会被重置时，也要确认浏览器配置和本机 Mearl 环境能在重启后继续使用。
+停止同地址的手动连接器后执行 `systemctl --user daemon-reload && systemctl --user enable --now mearl-cloud-connector.service`。需要无人登录时开机自启，请启用 systemd linger（`loginctl show-user "$(id -un)" -p Linger`）；无 systemd 环境可将同一前台命令放入 XDG Autostart 等登录自启入口。
 
 ### 编程方式
 

@@ -72,7 +72,7 @@ mearl-cloud-server --foreground
 [CloudServer] Logs: ~/.mearl/cloud-server.log
 
   Connect from your local machine:
-    npx @mearl/cloud-connector@3.4.8-beta.1 start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
+    npx @mearl/cloud-connector start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
 ```
 
 连接命令包含 `--autostart`。浏览器所在机器支持 Linux systemd 用户服务且已安装 Native Host 时，连接成功后会登记重启恢复。自启不可用时，连接器提示原因并继续在本次开机期间后台运行。
@@ -143,54 +143,14 @@ await server.stop();
 Chrome Extension / CDP
 ```
 
-## 连接类型
+## 连接类型与消息协议
 
-Server 接受两种类型的连接：
+Server 接受两类连接，建连后分别发送 `agent_hello` 和 `connector_hello`（完整消息类型、心跳格式与常量见 [`@mearl/cloud-types`](../cloud-types/README.md)）：
 
-1. **Agent 连接** - 发起请求的云端客户端
-2. **Connector 连接** - 转发请求到 native-host 的本地连接器
+1. **Agent 连接** —— 发起请求的云端客户端；`connector_list` 为 Server 内置命令，不转发到浏览器侧。
+2. **Connector 连接** —— 转发请求到 native-host 的本地连接器，注册稳定 ID、名称与版本；同一 ID 重连会替换旧连接。
 
-两类客户端建连后会分别发送 `agent_hello` 和 `connector_hello`。Connector 会注册
-稳定 ID、名称和版本；同一 ID 重连时，新连接会替换旧连接。
-
-只有一个 Connector 在线时，Server 自动选择它。多个 Connector 同时在线时，Agent
-先调用 `connector_list` 获取清单，再在请求中传 `connector`；未指定目标时
-Server 会拒绝请求，避免把浏览器操作发到错误机器。
-
-## 消息协议
-
-### 请求格式（Agent → Server）
-
-```json
-{
-  "id": "unique-id",
-  "action": "get_requests",
-  "data": { "count": 5 },
-  "connector": "work-mac",
-  "version": "1.30.0"
-}
-```
-
-`connector` 接受 connector ID 或可唯一匹配的名称。`connector_list` 是
-Server 内置命令，不会转发到浏览器侧。
-
-### 响应格式（Server → Agent）
-
-```json
-{
-  "id": "unique-id",
-  "success": true,
-  "data": { ... },
-  "versionWarning": "..."
-}
-```
-
-### 心跳格式
-
-```json
-{ "type": "ping", "timestamp": 1234567890 }
-{ "type": "pong", "timestamp": 1234567890 }
-```
+只有一个 Connector 在线时自动路由；多个 Connector 在线时须通过 `connector` 指定 ID 或唯一匹配的名称，未指定时 Server 拒绝请求，避免误操作其他机器。
 
 ## 鉴权
 

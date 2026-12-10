@@ -2,7 +2,28 @@
 
 [简体中文](plugin-runtime.md) | [English](plugin-runtime.en.md)
 
-The plugin runtime provides command execution, task recovery, page instances, and persistent state. CLI, SDK, MCP, and toolbox use the same host contract.
+The plugin runtime provides command execution, persistent tasks, model execution, task recovery, page instances, transactional state, and unified diagnostics. CLI, SDK, MCP, and toolbox use the same host contract; toolbox page lifetimes do not determine background capability lifetimes.
+
+## Ownership and command executor
+
+- Each execution environment has a persistent `hostId` (stored in the plugin registry directory) and a fresh `epoch` per host process start. Identity describes the execution environment and grants no permissions.
+- The user-level execution service is provided by `@mearl/client`, where `PluginHost` assembles `tasks/state/pages/models`, shutdown ordering, and diagnostics; the browser Native Host handles connections and target adaptation. Browser targets and model execution hosts are selected independently and pinned at start.
+- Each command gets an `invocationId`, source, plugin, and optional parent invocation. Trusted entry points construct context so business input cannot replace it; nested plugin calls inherit host and source with a new invocation ID.
+- Installation IDs, logical names, and immutable code revisions are separate. Tasks and page instances pin a revision; updates affect new executions only and do not interrupt active tasks or page instances. Call `tasks.stopHost()` after active work completes to switch to a new build.
+- Command handlers receive `(input, context)` with `identity`, `signal`, `invoke`, and `progress`, which expire when the execution ends. JS/Python plugins are trusted native code; executor isolation enables scheduling and process-tree cleanup rather than an OS security sandbox.
+- `executeRegisteredPlugin` spawns a supervisor and worker process per call (bridging Python entries to a Python child). The supervisor watches the host connection and cleans up the full process tree on caller disconnect or cancellation (POSIX process group kill, Windows `taskkill /T`), reporting `PLUGIN_EXECUTOR_CLEANUP_FAILED` if cleanup cannot be confirmed. Python registration metadata and terminal results require host ACK before exit.
+- Public calls and toolbox command allowlists are validated separately. Results travel over an independent JSON channel up to 64 MiB; Native Messaging chunks transfers at 192 KiB raw Base64 with total length and SHA-256 verification.
+
+## Tasks and model execution
+
+The task service exposes `start/get/list/events/subscribe/wait/cancel/result`, partitioned by plugin registry directory over a local Unix socket / Windows named pipe, with single-writer leases (PID, OS process creation identity, protocol version, `hostId`, and `epoch`) and a startup lock.
+
+- **Lifecycle and retention**: States distinguish queued, running, cancelling, succeeded, failed, cancelled, and interrupted. Unfinished tasks from prior epochs become `interrupted` after restart and are never replayed automatically. Terminal task records and results are retained for 7 days with periodic revision garbage collection; page event and mount callback records are eligible for cleanup 1 hour after completion.
+- **Snapshots and limits**: Acceptance pins working directory, environment (never persisted), installation ID, read-only source snapshot (`node_modules` is not copied; pre-bundle third-party JS dependencies), and browser routing. Default concurrency is 4 for commands and 2 for models, each queueing up to 128; business input is limited to 256 KiB, single progress to 64 KiB, history to 256 entries / 512 KiB, and results to 64 MiB.
+- **Routing and idempotency**: Public background browser tasks must specify `browser` explicitly (resolved to a stable `browserId` before acceptance); toolbox browser calls bind to the originating Native Host connection. Explicit `idempotencyKey` deduplicates within installation and entry scope and conflicts if parameters, revision, route, or deadline change. `wait` timeout or abort ends observation only; `cancel(taskId)` cancels execution.
+- **Model tasks**: Models run as `kind: model` persistent tasks with a 120-second default deadline, sharing events, cancellation, and result channels. `app.model(request)` / `context.model(request)` creates a child model task cleaned up before parent cancellation or completion.
+- **Model capabilities and catalog**: Query `capabilities()` first. Codex currently exposes only explicit `{ provider: 'codex', mode: 'agent', permissions: 'read-only' }`, disabling configured MCP/Apps/search/plugins, writes, and network, and never degrades to `mode: 'generate'`. Query available models via SDK `PluginModelClient.list()` or toolbox `host.model.list`, returning `reasoningEfforts` and `defaultReasoningEffort` when available, coalescing concurrent discovery and refreshing stale catalogs in the background.
+- **Structured output and conversations**: Requests allow 256 KiB, `outputSchema` 64 KiB, and final text 32 MiB, returning `{ text, output?, provider, mode, model? }`. `model.delta` is for temporary display only; plugins must validate final business structure. Continuous background calls may pass `conversation` (1–80 letters, digits, or `:_-`), reused in memory only within the current page instance or host-managed command, expiring after 5 minutes idle and resetting every 32 turns.
 
 ## Checkpoints and explicit recovery
 
@@ -116,10 +137,34 @@ Plugins export `stateStorage = { version: 1, collections: { ... } }`. Collection
 
 If a namespace already has state, switching between memory and disk requires a new collection name or scope. Cross-medium migration is unsupported.
 
-`get/list/transact` serialize in the user-level task service. Values, CAS versions, schema versions, TTLs, and the latest 64 idempotency receipts persist in one atomic record. Each put/delete requires the opaque `expectedVersion` obtained by reading. Collection versions increase monotonically and are never reused after deletion or expiry. Multi-key transactions allow 128 operations and 512 KiB; single values 256 KiB. Collections default to 1024 entries / 8 MiB, with disk state limited to 64 MiB per plugin. memory uses the host-wide limit above. list is bounded and paginated; callers use `expectedRevision` to detect changes between pages.
+`get/get-many/list/transact` serialize in the user-level task service. Values, CAS versions, schema versions, TTLs, and the latest 64 idempotency receipts persist in one atomic record. `get-many` (SDK `getMany`, toolbox `host.state.getMany`) reads up to 128 keys at one revision—including missing keys' CAS versions—up to 1 MiB. Each put/delete requires the opaque `expectedVersion` obtained by reading. Collection versions increase monotonically and are never reused after deletion or expiry. Multi-key transactions allow 128 operations and 512 KiB; single values 256 KiB. Collections default to 1024 entries / 8 MiB, with disk state limited to 64 MiB per plugin. memory uses the host-wide limit above. list is bounded and paginated; callers use `expectedRevision` to detect changes between pages.
 
 Schema or storage-type changes require increasing `schemaVersion`. Migration transactions explicitly supply `migrateFromVersion` and `expectedRevision`. The plugin validates all retained values against the new schema before submission; the host checks JSON, size, versions, and transaction constraints and commits atomically. Old revisions cannot write into new schemas. Synchronous handlers also verify declaration signatures captured at load time to prevent writes during code updates. New installations never inherit old installation namespaces.
 
 Commands use `app.state(collection, operation, input)` or `context.state(...)`, automatically bound to the current page instance. SDK `PluginStateClient` and toolbox `host.state.*` share the service. Assets and settings may use browser-session memory with bounded chunked reads/writes. Explicitly exported user images are not cache.
 
 Plugins declare available URL scopes and activation entries. User rules control enablement, matching, and cross-restart persistence. Activation maintains page instances; explicit invocation or events trigger business commands. Extension, browser, and execution-service restarts reconcile instances and tasks through handshakes to prevent duplicate recovery.
+
+User-initiated toolbox page attaches request missing site permissions through the host prompt and retry only the undispatched resolve after approval; background page runtimes, heartbeats, and events never prompt automatically.
+
+## Cross-plugin calls
+
+Cross-plugin `app.invoke(name, { command, input })` inside a managed task creates an independent child task pinned to the target plugin's installation/revision and its own state/model/page/checkpoint ownership. Child calls may invoke public commands only (never toolbox or runtime-only commands); cycles and call depths beyond 16 fail explicitly. Parent cancellation, deadline, or completion cancels and awaits the full child tree. Child plugins cannot change browser routing or borrow parent page instances. Parents awaiting children yield their scheduler slot and reacquire it before resuming (up to 32 waiting parents).
+
+## Unified diagnostics
+
+`PluginTaskClient.diagnose({ taskId?, plugin?, instanceId?, includeErrorMessages?, includeLocalPaths? })` and toolbox `host.task.diagnose` read the same bounded metadata report (filters intersect; toolbox is scoped to its own plugin). Diagnostics never start models, send browser requests, or alter page bindings.
+
+Reports omit business input, prompts, progress bodies, checkpoint data, result bodies, full URLs, environment variables, credentials, error messages, and local paths by default (the last two are opt-in; error details/metadata/stacks are never included; CLI exports use mode `0600`). Output is capped at 256 KiB, 128 tasks, 64 pages, and 8 recent non-progress events per task; scans cap at 2048 directory entries, 512 records, and 16 MiB, with limits reported via `coverage` and `history.gap`.
+
+## Public interfaces
+
+| Capability | SDK | CLI | MCP | Toolbox |
+| --- | --- | --- | --- | --- |
+| Persistent tasks, results, cancellation, recovery | `PluginTaskClient` | Plugin-defined commands | `plugin_invoke` | `host.task.start/get/list/events/result/cancel` (recovery via SDK) |
+| Diagnostics export | `tasks.diagnose` | — | — | `host.task.diagnose` |
+| Document page runtime & activation | `PluginPageClient` | Plugin commands | `plugin_invoke` | `host.page.*` |
+| Transactional state | `PluginStateClient` | Plugin commands | `plugin_invoke` | `host.state.*` |
+| Managed models | `PluginModelClient` | Plugin commands | `plugin_invoke` | `host.model.*` |
+
+Tasks, models, state, page instances, and host diagnostics are not exposed as global CLI/MCP commands. `PluginHostConnection` manages shared RPC transport: pass `connection` in Task/Model/State constructor options (or as Page's second argument) to share a connection within one caller scope, with the creator responsible for closing it. Native Host caches connections separately by plugin, interaction channel, and source so sharing cannot alter permission prompts.

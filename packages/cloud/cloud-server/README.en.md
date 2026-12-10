@@ -72,7 +72,7 @@ Background startup prints a connection command for the local machine, for exampl
 [CloudServer] Logs: ~/.mearl/cloud-server.log
 
   Connect from your local machine:
-    npx @mearl/cloud-connector@3.4.8-beta.1 start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
+    npx @mearl/cloud-connector start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
 ```
 
 The command includes `--autostart`. A Linux browser host with an available systemd user manager and Native Host enrolls in reboot recovery after connecting. If autostart is unavailable, the connector prints a warning and continues in the background for the current boot.
@@ -143,54 +143,14 @@ Cloud Agent
 Chrome Extension / CDP
 ```
 
-## Connection types
+## Connection types and message protocol
 
-The server accepts two connection types:
+The server accepts two connection types, identifying themselves with `agent_hello` and `connector_hello` respectively (see [`@mearl/cloud-types`](../cloud-types/README.en.md) for message schemas, heartbeats, and constants):
 
-1. **Agent connection** — A cloud client issuing requests.
-2. **Connector connection** — A local connector forwarding requests to native-host.
+1. **Agent connection** — A cloud client issuing requests; `connector_list` is handled by the server and never forwarded to browsers.
+2. **Connector connection** — A local connector forwarding requests to native-host, registering a stable ID, name, and version; reconnecting with the same ID replaces the old connection.
 
-After connecting, clients send `agent_hello` and `connector_hello`, respectively. Connectors register
-a stable ID, name, and version; a reconnection with the same ID replaces the previous connection.
-
-With one online Connector, the server selects it automatically. With multiple Connectors, the Agent
-first calls `connector_list`, then passes `connector` with requests. Without an explicit target,
-the server rejects the request to avoid sending browser operations to the wrong machine.
-
-## Message protocol
-
-### Request format (Agent → Server)
-
-```json
-{
-  "id": "unique-id",
-  "action": "get_requests",
-  "data": { "count": 5 },
-  "connector": "work-mac",
-  "version": "1.30.0"
-}
-```
-
-`connector` accepts an ID or a uniquely matching name. `connector_list` is
-a built-in server command and is not forwarded to the browser.
-
-### Response format (Server → Agent)
-
-```json
-{
-  "id": "unique-id",
-  "success": true,
-  "data": { ... },
-  "versionWarning": "..."
-}
-```
-
-### Heartbeat format
-
-```json
-{ "type": "ping", "timestamp": 1234567890 }
-{ "type": "pong", "timestamp": 1234567890 }
-```
+With one online Connector, the server routes to it automatically. With multiple Connectors, pass `connector` (ID or uniquely matching name); requests without an explicit target are rejected.
 
 ## Authentication
 

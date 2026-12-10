@@ -2,17 +2,13 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Use a Preset to distribute a configured set of Mearl capabilities, Skills, and Providers. This package resolves the manifest and prepares the resources that browser and Node hosts use.
+Use a Preset to distribute a configured set of Mearl capabilities, Skills, and Providers. This package resolves manifests and prepares resources for browser and Node hosts:
 
-See the [capability model](../../docs/capability-model.en.md) for 3.x declarations, configuration, catalogs, and object storage. Contributions infer supported targets; optional Preset `targets` selects a subset. Operations and logins belong to packages; configuration overrides belong to Presets and users.
+- **Main entry (`@mearl/preset`)**: Pure manifest validation and inheritance resolution shared across browser and Node, with no filesystem, network, credential, or permission side effects (callers supply manifest loading).
+- **Bundles and activation (`@mearl/preset/bundles`)**: Resource validation, bounded downloads, explicit browser-local storage, atomic activation, and App implementation mappings (`preparePreset` shares one inheritance resolution and download without executing code or installing external environments).
+- **Page runtime (`@mearl/preset/pageRuntime`)**: Page runtime host and source generation helpers for standalone page injection scripts.
 
-See [browser bundles](../../docs/browser-bundles.en.md) for preparation and local storage, and [browser Presets](../../docs/browser-presets.en.md) for atomic activation and App implementation mappings. Both are exported through `@mearl/preset/bundles`.
-
-Browser and Node share one inheritance resolution and resource download; see [complete resource preparation](../../docs/preset-preparation.en.md). `preparePreset` returns the full exact graph and a compatible browser projection. Node module selection reuses the same bytes. Preparation executes no code and installs no external environment.
-
-The main entry shares preset validation and inheritance resolution across browsers and Node, without filesystem, network, credential, or browser permission side effects. Callers supply manifest loading. Optional `@mearl/preset/bundles` provides resource validation, bounded downloads, and explicitly invoked browser-local storage; see [browser bundles](../../docs/browser-bundles.en.md).
-
-`@mearl/preset/pageRuntime` provides the page runtime host and source generation functions for standalone page injection scripts.
+Related design docs: [Capability model](../../docs/capability-model.en.md) · [Browser bundles](../../docs/browser-bundles.en.md) · [Browser Presets](../../docs/browser-presets.en.md) · [Resource preparation](../../docs/preset-preparation.en.md) · [Node capabilities](../../docs/node-capabilities.en.md).
 
 ```ts
 import { resolvePreset, mergePresetDefaults } from '@mearl/preset';
@@ -30,8 +26,6 @@ const effectiveSettings = mergePresetDefaults(preset.defaults, userSettings);
 ```
 
 Loaders check source policy, response size, redirects, authentication, and cancellation; the example only demonstrates the contract. Browser loaders should restrict URLs according to product source policies. The resolver does not automatically trust HTTP(S)/file URLs.
-
-See [Node capabilities](../../docs/node-capabilities.en.md) for module snapshots and host loading contracts.
 
 ## Manifest
 

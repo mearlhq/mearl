@@ -92,11 +92,12 @@ rotateLogIfNeeded(logFile: string, maxBytes?: number): void  // 超限则滚动�
 tailFile(logFile: string, lines: number): string
 ```
 
+### 能力注册表
+
+`@mearl/daemon-core/capabilities` 的 `NodeCapabilityRegistry` 可在第三个构造参数传入 `hooks`，只加载这些绑定引用的模块。选择本身仍完整校验，目标模块字节按摘要验证，提交仍核对当前选择；忽略的模块不执行。该局部实例适用于安装 CLI 等只需要少量本机服务的宿主，不替代完整 Native Host 的激活与就绪回执。省略 `hooks` 时保持完整加载。
+
 ## 使用方
 
 - **cloud-server** —— `createDaemon`（单实例，`~/.mearl/cloud-server.json`）
 - **cloud-connector** —— `createDaemon`（多实例，按 `serverUrl` 区分，`~/.mearl/connectors/<hash>.json`）+ `readLiveRecords` 列举
 - **native-host** —— 仅用原语（`isAlive` / `keyedConfigFile` / `readRecord` / `readLiveRecords` 等）读取连接器共享注册表，以发现/接管/列举连接器
-
-
-`@mearl/daemon-core/capabilities` 的 `NodeCapabilityRegistry` 可在第三个构造参数传入 `hooks`，只加载这些绑定引用的模块。选择本身仍完整校验，目标模块字节按摘要验证，提交仍核对当前选择；忽略的模块不执行。该局部实例适用于安装 CLI 等只需要少量本机服务的宿主，不替代完整 Native Host 的激活与就绪回执。省略 `hooks` 时保持完整加载。

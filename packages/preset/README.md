@@ -2,17 +2,13 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-用 Preset 将一组配置好的 Mearl 能力、Skills 和 Providers 一起分发。本包负责解析清单，并为浏览器与 Node 宿主准备资源。
+用 Preset 将一组配置好的 Mearl 能力、Skills 和 Providers 一起分发。本包负责解析清单，并为浏览器与 Node 宿主准备资源：
 
-3.x 的声明、配置、能力目录及对象存储设计见 [能力包模型](../../docs/capability-model.md)。包支持的位置从贡献推导，Preset 的可选 `targets` 仅选择启用子集；操作和登录定义归包，配置覆盖归 Preset 与用户。
+- **主入口 (`@mearl/preset`)**：在浏览器和 Node 中共享清单校验与继承解析，无文件系统、网络、凭据或权限副作用（清单加载由调用方提供）。
+- **资源包与激活 (`@mearl/preset/bundles`)**：提供资源校验、受限下载、浏览器本地存储、整套原子激活与 App 实现映射（`preparePreset` 共享一次继承解析与下载，不执行代码或安装外部环境）。
+- **页面运行时 (`@mearl/preset/pageRuntime`)**：为独立页面注入脚本提供页面运行时宿主与注入源码生成函数。
 
-浏览器包的准备与本地存储见 [能力包](../../docs/browser-bundles.md)，整套原子激活与 App 实现映射见 [浏览器 Preset](../../docs/browser-presets.md)。这两类能力通过 `@mearl/preset/bundles` 导出。
-
-浏览器和 Node 共用一次继承解析及资源下载，见 [整套资源准备](../../docs/preset-preparation.md)。`preparePreset` 返回完整确切图与兼容的浏览器投影；Node 模块选择直接复用同批字节，准备过程不执行代码或安装外部环境。
-
-主入口在浏览器和 Node 中共享 preset 清单校验与继承解析，没有文件系统、网络、凭据或浏览器权限副作用；清单加载由调用方提供。可选子入口 `@mearl/preset/bundles` 提供资源校验、受限下载和显式调用的浏览器本地存储，见 [能力包说明](../../docs/browser-bundles.md)。
-
-`@mearl/preset/pageRuntime` 为独立的页面注入脚本提供页面运行时宿主及注入源码生成函数。
+相关设计文档：[能力包模型](../../docs/capability-model.md) · [浏览器能力包](../../docs/browser-bundles.md) · [浏览器 Preset](../../docs/browser-presets.md) · [整套资源准备](../../docs/preset-preparation.md) · [Node 能力包](../../docs/node-capabilities.md)。
 
 ```ts
 import { resolvePreset, mergePresetDefaults } from '@mearl/preset';
@@ -30,8 +26,6 @@ const effectiveSettings = mergePresetDefaults(preset.defaults, userSettings);
 ```
 
 加载器负责检查来源、响应大小、重定向、认证和取消请求；上例仅演示合同。浏览器加载器应根据产品来源策略限制 URL，解析器不会把 HTTP(S)/file 形式的 URL 自动视为可信。
-
-Node 模块快照与宿主加载合同见 [Node 能力包](../../docs/node-capabilities.md)。
 
 ## 清单
 
