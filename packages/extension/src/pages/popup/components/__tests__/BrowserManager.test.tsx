@@ -12,8 +12,10 @@ const managerMocks = vi.hoisted(() => ({
 
 const accountMocks = vi.hoisted(() => ({
   accounts: [] as Array<Record<string, any>>,
+  initialized: true,
   loading: false,
   error: '',
+  useAccounts: vi.fn(),
   requestAccounts: vi.fn(async () => {}),
   retryAccounts: vi.fn(async () => {}),
   call: vi.fn(),
@@ -38,13 +40,17 @@ vi.mock('../../../panel/utils/toast', () => ({
 }));
 
 vi.mock('../../../panel/hooks/useAccounts', () => ({
-  useAccounts: () => ({
-    accounts: accountMocks.accounts,
-    loading: accountMocks.loading,
-    error: accountMocks.error,
-    requestAccounts: accountMocks.requestAccounts,
-    retryAccounts: accountMocks.retryAccounts,
-  }),
+  useAccounts: (readCachedAccounts?: boolean) => {
+    accountMocks.useAccounts(readCachedAccounts);
+    return {
+      accounts: accountMocks.accounts,
+      initialized: accountMocks.initialized,
+      loading: accountMocks.loading,
+      error: accountMocks.error,
+      requestAccounts: accountMocks.requestAccounts,
+      retryAccounts: accountMocks.retryAccounts,
+    };
+  },
 }));
 
 vi.mock('../../../panel/utils/accounts', () => ({
@@ -371,6 +377,7 @@ describe('BrowserManager', () => {
     vi.clearAllMocks();
     managerMocks.locale = 'en-US';
     accountMocks.accounts = [];
+    accountMocks.initialized = true;
     accountMocks.loading = false;
     accountMocks.error = '';
     accountMocks.call.mockResolvedValue({ success: true });
@@ -2025,4 +2032,169 @@ describe('BrowserManager', () => {
       );
     },
   );
+
+  it('restores cached providers synchronously on reopen and refreshes them in the background', async () => {
+    const cloudProvider = {
+      provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
+      browserType: {
+        name: 'Cloud Browser',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    };
+    const updatedProvider = {
+      provider: { id: 'example-mobile', name: 'Example Mobile', builtin: false },
+      browserType: {
+        name: 'Mobile Device',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    };
+    let resolveSecondProviders!: (value: { providers: unknown[] }) => void;
+    let providersCall = 0;
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return { count: 0, connectedCount: 0, defaultBrowserId: null, browsers: [] };
+      }
+      if (operation === 'providers') {
+        providersCall += 1;
+        if (providersCall === 1) return { providers: [localProvider, cloudProvider] };
+        return new Promise(resolve => {
+          resolveSecondProviders = resolve;
+        });
+      }
+      return {};
+    });
+
+    const first = render(<BrowserManager accountsEnabled />);
+    await screen.findByText('browserManagerEmpty');
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
+    await screen.findByRole('button', { name: 'Cloud Browser' });
+    first.unmount();
+
+    render(<BrowserManager accountsEnabled />);
+    await screen.findByText('browserManagerEmpty');
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
+    // Cached providers and local cookie-sync/account sections appear immediately before refresh resolves.
+    expect(screen.getByRole('button', { name: 'Cloud Browser' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'browserManagerSyncLogin' })).toBeInTheDocument();
+
+    await act(async () => {
+      resolveSecondProviders({ providers: [localProvider, updatedProvider] });
+    });
+    expect(await screen.findByRole('button', { name: 'Mobile Device' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cloud Browser' })).not.toBeInTheDocument();
+  });
+
+  it('prefetches providers on hover and deduplicates the in-flight request with click', async () => {
+    let resolveProviders!: (value: { providers: unknown[] }) => void;
+    let providersCalls = 0;
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return { count: 0, connectedCount: 0, defaultBrowserId: null, browsers: [] };
+      }
+      if (operation === 'providers') {
+        providersCalls += 1;
+        return new Promise(resolve => {
+          resolveProviders = resolve;
+        });
+      }
+      return {};
+    });
+
+    render(<BrowserManager />);
+    await screen.findByText('browserManagerEmpty');
+    const newButton = screen.getByRole('button', { name: 'browserManagerNew' });
+    fireEvent.pointerEnter(newButton);
+    fireEvent.focus(newButton);
+    fireEvent.click(newButton);
+    expect(providersCalls).toBe(1);
+
+    await act(async () => {
+      resolveProviders({ providers: [localProvider] });
+    });
+    expect(
+      await screen.findByRole('switch', { name: 'browserManagerSyncLogin' }),
+    ).toBeInTheDocument();
+  });
+
+  it('hydrates cached accounts before opening the modal and hides empty text until initialized', async () => {
+    accountMocks.initialized = false;
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return { count: 0, connectedCount: 0, defaultBrowserId: null, browsers: [] };
+      }
+      if (operation === 'providers') return { providers: [localProvider] };
+      return {};
+    });
+
+    render(<BrowserManager accountsEnabled />);
+    await screen.findByText('browserManagerEmpty');
+    expect(accountMocks.useAccounts).toHaveBeenCalledWith(true);
+    expect(accountMocks.requestAccounts).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
+    await screen.findByRole('radiogroup', { name: 'browserManagerAccount' });
+    expect(screen.queryByText('requestCasesNoData')).not.toBeInTheDocument();
+  });
+
+  it('falls back to local mode when a selected cached external provider disappears on refresh', async () => {
+    const cloudProvider = {
+      provider: { id: 'example-cloud', name: 'Example Cloud', builtin: false },
+      browserType: {
+        name: 'Cloud Browser',
+        inputSchema: { type: 'object', properties: {} },
+      },
+    };
+    window.localStorage.setItem(
+      'mearl.popup.browserManager.providers',
+      JSON.stringify([localProvider, cloudProvider]),
+    );
+    let resolveProviders!: (value: { providers: unknown[] }) => void;
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return { count: 0, connectedCount: 0, defaultBrowserId: null, browsers: [] };
+      }
+      if (operation === 'providers') {
+        return new Promise(resolve => {
+          resolveProviders = resolve;
+        });
+      }
+      return {};
+    });
+
+    render(<BrowserManager accountsEnabled />);
+    await screen.findByText('browserManagerEmpty');
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cloud Browser' }));
+    expect(screen.queryByRole('switch', { name: 'browserManagerHeadless' })).toBeNull();
+
+    await act(async () => {
+      resolveProviders({ providers: [localProvider] });
+    });
+
+    expect(screen.queryByRole('button', { name: 'Cloud Browser' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'browserManagerLocal' })).toHaveClass(
+      'bg-bg-primary',
+    );
+    expect(screen.getByRole('switch', { name: 'browserManagerHeadless' })).toBeInTheDocument();
+  });
+
+  it('refreshes accounts silently when reopening the launch modal in the same session', async () => {
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return { count: 0, connectedCount: 0, defaultBrowserId: null, browsers: [] };
+      }
+      if (operation === 'providers') return { providers: [localProvider] };
+      return {};
+    });
+
+    render(<BrowserManager accountsEnabled />);
+    await screen.findByText('browserManagerEmpty');
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
+    expect(accountMocks.requestAccounts).toHaveBeenCalled();
+    expect(accountMocks.retryAccounts).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerCancel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'browserManagerNew' }));
+    expect(accountMocks.retryAccounts).toHaveBeenCalledOnce();
+  });
 });

@@ -66,9 +66,50 @@ type LaunchMode = 'local' | `provider:${string}`;
 type BrowserRowAction = 'start' | 'close' | 'cleanup' | 'detach' | 'sync' | 'access';
 
 const PAIRING_REFRESH_INTERVAL_MS = 2_000;
+const BROWSER_MANAGER_PROVIDERS_CACHE_KEY = 'mearl.popup.browserManager.providers';
 const LOCAL_INSTANCE_NAME_MAX_LENGTH = 64;
 const LOCAL_INSTANCE_NAME_SUFFIX_LENGTH = 6;
 const LOCAL_INSTANCE_NAME_CHARACTERS = 'abcdefghijklmnopqrstuvwxyz0123456789';
+
+function isCachedProviderSummary(value: unknown): value is BrowserProviderSummary {
+  if (!value || typeof value !== 'object') return false;
+  const candidate = value as Record<string, unknown>;
+  const provider = candidate.provider as Record<string, unknown> | undefined;
+  const browserType = candidate.browserType as Record<string, unknown> | undefined;
+  const inputSchema = browserType?.inputSchema as Record<string, unknown> | undefined;
+  return Boolean(
+    provider &&
+    typeof provider.id === 'string' &&
+    typeof provider.name === 'string' &&
+    typeof provider.builtin === 'boolean' &&
+    browserType &&
+    typeof browserType.name === 'string' &&
+    inputSchema &&
+    inputSchema.type === 'object' &&
+    inputSchema.properties &&
+    typeof inputSchema.properties === 'object',
+  );
+}
+
+// 同步恢复上次拉取的 Provider 定义，避免打开弹窗时因异步补齐标签页与字段导致明显跳动。
+function readCachedProviders(): BrowserProviderSummary[] {
+  try {
+    const parsed: unknown = JSON.parse(
+      window.localStorage.getItem(BROWSER_MANAGER_PROVIDERS_CACHE_KEY) || '[]',
+    );
+    return Array.isArray(parsed) ? parsed.filter(isCachedProviderSummary) : [];
+  } catch {
+    return [];
+  }
+}
+
+function cacheProviders(providers: BrowserProviderSummary[]): void {
+  try {
+    window.localStorage.setItem(BROWSER_MANAGER_PROVIDERS_CACHE_KEY, JSON.stringify(providers));
+  } catch {
+    // 存储不可用时仅在当前会话内保留 Provider 列表。
+  }
+}
 
 function randomLocalInstanceName(account?: BrowserAccountItem): string {
   const suffix = Array.from(
@@ -593,6 +634,12 @@ function BrowserRow({
 interface LaunchFormProps {
   busy: boolean;
   accountsEnabled: boolean;
+  accounts: BrowserAccountItem[];
+  accountsInitialized: boolean;
+  accountsLoading: boolean;
+  accountsError: string;
+  requestAccounts: () => Promise<void>;
+  retryAccounts: (options?: { requestPermission?: boolean }) => Promise<void>;
   providers: BrowserProviderSummary[];
   onCancel: () => void;
   onLaunch: (
@@ -1065,6 +1112,7 @@ function selectedCookieSyncSelections(
 
 interface AccountPickerProps {
   accounts: BrowserAccountItem[];
+  initialized?: boolean;
   loading: boolean;
   error: string;
   value: string;
@@ -1072,7 +1120,15 @@ interface AccountPickerProps {
   onRetry: () => Promise<void>;
 }
 
-function AccountPicker({ accounts, loading, error, value, onChange, onRetry }: AccountPickerProps) {
+function AccountPicker({
+  accounts,
+  initialized = true,
+  loading,
+  error,
+  value,
+  onChange,
+  onRetry,
+}: AccountPickerProps) {
   const availableAccounts = accounts.filter(account => account.site);
   const optionClass = (selected: boolean) =>
     clsx(
@@ -1138,7 +1194,7 @@ function AccountPicker({ accounts, loading, error, value, onChange, onRetry }: A
           {t('requestCasesLoading')}
         </div>
       )}
-      {!loading && !error && availableAccounts.length === 0 && (
+      {initialized && !loading && !error && availableAccounts.length === 0 && (
         <div className="mt-1.5 text-3xs text-text-secondary">{t('requestCasesNoData')}</div>
       )}
       {error && (
@@ -1161,6 +1217,12 @@ function AccountPicker({ accounts, loading, error, value, onChange, onRetry }: A
 function LaunchForm({
   busy,
   accountsEnabled,
+  accounts,
+  accountsInitialized,
+  accountsLoading,
+  accountsError,
+  requestAccounts,
+  retryAccounts,
   providers,
   onCancel,
   onLaunch,
@@ -1168,6 +1230,7 @@ function LaunchForm({
 }: LaunchFormProps) {
   const [mode, setMode] = useState<LaunchMode>('local');
   const externalProviders = providers.filter(provider => !provider.provider.builtin);
+  const localProvider = providers.find(provider => provider.provider.id === 'local');
   const [name, setName] = useState('');
   const [persistent, setPersistent] = useState(false);
   const [headless, setHeadless] = useState(false);
@@ -1176,7 +1239,9 @@ function LaunchForm({
   const [configurationRequired, setConfigurationRequired] = useState(false);
   const [cookiePermissionError, setCookiePermissionError] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
-  const [providerOptions, setProviderOptions] = useState<Record<string, string | undefined>>({});
+  const [providerOptions, setProviderOptions] = useState<Record<string, string | undefined>>(() =>
+    initialProviderOptions(localProvider?.browserType.inputSchema),
+  );
   const [dynamicForm, setDynamicForm] = useState<BrowserProviderLaunchForm | null>(null);
   const [formReady, setFormReady] = useState(false);
   const [formProviderId, setFormProviderId] = useState<string | undefined>();
@@ -1186,15 +1251,8 @@ function LaunchForm({
   const [configurationOptions, setConfigurationOptions] = useState<
     Record<string, string | undefined>
   >({});
-  const {
-    accounts: accounts,
-    loading: accountsLoading,
-    error: accountsError,
-    requestAccounts: requestAccounts,
-    retryAccounts: retryAccounts,
-  } = useAccounts();
-  const localProvider = providers.find(provider => provider.provider.id === 'local');
   const externalProvider = providers.find(provider => mode === `provider:${provider.provider.id}`);
+  const effectiveMode: LaunchMode = externalProvider ? mode : 'local';
   const selectedProvider = externalProvider ?? localProvider;
   const launchForm =
     formProviderId === externalProvider?.provider.id
@@ -1328,8 +1386,8 @@ function LaunchForm({
   }, [selectedProvider?.provider.id]);
 
   useEffect(() => {
-    if (accountsEnabled && mode === 'local') void requestAccounts();
-  }, [mode, requestAccounts, accountsEnabled]);
+    if (accountsEnabled && effectiveMode === 'local') void requestAccounts();
+  }, [effectiveMode, requestAccounts, accountsEnabled]);
 
   useEffect(() => {
     if (!accountsEnabled) setAccountId('');
@@ -1459,7 +1517,7 @@ function LaunchForm({
       onToggle: () => setPersistent(value => !value),
     });
   }
-  if (mode === 'local') {
+  if (effectiveMode === 'local') {
     launchOptions.push({
       id: 'headless',
       enabled: headless,
@@ -1514,7 +1572,7 @@ function LaunchForm({
               onClick={() => setMode(item.id)}
               className={clsx(
                 'cursor-pointer rounded-md px-2 py-1 text-2xs transition-colors',
-                mode === item.id
+                effectiveMode === item.id
                   ? 'bg-bg-primary font-medium text-text-primary'
                   : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary',
               )}
@@ -1665,6 +1723,7 @@ function LaunchForm({
                 accountsEnabled ? (
                   <AccountPicker
                     accounts={accounts}
+                    initialized={accountsInitialized}
                     loading={accountsLoading}
                     error={accountsError}
                     value={accountId}
@@ -1794,7 +1853,11 @@ export function BrowserManager({
   const controlSessions = useControlSessions();
   const [browsers, setBrowsers] = useState<BrowserInfo[]>([]);
   const [currentBrowserId, setCurrentBrowserId] = useState<string>();
-  const [providers, setProviders] = useState<BrowserProviderSummary[]>([]);
+  const [providers, setProviders] = useState<BrowserProviderSummary[]>(() => readCachedProviders());
+  const providersRequest = useRef<Promise<BrowserProviderSummary[]> | null>(null);
+  const providersPrefetched = useRef(false);
+  const accountsRequested = useRef(false);
+  const accountsState = useAccounts(accountsEnabled);
   const [loading, setLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(false);
   useEffect(() => {
@@ -1905,15 +1968,51 @@ export function BrowserManager({
     await requestBrowserManager('configure', { provider, options });
   };
 
+  const loadProviders = useCallback(
+    async ({ reportError = false }: { reportError?: boolean } = {}) => {
+      if (!providersRequest.current) {
+        const request = requestBrowserManager('providers', {})
+          .then(result => {
+            const next = result.providers;
+            cacheProviders(next);
+            setProviders(current =>
+              JSON.stringify(current) === JSON.stringify(next) ? current : next,
+            );
+            return next;
+          })
+          .finally(() => {
+            if (providersRequest.current === request) providersRequest.current = null;
+          });
+        providersRequest.current = request;
+      }
+      try {
+        await providersRequest.current;
+      } catch (cause) {
+        if (reportError) {
+          setError(cause instanceof Error ? cause.message : String(cause));
+        }
+      }
+    },
+    [],
+  );
+
+  const prefetchProviders = useCallback(() => {
+    if (nativeHostUpdate || providersPrefetched.current) return;
+    providersPrefetched.current = true;
+    void loadProviders();
+  }, [loadProviders, nativeHostUpdate]);
+
   const openLaunchForm = async () => {
+    providersPrefetched.current = true;
     setShowLaunchForm(true);
     setError(null);
-    try {
-      const result = await requestBrowserManager('providers', {});
-      setProviders(result.providers);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+    if (accountsEnabled) {
+      void (accountsRequested.current
+        ? accountsState.retryAccounts()
+        : accountsState.requestAccounts());
+      accountsRequested.current = true;
     }
+    await loadProviders({ reportError: true });
   };
 
   const handleAction = async (action: BrowserRowAction, browser: BrowserInfo) => {
@@ -2019,6 +2118,8 @@ export function BrowserManager({
           <button
             type="button"
             disabled={Boolean(nativeHostUpdate)}
+            onPointerEnter={prefetchProviders}
+            onFocus={prefetchProviders}
             onClick={() => void openLaunchForm()}
             className="flex cursor-pointer items-center gap-1 rounded bg-blue-600 px-1.5 py-0.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
@@ -2102,6 +2203,12 @@ export function BrowserManager({
         <LaunchForm
           busy={busyAction?.browserId === 'launch'}
           accountsEnabled={accountsEnabled}
+          accounts={accountsState.accounts}
+          accountsInitialized={accountsState.initialized}
+          accountsLoading={accountsState.loading}
+          accountsError={accountsState.error}
+          requestAccounts={accountsState.requestAccounts}
+          retryAccounts={accountsState.retryAccounts}
           providers={providers}
           onCancel={() => setShowLaunchForm(false)}
           onLaunch={launch}

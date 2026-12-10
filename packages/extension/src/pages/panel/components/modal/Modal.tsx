@@ -26,7 +26,7 @@ export const Modal: FC<ModalProps> = ({
   topLayer = false,
 }) => {
   const [isVisible, setIsVisible] = useState(false);
-  const [shouldRender, setShouldRender] = useState(false);
+  const [shouldRender, setShouldRender] = useState(isOpen);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const exitCallback = useRef(onExited);
   exitCallback.current = onExited;
@@ -40,11 +40,8 @@ export const Modal: FC<ModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      // 先设置 shouldRender，让 DOM 渲染
       setShouldRender(true);
-      // 强制初始状态为不可见
-      setIsVisible(false);
-      // 使用 requestAnimationFrame 确保 DOM 已经渲染到页面上
+      // 等待 DOM 绘制初始不可见态后再切到可见态，避免进入过渡被跳帧。
       let enterFrame: number | undefined;
       const renderFrame = requestAnimationFrame(() => {
         enterFrame = requestAnimationFrame(() => setIsVisible(true));
@@ -53,16 +50,17 @@ export const Modal: FC<ModalProps> = ({
         cancelAnimationFrame(renderFrame);
         if (enterFrame !== undefined) cancelAnimationFrame(enterFrame);
       };
-    } else if (shouldRender) {
-      // 先关闭动画
-      setIsVisible(false);
-      // 等待动画结束后再卸载
-      const timer = setTimeout(() => {
-        setShouldRender(false);
-        exitCallback.current?.();
-      }, 200); // 与 CSS 过渡时间匹配
-      return () => clearTimeout(timer);
     }
+    setIsVisible(false);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (isOpen || !shouldRender) return;
+    const timer = setTimeout(() => {
+      setShouldRender(false);
+      exitCallback.current?.();
+    }, 200);
+    return () => clearTimeout(timer);
   }, [isOpen, shouldRender]);
 
   useEffect(() => {
