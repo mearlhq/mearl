@@ -1,6 +1,6 @@
 {
   "name": "@mearl/cloud-types",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "description": "Shared types for Mearl cloud communication packages",
   "type": "module",
   "main": "dist/index.js",

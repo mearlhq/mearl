@@ -1,6 +1,6 @@
 {
   "name": "@mearl/app-profiles",
-  "version": "3.5.0",
+  "version": "3.6.0",
   "description": "Declarative App profile compilation for installed capabilities",
   "type": "module",
   "main": "dist/index.js",
