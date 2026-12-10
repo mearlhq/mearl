@@ -44,6 +44,11 @@ export interface BrowserAccountItem {
   ownerName?: string;
   site?: string;
   status?: string;
+  reborrowSelector?: string;
+}
+
+export interface AccountListItem extends BrowserAccountItem {
+  expired?: boolean;
 }
 
 export interface BrowserAccountsData {

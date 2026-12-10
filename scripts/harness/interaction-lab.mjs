@@ -1,6 +1,118 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { createHash } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+
+export function createAccountMenuFixture(origin) {
+  const packageId = 'smoke-accounts';
+  const prefix = '/mearl-smoke-accounts/';
+  const records = ['west', 'east'].map((site, index) => ({
+    id: index + 1,
+    principalId: 10001 + index,
+    loginId: 'qa-account',
+    site,
+    reborrowSelector: `qa/${site}/${index + 1}`,
+  }));
+  const [west, east] = records;
+  let active = [...records];
+  let reborrowGate;
+  const calls = [];
+  const resources = {
+    'extension.json': JSON.stringify({
+      schemaVersion: 1,
+      operations: {
+        accounts: { hook: 'accounts.fixture', setting: 'accountsEnabled' },
+        accountIdentity: { hook: 'accounts.identity' },
+      },
+      logins: { accounts: { url: origin + prefix + 'login', title: { en: 'Accounts' } } },
+    }),
+    'runtime.cjs': `module.exports = host => ({
+      identity: () => ({ success: true, data: { value: '', watch: [] } }),
+      accounts: async input => {
+        if (input.command === 'normalize') return { success: true, data: input.accounts };
+        const url = new URL(${JSON.stringify(origin + prefix + 'operation')});
+        for (const [key, value] of Object.entries(input)) url.searchParams.set(key, String(value));
+        const response = await host.request({ url: url.href });
+        return JSON.parse(response.body);
+      }
+    });`,
+  };
+  const manifest = {
+    schemaVersion: 1,
+    id: packageId,
+    version: '1.0.0',
+    resources: Object.fromEntries(Object.entries(resources).map(([name, bytes]) => [
+      name, { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: Buffer.byteLength(bytes) },
+    ])),
+    contributions: {
+      extension: 'extension.json',
+      browserRuntimes: {
+        extension: { entry: 'runtime.cjs', bindings: { 'accounts.fixture': 'accounts', 'accounts.identity': 'identity' } },
+      },
+    },
+  };
+  return {
+    packages: { [packageId]: { source: origin + prefix + 'bundle.json', targets: ['browser'] } },
+    calls,
+    expireEast() { active = [west]; },
+    holdNextReborrow() {
+      const { promise, resolve } = Promise.withResolvers();
+      reborrowGate = promise;
+      return resolve;
+    },
+    respond(url, response) {
+      if (url.origin !== origin || !url.pathname.startsWith(prefix)) return false;
+      const name = url.pathname.slice(prefix.length);
+      response.setHeader('content-type', 'application/json');
+      if (name === 'bundle.json') response.end(JSON.stringify(manifest));
+      else if (Object.hasOwn(resources, name)) response.end(resources[name]);
+      else if (name === 'login' || name === 'ticket') {
+        response.setHeader('content-type', 'text/html');
+        response.end('<!doctype html><title>Account login fixture</title>');
+      } else if (name === 'operation') {
+        const input = Object.fromEntries(url.searchParams);
+        calls.push(input);
+        let data;
+        switch (input.command) {
+          case 'list':
+            data = { accountList: active, totalNum: active.length, pagedNum: 10 };
+            break;
+          case 'borrow':
+            if (input.input === 'east-test-account') data = east;
+            break;
+          case 'reborrow':
+            data = records.find(account => account.reborrowSelector === input.selector);
+            if (data && reborrowGate) {
+              const pending = reborrowGate;
+              reborrowGate = undefined;
+              void pending.then(() => {
+                active = records.filter(account => account === west || account === data);
+                response.end(JSON.stringify({ success: true, data }));
+              });
+              return true;
+            }
+            if (data) active = records.filter(account => account === west || account === data);
+            break;
+          case 'sso':
+            data = origin + prefix + 'ticket';
+            break;
+          case 'qr':
+            data = { url: origin + prefix + 'ticket' };
+            break;
+          case 'loginContext':
+            data = { supported: false };
+            break;
+        }
+        response.end(JSON.stringify(data === undefined
+          ? { success: false, error: 'Unexpected fixture account operation' }
+          : { success: true, data }));
+      } else {
+        response.writeHead(404).end();
+      }
+      return true;
+    },
+  };
+}
 
 const FRAME_HTML = `<!doctype html>
 <html lang="en">

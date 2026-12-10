@@ -164,6 +164,35 @@ it('rejects missing, inherited and disabled operations without executing any cod
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
+
+it('rejects reborrow from a stale selection or provider revision before invoking a handler', async () => {
+  const provider = { bundleId: 'fixture', revision: 'previous' };
+  const input = {
+    operation: 'accountBorrow',
+    account: { id: 1, loginId: 'test', reborrowSelector: 'test/1', provider },
+  };
+  mocks.settings.mockResolvedValue({
+    cacheScope: 'current',
+    extension: { operations: { accounts: { hook: 'accounts.fixture' } } },
+  });
+  expect(await handleBrowserUiService({ ...input, cacheScope: 'stale' }, sender)).toEqual({
+    success: false,
+    error: 'Account service changed',
+  });
+  expect(mocks.prepare).not.toHaveBeenCalled();
+
+  mocks.prepare.mockRejectedValueOnce(new Error('The selected browser handler changed'));
+  expect(await handleBrowserUiService({ ...input, cacheScope: 'current' }, sender)).toEqual({
+    success: false,
+    error: 'The selected browser handler changed',
+  });
+  expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith(
+    'accounts.fixture',
+    provider,
+    await mocks.capture.mock.results[0].value,
+  );
+  expect(mocks.invoke).not.toHaveBeenCalled();
+});
 it('accepts only a configured login URL and can release after uninstall or graph damage', async () => {
   mocks.open.mockResolvedValue('lease');
   expect(

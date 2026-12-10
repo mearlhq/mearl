@@ -15,6 +15,8 @@ const accountMocks = vi.hoisted(() => ({
   requestAccounts: vi.fn(),
   retryAccounts: vi.fn(),
   accountsError: '',
+  expiredAccount: false,
+  exactReborrow: true,
   retainAccounts: false,
   labelCache: new Map<string, string>(),
   settings: { logins: { accounts: { url: 'https://accounts.example.test/' } } },
@@ -32,6 +34,9 @@ vi.mock('../../../hooks/useAccounts', () => ({
               loginId: 'test-account',
               principalId: 10001,
               site: 'CN',
+              provider: { bundleId: 'accounts', revision: 'one' },
+              ...(accountMocks.exactReborrow ? { reborrowSelector: 'cn/account/1' } : {}),
+              ...(accountMocks.expiredAccount ? { expired: true } : {}),
             },
           ],
     initialized: true,
@@ -89,32 +94,30 @@ describe('AccountBadge', () => {
     accountMocks.setLoginOpen.mockClear();
     accountMocks.retryAccounts.mockClear();
     accountMocks.requestAccounts.mockClear();
-    accountMocks.borrow
-      .mockReset()
-      .mockResolvedValue({
-        success: true,
-        data: {
-          id: 2,
-          principalId: 123,
-          site: 'test',
-          loginId: 'borrowed',
-          provider: { bundleId: 'accounts', revision: 'one' },
-        },
-      });
+    accountMocks.borrow.mockReset().mockResolvedValue({
+      success: true,
+      data: {
+        id: 2,
+        principalId: 123,
+        site: 'test',
+        loginId: 'borrowed',
+        provider: { bundleId: 'accounts', revision: 'one' },
+      },
+    });
     accountMocks.ticket
       .mockReset()
       .mockResolvedValue({ success: true, data: 'https://accounts.example.test/ticket' });
     accountMocks.loginSnapshot = { open: false, definition: undefined };
     accountMocks.accountsError = '';
+    accountMocks.expiredAccount = false;
+    accountMocks.exactReborrow = true;
     accountMocks.retainAccounts = false;
     vi.spyOn(window, 'open').mockImplementation(accountMocks.openWindow);
     accountMocks.openWindow.mockReset();
-    accountMocks.fetchAccountIdentity
-      .mockReset()
-      .mockResolvedValue({
-        value: '10001',
-        watch: [{ name: 'session-id', domain: 'example.test' }],
-      });
+    accountMocks.fetchAccountIdentity.mockReset().mockResolvedValue({
+      value: '10001',
+      watch: [{ name: 'session-id', domain: 'example.test' }],
+    });
     accountMocks.fetchAccountQr.mockReset().mockResolvedValue({
       success: true,
       data: {
@@ -150,7 +153,12 @@ describe('AccountBadge', () => {
       const input = screen.getByPlaceholderText('accountSearchPlaceholder');
       fireEvent.change(input, { target: { value: 'borrowed' } });
       fireEvent.keyDown(input, { key: 'Enter' });
-      await waitFor(() => expect(accountMocks.borrow).toHaveBeenCalledWith('borrowed'));
+      await waitFor(() =>
+        expect(accountMocks.borrow).toHaveBeenCalledWith(
+          'borrowed',
+          JSON.stringify(accountMocks.settings),
+        ),
+      );
       await waitFor(() =>
         expect(accountMocks.ticket).toHaveBeenCalledWith(123, 'test', {
           bundleId: 'accounts',
@@ -164,6 +172,36 @@ describe('AccountBadge', () => {
       append.mockRestore();
     }
   });
+  it('offers repeat borrowing for an expired record without issuing an expired SSO ticket', async () => {
+    accountMocks.expiredAccount = true;
+    accountMocks.ticket.mockResolvedValue({ success: false, error: 'ticket unavailable' });
+    render(<AccountBadge />);
+    expect(screen.getByText('accountBorrowExpired')).toBeInTheDocument();
+    fireEvent.click(screen.getByText('test-account'));
+    expect(accountMocks.ticket).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('accountBorrowAgain'));
+    await waitFor(() =>
+      expect(accountMocks.borrow).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 1,
+          site: 'CN',
+          reborrowSelector: 'cn/account/1',
+          provider: { bundleId: 'accounts', revision: 'one' },
+        }),
+        JSON.stringify(accountMocks.settings),
+      ),
+    );
+    await waitFor(() => expect(accountMocks.retryAccounts).toHaveBeenCalled());
+  });
+  it('shows expiry without offering a text search for a record that has no exact selector', () => {
+    accountMocks.expiredAccount = true;
+    accountMocks.exactReborrow = false;
+    render(<AccountBadge />);
+    expect(screen.getByText('accountBorrowExpired')).toBeInTheDocument();
+    expect(screen.queryByText('accountBorrowAgain')).toBeNull();
+    expect(screen.queryByTitle('accountMobileSsoQr')).toBeNull();
+  });
+
   it('shows a freshly verified cached label while list normalization is still unavailable', async () => {
     accountMocks.accountsError = 'pending';
     accountMocks.fetchAccountIdentity.mockResolvedValue({

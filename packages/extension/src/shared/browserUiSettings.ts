@@ -26,6 +26,7 @@ const DEFAULT_ACCOUNT_STATE: AccountStateStorage = {
 };
 export const accountStateStorageKeys = (settings?: BrowserUiSettings): AccountStateStorage =>
   settings?.accountState ?? DEFAULT_ACCOUNT_STATE;
+export const accountHistoryKey = (cacheKey: string) => `${cacheKey}:borrow-history`;
 export interface BrowserUiSettings extends Omit<ExtensionContributions, 'schemaVersion'> {
   toolCatalogs?: ToolboxCatalogConfigs;
   messages?: Record<string, BrowserUiText>;

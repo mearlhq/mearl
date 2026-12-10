@@ -16,6 +16,7 @@ import {
   resolveChromePath,
   until,
 } from './harness/index.mjs';
+import { createAccountMenuFixture } from './harness/interaction-lab.mjs';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -42,6 +43,7 @@ const presetUrl = 'https://api.github.com/mearl-smoke-preset.json';
 const editedUrl = 'https://api.github.com/mearl-smoke-preset-updated.json';
 const presetId = 'browser-smoke';
 const presetRequests = [];
+const accountFixture = createAccountMenuFixture(new URL(presetUrl).origin);
 let server;
 let chrome;
 
@@ -99,8 +101,13 @@ try {
             schemaVersion: 1,
             id: presetId,
             version: url.href === editedUrl ? '1.1.0' : '1.0.0',
+            ...(url.href === editedUrl ? {
+              packages: accountFixture.packages,
+              permissions: { origins: ['https://api.github.com/*'] },
+            } : {}),
             defaults: {
               extension: { messages: { presetInstallPurpose: { en: 'Chrome UI verification' } } },
+              ...(url.href === editedUrl ? { services: { accountsEnabled: true } } : {}),
               skillCatalogSource: 'example/skills',
               skillCatalog: { helper: { description: 'Local helper' } },
             },
@@ -117,7 +124,7 @@ try {
         );
       } else if (url.href === guideUrl.href) {
         response.end('Installation guide');
-      } else {
+      } else if (!accountFixture.respond(url, response)) {
         response.destroy();
       }
     },
@@ -356,6 +363,121 @@ try {
       }
     }
     return { count: matrix.length, matrix };
+  });
+
+  await report.step('account-menu-borrow-history', async () => {
+    const trigger = '[data-testid="account-menu-trigger"]';
+    const rows = `Array.from(document.querySelectorAll('[data-testid="account-menu-row"]'))
+      .filter(row => getComputedStyle(row).visibility === 'visible')`;
+    const readRows = `${rows}.map(row => ({
+      site: row.innerText.match(/east|west/)?.[0],
+      expired: /Expired|已到期/.test(row.innerText),
+      reborrow: Array.from(row.querySelectorAll('button')).some(button => /Borrow again|再次借用/.test(button.innerText)),
+      qr: Boolean(row.querySelector('.qr-code-button')),
+      inViewport: row.getBoundingClientRect().left >= 0 &&
+        row.getBoundingClientRect().right <= innerWidth &&
+        row.getBoundingClientRect().bottom <= innerHeight,
+    }))`;
+    const readRowHeights = `${rows}.map(row => row.getBoundingClientRect().height)`;
+    const hover = async () => {
+      const point = await wait(`(() => {
+        const box = document.querySelector(${JSON.stringify(trigger)})?.getBoundingClientRect();
+        return box?.width && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+      })()`, 'account menu trigger');
+      await chrome.cdp.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, sessionId);
+    };
+    const moveOut = () => chrome.cdp.call(
+      'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 500 }, sessionId,
+    );
+    const showAccounts = async siteOrder => {
+      await hover();
+      await wait(`${readRows}.map(row => row.site).join(',') === ${JSON.stringify(siteOrder)}`,
+        `account rows in ${siteOrder} order`);
+    };
+    const navigateSurface = async (url, width, height, theme) => {
+      await chrome.cdp.call('Emulation.setDeviceMetricsOverride', {
+        width, height, deviceScaleFactor: 1, mobile: false,
+      }, sessionId);
+      await chrome.cdp.call('Emulation.setEmulatedMedia', {
+        features: [{ name: 'prefers-color-scheme', value: theme }],
+      }, sessionId);
+      await moveOut();
+      await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
+      await navigateAndWait(chrome.cdp, sessionId, url);
+    };
+
+    await navigateSurface(popupUrl, 680, 560, 'light');
+    await showAccounts('west,east');
+    const [, activeEastHeight] = await evaluate(readRowHeights);
+    await evaluate(`(() => {
+      const input = document.querySelector('input[placeholder="Enter account name or account ID"], input[placeholder*="账号 ID"]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'east-test-account');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    })()`);
+    await click(/^(Quick borrow|Quick Borrow|快速借用)$/);
+    await wait(`${readRows}.map(row => row.site).join(',') === 'east,west'`, 'confirmed borrow first');
+
+    await moveOut();
+    await wait(`${rows}.length === 0`, 'account menu closed before expiry');
+    accountFixture.expireEast();
+    await showAccounts('east,west');
+    await wait(`${readRows}.some(row => row.site === 'east' && row.expired)`, 'expiry after menu reopen');
+    const [expiredEastHeight] = await evaluate(readRowHeights);
+    assert.equal(expiredEastHeight, activeEastHeight, 'Expiring the east account must preserve its row height');
+
+    const artifacts = [];
+    const rowHeights = [];
+    const standaloneUrl = new URL(popupUrl);
+    standaloneUrl.searchParams.set('standalone', '1');
+    for (const { surface, url, width, height } of [
+      { surface: 'popup', url: popupUrl, width: 680, height: 560 },
+      { surface: 'standalone', url: standaloneUrl.href, width: 1024, height: 768 },
+    ]) {
+      for (const theme of ['light', 'dark']) {
+        await navigateSurface(url, width, height, theme);
+        await showAccounts('east,west');
+        assert.deepEqual(await evaluate(readRows), [
+          { site: 'east', expired: true, reborrow: true, qr: false, inViewport: true },
+          { site: 'west', expired: false, reborrow: false, qr: true, inViewport: true },
+        ]);
+        const [expired, active] = await evaluate(readRowHeights);
+        assert.equal(expired, active, `${surface} (${theme}) account row heights`);
+        rowHeights.push({ surface, theme, expired, active });
+        const { data } = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+        const screenshot = Buffer.from(data, 'base64');
+        const artifact = `screenshots/accounts-${surface}-${theme}-${width}x${height}.png`;
+        assertValidPng(screenshot, artifact);
+        await report.saveArtifact(artifact, screenshot);
+        artifacts.push(artifact);
+      }
+    }
+    await click(/^(Borrow again|再次借用)$/);
+    await until(() => accountFixture.calls.filter(input =>
+      input.command === 'sso' && input.site === 'east' && input.principalId === '10002',
+    ).length === 2, 'quick borrow and repeat borrow issue a ticket for the east account', 15_000);
+    await wait(`${readRows}.some(row => row.site === 'east' && !row.expired && row.qr)`, 'reborrow restores active actions');
+    const reborrows = accountFixture.calls.filter(input => input.command === 'reborrow');
+    assert.deepEqual(reborrows, [{ command: 'reborrow', selector: 'qa/east/2' }]);
+
+    const lastBorrow = `chrome.storage.local.get('browser-accounts-cache:borrow-history').then(storage =>
+      storage['browser-accounts-cache:borrow-history'].find(entry => entry.account.site === 'east').borrowedAt)`;
+    const beforeClose = await evaluate(lastBorrow);
+    await navigateSurface(popupUrl, 680, 560, 'light');
+    accountFixture.expireEast();
+    await showAccounts('east,west');
+    await wait(`${readRows}.some(row => row.site === 'east' && row.reborrow)`, 'reborrow action after the second expiry');
+    const release = accountFixture.holdNextReborrow();
+    try {
+      await click(/^(Borrow again|再次借用)$/);
+      await until(() => accountFixture.calls.filter(input => input.command === 'reborrow').length === 2,
+        'worker accepted reborrow before the popup document closed', 15_000);
+      await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
+    } finally {
+      release();
+    }
+    await navigateAndWait(chrome.cdp, sessionId, optionsUrl);
+    await wait(`(${lastBorrow}).then(time => time > ${beforeClose})`, 'borrow history committed after popup document closed');
+    return { artifacts, rowHeights, reborrows, persistedAfterClose: true };
   });
 
   assert.equal(exceptions.length, 0, `Uncaught exceptions during UI verification: ${exceptions.join('; ')}`);

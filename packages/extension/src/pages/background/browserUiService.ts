@@ -6,7 +6,10 @@ import { isExtensionUiSender } from './extensionMessageTrust';
 import { isExternalServiceEnabled } from './externalServices';
 import { BROWSER_UI_OPERATION_PORT } from '../../shared/browserCapabilityMessages';
 import { parseAppProfileMenu } from '../../shared/appProfileMenu';
+import { accountStateStorageKeys } from '../../shared/browserUiSettings';
 import { matchesInstallationOrigin, validateInstallationOrigin } from '@mearl/preset/installation';
+import { borrowConfiguredAccount, readAccounts, refreshAccounts } from './accountOperations';
+import type { BrowserBundleSelection } from './browserCapabilityCatalog';
 
 export function initializeBrowserUiOperations() {
   chrome.runtime.onConnect.addListener(port => {
@@ -39,7 +42,7 @@ export async function handleBrowserUiService(
   input: unknown,
   sender: chrome.runtime.MessageSender,
   signal?: AbortSignal,
-) {
+): Promise<{ success: boolean; error?: string; [key: string]: unknown }> {
   if (!isExtensionUiSender(sender, chrome.runtime.id))
     return { success: false, error: 'Extension UI required' };
   try {
@@ -111,6 +114,34 @@ export async function handleBrowserUiService(
         },
       };
     }
+    if (
+      value.operation === 'accountRead' ||
+      value.operation === 'accountRefresh' ||
+      value.operation === 'accountBorrow'
+    ) {
+      const registry = browserCapabilityRegistry();
+      const selection = await registry.captureSelection();
+      const settings = await registry.settings(selection);
+      if (value.cacheScope !== undefined && value.cacheScope !== settings.cacheScope)
+        throw new Error('Account service changed');
+      const expected = (value.account as Record<string, unknown> | undefined)?.provider;
+      if (value.account !== undefined && !expected) throw new Error('Expected an account provider');
+      const { bundleId, revision, invoke } = await prepareConfiguredBrowserOperation(
+        'accounts',
+        expected,
+        selection,
+      );
+      const operation = {
+        provider: { bundleId, revision },
+        cacheKey: accountStateStorageKeys(settings.extension).cacheKey,
+        invoke,
+        isCurrent: async () => (await registry.settings()).cacheScope === settings.cacheScope,
+      };
+      if (value.operation === 'accountRead')
+        return { success: true, data: await readAccounts(operation, signal) };
+      if (value.operation === 'accountRefresh') return await refreshAccounts(operation, signal);
+      return await borrowConfiguredAccount(operation, value.input, value.account);
+    }
     if (value.operation === 'invoke' && typeof value.name === 'string')
       return {
         success: true,
@@ -156,10 +187,14 @@ export async function handleBrowserUiService(
 }
 
 /** Background controllers share the selected operation and permission checks with extension UI. */
-export async function prepareConfiguredBrowserOperation(name: string, provider?: unknown) {
+export async function prepareConfiguredBrowserOperation(
+  name: string,
+  provider?: unknown,
+  selection?: BrowserBundleSelection,
+) {
   const registry = browserCapabilityRegistry();
-  const selection = await registry.captureSelection();
-  const settings = await registry.settings(selection);
+  const current = selection ?? (await registry.captureSelection());
+  const settings = await registry.settings(current);
   const operations = settings.extension?.operations;
   const declaration = operations && Object.hasOwn(operations, name) ? operations[name] : undefined;
   if (!declaration) throw new Error('CAPABILITY_NOT_INSTALLED');
@@ -176,7 +211,7 @@ export async function prepareConfiguredBrowserOperation(name: string, provider?:
       throw new Error('Expected a browser UI provider');
     expected = { bundleId: candidate.bundleId as string, revision: candidate.revision as string };
   }
-  const accepted = await prepareBrowserCapability(declaration.hook, expected, selection);
+  const accepted = await prepareBrowserCapability(declaration.hook, expected, current);
   if (!accepted) throw new Error('CAPABILITY_UNAVAILABLE');
   return accepted;
 }

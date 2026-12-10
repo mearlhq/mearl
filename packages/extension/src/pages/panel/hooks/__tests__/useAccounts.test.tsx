@@ -1,29 +1,41 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { useAccounts } from '../useAccounts';
+import type { AccountListItem } from '../../../../shared/types';
 import {
   browserDomainPermissionError,
   browserHostPermissionError,
 } from '../../../../shared/browserCapabilityPermissions';
 const fixture = vi.hoisted(() => ({
-  cached: [] as Array<{ id: number; loginId: string }>,
+  cached: [] as AccountListItem[],
   settings: {},
   fetch: vi.fn(),
-  normalize: vi.fn(),
+  read: vi.fn(),
   permissions: vi.fn(),
 }));
 vi.mock('../../../../shared/presetPermissions', () => ({
   missingPresetPermissions: fixture.permissions,
 }));
-vi.mock('../../utils/browserUiSettings', () => ({ useBrowserUiSettings: () => fixture.settings }));
+vi.mock('../../utils/browserUiSettings', () => ({
+  useBrowserUiSettings: () => fixture.settings,
+  getBrowserUiSettingsCacheScope: () => undefined,
+}));
 vi.mock('../../utils/i18n', () => ({ t: (key: string) => key }));
-vi.mock('../useLocalStorage', async () => {
-  const { useState } = await import('react');
-  return { useLocalStorage: () => [...useState(fixture.cached), true] };
-});
+function notifyAccountsChanged() {
+  for (const [listener] of vi.mocked(chrome.storage.onChanged.addListener).mock.calls)
+    listener({ 'browser-accounts-cache': {} }, 'local');
+}
+
 vi.mock('../../utils/accounts', () => ({
-  fetchAccounts: fixture.fetch,
-  normalizeAccounts: fixture.normalize,
+  refreshAccountList: async () => {
+    const result = await fixture.fetch();
+    if (result.success && result.data?.accountList) {
+      fixture.cached = result.data.accountList;
+      notifyAccountsChanged();
+    }
+    return result;
+  },
+  readAccountList: fixture.read,
   withAccountAutoLogin: async (operation: () => unknown) => ({ result: await operation() }),
 }));
 beforeEach(() => {
@@ -36,9 +48,9 @@ beforeEach(() => {
   chrome.permissions = { onAdded: { addListener: vi.fn(), removeListener: vi.fn() } } as any;
   vi.mocked(chrome.storage.onChanged.addListener).mockClear();
   fixture.fetch.mockReset();
-  fixture.normalize
+  fixture.read
     .mockReset()
-    .mockImplementation(async (accounts: unknown[]) => ({ success: true, data: accounts }));
+    .mockImplementation(async () => ({ success: true, data: fixture.cached }));
   vi.mocked(chrome.runtime.sendMessage).mockReset();
 });
 
@@ -46,13 +58,13 @@ it('leaves the cached list untouched until accounts are requested', async () => 
   fixture.cached = [{ id: 1, loginId: 'cached' }];
   fixture.fetch.mockResolvedValue({ success: false, error: 'Network unavailable' });
   const { result } = renderHook(() => useAccounts());
-  expect(fixture.normalize).not.toHaveBeenCalled();
+  expect(fixture.read).not.toHaveBeenCalled();
   expect(fixture.fetch).not.toHaveBeenCalled();
 
   await act(async () => {
     await result.current.requestAccounts();
   });
-  expect(fixture.normalize).toHaveBeenCalledExactlyOnceWith(fixture.cached);
+  expect(fixture.read).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(result.current.accounts).toEqual(fixture.cached);
   expect(result.current.error).toBe('Network unavailable');
 });
@@ -62,10 +74,10 @@ it('reads cached accounts without a network request when a verified badge needs 
   const { result, rerender } = renderHook(readCache => useAccounts(readCache), {
     initialProps: false,
   });
-  expect(fixture.normalize).not.toHaveBeenCalled();
+  expect(fixture.read).not.toHaveBeenCalled();
   rerender(true);
   await waitFor(() => expect(result.current.accounts).toEqual(fixture.cached));
-  expect(fixture.normalize).toHaveBeenCalledExactlyOnceWith(fixture.cached);
+  expect(fixture.read).toHaveBeenCalledExactlyOnceWith(undefined);
   expect(fixture.fetch).not.toHaveBeenCalled();
 });
 
@@ -114,27 +126,60 @@ it.each(['browser-first', 'authorization-first'])(
   },
 );
 
-it('retains cached accounts after a network failure and supports explicit retry', async () => {
-  const accounts = [{ id: 1, loginId: 'cached' }];
-  fixture.fetch.mockResolvedValueOnce({ success: true, data: { accountList: accounts } });
-  const { result } = renderHook(() => useAccounts());
+it('keeps cached rows on failure and rereads storage when the worker updates expiry', async () => {
+  const cached = { id: 1, loginId: 'cached' };
+  fixture.cached = [cached];
+  fixture.fetch.mockResolvedValueOnce({ success: false, error: 'Network unavailable' });
+  const { result } = renderHook(() => useAccounts(false, { includeExpired: true }));
   await act(async () => {
     await result.current.requestAccounts();
   });
-  await waitFor(() => expect(result.current.accounts).toEqual(accounts));
-  fixture.fetch.mockResolvedValueOnce({ success: false, error: 'Network unavailable' });
-  await act(async () => {
-    await result.current.retryAccounts();
-  });
-  expect(result.current.accounts).toEqual(accounts);
+  expect(result.current.accounts).toEqual([cached]);
   expect(result.current.error).toBe('Network unavailable');
-  expect(chrome.permissions.onAdded.addListener).not.toHaveBeenCalled();
-  fixture.fetch.mockResolvedValueOnce({ success: true, data: { accountList: [] } });
-  await act(async () => {
-    await result.current.retryAccounts();
+
+  fixture.fetch.mockResolvedValueOnce({
+    success: true,
+    data: { accountList: [{ ...cached, expired: true }] },
   });
-  await waitFor(() => expect(result.current.accounts).toEqual([]));
+  await act(async () => {
+    await result.current.requestAccounts();
+  });
+  expect(result.current.accounts).toEqual([{ ...cached, expired: true }]);
   expect(result.current.error).toBe('');
+});
+
+it('keeps expired rows out of the browser launch account options', async () => {
+  const active = { id: 1, loginId: 'active' };
+  fixture.cached = [{ id: 2, loginId: 'expired', expired: true }, active];
+  const { result } = renderHook(() => useAccounts(true));
+  await waitFor(() => expect(result.current.accounts).toEqual([active]));
+  expect(fixture.fetch).not.toHaveBeenCalled();
+});
+
+it('queues a post-borrow refresh behind an earlier request', async () => {
+  let finish!: (value: object) => void;
+  fixture.fetch
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ success: true });
+  const { result } = renderHook(() => useAccounts());
+  await act(async () => {
+    void result.current.requestAccounts();
+  });
+  let retry!: Promise<void>;
+  await act(async () => {
+    retry = result.current.retryAccounts();
+  });
+  expect(fixture.fetch).toHaveBeenCalledTimes(1);
+  await act(async () => {
+    finish({ success: true });
+    await retry;
+  });
+  expect(fixture.fetch).toHaveBeenCalledTimes(2);
 });
 
 it('recovers when permission was granted before the failed response reached the UI', async () => {
@@ -193,7 +238,7 @@ it('drops account results accepted before a preset switch and allows the next pr
   rerender();
   await waitFor(() => expect(result.current.loading).toBe(false));
   await act(async () => {
-    finishOld({ success: true, data: { accountList: [{ id: 1, loginId: 'old' }] } });
+    finishOld({ success: false, error: 'Old request failed' });
     await pending;
   });
   expect(result.current.accounts).toEqual([]);
@@ -218,12 +263,12 @@ it('keeps another provider’s stored records hidden when normalization fails', 
     await result.current.requestAccounts();
   });
   await waitFor(() => expect(result.current.accounts).toHaveLength(1));
-  fixture.normalize.mockResolvedValue({ success: false, error: 'CAPABILITY_UNAVAILABLE' });
+  fixture.read.mockResolvedValue({ success: false, error: 'CAPABILITY_UNAVAILABLE' });
   fixture.settings = {};
   rerender();
   await waitFor(() => expect(result.current.initialized).toBe(true));
   expect(result.current.accounts).toEqual([]);
-  expect(fixture.normalize).toHaveBeenLastCalledWith([{ id: 1, loginId: 'old' }]);
+  expect(fixture.read).toHaveBeenLastCalledWith(undefined);
 });
 
 it.each([browserDomainPermissionError, browserHostPermissionError])(

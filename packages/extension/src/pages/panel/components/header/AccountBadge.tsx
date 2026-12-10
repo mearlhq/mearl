@@ -5,6 +5,8 @@ import { showToast } from '../../utils/toast';
 import { copyToClipboard } from '../../utils/clipboard';
 import { useAccounts } from '../../hooks/useAccounts';
 import { clsx } from 'clsx';
+import { accountRecordKey } from '../../../../shared/accountRecords';
+import type { AccountListItem } from '../../../../shared/types';
 import {
   fetchAccountSso,
   fetchAccountIdentity,
@@ -58,8 +60,10 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
   const [accountIdentity, setAccountIdentity] = useState('');
   const [cachedLoginId, setCachedLoginId] = useState(() => readAccountLabelCache(cacheScope));
   const needsCachedLabel = Boolean(accountIdentity && !cachedLoginId);
-  const { accounts, loading, error, requestAccounts, retryAccounts } =
-    useAccounts(needsCachedLabel);
+  const { accounts, loading, error, requestAccounts, retryAccounts } = useAccounts(
+    needsCachedLabel,
+    { includeExpired: true },
+  );
   const [showCount, setShowCount] = useState<boolean>(false);
   const {
     open: dropdownOpen,
@@ -74,7 +78,7 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
   const [alternateQrUrl, setAlternateQrUrl] = useState<string>();
   const [loadingQrAccountId, setLoadingQrAccountId] = useState<string | null>(null);
   const [showQrForAccountId, setShowQrForAccountId] = useState<string | null>(null);
-  const [copiedAccountId, setCopiedAccountId] = useState<number | null>(null);
+  const [copiedAccountId, setCopiedAccountId] = useState<string | null>(null);
   const qrButtonRef = useRef<HTMLButtonElement | null>(null);
   const canToggleCount = showRequestCountToggle;
 
@@ -178,7 +182,6 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
   }, [dropdownOpen, requestAccounts, settings]);
 
   const handleMouseEnter = () => {
-    void requestAccounts();
     if (showQrForAccountId) {
       setDropdownOpen(true);
     } else {
@@ -225,12 +228,6 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
     document.body.appendChild(iframe);
   };
 
-  const handleAccountSelect = async (accountId: string) => {
-    const account = accounts.find(a => String(a.id) === accountId);
-    if (!account || !account.site) return;
-    await performSsoLogin(account.principalId ?? account.id, account.site, account.provider);
-  };
-
   // 区分点击与长按/划词：拖动选中文本或长按后松开不算点击，避免复制内容时误触登录
   const accountPressRef = useRef<{ x: number; y: number; time: number } | null>(null);
 
@@ -238,7 +235,8 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
     accountPressRef.current = { x: e.clientX, y: e.clientY, time: Date.now() };
   };
 
-  const handleAccountClick = (e: React.MouseEvent, accountId: string) => {
+  const handleAccountClick = (e: React.MouseEvent, account: AccountListItem) => {
+    if (!account.site || account.expired) return;
     const press = accountPressRef.current;
     accountPressRef.current = null;
     const selection = window.getSelection();
@@ -248,15 +246,18 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
       const longPressed = Date.now() - press.time > 500;
       if (moved || longPressed) return;
     }
-    void handleAccountSelect(accountId);
+    void performSsoLogin(account.principalId ?? account.id, account.site, account.provider);
   };
 
-  const handleQuickBorrow = async () => {
-    const query = searchInput.trim();
-    if (!query || quickBorrowStatus === 'loading') return;
+  const handleQuickBorrow = async (account?: BrowserAccountItem) => {
+    const input = account ?? searchInput.trim();
+    if (!input || quickBorrowStatus === 'loading') return;
     setQuickBorrowStatus('loading');
     try {
-      const { result: searchResult } = await withAccountAutoLogin(() => borrowAccount(query));
+      const { result: searchResult } = await withAccountAutoLogin(() =>
+        borrowAccount(input, cacheScope),
+      );
+      if (cacheScope && getBrowserUiSettingsCacheScope(settings) !== cacheScope) return;
       if (!searchResult.success || !searchResult.data) {
         const msg = searchResult.error ?? '';
         if (isAccountLoginError(msg)) {
@@ -283,12 +284,12 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
     if (!account.principalId || !account.site || loadingQrAccountId) return;
 
     // 如果已经展示该账号的二维码，则关闭
-    if (showQrForAccountId === String(account.id)) {
+    if (showQrForAccountId === accountRecordKey(account)) {
       setShowQrForAccountId(null);
       return;
     }
 
-    setLoadingQrAccountId(String(account.id));
+    setLoadingQrAccountId(accountRecordKey(account));
     setShowQrForAccountId(null);
     try {
       const { result } = await withAccountAutoLogin(() =>
@@ -297,7 +298,7 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
       if (result.success && result.data) {
         setMobileSsoQrUrl(result.data.url);
         setAlternateQrUrl(result.data.alternateUrl);
-        setShowQrForAccountId(String(account.id));
+        setShowQrForAccountId(accountRecordKey(account));
       } else if (isAccountLoginError(result.error)) {
         void openLoginModal();
       } else {
@@ -311,7 +312,14 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
   // 点击外部关闭二维码
   useEffect(() => {
     if (!showQrForAccountId) return;
-
+    if (
+      !accounts.some(
+        account => !account.expired && accountRecordKey(account) === showQrForAccountId,
+      )
+    ) {
+      setShowQrForAccountId(null);
+      return;
+    }
     const handleClickOutside = (e: MouseEvent) => {
       const target = e.target as HTMLElement;
       if (!target.closest('.qr-code-popup') && !target.closest('.qr-code-button')) {
@@ -321,7 +329,7 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
 
     document.addEventListener('click', handleClickOutside);
     return () => document.removeEventListener('click', handleClickOutside);
-  }, [showQrForAccountId]);
+  }, [accounts, showQrForAccountId]);
 
   const noDataText = loading ? t('requestCasesLoading') : t('requestCasesNoData');
   const countLabel = `${count} ${t('requests')}`;
@@ -360,6 +368,7 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
         onMouseLeave={handleMouseLeave}
       >
         <span
+          data-testid="account-menu-trigger"
           className={clsx(
             `relative flex items-center justify-center gap-1 px-1.5 py-0.5 rounded text-xs cursor-pointer transition-colors select-none bg-bg-secondary hover:bg-bg-hover @[640px]:w-28 ${
               ssoStatus === 'loading'
@@ -477,10 +486,14 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
                 )}
                 {accounts.map(account => (
                   <div
-                    key={account.id}
+                    key={accountRecordKey(account)}
+                    data-testid="account-menu-row"
                     onMouseDown={handleAccountMouseDown}
-                    onClick={e => handleAccountClick(e, String(account.id))}
-                    className="flex items-center px-2 py-1.5 text-2xs cursor-pointer transition-colors hover:bg-bg-hover text-text-primary"
+                    onClick={e => handleAccountClick(e, account)}
+                    className={clsx(
+                      'flex items-center px-2 py-1.5 text-2xs transition-colors hover:bg-bg-hover text-text-primary',
+                      !account.expired && 'cursor-pointer',
+                    )}
                   >
                     <div className="flex-1 min-w-0">
                       <div className="font-medium flex items-center gap-1">
@@ -492,17 +505,22 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
                             e.stopPropagation();
                             const success = await copyToClipboard(account.loginId);
                             if (success) {
-                              setCopiedAccountId(account.id);
+                              setCopiedAccountId(accountRecordKey(account));
                               setTimeout(() => setCopiedAccountId(null), 2000);
                             }
                           }}
                         >
-                          {copiedAccountId === account.id ? (
+                          {copiedAccountId === accountRecordKey(account) ? (
                             <Check size={9} className="text-green-500" />
                           ) : (
                             <Copy size={9} className="opacity-50" />
                           )}
                         </span>
+                        {account.expired && (
+                          <span className="shrink-0 whitespace-nowrap rounded bg-warning-bg px-1 text-3xs font-normal text-warning-text">
+                            {t('accountBorrowExpired')}
+                          </span>
+                        )}
                       </div>
                       <div className="text-3xs opacity-75 flex items-center gap-0.5">
                         {[account.site, account.ownerName].filter(Boolean).join(' · ')}
@@ -515,33 +533,48 @@ export const AccountBadge: FC<AccountBadgeProps> = ({
                       </div>
                     </div>
                     <div className="flex items-center gap-1 shrink-0">
-                      {String(account.principalId ?? '') === accountIdentity && (
-                        <span
-                          className="relative w-1.5 h-1.5 shrink-0"
-                          title={t('accountCurrentAccount')}
+                      {account.expired && account.reborrowSelector && account.provider && (
+                        <button
+                          className="px-1.5 py-0.5 rounded text-blue-500 hover:bg-bg-hover disabled:opacity-50 cursor-pointer"
+                          disabled={quickBorrowStatus === 'loading'}
+                          onClick={e => {
+                            e.stopPropagation();
+                            void handleQuickBorrow(account);
+                          }}
                         >
-                          <span className="absolute inset-0 rounded-full bg-green-500 animate-ping opacity-75" />
-                          <span className="relative block w-1.5 h-1.5 rounded-full bg-green-500" />
-                        </span>
+                          {t('accountBorrowAgain')}
+                        </button>
                       )}
-                      {account.principalId && account.site && (
+                      {!account.expired &&
+                        String(account.principalId ?? '') === accountIdentity && (
+                          <span
+                            className="relative w-1.5 h-1.5 shrink-0"
+                            title={t('accountCurrentAccount')}
+                          >
+                            <span className="absolute inset-0 rounded-full bg-green-500 animate-ping opacity-75" />
+                            <span className="relative block w-1.5 h-1.5 rounded-full bg-green-500" />
+                          </span>
+                        )}
+                      {!account.expired && account.principalId && account.site && (
                         <>
                           <button
                             ref={
-                              showQrForAccountId === String(account.id) ? qrButtonRef : undefined
+                              showQrForAccountId === accountRecordKey(account)
+                                ? qrButtonRef
+                                : undefined
                             }
                             className="qr-code-button p-1 rounded text-text-secondary hover:bg-bg-hover hover:text-text-primary transition-colors cursor-pointer"
                             title={t('accountMobileSsoQr')}
                             onClick={e => handleFetchMobileSsoQr(account, e)}
-                            disabled={loadingQrAccountId === String(account.id)}
+                            disabled={loadingQrAccountId === accountRecordKey(account)}
                           >
-                            {loadingQrAccountId === String(account.id) ? (
+                            {loadingQrAccountId === accountRecordKey(account) ? (
                               <Loader2 size={12} className="animate-spin" />
                             ) : (
                               <QrCode size={12} />
                             )}
                           </button>
-                          {showQrForAccountId === String(account.id) && mobileSsoQrUrl && (
+                          {showQrForAccountId === accountRecordKey(account) && mobileSsoQrUrl && (
                             <QRCodePopup
                               url={mobileSsoQrUrl}
                               harmonyUrl={alternateQrUrl}

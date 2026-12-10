@@ -131,6 +131,10 @@ CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chro
 
 `extension.operations.accounts` 绑定账号处理器，接受 `list`、`borrow`、`sso`、`qr`、`normalize`、`current` 和 `loginContext`。列表返回 `accountList`、`totalNum`、`pagedNum`；账号记录使用 `id`、`principalId`、`loginId`、`site` 和可选 `ownerName`／`status`。`qr` 返回 `{ url, alternateUrl? }`。`loginContext` 返回 `{ supported, selector?, redirectUrl? }`，宿主保留原倒计时、取消与回跳。
 
+借用历史按执行处理器所属的包和修订版本保存。同一个包的不同修订版本可能使用不同配置。完整的在借账号列表会将缺失的账号标记为已过期。宿主根据 `totalNum` 验证列表完整性，并使用 `pagedNum`（每页条数）读取后续页。列表不完整时，已读到的账号仍可使用。确认借用的账号按确认时间倒序排列，借用时间未知的账号排在后面。
+
+支持再次借用的处理器在对应账号记录上返回非空的 `reborrowSelector`。刷新或自动登录省略该字段时，如果处理器修订版本、记录 ID、站点、主体 ID 和登录 ID 均一致，宿主会保留已有的选择值。后台确认请求中的选择值和身份与该处理器修订版本下的一条已过期历史记录一致后，使用历史记录中的选择值发送 `{ command: "reborrow", selector }`。处理器使用这个不透明的选择值定位唯一账号（包含适用的站点），并按 `borrow` 的格式返回已确认借用的账号记录。按文本搜索借用仍使用 `{ command: "borrow", input }`。
+
 `extension.operations.accountIdentity` 独立绑定身份读取，返回 `{ value, watch: [{ name, domain }] }`，供当前身份标记和 Cookie 变更监听使用。宿主将账号记录与身份缓存绑定到实际执行的 bundle/revision；同一 bundle 更新时，由新版本的 `normalize` 固定新 revision 重新校验缓存，票据等业务操作仍严格固定接受时的 revision。切换 preset 后丢弃旧请求结果，归属验证失败时隐藏记录并保留原缓存。`normalize` 可接收 `legacyIdentity`，仅在能力包识别其原始记录归属后返回额外 `identity`，用于首次恢复旧缓存。平台字段识别与兼容规则不放在公共宿主。
 
 首次确认空身份或 `ACCOUNT_LOGIN_REQUIRED` 后，同步失效本地名称快照与后台的名称恢复资格，后续打开 Popup 不再闪现旧名称。上次账号标识仍保留给自动登录使用，重新确认有效身份后才恢复名称缓存；网络错误和不完整的身份响应不当作退出登录。身份探测按存储作用域核对请求先后次序，迟到的旧结果不能恢复已失效的显示状态。

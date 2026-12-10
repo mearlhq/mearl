@@ -1,18 +1,13 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  fetchAccounts,
-  normalizeAccounts,
-  withAccountAutoLogin,
-  type BrowserAccountItem,
-} from '../utils/accounts';
-import { useLocalStorage } from './useLocalStorage';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { readAccountList, refreshAccountList, withAccountAutoLogin } from '../utils/accounts';
+import type { AccountListItem } from '../../../shared/types';
 import { t } from '../utils/i18n';
-import { accountStateStorageKeys } from '../../../shared/browserUiSettings';
+import { accountHistoryKey, accountStateStorageKeys } from '../../../shared/browserUiSettings';
 import {
   accountPermissionUrl,
   browserHostPermissionError,
 } from '../../../shared/browserCapabilityPermissions';
-import { useBrowserUiSettings } from '../utils/browserUiSettings';
+import { getBrowserUiSettingsCacheScope, useBrowserUiSettings } from '../utils/browserUiSettings';
 import { missingPresetPermissions } from '../../../shared/presetPermissions';
 import {
   PROXY_PERMISSION_STORAGE_KEY,
@@ -21,7 +16,7 @@ import {
 } from '../../../shared/proxyPermissions';
 
 interface UseAccountsResult {
-  accounts: BrowserAccountItem[];
+  accounts: AccountListItem[];
   initialized: boolean;
   loading: boolean;
   error: string;
@@ -29,128 +24,95 @@ interface UseAccountsResult {
   retryAccounts: (options?: { requestPermission?: boolean }) => Promise<void>;
 }
 
-/**
- * 管理账号列表的拉取、缓存和错误状态。
- */
-export function useAccounts(readCachedAccounts = false): UseAccountsResult {
+export function useAccounts(
+  readCachedAccounts = false,
+  { includeExpired = false } = {},
+): UseAccountsResult {
   const settings = useBrowserUiSettings();
-  const [accounts, setAccounts, storageReady] = useLocalStorage<BrowserAccountItem[]>(
-    accountStateStorageKeys(settings).cacheKey,
-    [],
-    { sync: true },
-  );
+  const cacheScope = getBrowserUiSettingsCacheScope(settings);
+  const { cacheKey } = accountStateStorageKeys(settings);
+  const [rows, setRows] = useState<AccountListItem[]>([]);
   const generation = useRef(0);
-  const fetching = useRef(false);
-  const [visibleAccounts, setVisibleAccounts] = useState<BrowserAccountItem[]>([]);
+  const fetching = useRef<Promise<void> | undefined>(undefined);
   const [requested, setRequested] = useState(false);
   const needsCachedAccounts = requested || readCachedAccounts;
   const [initialized, setInitialized] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [fetched, setFetched] = useState(false);
   const accountLogin = settings.logins?.accounts?.url;
   const accountPermissionOrigins = settings.accountPermissionOrigins;
   const permissionUrl = accountPermissionUrl(accountLogin, error);
   const permissionOrigin = permissionUrl?.origin;
   useEffect(() => {
     generation.current++;
-    fetching.current = false;
+    fetching.current = undefined;
     setInitialized(false);
-    setVisibleAccounts([]);
+    setRows([]);
     setLoading(false);
     setError('');
-    setFetched(false);
     return () => {
       generation.current++;
     };
   }, [settings]);
   useEffect(() => {
-    if (!needsCachedAccounts || !storageReady) return;
-    if (!accounts.length) {
-      setVisibleAccounts([]);
+    if (!needsCachedAccounts) return;
+    let read = 0;
+    let active = true;
+    const update = async () => {
+      const accepted = ++read;
+      const result = await readAccountList(cacheScope);
+      if (!active || accepted !== read) return;
+      setRows(result.success ? (result.data ?? []) : []);
       setInitialized(true);
-      return;
-    }
-    let current = true;
-    void normalizeAccounts(accounts)
-      .then(result => {
-        if (!current) return;
-        const normalized = result.success && result.data ? result.data : [];
-        setVisibleAccounts(normalized);
-        if (
-          result.success &&
-          result.data &&
-          JSON.stringify(normalized) !== JSON.stringify(accounts)
-        )
-          setAccounts(normalized);
-      })
-      .finally(() => {
-        if (current) setInitialized(true);
-      });
-    return () => {
-      current = false;
     };
-  }, [needsCachedAccounts, storageReady, accounts, setAccounts, settings]);
-  const doFetch = useCallback(
-    async (origin?: string) => {
-      if (fetching.current) return;
-      setRequested(true);
-      const accepted = generation.current;
-      fetching.current = true;
-      setLoading(true);
-      try {
-        if (origin) {
-          const result = await chrome.runtime
-            .sendMessage({
-              action: 'browserUiService',
-              data: {
-                operation: 'authorizeAccounts',
-                origin,
-                ...(accountPermissionOrigins ? { origins: accountPermissionOrigins } : {}),
-              },
-            })
-            .catch(() => null);
-          if (accepted !== generation.current || !result?.success) return;
-        }
-        if (accountLogin && accountPermissionOrigins) {
-          const missing = await missingPresetPermissions(accountPermissionOrigins);
-          if (accepted !== generation.current) return;
-          if (missing.missingOrigins.length || missing.missingAuthorization.length) {
-            setError(browserHostPermissionError(new URL(accountLogin)));
-            setFetched(true);
-            return;
-          }
-        }
-        setError('');
-        const { result } = await withAccountAutoLogin(() => fetchAccounts(1));
-        if (accepted !== generation.current) return;
-        if (result.success && result.data) {
-          const accountList = Array.isArray(result.data.accountList) ? result.data.accountList : [];
-          setAccounts(accountList);
-          setFetched(true);
-        } else {
-          setError(result.error || t('accountRequestFailed'));
-          setFetched(true);
-        }
-      } catch (requestError) {
-        if (accepted !== generation.current) return;
-        console.error('[Accounts] Failed to fetch accounts:', requestError);
-        setError(requestError instanceof Error ? requestError.message : t('accountRequestFailed'));
-        setFetched(true);
-      } finally {
-        if (accepted === generation.current) {
-          fetching.current = false;
-          setLoading(false);
-        }
-      }
-    },
-    [accountLogin, accountPermissionOrigins, setAccounts],
+    const onChanged = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'local' && (cacheKey in changes || accountHistoryKey(cacheKey) in changes))
+        void update();
+    };
+    chrome.storage.onChanged.addListener(onChanged);
+    void update();
+    return () => {
+      active = false;
+      chrome.storage.onChanged.removeListener(onChanged);
+    };
+  }, [needsCachedAccounts, cacheKey, cacheScope, settings]);
+  const accounts = useMemo(
+    () => (includeExpired ? rows : rows.filter(account => !account.expired)),
+    [includeExpired, rows],
   );
 
-  const requestAccounts = useCallback(async () => {
-    if (fetched) return;
-    await doFetch();
-  }, [fetched, doFetch]);
+  const doFetch = useCallback(async () => {
+    const accepted = generation.current;
+    setLoading(true);
+    try {
+      if (accountLogin && accountPermissionOrigins) {
+        const missing = await missingPresetPermissions(accountPermissionOrigins);
+        if (accepted !== generation.current) return;
+        if (missing.missingOrigins.length || missing.missingAuthorization.length) {
+          setError(browserHostPermissionError(new URL(accountLogin)));
+          return;
+        }
+      }
+      setError('');
+      const { result } = await withAccountAutoLogin(() => refreshAccountList(cacheScope));
+      if (accepted === generation.current && !result.success)
+        setError(result.error || t('accountRequestFailed'));
+    } catch (requestError) {
+      if (accepted !== generation.current) return;
+      console.error('[Accounts] Failed to fetch accounts:', requestError);
+      setError(requestError instanceof Error ? requestError.message : t('accountRequestFailed'));
+    } finally {
+      if (accepted === generation.current) {
+        fetching.current = undefined;
+        setLoading(false);
+      }
+    }
+  }, [accountLogin, accountPermissionOrigins, cacheScope]);
+
+  const requestAccounts = useCallback(() => {
+    setRequested(true);
+    return fetching.current ?? (fetching.current = doFetch());
+  }, [doFetch]);
 
   useEffect(() => {
     if (!permissionOrigin) return;
@@ -161,7 +123,7 @@ export function useAccounts(readCachedAccounts = false): UseAccountsResult {
           accountPermissionOrigins ?? [`${permissionOrigin}/*`],
         );
         if (active && !missing.missingOrigins.length && !missing.missingAuthorization.length)
-          await doFetch();
+          await requestAccounts();
       } catch {
         // Keep the existing error and explicit retry when permission inspection fails.
       }
@@ -190,17 +152,34 @@ export function useAccounts(readCachedAccounts = false): UseAccountsResult {
       added.removeListener(onAdded);
       chrome.storage.onChanged.removeListener(onChanged);
     };
-  }, [permissionOrigin, accountPermissionOrigins, doFetch]);
+  }, [permissionOrigin, accountPermissionOrigins, requestAccounts]);
 
   const retryAccounts = useCallback(
     async ({ requestPermission = false } = {}) => {
-      await doFetch(requestPermission ? permissionOrigin : undefined);
+      const accepted = generation.current;
+      if (requestPermission && permissionOrigin) {
+        const result = await chrome.runtime
+          .sendMessage({
+            action: 'browserUiService',
+            data: {
+              operation: 'authorizeAccounts',
+              origin: permissionOrigin,
+              ...(accountPermissionOrigins ? { origins: accountPermissionOrigins } : {}),
+            },
+          })
+          .catch(() => null);
+        if (accepted !== generation.current || !result?.success) return;
+      }
+      const previous = fetching.current;
+      if (previous) await previous;
+      if (generation.current !== accepted) return;
+      await requestAccounts();
     },
-    [doFetch, permissionOrigin],
+    [accountPermissionOrigins, requestAccounts, permissionOrigin],
   );
 
   return {
-    accounts: visibleAccounts,
+    accounts,
     initialized,
     loading,
     error: permissionUrl ? t('accountsPermissionRequired', permissionUrl.hostname) : error,

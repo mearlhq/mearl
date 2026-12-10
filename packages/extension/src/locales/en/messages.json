@@ -1115,6 +1115,12 @@
   "accountQuickBorrow": {
     "message": "Quick Borrow"
   },
+  "accountBorrowExpired": {
+    "message": "Expired"
+  },
+  "accountBorrowAgain": {
+    "message": "Borrow again"
+  },
   "accountOpenPortal": {
     "message": "Open Test account service Portal"
   },
