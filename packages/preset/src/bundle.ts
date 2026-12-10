@@ -3,6 +3,7 @@ import valid from 'semver/functions/valid.js';
 import validRange from 'semver/ranges/valid.js';
 import { clonePresetDefaults } from './manifest.js';
 import { validateBrowserControl } from './browserControls.js';
+import { MAX_HEADER_WIDGETS_PER_BUNDLE, validateBundleHeaderWidgets } from './headerWidgets.js';
 
 export const MAX_BUNDLE_BYTES = 16 * 1024 * 1024;
 export const MAX_BUNDLE_MANIFEST_BYTES = 64 * 1024;
@@ -41,6 +42,7 @@ export interface BundleManifest {
     requestUi?: string;
     browserViews?: Record<string, string>;
     browserControls?: string;
+    headerWidgets?: string[];
   };
 }
 
@@ -170,6 +172,7 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
       'requestUi',
       'browserViews',
       'browserControls',
+      'headerWidgets',
     ]);
     const extension = json.contributions.extension;
     if (
@@ -220,6 +223,23 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
           MAX_REQUEST_UI_BYTES
         )
           throw new BundleError('BUNDLE_QUOTA', 'Browser view definition exceeds 64 KiB');
+      }
+    }
+    const headerWidgets = json.contributions.headerWidgets;
+    if (headerWidgets !== undefined) {
+      if (
+        !Array.isArray(headerWidgets) ||
+        headerWidgets.some(
+          name => typeof name !== 'string' || !Object.hasOwn(json.resources as object, name),
+        ) ||
+        new Set(headerWidgets).size !== headerWidgets.length
+      )
+        invalid('Header widgets must reference distinct declared resources');
+      if (headerWidgets.length > MAX_HEADER_WIDGETS_PER_BUNDLE)
+        throw new BundleError('BUNDLE_QUOTA', 'Bundle header widget count exceeds 4');
+      for (const name of headerWidgets) {
+        if ((json.resources as BundleManifest['resources'])[name].byteLength > MAX_REQUEST_UI_BYTES)
+          throw new BundleError('BUNDLE_QUOTA', 'Header widget definition exceeds 64 KiB');
       }
     }
     const profiles =
@@ -393,6 +413,7 @@ export async function loadBundleResources(
   };
   if (manifest.contributions?.browserControls)
     validateBrowserControl(readBundleJson(prepared, manifest.contributions.browserControls));
+  if (manifest.contributions?.headerWidgets?.length) validateBundleHeaderWidgets(prepared);
   return prepared;
 }
 
@@ -430,5 +451,6 @@ export async function verifyBundle(
   const prepared = { source, manifest, revision, resources };
   if (manifest.contributions?.browserControls)
     validateBrowserControl(readBundleJson(prepared, manifest.contributions.browserControls));
+  if (manifest.contributions?.headerWidgets?.length) validateBundleHeaderWidgets(prepared);
   return prepared;
 }

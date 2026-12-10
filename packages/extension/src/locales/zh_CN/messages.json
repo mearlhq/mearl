@@ -3221,6 +3221,15 @@
   "browserViewUnavailable": {
     "message": "扩展界面暂不可用，请关闭后重试。"
   },
+  "headerWidgetsMore": {
+    "message": "更多顶栏能力"
+  },
+  "headerWidgetPermissionPrompt": {
+    "message": "需要授予以下站点权限以继续操作："
+  },
+  "headerWidgetGrantPermission": {
+    "message": "立即授权"
+  },
   "browserCaptureUnavailable": {
     "message": "抓包能力暂不可用，请重试。"
   },

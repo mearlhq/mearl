@@ -26,7 +26,7 @@
 
 Popup 启动时，界面设置响应同时携带当前已安装浏览器 App 模拟的展示信息，快捷设置首次展开即可展示端模拟选择。完整目录仍在展开菜单后查询，不因打开 Popup 提前唤醒 Native Host；目录失败时保留已安装条目，切换 preset 后丢弃旧目录响应，启用状态仍实时读取。
 
-`buildBrowserCapabilityPage` 生成供扩展自带 sandbox 页加载的文档，代码不在 Service Worker 求值。文档阻止直接网络访问，通过私有 MessageChannel 请求宿主的 `request` 和 `cookie`。宿主必须核对活动调用、发送者、当前域名授权及 Chrome 权限，接管临时请求头与 Cookie，并在结束时清理。扩展宿主为初始化设置 30 秒期限、普通调用设置 120 秒期限，沙箱启动超过 15 秒报错；期限到达后关闭 frame/port，释放调用并中止未结束的网络请求。请求默认停在首次重定向，响应以 `redirected: true` 报告遇到跳转，业务模块据此保留原登录提示。需要沿用页面 fetch 行为的操作可以显式选择 `redirect: 'follow'`，其后续目标同样受授权约束。
+`buildBrowserCapabilityPage` 生成供扩展自带 sandbox 页加载的文档，代码不在 Service Worker 求值。文档阻止直接网络访问，通过私有 MessageChannel 请求宿主的 `request`、`cookie` 和 `storage`（按包隔离、串行队列、单包最多 32 个键与 256 KiB JSON 配额）。宿主必须核对活动调用、发送者、当前域名授权及 Chrome 权限，接管临时请求头与 Cookie，并在结束时清理。扩展宿主为初始化设置 30 秒期限、普通调用设置 120 秒期限，沙箱启动超过 15 秒报错；期限到达后关闭 frame/port，释放调用并中止未结束的网络请求。请求默认停在首次重定向，响应以 `redirected: true` 报告遇到跳转，业务模块据此保留原登录提示。需要沿用页面 fetch 行为的操作可以显式选择 `redirect: 'follow'`，其后续目标同样受授权约束。
 
 安装宿主应先校验整组绑定和候选工厂，再激活。`BrowserBundleStore.install` 的第三参数、`activatePreset` 的第五参数可接受校验时的完整 `revisions` 集合；IndexedDB 提交时再次比较集合，避免不同 ID 的并发安装绕过 hook 冲突检查。工厂失败、确认失败或集合变化保留原选择。状态查询只校验资源与绑定，不运行工厂。
 
@@ -127,9 +127,13 @@ CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chro
 
 
 
-账号徽章沿用登录弹窗、借号、列表刷新和移动端二维码。通用宿主只消费 `accounts` 操作；账号平台的路径、身份字段、分页、借号参数、票据策略、登录页面识别和二维码备用地址由能力包提供。`extension.logins.accounts` 提供登录和门户地址，打开与关闭复用文档所有的登录租约。
+## 顶栏状态徽章与弹层扩展点
 
-`extension.operations.accounts` 绑定账号处理器，接受 `list`、`borrow`、`sso`、`qr`、`normalize`、`current` 和 `loginContext`。列表返回 `accountList`、`totalNum`、`pagedNum`；账号记录使用 `id`、`principalId`、`loginId`、`site` 和可选 `ownerName`／`status`。`qr` 返回 `{ url, alternateUrl? }`。`loginContext` 返回 `{ supported, selector?, redirectUrl? }`，宿主保留原倒计时、取消与回跳。
+能力包可通过 `contributions.headerWidgets` 声明最多 4 个顶栏扩展组件（全部激活包合计最多 8 个），供 Popup 与 DevTools Panel 顶栏右侧统一渲染。每个定义包含 `id`、`title`、内置安全图标名或单色 SVG 资源 `icon`、可选适用界面 `surfaces`（`popup` / `panel`）、可选服务开关 `setting`、可选 `badge`（绑定同包 `badge.hook`、占位文案与 `cacheLabel`）以及 `popover`（复用 `browserViews` 沙箱契约，支持 `width`、`maxHeight`、`permissions`、`actions`、`preferences`、`logins` 与 `transports`）。
+
+顶栏触发按钮由宿主原生渲染，保持统一高度与主题风格；`badge.hook` 返回 `{ label?, tooltip?, tone?, watchCookies? }`，命中 `watchCookies` 变更时后台定向通知对应组件刷新。弹层支持 `trigger: "click" | "hover"`（`hover` 模式支持延迟展开与预热保活），通过 `window.mearlView` 提供 `popover.resize`、`badge.refresh`、`badge.set`（如切换中展示徽章 loading）、`qrcode.show` / `qrcode.hide`（宿主浮层二维码）、`permissions.check` / `permissions.request`、`hiddenNavigate`（仅限已授权 HTTPS 目标的隐藏沙箱加载）以及 `activeTab.inspect` / `activeTab.navigate`（当前页与目标页均须通过域名授权与 Chrome 主机权限校验）。登录弹窗继续在宿主视口顶层渲染，不受弹层尺寸裁剪。超出可见数量的顶栏组件自动折叠进溢出菜单。
+
+通用后台账号操作 `extension.operations.accounts` 与 `extension.operations.accountIdentity` 继续服务于新建浏览器账号选择、日志分享身份与登录页自动登录。`accounts` 接受 `list`、`borrow`、`sso`、`qr`、`normalize`、`current` 和 `loginContext`，`extension.logins.accounts` 提供登录地址；账号平台的路径、身份字段、分页、借号参数、票据策略、登录页面识别与顶栏面板界面均由能力包自行提供。
 
 借用历史按执行处理器所属的包和修订版本保存。同一个包的不同修订版本可能使用不同配置。完整的在借账号列表会将缺失的账号标记为已过期。宿主根据 `totalNum` 验证列表完整性，并使用 `pagedNum`（每页条数）读取后续页。列表不完整时，已读到的账号仍可使用。确认借用的账号按确认时间倒序排列，借用时间未知的账号排在后面。
 

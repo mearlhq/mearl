@@ -40,6 +40,7 @@ Objects merge recursively; arrays, scalars, and null replace values. Only explic
 | `requestUi` | Declarations for existing request detail, link, login, and save locations |
 | `browserViews` | View resources for request import, test cases, capture launchers, and controllers |
 | `browserControls` | Network control option resources |
+| `headerWidgets` | Header status badge and popover view resources for Popup and DevTools |
 
 Example `extension` resource:
 

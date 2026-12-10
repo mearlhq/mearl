@@ -365,35 +365,10 @@ try {
     return { count: matrix.length, matrix };
   });
 
-  await report.step('account-menu-borrow-history', async () => {
-    const trigger = '[data-testid="account-menu-trigger"]';
-    const rows = `Array.from(document.querySelectorAll('[data-testid="account-menu-row"]'))
-      .filter(row => getComputedStyle(row).visibility === 'visible')`;
-    const readRows = `${rows}.map(row => ({
-      site: row.innerText.match(/east|west/)?.[0],
-      expired: /Expired|已到期/.test(row.innerText),
-      reborrow: Array.from(row.querySelectorAll('button')).some(button => /Borrow again|再次借用/.test(button.innerText)),
-      qr: Boolean(row.querySelector('.qr-code-button')),
-      inViewport: row.getBoundingClientRect().left >= 0 &&
-        row.getBoundingClientRect().right <= innerWidth &&
-        row.getBoundingClientRect().bottom <= innerHeight,
-    }))`;
-    const readRowHeights = `${rows}.map(row => row.getBoundingClientRect().height)`;
-    const hover = async () => {
-      const point = await wait(`(() => {
-        const box = document.querySelector(${JSON.stringify(trigger)})?.getBoundingClientRect();
-        return box?.width && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-      })()`, 'account menu trigger');
-      await chrome.cdp.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, sessionId);
-    };
-    const moveOut = () => chrome.cdp.call(
-      'Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 500 }, sessionId,
-    );
-    const showAccounts = async siteOrder => {
-      await hover();
-      await wait(`${readRows}.map(row => row.site).join(',') === ${JSON.stringify(siteOrder)}`,
-        `account rows in ${siteOrder} order`);
-    };
+  await report.step('header-widgets-popover-and-storage', async () => {
+    const accountsTrigger = '[data-testid="header-widget-trigger"][data-widget-key="smoke-accounts/accounts"]';
+    const envTrigger = '[data-testid="header-widget-trigger"][data-widget-key="smoke-accounts/env-status"]';
+    const popoverSelector = '[data-testid="header-widget-popover"][data-widget-key="smoke-accounts/accounts"]';
     const navigateSurface = async (url, width, height, theme) => {
       await chrome.cdp.call('Emulation.setDeviceMetricsOverride', {
         width, height, deviceScaleFactor: 1, mobile: false,
@@ -401,32 +376,86 @@ try {
       await chrome.cdp.call('Emulation.setEmulatedMedia', {
         features: [{ name: 'prefers-color-scheme', value: theme }],
       }, sessionId);
-      await moveOut();
       await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
       await navigateAndWait(chrome.cdp, sessionId, url);
     };
+    const openWidget = async () => {
+      await wait(`Boolean(document.querySelector(${JSON.stringify(accountsTrigger)}))`, 'accounts header widget trigger');
+      await wait(`Boolean(document.querySelector(${JSON.stringify(envTrigger)}))`, 'env header widget trigger');
+      await evaluate(`document.querySelector(${JSON.stringify(accountsTrigger)}).click()`);
+      await wait(`(() => {
+        const el = document.querySelector(${JSON.stringify(popoverSelector)});
+        if (!el || el.getAttribute('data-mounted') !== 'true') return false;
+        const rect = el.getBoundingClientRect();
+        return rect.width >= 220 && rect.height >= 120 && rect.left >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      })()`, 'header widget popover opened within viewport');
+    };
+    const collectFrameIds = node => [
+      node.frame,
+      ...(node.childFrames ?? []).flatMap(collectFrameIds),
+    ];
+    const evalInPopoverFrame = async expression => {
+      const { targetInfos } = await chrome.cdp.call('Target.getTargets');
+      const sandboxTargets = targetInfos.filter(
+        info => info.type === 'iframe' && info.url.includes('plugin/sandbox.html'),
+      );
+      for (const target of sandboxTargets) {
+        let frameSession;
+        try {
+          ({ sessionId: frameSession } = await chrome.cdp.call('Target.attachToTarget', {
+            targetId: target.targetId,
+            flatten: true,
+          }));
+          const { frameTree } = await chrome.cdp.call('Page.getFrameTree', {}, frameSession);
+          const innerFrames = collectFrameIds(frameTree).filter(
+            frame => frame.parentId && (!frame.url || frame.url === 'about:srcdoc' || frame.url === 'about:blank'),
+          );
+          for (const frame of innerFrames) {
+            const { executionContextId } = await chrome.cdp.call(
+              'Page.createIsolatedWorld',
+              { frameId: frame.id, worldName: 'verify-ui-popover' },
+              frameSession,
+            );
+            const evaluated = await chrome.cdp.call(
+              'Runtime.evaluate',
+              { contextId: executionContextId, expression, returnByValue: true },
+              frameSession,
+            );
+            if (evaluated.result?.value) return evaluated.result.value;
+          }
+        } catch {
+          /* Ignore detached or unrelated targets while probing. */
+        } finally {
+          if (frameSession) {
+            await chrome.cdp.call('Target.detachFromTarget', { sessionId: frameSession }).catch(() => {});
+          }
+        }
+      }
+      return null;
+    };
+    const clickPopoverButton = async (labelPattern) => {
+      await until(
+        () =>
+          evalInPopoverFrame(`(() => {
+            const btn = Array.from(document.querySelectorAll('button')).find(b => ${labelPattern}.test(b.textContent || ''));
+            if (!btn) return false;
+            btn.click();
+            return true;
+          })()`),
+        `popover button ${labelPattern}`,
+        10_000,
+      );
+    };
 
     await navigateSurface(popupUrl, 680, 560, 'light');
-    await showAccounts('west,east');
-    const [, activeEastHeight] = await evaluate(readRowHeights);
-    await evaluate(`(() => {
-      const input = document.querySelector('input[placeholder="Enter account name or account ID"], input[placeholder*="账号 ID"]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, 'east-test-account');
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-    })()`);
-    await click(/^(Quick borrow|Quick Borrow|快速借用)$/);
-    await wait(`${readRows}.map(row => row.site).join(',') === 'east,west'`, 'confirmed borrow first');
-
-    await moveOut();
-    await wait(`${rows}.length === 0`, 'account menu closed before expiry');
-    accountFixture.expireEast();
-    await showAccounts('east,west');
-    await wait(`${readRows}.some(row => row.site === 'east' && row.expired)`, 'expiry after menu reopen');
-    const [expiredEastHeight] = await evaluate(readRowHeights);
-    assert.equal(expiredEastHeight, activeEastHeight, 'Expiring the east account must preserve its row height');
+    await openWidget();
+    await clickPopoverButton('/Activate East/');
+    await wait(
+      `document.querySelector(${JSON.stringify(accountsTrigger)})?.textContent?.includes('qa-east')`,
+      'badge refreshed to qa-east after popover action',
+    );
 
     const artifacts = [];
-    const rowHeights = [];
     const standaloneUrl = new URL(popupUrl);
     standaloneUrl.searchParams.set('standalone', '1');
     for (const { surface, url, width, height } of [
@@ -435,49 +464,42 @@ try {
     ]) {
       for (const theme of ['light', 'dark']) {
         await navigateSurface(url, width, height, theme);
-        await showAccounts('east,west');
-        assert.deepEqual(await evaluate(readRows), [
-          { site: 'east', expired: true, reborrow: true, qr: false, inViewport: true },
-          { site: 'west', expired: false, reborrow: false, qr: true, inViewport: true },
-        ]);
-        const [expired, active] = await evaluate(readRowHeights);
-        assert.equal(expired, active, `${surface} (${theme}) account row heights`);
-        rowHeights.push({ surface, theme, expired, active });
+        await wait(
+          `document.querySelector(${JSON.stringify(accountsTrigger)})?.textContent?.includes('qa-east')`,
+          `${surface} (${theme}) renders cached badge label`,
+        );
+        await openWidget();
         const { data } = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
         const screenshot = Buffer.from(data, 'base64');
-        const artifact = `screenshots/accounts-${surface}-${theme}-${width}x${height}.png`;
+        const artifact = `screenshots/header-widgets-${surface}-${theme}-${width}x${height}.png`;
         assertValidPng(screenshot, artifact);
         await report.saveArtifact(artifact, screenshot);
         artifacts.push(artifact);
       }
     }
-    await click(/^(Borrow again|再次借用)$/);
-    await until(() => accountFixture.calls.filter(input =>
-      input.command === 'sso' && input.site === 'east' && input.principalId === '10002',
-    ).length === 2, 'quick borrow and repeat borrow issue a ticket for the east account', 15_000);
-    await wait(`${readRows}.some(row => row.site === 'east' && !row.expired && row.qr)`, 'reborrow restores active actions');
-    const reborrows = accountFixture.calls.filter(input => input.command === 'reborrow');
-    assert.deepEqual(reborrows, [{ command: 'reborrow', selector: 'qa/east/2' }]);
 
-    const lastBorrow = `chrome.storage.local.get('browser-accounts-cache:borrow-history').then(storage =>
-      storage['browser-accounts-cache:borrow-history'].find(entry => entry.account.site === 'east').borrowedAt)`;
-    const beforeClose = await evaluate(lastBorrow);
+    const readStoredSaves = `chrome.storage.local.get('capability-storage:smoke-accounts').then(s => s['capability-storage:smoke-accounts']?.state?.saves ?? 0)`;
+    const savesBefore = await evaluate(readStoredSaves);
     await navigateSurface(popupUrl, 680, 560, 'light');
-    accountFixture.expireEast();
-    await showAccounts('east,west');
-    await wait(`${readRows}.some(row => row.site === 'east' && row.reborrow)`, 'reborrow action after the second expiry');
-    const release = accountFixture.holdNextReborrow();
+    await openWidget();
+    const release = accountFixture.holdNextCommit();
     try {
-      await click(/^(Borrow again|再次借用)$/);
-      await until(() => accountFixture.calls.filter(input => input.command === 'reborrow').length === 2,
-        'worker accepted reborrow before the popup document closed', 15_000);
+      await clickPopoverButton('/Activate West/');
+      await until(
+        () => accountFixture.calls.filter(c => c.label === 'qa-west').length >= 1,
+        'worker accepted action before popup closed',
+        15_000,
+      );
       await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
     } finally {
       release();
     }
     await navigateAndWait(chrome.cdp, sessionId, optionsUrl);
-    await wait(`(${lastBorrow}).then(time => time > ${beforeClose})`, 'borrow history committed after popup document closed');
-    return { artifacts, rowHeights, reborrows, persistedAfterClose: true };
+    await wait(
+      `(${readStoredSaves}).then(saves => saves > ${savesBefore})`,
+      'bundle host.storage committed after popup document closed',
+    );
+    return { artifacts, savesBefore, persistedAfterClose: true };
   });
 
   assert.equal(exceptions.length, 0, `Uncaught exceptions during UI verification: ${exceptions.join('; ')}`);

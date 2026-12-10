@@ -1,4 +1,5 @@
 import { selectBrowserControl } from './browserControls.js';
+import { selectHeaderWidgets } from './headerWidgets.js';
 import type { PreparedBundle } from './bundle.js';
 import { BundleError, MAX_BROWSER_STORAGE_BYTES, verifyBundle } from './bundle.js';
 import satisfies from 'semver/functions/satisfies.js';
@@ -45,6 +46,7 @@ export async function browserPresetSnapshot(
   const ids = new Set(presetPackages(preset, ['browser']).map(([id]) => id));
   const selected = bundles.filter(bundle => ids.has(bundle.manifest.id));
   selectBrowserControl(selected);
+  selectHeaderWidgets(selected);
   const packageTargets = Object.fromEntries(
     Object.entries(preset.packages)
       .filter(([, entry]) => entry.enabled !== false)
@@ -130,6 +132,7 @@ export async function verifyPreparedBrowserPreset(
   )
     throw new BundleError('BUNDLE_INTEGRITY', 'Browser activation requires every exact package');
   selectBrowserControl(bundles);
+  selectHeaderWidgets(bundles, mearlApiVersion);
   verifyPackageTargets(graph.preset, bundles);
   return { ...graph, bundles };
 }

@@ -18,10 +18,12 @@ import {
   selectBrowserRequestUi,
   selectBrowserView,
   selectExtensionContributions,
+  selectHeaderWidgets,
   prepareBrowserBundleSnapshot,
   type BrowserBundleStore,
   type PreparedBundle,
   type BrowserViewSlot,
+  type SelectedHeaderWidget,
 } from '@mearl/preset/bundles';
 import { validateRequestUiSetting } from '../../shared/browserRequestUiValidation';
 import { validateBrowserViewPreferences } from '../../shared/browserViewPreferences';
@@ -210,6 +212,7 @@ function createCatalog(selection: BrowserBundleSelection) {
   let settings: ReturnType<typeof presetSettings> | undefined;
   let runtimes: ReturnType<typeof prepareBrowserBundleSnapshot> | undefined;
   let request: { value: ReturnType<typeof selectBrowserRequestUi> } | undefined;
+  let widgets: SelectedHeaderWidget[] | undefined;
   const views = new Map<BrowserViewSlot, ReturnType<typeof selectBrowserView>>();
   const profileCatalog = () => (profiles ??= browserProfileCatalog(selection));
   return {
@@ -265,6 +268,9 @@ function createCatalog(selection: BrowserBundleSelection) {
           ),
         );
       return views.get(slot);
+    },
+    headerWidgets() {
+      return (widgets ??= selectHeaderWidgets(selection.bundles, BROWSER_BUNDLE_API_VERSION));
     },
   };
 }

@@ -29,7 +29,7 @@ import { JsonTree, type JsonTreeInteraction } from '../panel/components/json-tre
 import { SearchBar } from '../panel/components/detail/SearchBar';
 import { JsonKeyboardHints } from '../panel/components/JsonKeyboardHints';
 import { ToastContainer } from '../panel/components/ToastContainer';
-import { AccountBadge } from '../panel/components/header/AccountBadge';
+import { HeaderWidgetBar } from '../panel/components/header/HeaderWidgetBar';
 import { Banner } from '../panel/components/header/Banner';
 import { QuickSettingsMenu } from '../panel/components/header/QuickSettingsMenu';
 import { PermissionDialog } from './components/PermissionDialog';
@@ -809,15 +809,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
               })}
             </div>
           )}
-          {accountsEnabled && (
-            <AccountBadge
-              count={0}
-              showRequestCountToggle={false}
-              dropdownAlign="default"
-              iconSize={12}
-              className="h-6"
-            />
-          )}
+          <HeaderWidgetBar surface="popup" />
           <QuickSettingsMenu
             onShowSettings={() => setShowSettingsModal(true)}
             dropdownAlign="far-right"

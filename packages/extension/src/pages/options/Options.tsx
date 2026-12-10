@@ -16,6 +16,7 @@ import { t, initI18n, getCurrentLanguage } from '../panel/utils/i18n';
 import { browserUiText } from '@mearl/preset/bundles';
 import { useBrowserUiSettings } from '../panel/utils/browserUiSettings';
 import { useBrowserView } from '../panel/components/browser-view/viewState';
+import { useHeaderWidgets } from '../panel/components/browser-view/headerWidgetState';
 import { useBrowserRequestUi } from '../panel/hooks/useBrowserRequestUi';
 import TranslationDictEditor from './components/TranslationDictEditor';
 import AgentPermissionsSection from './components/AgentPermissionsSection';
@@ -55,11 +56,13 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
   const importView = useBrowserView('requestImport');
   const casesView = useBrowserView('requestCases');
   const captureView = useBrowserView('captureLauncher');
-  const declaredServices = new Set(
-    Object.values(settings.operations ?? {})
+  const { widgets: headerWidgets } = useHeaderWidgets();
+  const declaredServices = new Set([
+    ...Object.values(settings.operations ?? {})
       .map(operation => operation.setting)
       .filter(Boolean),
-  );
+    ...headerWidgets.map(widget => widget.definition.setting).filter(Boolean),
+  ]);
   const availableServices = {
     accountsEnabled: declaredServices.has('accountsEnabled'),
     requestCasesEnabled: Boolean(casesView.selected || captureView.selected),

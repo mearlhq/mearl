@@ -20,6 +20,7 @@ import {
   selectBrowserRequestUi,
   selectBrowserView,
   selectExtensionContributions,
+  selectHeaderWidgets,
   type SelectedBrowserControl,
   type BundleLoader,
   type PreparedBundle,
@@ -59,6 +60,7 @@ function validateBrowserUiContributions(bundles: PreparedBundle[], apiVersion: s
   validateBrowserViewPreferences(selectBrowserView(bundles, 'requestCases', apiVersion));
   validateBrowserViewPreferences(selectBrowserView(bundles, 'captureLauncher', apiVersion));
   validateBrowserViewPreferences(selectBrowserView(bundles, 'captureController', apiVersion));
+  selectHeaderWidgets(bundles, apiVersion);
   const selected = selectBrowserRequestUi(bundles, apiVersion);
   if (selected) validateRequestUiSetting(selected.definition);
   return selected;
@@ -313,6 +315,26 @@ export function createBrowserCapabilityRegistry(
       )
         throw new BundleError('BUNDLE_INTEGRITY', 'The selected browser view graph is unavailable');
       return browserCapabilityCatalog(current).view(slot);
+    },
+    async headerWidgets(selection?: BrowserBundleSelection) {
+      const current = selection ?? (await store.list());
+      if (
+        current.activationError ||
+        current.errors.some(error =>
+          Object.hasOwn(current.activation?.snapshot.bundleRevisions ?? {}, error.id),
+        )
+      )
+        throw new BundleError(
+          'BUNDLE_INTEGRITY',
+          'The selected header widget graph is unavailable',
+        );
+      return browserCapabilityCatalog(current).headerWidgets();
+    },
+    async headerWidget(bundleId: string, widgetId: string, selection?: BrowserBundleSelection) {
+      const widgets = await this.headerWidgets(selection);
+      return widgets.find(
+        widget => widget.bundleId === bundleId && widget.definition.id === widgetId,
+      );
     },
     async requestUi() {
       const current = await store.list();

@@ -2,16 +2,20 @@ import {
   BundleError,
   browserTransportUrl,
   browserTransportPolicies,
+  type HeaderWidgetPopoverDefinition,
 } from '@mearl/preset/bundles';
 import { clonePresetDefaults } from '@mearl/preset';
 import type { JsonObject } from '@mearl/preset';
+import { grantPresetOrigins, missingPresetPermissions } from '../../shared/presetPermissions';
 import { getAgentAllowAllDomains, getAgentAllowedOrigins } from '../../shared/proxyPermissions';
+import { HEADER_WIDGET_POPOVER_SLOT } from '../../shared/headerWidgets';
 import { runAcceptedBrowserCapability, authorizeBrowserCapabilityUrl } from './browserCapabilities';
 import {
   openBrowserViewInstance,
   readBrowserViewInstance,
   closeBrowserViewInstance,
 } from './browserViewInstances';
+import { browserCapabilityRegistry } from './browserCapabilityRegistry';
 import { closeBrowserRequestLogin, openBrowserRequestLogin } from './browserRequestLogin';
 import { isExternalServiceEnabled } from './externalServices';
 import { isExtensionUiSender } from './extensionMessageTrust';
@@ -86,13 +90,73 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
         return { success: true, data: action.disabledResult };
       if (!instance.runtime || !Object.hasOwn(instance.handlers, value.action))
         throw new BundleError('BUNDLE_INVALID', 'Browser view action is unavailable');
-      const result = await runAcceptedBrowserCapability({
-        ...instance.runtime,
-        code: new TextEncoder().encode(instance.runtime.code),
-        handler: instance.handlers[value.action],
-        input: value.input,
-      });
+      const result = await runAcceptedBrowserCapability(
+        {
+          ...instance.runtime,
+          code: new TextEncoder().encode(instance.runtime.code),
+          handler: instance.handlers[value.action],
+          input: value.input,
+        },
+        false,
+        undefined,
+        instance.selected.bundleId,
+      );
       return { success: true, data: result };
+    }
+    if (value.operation === 'permissionsCheck' || value.operation === 'permissionsGrant') {
+      if (selected.slot !== HEADER_WIDGET_POPOVER_SLOT)
+        throw new Error('Browser view permissions require a header widget');
+      const popover = selected.definition as HeaderWidgetPopoverDefinition;
+      const origins = popover.permissions ?? [];
+      if (value.operation === 'permissionsCheck') {
+        const missing = origins.length
+          ? await missingPresetPermissions(origins)
+          : { missingOrigins: [], missingAuthorization: [] };
+        return {
+          success: true,
+          data: {
+            origins,
+            granted: !missing.missingOrigins.length && !missing.missingAuthorization.length,
+            ...missing,
+          },
+        };
+      }
+      if (!origins.length) return { success: true, data: { granted: true } };
+      if (!(await chrome.permissions.contains({ origins })))
+        return { success: true, data: { granted: false } };
+      const current = await browserCapabilityRegistry().headerWidget(
+        selected.bundleId,
+        selected.widgetId!,
+      );
+      if (!current || current.revision !== selected.revision)
+        throw new Error('Header widget selection changed');
+      await grantPresetOrigins(origins);
+      return { success: true, data: { granted: true } };
+    }
+    if (value.operation === 'authorizeHiddenNavigate') {
+      const target = await authorizeBrowserCapabilityUrl(value.url);
+      if (target.protocol !== 'https:') throw new Error('Hidden navigation requires an HTTPS URL');
+      return { success: true, data: { url: target.href } };
+    }
+    if (value.operation === 'activeTabInspect' || value.operation === 'activeTabNavigate') {
+      const tab =
+        typeof value.tabId === 'number' && Number.isSafeInteger(value.tabId)
+          ? await chrome.tabs.get(value.tabId).catch(() => undefined)
+          : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+      if (!tab?.id || !tab.url) {
+        if (value.operation === 'activeTabInspect') return { success: true, data: { url: null } };
+        throw new Error('No active tab available');
+      }
+      try {
+        await authorizeBrowserCapabilityUrl(tab.url);
+      } catch {
+        if (value.operation === 'activeTabInspect') return { success: true, data: { url: null } };
+        throw new Error('Current tab origin is not authorized');
+      }
+      if (value.operation === 'activeTabInspect') return { success: true, data: { url: tab.url } };
+      const destination = await authorizeBrowserCapabilityUrl(value.url);
+      await chrome.tabs.update(tab.id, { url: destination.href });
+      return { success: true, data: { navigated: true } };
     }
     if (value.operation === 'preferences') {
       const declarations = selected.definition.preferences ?? {};

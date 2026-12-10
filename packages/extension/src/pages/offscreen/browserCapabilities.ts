@@ -23,7 +23,8 @@ export async function runBrowserCapabilitySandbox(
       if (settled) return;
       settled = true;
       dispose();
-      if (error) reject(error); else resolve(value);
+      if (error) reject(error);
+      else resolve(value);
     };
     const aborted = () => finish(new Error('Browser capability aborted'));
     const startup = setTimeout(() => {
@@ -56,7 +57,9 @@ export async function runBrowserCapabilitySandbox(
       if (
         message?.type === 'host-call' &&
         Number.isSafeInteger(message.id) &&
-        ['request', 'cookie'].includes(message.method)
+        ['request', 'cookie', 'storage.get', 'storage.set', 'storage.delete'].includes(
+          message.method,
+        )
       ) {
         let result;
         try {
@@ -106,7 +109,10 @@ async function runOwnedSandbox(id: string, html: string, timeoutMs: number) {
   const controller = new AbortController();
   const port = chrome.runtime.connect({ name: BROWSER_CAPABILITY_OWNER_PORT + id });
   await new Promise<void>((resolve, reject) => {
-    const startup = setTimeout(() => { port.disconnect(); reject(new Error('Browser capability owner did not become ready')); }, 15000);
+    const startup = setTimeout(() => {
+      port.disconnect();
+      reject(new Error('Browser capability owner did not become ready'));
+    }, 15000);
     port.onDisconnect.addListener(() => {
       void chrome.runtime.lastError;
       clearTimeout(startup);
@@ -115,7 +121,9 @@ async function runOwnedSandbox(id: string, html: string, timeoutMs: number) {
     });
     const ready = (message: any) => {
       if (message?.type !== 'ready' || message.id !== id) return;
-      clearTimeout(startup); port.onMessage.removeListener(ready); resolve();
+      clearTimeout(startup);
+      port.onMessage.removeListener(ready);
+      resolve();
     };
     port.onMessage.addListener(ready);
   });

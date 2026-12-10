@@ -1,7 +1,7 @@
 import { fetchWithBrowserRedirects } from './browserFollowFetch';
 import { browserCapabilityCatalog, type BrowserBundleSelection } from './browserCapabilityCatalog';
 export type { BrowserBundleSelection } from './browserCapabilityCatalog';
-import type { JsonObject } from '@mearl/preset';
+import { clonePresetDefaults, type JsonObject, type JsonValue } from '@mearl/preset';
 import {
   BrowserBundleStore,
   BundleError,
@@ -11,6 +11,7 @@ import {
   type BrowserCapabilityHost,
   type BrowserCapabilityInvocation,
   type BrowserCapabilityRequest,
+  type BrowserCapabilityStorage,
   type PreparedBundle,
 } from '@mearl/preset/bundles';
 import { isAgentDomainAuthorized } from '../../shared/proxyPermissions';
@@ -29,7 +30,79 @@ import { buildCookieHeader, buildDnrHeaders, collectCookies, fetchWithDnr } from
 const store = new BrowserBundleStore({ mearlApiVersion: '1.0.0' });
 const calls = new Map<string, BrowserCapabilityHost>();
 const owners = new Map<string, { controller: AbortController; port?: chrome.runtime.Port }>();
+const storageQueues = new Map<string, Promise<unknown>>();
 let initialized = false;
+
+const CAPABILITY_STORAGE_PREFIX = 'capability-storage:';
+const CAPABILITY_STORAGE_KEY_PATTERN = /^[a-zA-Z0-9_.:-]{1,80}$/;
+const MAX_CAPABILITY_STORAGE_KEYS = 32;
+const MAX_CAPABILITY_STORAGE_BYTES = 262_144;
+const FORBIDDEN_STORAGE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function validateCapabilityStorageKey(key: unknown): string {
+  if (
+    typeof key !== 'string' ||
+    !CAPABILITY_STORAGE_KEY_PATTERN.test(key) ||
+    FORBIDDEN_STORAGE_KEYS.has(key)
+  )
+    throw new Error('Invalid capability storage key');
+  return key;
+}
+
+function enqueueCapabilityStorage<T>(bundleId: string, operation: () => Promise<T>): Promise<T> {
+  const previous = storageQueues.get(bundleId) ?? Promise.resolve();
+  const next = previous.then(operation, operation);
+  const settled = next.catch(() => {});
+  storageQueues.set(bundleId, settled);
+  void settled.finally(() => {
+    if (storageQueues.get(bundleId) === settled) storageQueues.delete(bundleId);
+  });
+  return next;
+}
+
+export function createCapabilityStorage(bundleId: string): BrowserCapabilityStorage {
+  const storageKey = `${CAPABILITY_STORAGE_PREFIX}${bundleId}`;
+  const readMap = async (): Promise<Record<string, JsonValue>> => {
+    const raw = (await chrome.storage.local.get(storageKey))[storageKey];
+    return raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? ({ ...(raw as Record<string, JsonValue>) } as Record<string, JsonValue>)
+      : {};
+  };
+  return {
+    async get<T = JsonValue>(key: string): Promise<T | undefined> {
+      const validKey = validateCapabilityStorageKey(key);
+      return enqueueCapabilityStorage(bundleId, async () => {
+        const map = await readMap();
+        return Object.hasOwn(map, validKey) ? (map[validKey] as T) : undefined;
+      });
+    },
+    async set(key: string, value: JsonValue): Promise<void> {
+      const validKey = validateCapabilityStorageKey(key);
+      if (value === undefined) throw new Error('Capability storage value must be JSON');
+      const accepted = clonePresetDefaults({ value }).value as JsonValue;
+      return enqueueCapabilityStorage(bundleId, async () => {
+        const map = await readMap();
+        map[validKey] = accepted;
+        const keys = Object.keys(map);
+        if (keys.length > MAX_CAPABILITY_STORAGE_KEYS)
+          throw new Error('Capability storage key limit exceeded');
+        if (new TextEncoder().encode(JSON.stringify(map)).byteLength > MAX_CAPABILITY_STORAGE_BYTES)
+          throw new Error('Capability storage quota exceeded');
+        await chrome.storage.local.set({ [storageKey]: map });
+      });
+    },
+    async delete(key: string): Promise<void> {
+      const validKey = validateCapabilityStorageKey(key);
+      return enqueueCapabilityStorage(bundleId, async () => {
+        const map = await readMap();
+        if (!Object.hasOwn(map, validKey)) return;
+        delete map[validKey];
+        if (Object.keys(map).length) await chrome.storage.local.set({ [storageKey]: map });
+        else await chrome.storage.local.remove(storageKey);
+      });
+    },
+  };
+}
 
 export async function authorizeBrowserCapabilityUrl(input: unknown): Promise<URL> {
   if (typeof input !== 'string') throw new Error('Browser capability request requires a URL');
@@ -59,7 +132,9 @@ function headerRecord(input: unknown): Record<string, string> {
   return Object.fromEntries(new Headers(input as Record<string, string>));
 }
 
-function createBrowserHost(signal: AbortSignal): BrowserCapabilityHost {
+function createBrowserHost(signal: AbortSignal, bundleId?: string): BrowserCapabilityHost {
+  const storageUnavailable = () =>
+    Promise.reject(new Error('Capability storage requires a bundle context'));
   return {
     async request(input: BrowserCapabilityRequest) {
       const url = await authorizeBrowserCapabilityUrl(input?.url);
@@ -196,6 +271,9 @@ function createBrowserHost(signal: AbortSignal): BrowserCapabilityHost {
       }
       return undefined;
     },
+    storage: bundleId
+      ? createCapabilityStorage(bundleId)
+      : { get: storageUnavailable, set: storageUnavailable, delete: storageUnavailable },
   };
 }
 
@@ -241,7 +319,16 @@ export function initializeBrowserCapabilities(): void {
         ? host.request(message.input)
         : message.method === 'cookie'
           ? host.cookie(message.input)
-          : Promise.reject(new Error('Unsupported browser capability host method'));
+          : message.method === 'storage.get'
+            ? (host.storage?.get(message.input?.key) ??
+              Promise.reject(new Error('Capability storage is unavailable')))
+            : message.method === 'storage.set'
+              ? (host.storage?.set(message.input?.key, message.input?.value) ??
+                Promise.reject(new Error('Capability storage is unavailable')))
+              : message.method === 'storage.delete'
+                ? (host.storage?.delete(message.input?.key) ??
+                  Promise.reject(new Error('Capability storage is unavailable')))
+                : Promise.reject(new Error('Unsupported browser capability host method'));
     void operation.then(
       value => sendResponse({ success: true, value }),
       error =>
@@ -258,6 +345,7 @@ export async function runAcceptedBrowserCapability(
   input: BrowserCapabilityInvocation,
   validate = false,
   signal?: AbortSignal,
+  bundleId?: string,
 ): Promise<unknown> {
   signal?.throwIfAborted();
   initializeBrowserCapabilities();
@@ -275,7 +363,13 @@ export async function runAcceptedBrowserCapability(
     Promise.reject(new Error('Browser factories must defer browser operations to their handlers'));
   calls.set(
     id,
-    validate ? { request: unavailable, cookie: unavailable } : createBrowserHost(controller.signal),
+    validate
+      ? {
+          request: unavailable,
+          cookie: unavailable,
+          storage: { get: unavailable, set: unavailable, delete: unavailable },
+        }
+      : createBrowserHost(controller.signal, bundleId),
   );
   try {
     return await withOffscreenDocument(async () => {
@@ -413,7 +507,7 @@ export async function prepareBrowserCapabilities(
             revision: revisions[binding.module],
             invocation: accepted,
             invoke: (input: unknown, signal?: AbortSignal) =>
-              runAcceptedBrowserCapability({ ...accepted, input }, false, signal),
+              runAcceptedBrowserCapability({ ...accepted, input }, false, signal, binding.module),
           },
         ],
       ];

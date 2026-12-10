@@ -73,9 +73,11 @@ async function close(id: string, instance: BrowserViewInstance): Promise<void> {
 /** A disconnect after worker restart only releases sessions whose document really closed. */
 export async function reconcileBrowserControllers(): Promise<void> {
   const instances = await listBrowserViewControllers();
-  await Promise.allSettled(instances.map(async instance => {
-    if (!(await isBrowserDocumentAlive(instance.documentId))) await close(instance.id, instance);
-  }));
+  await Promise.allSettled(
+    instances.map(async instance => {
+      if (!(await isBrowserDocumentAlive(instance.documentId))) await close(instance.id, instance);
+    }),
+  );
 }
 
 async function handleController(input: unknown, sender: chrome.runtime.MessageSender) {
@@ -217,8 +219,7 @@ export function initializeBrowserControllers(): void {
           for (const instance of instances) {
             const values: Record<string, unknown> = {};
             for (const key of Object.keys(instance.selected.definition.preferences ?? {})) {
-              const change =
-                changes[browserViewPreferenceKey({ ...instance.selected, html: '' }, key)];
+              const change = changes[browserViewPreferenceKey(instance.selected, key)];
               if (change) values[key] = change.newValue ?? null;
             }
             if (Object.keys(values).length)
@@ -262,20 +263,14 @@ export function initializeBrowserControllers(): void {
         documentId: instance.documentId,
         url: chrome.runtime.getURL('controller-owner'),
       };
-      if (message.method === 'owner.live')
-        return (
-          await isBrowserDocumentAlive(instance.documentId)
-        );
+      if (message.method === 'owner.live') return await isBrowserDocumentAlive(instance.documentId);
       if (message.method === 'closed') {
         await forgetBrowserViewController(message.id, instance.controller!.token);
         await withOffscreenDocument(async () => {});
         return null;
       }
       if (message.method === 'owner.call') {
-        if (
-          closing.has(message.id) ||
-          !(await isBrowserDocumentAlive(instance.documentId))
-        )
+        if (closing.has(message.id) || !(await isBrowserDocumentAlive(instance.documentId)))
           throw new Error('Browser controller owner closed');
         const response = await chrome.runtime.sendMessage({
           target: BROWSER_CONTROLLER_EVENT_TARGET,

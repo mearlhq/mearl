@@ -192,8 +192,8 @@ vi.mock('../../panel/components/AgentStatusModal', () => ({
     </div>
   ),
 }));
-vi.mock('../../panel/components/header/AccountBadge', () => ({
-  AccountBadge: () => null,
+vi.mock('../../panel/components/header/HeaderWidgetBar', () => ({
+  HeaderWidgetBar: () => null,
 }));
 vi.mock('../../panel/components/header/Banner', () => ({ Banner: () => null }));
 vi.mock('../../panel/components/header/QuickSettingsMenu', () => ({

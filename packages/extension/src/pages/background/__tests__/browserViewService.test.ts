@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { handleBrowserView } from '../browserViewService';
 const mocks = vi.hoisted(() => ({
   view: vi.fn(),
+  headerWidget: vi.fn(),
   prepare: vi.fn(),
   run: vi.fn(),
   enabled: vi.fn(),
@@ -11,9 +12,15 @@ const mocks = vi.hoisted(() => ({
   authorize: vi.fn(),
   origins: vi.fn(),
   allowAll: vi.fn(),
+  grantPresetOrigins: vi.fn(),
+  missingPresetPermissions: vi.fn(),
 }));
 vi.mock('../browserCapabilityRegistry', () => ({
-  browserCapabilityRegistry: () => ({ view: mocks.view }),
+  browserCapabilityRegistry: () => ({ view: mocks.view, headerWidget: mocks.headerWidget }),
+}));
+vi.mock('../../../shared/presetPermissions', () => ({
+  grantPresetOrigins: mocks.grantPresetOrigins,
+  missingPresetPermissions: mocks.missingPresetPermissions,
 }));
 vi.mock('../browserCapabilities', () => ({
   authorizeBrowserCapabilityUrl: mocks.authorize,
@@ -152,6 +159,9 @@ it('retains paired UI/runtime across replacement and worker restarts while check
       config: { endpoint: 'old' },
       input: { page: 2 },
     }),
+    false,
+    undefined,
+    'example',
   );
   mocks.enabled.mockResolvedValue(false);
   expect(await handleBrowserView(message('invoke', { action: 'query' }), sender)).toEqual({
@@ -286,5 +296,110 @@ it('accepts and retains a source-verified DevTools document without Chrome docum
   expect((await handleBrowserView(message('preferences'), owner)).success).toBe(true);
   expect(session['browser-view-instance:' + instanceId].documentId).toBe('mearl-document:' + token);
   vi.mocked(chrome.runtime.sendMessage).mockResolvedValue(undefined);
-  expect((await handleBrowserView(message('open', { instanceId: '22345678-1234-1234-1234-123456789abc' }), owner)).success).toBe(false);
+  expect(
+    (
+      await handleBrowserView(
+        message('open', { instanceId: '22345678-1234-1234-1234-123456789abc' }),
+        owner,
+      )
+    ).success,
+  ).toBe(false);
+});
+
+it('opens header widget popovers and gates hiddenNavigate and activeTab operations by origin authorization', async () => {
+  const widgetInstance = {
+    instanceId: '32345678-1234-1234-1234-123456789abc',
+    bundleId: 'example',
+    revision: 'accepted',
+    slot: 'headerWidget',
+    widgetId: 'accounts',
+  };
+  mocks.headerWidget.mockResolvedValue({
+    key: 'example/accounts',
+    bundleId: 'example',
+    revision: 'accepted',
+    html: '<div>widget</div>',
+    definition: {
+      schemaVersion: 1,
+      id: 'accounts',
+      title: { en: 'Accounts' },
+      icon: 'user',
+      popover: {
+        entry: 'views/widget.bin',
+        actions: { query: { hook: 'request.example' } },
+        preferences: { filter: { area: 'local' } },
+        permissions: ['https://example.test/*'],
+      },
+    },
+  });
+  expect(await handleBrowserView({ ...widgetInstance, operation: 'open' }, sender)).toEqual({
+    success: true,
+  });
+  expect(
+    await handleBrowserView(
+      { ...widgetInstance, operation: 'preferences', key: 'filter', value: 'qa' },
+      sender,
+    ),
+  ).toEqual({ success: true });
+  expect(local['browser-view:example:headerWidget:accounts:filter']).toBe('qa');
+
+  mocks.authorize.mockImplementation(async (raw: string) => new URL(raw));
+  expect(
+    await handleBrowserView(
+      {
+        ...widgetInstance,
+        operation: 'authorizeHiddenNavigate',
+        url: 'https://sso.example.test/ok',
+      },
+      sender,
+    ),
+  ).toEqual({ success: true, data: { url: 'https://sso.example.test/ok' } });
+  expect(
+    await handleBrowserView(
+      {
+        ...widgetInstance,
+        operation: 'authorizeHiddenNavigate',
+        url: 'http://sso.example.test/no',
+      },
+      sender,
+    ),
+  ).toMatchObject({ success: false, error: 'Hidden navigation requires an HTTPS URL' });
+
+  const updateTab = vi.fn().mockResolvedValue(undefined);
+  (chrome as any).tabs = {
+    query: vi.fn().mockResolvedValue([{ id: 7, url: 'https://login.example.test/auth' }]),
+    update: updateTab,
+  };
+  expect(
+    await handleBrowserView({ ...widgetInstance, operation: 'activeTabInspect' }, sender),
+  ).toEqual({ success: true, data: { url: 'https://login.example.test/auth' } });
+  expect(
+    await handleBrowserView(
+      { ...widgetInstance, operation: 'activeTabNavigate', url: 'https://app.example.test/home' },
+      sender,
+    ),
+  ).toEqual({ success: true, data: { navigated: true } });
+  expect(updateTab).toHaveBeenCalledWith(7, { url: 'https://app.example.test/home' });
+
+  mocks.authorize.mockRejectedValue(new Error('Domain permission required'));
+  expect(
+    await handleBrowserView({ ...widgetInstance, operation: 'activeTabInspect' }, sender),
+  ).toEqual({ success: true, data: { url: null } });
+  expect(
+    await handleBrowserView(
+      { ...widgetInstance, operation: 'activeTabNavigate', url: 'https://app.example.test/home' },
+      sender,
+    ),
+  ).toMatchObject({ success: false, error: 'Current tab origin is not authorized' });
+
+  chrome.permissions.contains = vi.fn().mockResolvedValue(false) as any;
+  expect(
+    await handleBrowserView({ ...widgetInstance, operation: 'permissionsGrant' }, sender),
+  ).toEqual({ success: true, data: { granted: false } });
+  chrome.permissions.contains = vi.fn().mockResolvedValue(true) as any;
+  mocks.grantPresetOrigins.mockResolvedValue(undefined);
+  expect(
+    await handleBrowserView({ ...widgetInstance, operation: 'permissionsGrant' }, sender),
+  ).toEqual({ success: true, data: { granted: true } });
+  expect(mocks.grantPresetOrigins).toHaveBeenCalledWith(['https://example.test/*']);
 });

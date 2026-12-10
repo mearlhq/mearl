@@ -3229,6 +3229,15 @@
   "browserViewUnavailable": {
     "message": "The extension view is unavailable. Close it and try again."
   },
+  "headerWidgetsMore": {
+    "message": "More header widgets"
+  },
+  "headerWidgetPermissionPrompt": {
+    "message": "Grant site permissions to continue:"
+  },
+  "headerWidgetGrantPermission": {
+    "message": "Allow"
+  },
   "browserCaptureUnavailable": {
     "message": "Capture is temporarily unavailable. Please retry."
   },

@@ -8,7 +8,15 @@ const CLOSE_DELAY_MS = 150;
 interface QRCodePopupProps {
   url: string;
   harmonyUrl?: string;
-  targetRef: React.RefObject<HTMLButtonElement | null>;
+  targetRef?: React.RefObject<HTMLButtonElement | null>;
+  anchorRect?: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+    width: number;
+    height: number;
+  };
   onClose: () => void;
   size?: number;
 }
@@ -17,6 +25,7 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
   url,
   harmonyUrl,
   targetRef,
+  anchorRect,
   onClose,
   size = 160,
 }) => {
@@ -25,6 +34,8 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
   const [position, setPosition] = useState<{ top: number; left: number }>({ top: 0, left: 0 });
   const popupRef = useRef<HTMLDivElement>(null);
   const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   const qrUrl = platform === 'harmony' && harmonyUrl ? harmonyUrl : url;
 
   const cancelClose = useCallback(() => {
@@ -37,9 +48,9 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
     cancelClose();
     closeTimerRef.current = setTimeout(() => {
       closeTimerRef.current = null;
-      onClose();
+      onCloseRef.current();
     }, CLOSE_DELAY_MS);
-  }, [cancelClose, onClose]);
+  }, [cancelClose]);
 
   // 生成二维码
   useEffect(() => {
@@ -59,9 +70,9 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
   // 计算位置
   useEffect(() => {
     const updatePosition = () => {
-      if (!targetRef.current) return;
+      const rect = anchorRect ?? targetRef?.current?.getBoundingClientRect();
+      if (!rect) return;
 
-      const rect = targetRef.current.getBoundingClientRect();
       const popupWidth = size + 16; // padding
       const popupHeight = size + (harmonyUrl ? 40 : 16); // padding + platform switch
 
@@ -69,9 +80,9 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
       let left = rect.left - popupWidth - 8;
       let top = rect.top + rect.height / 2 - popupHeight / 2;
 
-      // 如果左侧空间不足，则显示在右侧
+      // 如果左侧空间不足，则显示在右侧并确保不超出视口右边界
       if (left < 8) {
-        left = rect.right + 8;
+        left = Math.max(8, Math.min(rect.right + 8, window.innerWidth - popupWidth - 8));
       }
 
       // 确保不超出视口底部
@@ -93,11 +104,22 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
     // 窗口大小变化时重新计算位置
     window.addEventListener('resize', updatePosition);
     return () => window.removeEventListener('resize', updatePosition);
-  }, [targetRef, size, harmonyUrl]);
+  }, [targetRef, anchorRect, size, harmonyUrl]);
 
   useEffect(() => {
-    const target = targetRef.current;
-    if (!target) return;
+    const target = targetRef?.current;
+    if (!target) {
+      const handleOutside = (event: MouseEvent) => {
+        if (popupRef.current && !popupRef.current.contains(event.target as Node)) {
+          onCloseRef.current();
+        }
+      };
+      document.addEventListener('mousedown', handleOutside);
+      return () => {
+        document.removeEventListener('mousedown', handleOutside);
+        cancelClose();
+      };
+    }
 
     target.addEventListener('mouseenter', cancelClose);
     target.addEventListener('mouseleave', scheduleClose);
@@ -112,13 +134,13 @@ export const QRCodePopup: FC<QRCodePopupProps> = ({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        onCloseRef.current();
       }
     };
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [onClose]);
+  }, []);
 
   if (!qrSvgMarkup) return null;
 

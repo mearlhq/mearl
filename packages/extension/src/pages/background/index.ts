@@ -58,6 +58,7 @@ import {
 } from './accountAutoLogin';
 import { fetchApiSchema } from './api/requestMetadata';
 import { handleBrowserView } from './browserViewService';
+import { handleHeaderWidgetBadge, initializeHeaderWidgetCookieWatch } from './headerWidgets';
 import { handleBrowserController, initializeBrowserControllers } from './browserControllers';
 import {
   BROWSER_CONTROLLER_HOST_TARGET,
@@ -403,6 +404,7 @@ installAgentChatTabBindingObservers(async removed => {
 // ==================== 菜单和初始化 ====================
 
 initializeAccountTracking();
+initializeHeaderWidgetCookieWatch();
 initializeBrowserRequestLogins();
 initializeBrowserControllers();
 // Chrome extension service workers require static imports for installation modules.
@@ -887,6 +889,10 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
   if (message.action === 'browserTracking') {
     void handleBrowserTracking(message.data, sender).then(sendResponse);
+    return true;
+  }
+  if (message.action === 'headerWidgetBadge') {
+    void handleHeaderWidgetBadge(message.data, sender).then(sendResponse);
     return true;
   }
   if (

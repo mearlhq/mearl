@@ -6,34 +6,119 @@ import { setTimeout as delay } from 'node:timers/promises';
 export function createAccountMenuFixture(origin) {
   const packageId = 'smoke-accounts';
   const prefix = '/mearl-smoke-accounts/';
-  const records = ['west', 'east'].map((site, index) => ({
-    id: index + 1,
-    principalId: 10001 + index,
-    loginId: 'qa-account',
-    site,
-    reborrowSelector: `qa/${site}/${index + 1}`,
-  }));
-  const [west, east] = records;
-  let active = [...records];
-  let reborrowGate;
+  let commitGate;
   const calls = [];
-  const resources = {
-    'extension.json': JSON.stringify({
-      schemaVersion: 1,
-      operations: {
-        accounts: { hook: 'accounts.fixture', setting: 'accountsEnabled' },
-        accountIdentity: { hook: 'accounts.identity' },
+  const popoverHtml = `<style>
+    :root { color-scheme: light dark; font-family: system-ui, -apple-system, sans-serif; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 10px; color: var(--color-text-primary, #111827); font-size: 12px; }
+    .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; border: 1px solid var(--color-border, #e5e7eb); margin-bottom: 6px; }
+    .muted { color: var(--color-text-secondary, #6b7280); font-size: 11px; }
+    .btn { padding: 4px 8px; border-radius: 5px; border: 1px solid var(--color-border, #d1d5db); background: var(--color-bg-secondary, #f3f4f6); color: inherit; cursor: pointer; font-size: 11px; }
+    .btn-primary { background: #2563eb; border-color: #2563eb; color: #fff; }
+  </style>
+  <div id="app">Loading...</div>
+  <script>
+    (async () => {
+      const root = document.getElementById('app');
+      const applyTheme = ctx => {
+        const appearance = ctx && ctx.appearance;
+        if (!appearance) return;
+        document.documentElement.className = appearance.className || '';
+        document.documentElement.style.colorScheme = appearance.colorScheme || '';
+        for (const [k, v] of Object.entries(appearance.variables || {})) {
+          document.documentElement.style.setProperty(k, v);
+        }
+      };
+      const boot = await window.mearlView.ready();
+      applyTheme(boot.context);
+      window.mearlView.onContext(applyTheme);
+      const render = state => {
+        root.innerHTML =
+          '<div class="header"><span>Header Widget</span><span class="muted" id="active">' + (state.active || 'none') + '</span></div>' +
+          '<div class="row"><div><div>qa-east</div><div class="muted">Revision-pinned popover</div></div>' +
+          '<button class="btn btn-primary" id="switch-east">Activate East</button></div>' +
+          '<div class="row"><div><div>qa-west</div><div class="muted">Saved count: ' + (state.saves || 0) + '</div></div>' +
+          '<button class="btn" id="switch-west">Activate West</button></div>';
+        const bind = (id, label) => {
+          document.getElementById(id).addEventListener('click', async () => {
+            const next = await window.mearlView.call('invoke', { action: 'activate', input: { label } });
+            render(next);
+            await window.mearlView.call('badge.refresh');
+          });
+        };
+        bind('switch-east', 'qa-east');
+        bind('switch-west', 'qa-west');
+        void window.mearlView.call('popover.resize', { width: 280, height: Math.max(130, document.body.scrollHeight + 4) });
+      };
+      const initial = await window.mearlView.call('invoke', { action: 'read', input: {} });
+      render(initial);
+      await window.mearlView.call('mounted');
+    })();
+  </script>`;
+  const widgetDefinition = JSON.stringify({
+    schemaVersion: 1,
+    id: 'accounts',
+    title: { en: 'Test Accounts', zh_CN: '测试账号' },
+    icon: 'user',
+    surfaces: ['popup', 'panel'],
+    setting: 'accountsEnabled',
+    badge: {
+      hook: 'widget.badge',
+      placeholder: { en: 'Accounts', zh_CN: '账号' },
+      cacheLabel: true,
+    },
+    popover: {
+      entry: 'views/header-widget.bin',
+      actions: {
+        read: { hook: 'widget.read', setting: 'accountsEnabled', disabledResult: { active: '', saves: 0 } },
+        activate: { hook: 'widget.activate', setting: 'accountsEnabled', disabledResult: { active: '', saves: 0 } },
       },
-      logins: { accounts: { url: origin + prefix + 'login', title: { en: 'Accounts' } } },
-    }),
+      width: 280,
+      maxHeight: 360,
+    },
+  });
+  const secondWidgetDefinition = JSON.stringify({
+    schemaVersion: 1,
+    id: 'env-status',
+    title: { en: 'Env Status', zh_CN: '环境状态' },
+    icon: 'globe',
+    surfaces: ['popup', 'panel'],
+    badge: {
+      hook: 'widget.envBadge',
+      placeholder: { en: 'Env', zh_CN: '环境' },
+    },
+    popover: {
+      entry: 'views/header-widget.bin',
+      actions: {
+        read: { hook: 'widget.read' },
+        activate: { hook: 'widget.activate' },
+      },
+      width: 260,
+      maxHeight: 280,
+    },
+  });
+  const resources = {
+    'widgets/accounts.json': widgetDefinition,
+    'widgets/env.json': secondWidgetDefinition,
+    'views/header-widget.bin': popoverHtml,
     'runtime.cjs': `module.exports = host => ({
-      identity: () => ({ success: true, data: { value: '', watch: [] } }),
-      accounts: async input => {
-        if (input.command === 'normalize') return { success: true, data: input.accounts };
+      badge: async () => {
+        const state = (await host.storage.get('state')) || { active: '', saves: 0 };
+        return { label: state.active || '', tone: state.active ? 'active' : 'default' };
+      },
+      envBadge: async () => ({ label: 'QA', tone: 'active' }),
+      read: async () => (await host.storage.get('state')) || { active: '', saves: 0 },
+      activate: async input => {
         const url = new URL(${JSON.stringify(origin + prefix + 'operation')});
-        for (const [key, value] of Object.entries(input)) url.searchParams.set(key, String(value));
-        const response = await host.request({ url: url.href });
-        return JSON.parse(response.body);
+        url.searchParams.set('command', 'activate');
+        url.searchParams.set('label', String(input.label || ''));
+        await host.request({ url: url.href });
+        const previous = (await host.storage.get('state')) || { active: '', saves: 0 };
+        const next = { active: String(input.label || ''), saves: (previous.saves || 0) + 1 };
+        await host.storage.set('state', next);
+        return next;
       }
     });`,
   };
@@ -45,19 +130,26 @@ export function createAccountMenuFixture(origin) {
       name, { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: Buffer.byteLength(bytes) },
     ])),
     contributions: {
-      extension: 'extension.json',
+      headerWidgets: ['widgets/accounts.json', 'widgets/env.json'],
       browserRuntimes: {
-        extension: { entry: 'runtime.cjs', bindings: { 'accounts.fixture': 'accounts', 'accounts.identity': 'identity' } },
+        extension: {
+          entry: 'runtime.cjs',
+          bindings: {
+            'widget.badge': 'badge',
+            'widget.envBadge': 'envBadge',
+            'widget.read': 'read',
+            'widget.activate': 'activate',
+          },
+        },
       },
     },
   };
   return {
     packages: { [packageId]: { source: origin + prefix + 'bundle.json', targets: ['browser'] } },
     calls,
-    expireEast() { active = [west]; },
-    holdNextReborrow() {
+    holdNextCommit() {
       const { promise, resolve } = Promise.withResolvers();
-      reborrowGate = promise;
+      commitGate = promise;
       return resolve;
     },
     respond(url, response) {
@@ -66,46 +158,18 @@ export function createAccountMenuFixture(origin) {
       response.setHeader('content-type', 'application/json');
       if (name === 'bundle.json') response.end(JSON.stringify(manifest));
       else if (Object.hasOwn(resources, name)) response.end(resources[name]);
-      else if (name === 'login' || name === 'ticket') {
-        response.setHeader('content-type', 'text/html');
-        response.end('<!doctype html><title>Account login fixture</title>');
-      } else if (name === 'operation') {
+      else if (name === 'operation') {
         const input = Object.fromEntries(url.searchParams);
         calls.push(input);
-        let data;
-        switch (input.command) {
-          case 'list':
-            data = { accountList: active, totalNum: active.length, pagedNum: 10 };
-            break;
-          case 'borrow':
-            if (input.input === 'east-test-account') data = east;
-            break;
-          case 'reborrow':
-            data = records.find(account => account.reborrowSelector === input.selector);
-            if (data && reborrowGate) {
-              const pending = reborrowGate;
-              reborrowGate = undefined;
-              void pending.then(() => {
-                active = records.filter(account => account === west || account === data);
-                response.end(JSON.stringify({ success: true, data }));
-              });
-              return true;
-            }
-            if (data) active = records.filter(account => account === west || account === data);
-            break;
-          case 'sso':
-            data = origin + prefix + 'ticket';
-            break;
-          case 'qr':
-            data = { url: origin + prefix + 'ticket' };
-            break;
-          case 'loginContext':
-            data = { supported: false };
-            break;
+        if (commitGate) {
+          const pending = commitGate;
+          commitGate = undefined;
+          void pending.then(() => {
+            response.end(JSON.stringify({ success: true, label: input.label }));
+          });
+          return true;
         }
-        response.end(JSON.stringify(data === undefined
-          ? { success: false, error: 'Unexpected fixture account operation' }
-          : { success: true, data }));
+        response.end(JSON.stringify({ success: true, label: input.label }));
       } else {
         response.writeHead(404).end();
       }

@@ -3,7 +3,7 @@ import { ArrowLeftRight, Radio, BookText, Book, Webhook, MapPin, Cloud } from 'l
 import { clsx } from 'clsx';
 import { t } from '../../utils/i18n';
 import { PanelMode } from '../../types';
-import { AccountBadge } from './AccountBadge';
+import { HeaderWidgetBar } from './HeaderWidgetBar';
 import { QuickSettingsMenu } from './QuickSettingsMenu';
 import { Banner } from './Banner';
 import { SpmOverlayMenu } from './SpmOverlayMenu';
@@ -37,7 +37,6 @@ interface HeaderProps {
   heatmapErrorCode: HeatmapErrorCode | null;
   onSelectHeatmapMeasure: (m: HeatmapMeasure) => void;
   onSelectHeatmapDs: (ds: string) => void;
-  accountsEnabled?: boolean;
   onToggleSourceTrace?: () => void;
   sourceTraceActive?: boolean;
   onToggleSpmPicker?: () => void;
@@ -70,7 +69,6 @@ export const Header: FC<HeaderProps> = ({
   heatmapErrorCode,
   onSelectHeatmapMeasure,
   onSelectHeatmapDs,
-  accountsEnabled = false,
   onToggleSourceTrace,
   sourceTraceActive = false,
   onToggleSpmPicker,
@@ -196,8 +194,8 @@ export const Header: FC<HeaderProps> = ({
             {mode === 'protocol' ? t('modeRumVerify') : t('modeApiDebug')}
           </span>
         </button>
-        {/* 账号切换徽章，放在最右侧、设置按钮左边；紧贴右侧边缘，故下拉面板右对齐徽章、向左展开 */}
-        {accountsEnabled && <AccountBadge showRequestCountToggle={false} dropdownAlign="default" />}
+        {/* 通用顶栏能力扩展点，放在设置按钮左侧 */}
+        <HeaderWidgetBar surface="panel" inspectedTabId={inspectedTabId} />
         <QuickSettingsMenu
           inspectedTabId={inspectedTabId}
           onShowSettings={onShowSettings}

@@ -2,15 +2,25 @@ import { isBrowserDocumentAlive } from './browserDocuments';
 import {
   BundleError,
   type BrowserCapabilityInvocation,
-  type SelectedBrowserView,
+  type BrowserViewDefinition,
+  type BrowserViewSlot,
+  type HeaderWidgetPopoverDefinition,
 } from '@mearl/preset/bundles';
+import { HEADER_WIDGET_POPOVER_SLOT } from '../../shared/headerWidgets';
 import { prepareBrowserCapabilities } from './browserCapabilities';
 import { browserCapabilityRegistry } from './browserCapabilityRegistry';
 
 type Runtime = Omit<BrowserCapabilityInvocation, 'code' | 'input' | 'handler'> & { code: string };
+export interface BrowserViewInstanceSelected {
+  bundleId: string;
+  revision: string;
+  slot: BrowserViewSlot | typeof HEADER_WIDGET_POPOVER_SLOT;
+  widgetId?: string;
+  definition: BrowserViewDefinition | HeaderWidgetPopoverDefinition;
+}
 export interface BrowserViewInstance {
   documentId: string;
-  selected: Omit<SelectedBrowserView, 'html'>;
+  selected: BrowserViewInstanceSelected;
   runtime?: Runtime;
   handlers: Record<string, string>;
   controller?: { html: string; token: string };
@@ -35,7 +45,9 @@ function matches(instance: BrowserViewInstance, input: Record<string, unknown>) 
   if (
     instance.selected.bundleId !== input.bundleId ||
     instance.selected.revision !== input.revision ||
-    instance.selected.slot !== input.slot
+    instance.selected.slot !== input.slot ||
+    (instance.selected.slot === HEADER_WIDGET_POPOVER_SLOT &&
+      instance.selected.widgetId !== input.widgetId)
   )
     throw new BundleError('BUNDLE_CONFLICT', 'The browser view instance changed');
 }
@@ -51,9 +63,15 @@ export function openBrowserViewInstance(
     if (!(await isBrowserDocumentAlive(documentId)))
       throw new Error('The browser view document has closed');
     const stored = await chrome.storage.session.get(null);
-    const stale = (await Promise.all(Object.keys(stored).filter(name => name.startsWith(prefix) && !stored[name]?.controller).map(async name =>
-      await isBrowserDocumentAlive(stored[name]?.documentId) ? null : name,
-    ))).filter((name): name is string => name !== null);
+    const stale = (
+      await Promise.all(
+        Object.keys(stored)
+          .filter(name => name.startsWith(prefix) && !stored[name]?.controller)
+          .map(async name =>
+            (await isBrowserDocumentAlive(stored[name]?.documentId)) ? null : name,
+          ),
+      )
+    ).filter((name): name is string => name !== null);
     if (stale.length) await chrome.storage.session.remove(stale);
     const existing = stored[storageKey] as BrowserViewInstance | undefined;
     if (existing) {
@@ -62,25 +80,47 @@ export function openBrowserViewInstance(
       matches(existing, input);
       return;
     }
-    if (
-      input.slot !== 'requestImport' &&
-      input.slot !== 'requestCases' &&
-      input.slot !== 'captureLauncher' &&
-      input.slot !== 'captureController'
-    )
-      throw new Error('Unsupported browser view position');
-    const selected = await browserCapabilityRegistry().view(input.slot);
-    if (!selected) throw new Error('The browser view is unavailable');
-    const { html: _html, ...metadata } = selected;
+    let metadata: BrowserViewInstanceSelected;
+    let html: string;
+    if (input.slot === HEADER_WIDGET_POPOVER_SLOT) {
+      if (typeof input.bundleId !== 'string' || typeof input.widgetId !== 'string')
+        throw new Error('Header widget view requires bundle and widget identity');
+      const widget = await browserCapabilityRegistry().headerWidget(input.bundleId, input.widgetId);
+      if (!widget) throw new Error('The header widget view is unavailable');
+      metadata = {
+        bundleId: widget.bundleId,
+        revision: widget.revision,
+        slot: HEADER_WIDGET_POPOVER_SLOT,
+        widgetId: widget.definition.id,
+        definition: widget.definition.popover,
+      };
+      html = widget.html;
+    } else {
+      if (
+        input.slot !== 'requestImport' &&
+        input.slot !== 'requestCases' &&
+        input.slot !== 'captureLauncher' &&
+        input.slot !== 'captureController'
+      )
+        throw new Error('Unsupported browser view position');
+      const selected = await browserCapabilityRegistry().view(input.slot);
+      if (!selected) throw new Error('The browser view is unavailable');
+      const { html: selectedHtml, ...rest } = selected;
+      metadata = rest;
+      html = selectedHtml;
+    }
     matches({ documentId, selected: metadata, handlers: {} }, input);
     const hooks = [
-      ...new Set(Object.values(selected.definition.actions).map(action => action.hook)),
+      ...new Set(Object.values(metadata.definition.actions).map(action => action.hook)),
     ];
-    const accepted = await prepareBrowserCapabilities(hooks, { bundleId: selected.bundleId, bundleRevision: selected.revision });
-    const first = accepted[hooks[0]]?.invocation;
+    const accepted = await prepareBrowserCapabilities(hooks, {
+      bundleId: metadata.bundleId,
+      bundleRevision: metadata.revision,
+    });
+    const first = hooks.length ? accepted[hooks[0]]?.invocation : undefined;
     const instance: BrowserViewInstance = { documentId, selected: metadata, handlers: {} };
-    if (selected.slot === 'captureController')
-      instance.controller = { html: selected.html, token: crypto.randomUUID() };
+    if (metadata.slot === 'captureController')
+      instance.controller = { html, token: crypto.randomUUID() };
     if (first) {
       const { code, handler: _handler, ...runtime } = first;
       instance.runtime = {
@@ -88,7 +128,7 @@ export function openBrowserViewInstance(
         code: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(code),
       };
     }
-    for (const [name, action] of Object.entries(selected.definition.actions)) {
+    for (const [name, action] of Object.entries(metadata.definition.actions)) {
       const invocation = accepted[action.hook]?.invocation;
       if (!invocation?.handler || invocation.sha256 !== first?.sha256)
         throw new Error('The browser view runtime is unavailable');
@@ -107,8 +147,7 @@ export async function readBrowserViewInstance(
   const storageKey = key(input.instanceId),
     documentId = owner(sender);
   const instance = (await chrome.storage.session.get(storageKey))[storageKey] as
-    | BrowserViewInstance
-    | undefined;
+    BrowserViewInstance | undefined;
   if (!instance || instance.documentId !== documentId)
     throw new Error('The browser view instance is unavailable');
   matches(instance, input);
@@ -123,8 +162,7 @@ export function closeBrowserViewInstance(
     const storageKey = key(input.instanceId),
       documentId = owner(sender);
     const instance = (await chrome.storage.session.get(storageKey))[storageKey] as
-      | BrowserViewInstance
-      | undefined;
+      BrowserViewInstance | undefined;
     if (instance && instance.documentId !== documentId)
       throw new Error('The browser view belongs to another document');
     await chrome.storage.session.remove(storageKey);
@@ -148,8 +186,7 @@ export async function readBrowserViewController(
 ): Promise<BrowserViewInstance> {
   const storageKey = key(id);
   const value = (await chrome.storage.session.get(storageKey))[storageKey] as
-    | BrowserViewInstance
-    | undefined;
+    BrowserViewInstance | undefined;
   if (!value?.controller || value.controller.token !== token)
     throw new Error('Browser controller is unavailable');
   return value;

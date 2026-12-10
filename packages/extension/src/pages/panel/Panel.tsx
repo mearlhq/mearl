@@ -106,7 +106,6 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
   const [config, configLoaded] = useExtensionConfig(undefined, { localOnly: true });
   const {
     agentEnabled,
-    accountsEnabled,
     requestCasesEnabled,
     requestMetadataEnabled,
     requestImportEnabled,
@@ -896,7 +895,6 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
         heatmapErrorCode={heatmapErrorCode}
         onSelectHeatmapMeasure={handleSelectHeatmapMeasure}
         onSelectHeatmapDs={handleSelectHeatmapDs}
-        accountsEnabled={accountsEnabled}
         onToggleSourceTrace={sourceTracer.toggle}
         sourceTraceActive={sourceTracer.isPicking}
         onToggleSpmPicker={() => {

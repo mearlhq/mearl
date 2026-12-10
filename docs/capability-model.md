@@ -40,6 +40,7 @@ bundle.defaults
 | `requestUi` | 现有请求详情、链接、登录和保存位置的声明 |
 | `browserViews` | 请求导入、用例、抓包启动器和控制器的视图资源 |
 | `browserControls` | 网络控制选项资源 |
+| `headerWidgets` | Popup 与 DevTools 顶栏状态徽章及下拉弹层视图资源 |
 
 `extension` 资源示例：
 

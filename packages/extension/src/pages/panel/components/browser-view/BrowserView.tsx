@@ -6,28 +6,52 @@ import {
   AGENT_ALLOW_ALL_DOMAINS_STORAGE_KEY,
 } from '../../../../shared/proxyPermissions';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   buildBrowserViewPage,
   browserUiText,
+  type BrowserViewDefinition,
+  type BrowserViewSlot,
+  type HeaderWidgetPopoverDefinition,
   type SelectedBrowserView,
 } from '@mearl/preset/bundles';
 import type { JsonObject } from '@mearl/preset';
+import { HEADER_WIDGET_POPOVER_SLOT } from '../../../../shared/headerWidgets';
 import { browserViewPreferenceKey } from '../../../../shared/browserViewPreferences';
 import { createBrowserLoginLease } from '../../utils/browserLoginLease';
 import { LoginModal } from '../LoginModal';
+import { QRCodePopup } from '../QRCodePopup';
 import { t, getCurrentLanguage } from '../../utils/i18n';
 import { showToast } from '../../utils/toast';
 import { trackEvent } from '../../../../shared/analytics';
 import { copyToClipboard, readFromClipboard } from '../../utils/clipboard';
 
-interface BrowserViewProps {
-  selected: SelectedBrowserView;
+export interface BrowserViewSelection {
+  bundleId: string;
+  revision: string;
+  slot: BrowserViewSlot | typeof HEADER_WIDGET_POPOVER_SLOT;
+  widgetId?: string;
+  definition: BrowserViewDefinition | HeaderWidgetPopoverDefinition;
+  html: string;
+}
+
+interface BrowserViewProps<
+  T extends SelectedBrowserView | BrowserViewSelection = SelectedBrowserView,
+> {
+  selected: T;
   isOpen: boolean;
   context: JsonObject;
+  presentation?: 'fullscreen' | 'popover';
+  inspectedTabId?: number;
   keyboardActive?: boolean;
-  onAccepted(selected: SelectedBrowserView): void;
+  onAccepted(selected: T): void;
   onRefresh(): Promise<void>;
   onCall(method: string, input: any): Promise<unknown>;
+  onPopoverResize?: (size: { width?: number; height?: number }) => void;
+  onBadgeRefresh?: () => void | Promise<void>;
+  onBadgeSet?: (patch: { loading?: boolean }) => void;
+  onLoginActiveChange?: (active: boolean) => void;
+  onMountedChange?: (mounted: boolean) => void;
 }
 interface LoginLease {
   id: string;
@@ -74,15 +98,25 @@ function browserViewAppearance() {
   };
 }
 
-export function BrowserView({
+export function BrowserView<
+  T extends SelectedBrowserView | BrowserViewSelection = SelectedBrowserView,
+>({
   selected,
   isOpen,
   context,
+  presentation = 'fullscreen',
+  inspectedTabId,
   keyboardActive = true,
   onAccepted,
   onRefresh,
   onCall,
-}: BrowserViewProps) {
+  onPopoverResize,
+  onBadgeRefresh,
+  onBadgeSet,
+  onLoginActiveChange,
+  onMountedChange,
+}: BrowserViewProps<T>) {
+  const widgetId = 'widgetId' in selected ? selected.widgetId : undefined;
   const frameRef = useRef<HTMLIFrameElement>(null);
   const channelRef = useRef<MessageChannel | null>(null);
   const contextRef = useRef(context);
@@ -91,6 +125,18 @@ export function BrowserView({
   callbackRef.current = onCall;
   const acceptedRef = useRef(onAccepted);
   acceptedRef.current = onAccepted;
+  const resizeRef = useRef(onPopoverResize);
+  resizeRef.current = onPopoverResize;
+  const badgeRefreshRef = useRef(onBadgeRefresh);
+  badgeRefreshRef.current = onBadgeRefresh;
+  const badgeSetRef = useRef(onBadgeSet);
+  badgeSetRef.current = onBadgeSet;
+  const loginActiveRef = useRef(onLoginActiveChange);
+  loginActiveRef.current = onLoginActiveChange;
+  const mountedChangeRef = useRef(onMountedChange);
+  mountedChangeRef.current = onMountedChange;
+  const inspectedTabIdRef = useRef(inspectedTabId);
+  inspectedTabIdRef.current = inspectedTabId;
   const cleanupTransportsRef = useRef<() => void>(() => {});
   const isOpenRef = useRef(isOpen);
   isOpenRef.current = isOpen;
@@ -99,7 +145,7 @@ export function BrowserView({
   const cleanupLoginRef = useRef<() => void>(() => {});
   const instanceId = useMemo(
     () => crypto.randomUUID(),
-    [selected.bundleId, selected.revision, selected.slot],
+    [selected.bundleId, selected.revision, selected.slot, widgetId],
   );
   const [visible, setVisible] = useState(isOpen);
   const [login, setLogin] = useState<{
@@ -111,6 +157,29 @@ export function BrowserView({
   const loginClosed = useRef(new Map<string, () => void>());
   const [failed, setFailed] = useState('');
   const [attempt, setAttempt] = useState(0);
+  const [permissionPrompt, setPermissionPrompt] = useState<{
+    origins: string[];
+    resolve: (result: { granted: boolean }) => void;
+    grant: () => Promise<{ granted: boolean }>;
+  } | null>(null);
+  const [permissionRequesting, setPermissionRequesting] = useState(false);
+  const permissionPromptRef = useRef(permissionPrompt);
+  permissionPromptRef.current = permissionPrompt;
+  const [qrPopup, setQrPopup] = useState<{
+    url: string;
+    alternateUrl?: string;
+    anchorRect: {
+      left: number;
+      top: number;
+      right: number;
+      bottom: number;
+      width: number;
+      height: number;
+    };
+    size?: number;
+  } | null>(null);
+  const qrPopupRef = useRef(qrPopup);
+  qrPopupRef.current = qrPopup;
   const releaseLoginRef = useRef<(name: string) => Promise<void>>(async () => {});
   const locale = getCurrentLanguage();
 
@@ -121,6 +190,14 @@ export function BrowserView({
     }
     cleanupLoginRef.current();
     cleanupTransportsRef.current();
+    if (permissionPromptRef.current) {
+      const pending = permissionPromptRef.current;
+      permissionPromptRef.current = null;
+      setPermissionPrompt(null);
+      setPermissionRequesting(false);
+      pending.resolve({ granted: false });
+    }
+    setQrPopup(null);
     const timer = setTimeout(() => setVisible(false), 200);
     return () => clearTimeout(timer);
   }, [isOpen]);
@@ -133,6 +210,7 @@ export function BrowserView({
       connected = false,
       mounted = false;
     setFailed('');
+    mountedChangeRef.current?.(false);
     const startupTimeout = setTimeout(() => {
       if (!disposed && !mounted) {
         console.warn('[BrowserView] Startup timed out', { slot: selected.slot, connected });
@@ -153,6 +231,7 @@ export function BrowserView({
           bundleId: selected.bundleId,
           revision: selected.revision,
           slot: selected.slot,
+          ...(widgetId ? { widgetId } : {}),
         },
       });
       if (!result?.success) throw new Error(result?.error || 'Browser view request failed');
@@ -257,6 +336,7 @@ export function BrowserView({
         mounted = true;
         clearTimeout(startupTimeout);
         setFailed('');
+        mountedChangeRef.current?.(true);
         return null;
       }
       if (method === 'transport.open') return transports.open(input);
@@ -266,6 +346,129 @@ export function BrowserView({
       }
       if (method === 'invoke')
         return request('invoke', { action: input.action, input: input.input });
+      if (method === 'badge.refresh') {
+        await badgeRefreshRef.current?.();
+        return null;
+      }
+      if (method === 'badge.set') {
+        const loading = typeof input?.loading === 'boolean' ? input.loading : undefined;
+        badgeSetRef.current?.({ ...(loading !== undefined ? { loading } : {}) });
+        return null;
+      }
+      if (method === 'qrcode.show') {
+        if (disposed || !isOpenRef.current) return null;
+        if (typeof input?.url !== 'string' || !input.url) throw new Error('Expected a QR URL');
+        const parsed = new URL(input.url);
+        if (!['https:', 'http:'].includes(parsed.protocol))
+          throw new Error('Expected an HTTP(S) QR URL');
+        let alternateUrl: string | undefined;
+        if (typeof input.alternateUrl === 'string' && input.alternateUrl) {
+          const alt = new URL(input.alternateUrl);
+          if (['https:', 'http:'].includes(alt.protocol)) alternateUrl = alt.href;
+        }
+        const frameRect = frameRef.current?.getBoundingClientRect();
+        const raw = input.anchorRect as
+          { left?: number; top?: number; width?: number; height?: number } | undefined;
+        const rawLeft = typeof raw?.left === 'number' && Number.isFinite(raw.left) ? raw.left : 0;
+        const rawTop = typeof raw?.top === 'number' && Number.isFinite(raw.top) ? raw.top : 0;
+        const left = (frameRect?.left ?? 0) + rawLeft;
+        const top = (frameRect?.top ?? 0) + rawTop;
+        const width =
+          typeof raw?.width === 'number' && Number.isFinite(raw.width) && raw.width > 0
+            ? raw.width
+            : 20;
+        const height =
+          typeof raw?.height === 'number' && Number.isFinite(raw.height) && raw.height > 0
+            ? raw.height
+            : 20;
+        const size =
+          typeof input.size === 'number' && Number.isFinite(input.size)
+            ? Math.min(240, Math.max(120, Math.round(input.size)))
+            : undefined;
+        setQrPopup({
+          url: parsed.href,
+          alternateUrl,
+          anchorRect: { left, top, right: left + width, bottom: top + height, width, height },
+          size,
+        });
+        return null;
+      }
+      if (method === 'qrcode.hide') {
+        setQrPopup(null);
+        return null;
+      }
+      if (method === 'popover.resize') {
+        const width =
+          typeof input.width === 'number' && Number.isFinite(input.width) ? input.width : undefined;
+        const height =
+          typeof input.height === 'number' && Number.isFinite(input.height)
+            ? input.height
+            : undefined;
+        resizeRef.current?.({ width, height });
+        return null;
+      }
+      if (method === 'permissions.check') return request('permissionsCheck');
+      if (method === 'permissions.request') {
+        const status = (await request('permissionsCheck')) as {
+          origins: string[];
+          granted: boolean;
+        };
+        if (status.granted || !status.origins.length) return { granted: true };
+        if (disposed || !isOpenRef.current) return { granted: false };
+        return new Promise<{ granted: boolean }>(resolve => {
+          permissionPromptRef.current?.resolve({ granted: false });
+          setPermissionPrompt({
+            origins: status.origins,
+            resolve,
+            grant: async () => (await request('permissionsGrant')) as { granted: boolean },
+          });
+        });
+      }
+      if (method === 'activeTab.inspect') {
+        const tabId = inspectedTabIdRef.current ?? chrome.devtools?.inspectedWindow?.tabId;
+        return request('activeTabInspect', typeof tabId === 'number' ? { tabId } : {});
+      }
+      if (method === 'activeTab.navigate') {
+        const tabId = inspectedTabIdRef.current ?? chrome.devtools?.inspectedWindow?.tabId;
+        return request('activeTabNavigate', {
+          url: input.url,
+          ...(typeof tabId === 'number' ? { tabId } : {}),
+        });
+      }
+      if (method === 'hiddenNavigate') {
+        const authorized = (await request('authorizeHiddenNavigate', { url: input.url })) as {
+          url: string;
+        };
+        if (disposed || !isOpenRef.current) return false;
+        const iframe = document.createElement('iframe');
+        iframe.src = authorized.url;
+        iframe.style.cssText =
+          'position:fixed;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+        iframe.sandbox.add('allow-scripts', 'allow-same-origin', 'allow-forms');
+        try {
+          return await new Promise<boolean>(resolve => {
+            let settled = false;
+            const cancel = () => finish(false);
+            const finish = (loaded: boolean) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              silentLogins.delete(cancel);
+              iframe.remove();
+              resolve(loaded);
+            };
+            const timer = setTimeout(
+              () => finish(false),
+              Math.min(15000, Math.max(1000, Number(input.timeoutMs) || 10000)),
+            );
+            silentLogins.add(cancel);
+            iframe.addEventListener('load', () => finish(true), { once: true });
+            document.body.append(iframe);
+          });
+        } finally {
+          iframe.remove();
+        }
+      }
       if (method === 'preference') {
         const declaration = selected.definition.preferences?.[input.key];
         if (!declaration) throw new Error('Unknown browser view preference');
@@ -282,7 +485,9 @@ export function BrowserView({
         showToast(
           String(input.message),
           input.type,
-          typeof input.duration === 'number' && Number.isFinite(input.duration) && input.duration >= 0
+          typeof input.duration === 'number' &&
+            Number.isFinite(input.duration) &&
+            input.duration >= 0
             ? input.duration
             : undefined,
         );
@@ -480,6 +685,17 @@ export function BrowserView({
         loginClosed.current.size
       )
         return;
+      if (permissionPromptRef.current) {
+        const pending = permissionPromptRef.current;
+        permissionPromptRef.current = null;
+        setPermissionPrompt(null);
+        setPermissionRequesting(false);
+        pending.resolve({ granted: false });
+        return;
+      }
+      if (qrPopupRef.current) {
+        return;
+      }
       if (mounted) channel.port1.postMessage({ type: 'view-key', key: 'Escape' });
       else void callbackRef.current('close', {});
     };
@@ -510,26 +726,40 @@ export function BrowserView({
       window.removeEventListener('message', onMessage);
       document.removeEventListener('keydown', onEscape);
       cleanupLogins();
+      if (permissionPromptRef.current) {
+        const pending = permissionPromptRef.current;
+        permissionPromptRef.current = null;
+        pending.resolve({ granted: false });
+        setPermissionPrompt(null);
+        setPermissionRequesting(false);
+      }
+      setQrPopup(null);
+      badgeSetRef.current?.({ loading: false });
+      loginActiveRef.current?.(false);
       channel.port1.postMessage({ type: 'view-close' });
       channel.port1.close();
       channel.port2.close();
       channelRef.current = null;
     };
-  }, [selected.bundleId, selected.revision, selected.slot, locale, attempt]);
+  }, [selected.bundleId, selected.revision, selected.slot, widgetId, locale, attempt]);
+
+  useEffect(() => {
+    loginActiveRef.current?.(Boolean(login || permissionPrompt || qrPopup));
+  }, [login, permissionPrompt, qrPopup]);
 
   useEffect(
     () => () => {
       void sendBrowserDocumentMessage({
-          action: 'browserView',
-          data: {
-            operation: 'close',
-            instanceId,
-            bundleId: selected.bundleId,
-            revision: selected.revision,
-            slot: selected.slot,
-          },
-        })
-        .catch(() => {});
+        action: 'browserView',
+        data: {
+          operation: 'close',
+          instanceId,
+          bundleId: selected.bundleId,
+          revision: selected.revision,
+          slot: selected.slot,
+          ...(widgetId ? { widgetId } : {}),
+        },
+      }).catch(() => {});
     },
     [instanceId],
   );
@@ -549,23 +779,32 @@ export function BrowserView({
       void releaseLoginRef.current(current.name).catch(() => {});
     }
   };
+  const isPopover = presentation === 'popover';
   return (
     <>
       <iframe
         ref={frameRef}
-        title={selected.slot}
-        className="fixed inset-0 w-full h-full border-0 z-50"
-        style={{ display: visible ? undefined : 'none' }}
+        title={widgetId ? `${selected.bundleId}/${widgetId}` : selected.slot}
+        className={
+          isPopover
+            ? 'block h-full w-full border-0 bg-transparent'
+            : 'fixed inset-0 w-full h-full border-0 z-50'
+        }
+        style={isPopover ? undefined : { display: visible ? undefined : 'none' }}
       />
       {visible && failed && (
         <div
           role="alert"
-          className="fixed inset-0 z-50 flex flex-col gap-3 items-center justify-center bg-bg-primary text-text-primary"
+          className={
+            isPopover
+              ? 'absolute inset-0 z-10 flex flex-col gap-2 items-center justify-center bg-bg-primary p-3 text-center text-xs text-text-primary'
+              : 'fixed inset-0 z-50 flex flex-col gap-3 items-center justify-center bg-bg-primary text-text-primary'
+          }
         >
           <p>{t('browserViewUnavailable')}</p>
           <div className="flex gap-2">
             <button
-              className="h-8 px-3 rounded border border-border text-text-primary"
+              className="h-7 px-2.5 rounded border border-border text-xs text-text-primary cursor-pointer"
               onClick={() => {
                 void callbackRef.current('close', {});
               }}
@@ -573,7 +812,7 @@ export function BrowserView({
               {t('close')}
             </button>
             <button
-              className="h-8 px-3 rounded bg-blue-600 text-white"
+              className="h-7 px-2.5 rounded bg-blue-600 text-xs text-white cursor-pointer"
               onClick={() => {
                 void onRefresh().then(() => setAttempt(value => value + 1));
               }}
@@ -583,23 +822,106 @@ export function BrowserView({
           </div>
         </div>
       )}
-      {login && (
-        <div
-          style={
-            login.bounds
-              ? { position: 'fixed', ...login.bounds, transform: 'translateZ(0)', zIndex: 50 }
-              : { display: 'contents' }
-          }
-        >
-          <LoginModal
-            isOpen
-            onClose={closeLogin}
-            url={login.lease.definition.url}
-            title={browserUiText(login.lease.definition.title, locale)}
-            size={login.lease.definition.size}
-          />
-        </div>
+      {permissionPrompt &&
+        createPortal(
+          <div
+            role="dialog"
+            aria-modal="true"
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4 text-xs text-text-primary"
+          >
+            <div className="flex max-h-[85vh] w-full max-w-xs flex-col gap-3 rounded-lg border border-border bg-bg-primary p-3.5 shadow-xl">
+              <div className="flex flex-col gap-1.5 overflow-y-auto">
+                <p className="font-medium">{t('headerWidgetPermissionPrompt')}</p>
+                <ul className="space-y-1 rounded border border-border bg-bg-secondary p-2 font-mono text-3xs text-text-secondary">
+                  {permissionPrompt.origins.map(origin => (
+                    <li key={origin} className="truncate">
+                      {origin}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="flex justify-end gap-1.5">
+                <button
+                  type="button"
+                  disabled={permissionRequesting}
+                  className="h-7 cursor-pointer rounded border border-border px-2.5 text-2xs text-text-secondary hover:bg-bg-hover hover:text-text-primary disabled:opacity-50"
+                  onClick={() => {
+                    const current = permissionPrompt;
+                    permissionPromptRef.current = null;
+                    setPermissionPrompt(null);
+                    setPermissionRequesting(false);
+                    current.resolve({ granted: false });
+                  }}
+                >
+                  {t('cancel')}
+                </button>
+                <button
+                  type="button"
+                  disabled={permissionRequesting}
+                  className="h-7 cursor-pointer rounded bg-blue-600 px-2.5 text-2xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                  onClick={() => {
+                    if (permissionRequesting) return;
+                    const current = permissionPrompt;
+                    setPermissionRequesting(true);
+                    // Call chrome.permissions.request synchronously in the native extension click gesture.
+                    const grantedPromise = chrome.permissions.request({ origins: current.origins });
+                    void grantedPromise
+                      .then(async granted => {
+                        if (!granted) return { granted: false };
+                        return current.grant();
+                      })
+                      .catch(() => ({ granted: false }))
+                      .then(result => {
+                        if (permissionPromptRef.current === current) {
+                          permissionPromptRef.current = null;
+                          setPermissionPrompt(null);
+                        }
+                        setPermissionRequesting(false);
+                        current.resolve(result);
+                      });
+                  }}
+                >
+                  {t('headerWidgetGrantPermission')}
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body,
+        )}
+      {qrPopup && (
+        <QRCodePopup
+          url={qrPopup.url}
+          harmonyUrl={qrPopup.alternateUrl}
+          anchorRect={qrPopup.anchorRect}
+          size={qrPopup.size}
+          onClose={() => {
+            setQrPopup(null);
+            channelRef.current?.port1.postMessage({
+              type: 'view-event',
+              event: { source: 'qrcode', type: 'closed' },
+            });
+          }}
+        />
       )}
+      {login &&
+        createPortal(
+          <div
+            style={
+              login.bounds
+                ? { position: 'fixed', ...login.bounds, transform: 'translateZ(0)', zIndex: 60 }
+                : { display: 'contents' }
+            }
+          >
+            <LoginModal
+              isOpen
+              onClose={closeLogin}
+              url={login.lease.definition.url}
+              title={browserUiText(login.lease.definition.title, locale)}
+              size={login.lease.definition.size}
+            />
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

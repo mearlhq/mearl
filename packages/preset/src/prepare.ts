@@ -96,7 +96,8 @@ export function bundleTargets(bundle: Pick<PreparedBundle, 'manifest'>): PresetR
       contributions.extension ||
       contributions.requestUi ||
       contributions.browserViews ||
-      contributions.browserControls)
+      contributions.browserControls ||
+      contributions.headerWidgets?.length)
   )
     targets.push('browser');
   if (Object.keys(contributions?.nodeRuntimes ?? {}).length) targets.push('node');
