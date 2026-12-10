@@ -1,4 +1,8 @@
 /* Product homepage: calm editorial layout, a scripted agent session, and illustrative product mockups */
+html:has(> body.product-site) {
+  overflow-x: clip;
+}
+
 :root .docs-site.product-site {
   --home-tint: rgba(9, 9, 11, 0.038);
   --home-tint-hover: rgba(9, 9, 11, 0.065);
