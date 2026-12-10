@@ -135,7 +135,8 @@ async function runInteractionLabSuite({ mode, env, browserArg, origin, uploadFil
     cliJson(env, action, payload, [...browserArg, ...extraArgs]);
   const pageEval = async (tabId, expression) => (await invoke('page_eval', { tabId, expression })).result;
 
-  const opened = await invoke('tab_open', { url: origin + '/' });
+  // Activate the tab so headless Linux Chrome composites frames for CDP Page.captureScreenshot.
+  const opened = await invoke('tab_open', { url: origin + '/', active: true });
   const tabId = opened.tabId;
   assert.equal(typeof tabId, 'number', `${mode}: tab_open must return numeric tabId`);
 
@@ -455,7 +456,14 @@ async function runCloudLoopbackSmoke({ connectorEnv, expectedOrigin }) {
         if (connectorChild.exitCode !== null) {
           throw new Error(`cloud-connector exited early:\n${connectorLog}`);
         }
-        const list = await cliJson(cloudEnv, 'browser_list', undefined, ['--server', agentUrl]);
+        const list = await cliJson(cloudEnv, 'browser_list', undefined, [
+          '--server',
+          agentUrl,
+          '--connector',
+          'e2e-connector',
+          '--timeout',
+          '8',
+        ]);
         lastList = list;
         const match = (list.browsers ?? []).find(
           item =>
@@ -556,7 +564,7 @@ try {
 
     const discovered = await until(
       async () => {
-        const list = await cliJson(extEnv, 'browser_list');
+        const list = await cliJson(extEnv, 'browser_list', undefined, ['--local', '--timeout', '8']);
         const matches = (list.browsers ?? []).filter(
           b => b.status === 'connected' && b.transport === 'extension',
         );

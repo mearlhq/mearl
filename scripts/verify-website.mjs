@@ -165,18 +165,25 @@ try {
 
     const metrics = await evaluate(`(() => {
       const doc = document.documentElement;
+      const offenders = doc.scrollWidth > doc.clientWidth + 2
+        ? Array.from(document.querySelectorAll('*'))
+            .map(el => ({ tag: el.tagName, cls: String(el.className || '').slice(0, 48), right: Math.round(el.getBoundingClientRect().right) }))
+            .filter(item => item.right > doc.clientWidth + 2)
+            .slice(0, 5)
+        : [];
       return {
         title: document.title,
         pathname: location.pathname,
         clientWidth: doc.clientWidth,
         scrollWidth: doc.scrollWidth,
+        offenders,
       };
     })()`);
 
     assert.ok(metrics.title.length > 0, `${label}: empty document.title`);
     assert.ok(
       metrics.scrollWidth <= metrics.clientWidth + 2,
-      `${label}: horizontal overflow scrollWidth=${metrics.scrollWidth} > clientWidth=${metrics.clientWidth}`,
+      `${label}: horizontal overflow scrollWidth=${metrics.scrollWidth} > clientWidth=${metrics.clientWidth} offenders=${JSON.stringify(metrics.offenders)}`,
     );
     assert.equal(
       exceptions.length,

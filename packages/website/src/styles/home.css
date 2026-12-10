@@ -5,6 +5,7 @@
   --home-tint-strong: rgba(9, 9, 11, 0.055);
   --home-hairline: rgba(9, 9, 11, 0.05);
   background: var(--background);
+  overflow-x: clip;
 }
 
 :root[data-theme="dark"] .docs-site.product-site {
