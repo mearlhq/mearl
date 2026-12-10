@@ -37,8 +37,9 @@ pnpm verify:e2e -- --artifacts /tmp/mearl-verify-e2e
 pnpm verify:website -- --artifacts /tmp/mearl-verify-website
 pnpm verify:install
 
-# Bundled Skill resources and browser boundaries
+# Bundled Skill resources, docs, and browser boundaries
 pnpm check:skills
+pnpm check:docs
 pnpm check:preset-browser
 pnpm check:core-browser
 ```
@@ -152,6 +153,12 @@ Commands capture their source and resources when accepted and execute in isolate
 1. **先定主次。** 想清楚读者第一眼需要知道什么，再决定其余信息放在哪里。
 2. **用自然的中文把意思说清楚。** 写完连着标题读一遍。句子不顺时，可以调整整句的结构。
 3. **改字也要重读。** 换一个词、调一下顺序，都可能改变读者对重点、条件或能力范围的理解。改完按第一次看到这段话的方式再读一遍。
+
+### 文档归属与防膨胀
+
+- **单一真相源**：每个跨包契约只在一份权威文档中完整维护（插件运行时归 `docs/plugin-runtime.md`，Preset 安装归 `docs/preset-installation.md`，Agent 工作流归 `packages/client/guides/`），其他包 README 仅保留简短摘要与链接，禁止整段复制。
+- **包 README 职责**：面向使用者，保留定位、安装、最小示例、核心入口与构建，控制在 260 行内；详细协议、限额表与长参考拆到 `docs/` 或 `REFERENCE.md`。
+- **禁止末尾堆砌**：新增说明必须归入对应章节并同步精简旧句；`## License` 始终作为文件最后一节，之后不得追加正文或标题。改动文档后运行 `pnpm check:docs` 校验结构、双语章节对称性、链接锚点与指南规范。
 
 ## Code Style
 

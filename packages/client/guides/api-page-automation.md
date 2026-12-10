@@ -6,7 +6,7 @@
 
 `tabId` 标识当前浏览器与传输中的页面，取得后持续复用；控制会话通过 `--session` 固定目标与控制归属，页面动作仍传 `tabId`。`opened` / `reused` 区分新页与既有页，复用页应保留。移动态或 App 态首屏需在新建时设置；这些配置不应用于复用页，已有页使用对应设置 action。
 
-Chrome 扩展和纯 CDP 的控制会话会在操作后台 HTTP(S) 页面前按需静默激活。需要显式激活已有页面时，对同 URL 使用 `reuse: "require", active: true`。激活方式与临时状态恢复见[浏览器控制与人工交接](./api-browser-setup.md#control-sessions)。
+Chrome 扩展与纯 CDP 会话在后台 HTTP(S) 页面交互前会自动启用后台焦点模拟；需显式激活已有页时传 `reuse: "require", active: true`（详见[控制会话](./api-browser-setup.md#control-sessions)）。
 
 ## 快照范围与非语义控件
 
@@ -48,7 +48,7 @@ auto/dom 对原生 option 执行选择并触发 input/change，返回 `selection
 
 selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或被弹层覆盖则返回前置条件错误。用 page_inspect 的 hitTest.occludedBy 确认遮挡。派发前的命中检查允许目标自己的祖先/后代。
 
-扩展报告隐藏页上的裁剪时，若免打扰已开启且目标是 HTTP(S) 页面，可在同一会话内对当前 URL 执行 `tab_open`，传 `reuse: "require", active: true`，用后台焦点模拟恢复交互。当 `activation.mode` 为 `background` 且 `activation.visibilityState` 为 `visible` 时，重新观察弹层后再操作。
+扩展或 CDP 若在隐藏页报裁剪或布局异常，可用 `tab_open` 传 `reuse: "require", active: true` 激活同一页（免打扰开启时采用后台焦点模拟），重新观察后再操作。
 
 auto 在可见页按设备使用可信 mouse/touch，在隐藏页回退 DOM；响应的 dispatchMode、pointerType、fallbackReason 说明实际路径。显式 touch 要求可见，显式 mouse 会强制尝试可信输入。页面需要可信手势或隐藏状态影响布局时，按上面的方式激活同一页。
 
@@ -79,9 +79,7 @@ mearl page_press --payload '{"tabId":12345,"dialogId":"<dialog.id>","key":"Enter
 
 普通 Enter 不处理原生弹窗；过期 ID 会拒绝，不自动接受或重试。该分支返回裸按键结果 `dispatchMode:"native-dialog"`，不进入 DOM 观察。处理后重新读页面：页面中已派发的 JS 可能继续执行，工具不会回放旧动作。动作已确认成功、仅后续观察被弹窗打断时，保留 `action.success:true` 并附带 `dialog`；没有确认回执时按 `dispatch-uncertain` 核验业务状态。
 
-只能读取监测连接收到的弹窗事件。首次附加前已打开、由其他调试连接持有的弹窗可能阻塞 Chrome 的 Page.enable；此时有界超时并提示人工关闭后重试，不猜测弹窗内容或盲目接受。弹窗文本存储上限 65536 字符，超出时返回 `truncated:true`。
-
-接受 prompt 时省略 `promptText` 会保留预填默认值，显式传 `""` 才清空；默认值超出存储上限时必须显式指定 `promptText`，避免提交被截断的值。
+只能读取当前监测连接收到的弹窗事件；若弹窗在附加前已打开并阻塞协议初始化，按超时提示请用户关闭后重试。接受 prompt 时省略 `promptText` 保留默认值，显式传 `""` 才清空；默认值被截断（`truncated:true`）时须显式传入 `promptText`。
 
 ## page_scroll
 

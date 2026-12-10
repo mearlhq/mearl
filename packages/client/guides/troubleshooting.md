@@ -1,21 +1,5 @@
 # Mearl 环境安装与连接排查
 
-## 目录
-
-- [环境安装、更新与卸载](#environment-management)
-- [本机控制](#local)
-  - [浏览器扩展安装](#local-extension)
-  - [命令不可用或连接失败](#local-check)
-  - [EACCES](#eacces)
-  - [ENOENT](#enoent)
-  - [ECONNREFUSED / 连接关闭](#econnrefused)
-- [远程控制](#cloud)
-  - [Agent（控制端）](#cloud-agent)
-  - [浏览器端](#cloud-browser)
-  - [远程控制常见问题](#cloud-issues)
-- [通用问题](#common)
-  - [请求超时](#timeout)
-
 按 Agent 与浏览器所在机器选择排障流程；命令参数读取对应 CLI 的 `--help`，失败时优先按错误或 `check` 输出的提示处理。
 
 - **本机控制**：Agent 与浏览器在同一台机器，`@mearl/client` 通过 native host socket 通信。
@@ -30,7 +14,7 @@ CLI、Native Host、MCP 和云端核心运行包要求 Node.js >= 20.18.0。安�
 出现 `Unknown operation: plugin` 时，用 `{{setup}} --version` 核对安装器版本；
 未指定版本时，npm 可能因 Node 不兼容而选择历史版本。
 
-环境管理使用 `{{setup}} <install|update|uninstall>`，具体选项按子命令 `--help` 查询。Agent 执行 install/uninstall 时附加 `--yes` 或 `--non-interactive`，避免等待交互；人工终端可保留交互选择。
+环境管理使用 `{{setup}} <install|update|uninstall>`，具体选项按子命令 `--help` 查询。无交互终端执行 `install` 会自动采用默认项；执行 `uninstall` 或 `extension`（不含 `--extract`）时须附加 `--yes` 或 `--non-interactive`，人工终端可保留交互选择。
 
 主动安装或更新本机环境时，setup 优先使用显式 `--preset <清单 URL 或路径>`，否则保留本机已选 preset；本机未选择时，在运行时初始化后、安装任何 Skill 前检查已连接扩展的受信 preset 并补齐本机组件。首次连接最多等待约一分钟。多个浏览器选择不同、来源不受信或状态不可读时会停止并提示显式选择，不猜测。浏览器未连接时仅安装基础环境，连接后重跑 setup 即可；普通连接和后台自动更新不触发首次本机 preset 安装。
 
@@ -104,10 +88,6 @@ client 会自动拉起 native host 并重试。自动恢复失败时按错误提
 
 在 Chrome 开启调试并允许授权，通过 [CDP Provider](./api-browser-setup.md#electron-cdp) 接入，再用 `mearl check --browser '<browserId>'` 验证连接。
 
-**使用 Node API 进程内直连 CDP：**
-
-`createPageRuntime` 使用调用方提供的已授权 CDP 传输。检查传入的连接和目标即可。这条路径无需本机 IPC 或扩展注册。
-
 <a id="econnrefused"></a>
 
 ### ECONNREFUSED / 连接关闭
@@ -164,6 +144,10 @@ client 会处理当前用户的 stale socket 并尝试恢复 native host；恢�
 ### 可选云连接协议
 
 Qoder Cloud Agent 需要在浏览器机器先安装 Qoder 集成 `@mearl/plugin-qoder`，再按该包 README 和 `docs/cloud-pairing.md` 生成配对信息、配置自定义工具。普通远端 Agent 使用上述 WebSocket 模式。核心未安装对应协议时会报告能力缺失，不会自动安装或读取该协议的凭据。
+
+---
+
+## 通用问题
 
 ### 请求超时
 

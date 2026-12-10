@@ -111,6 +111,43 @@ it('distinguishes an unselected installation and refuses corrupt ownership metad
   expect(log).not.toHaveBeenCalled();
 });
 
+it('strips HTML anchors and deduplicates generic skills overridden by Preset catalog', async () => {
+  vi.mocked(readFileSync).mockReturnValueOnce(
+    [
+      '# 专用 Skill 使用与安装',
+      '',
+      '{{presetSkills}}',
+      '',
+      '<a id="generic"></a>',
+      '',
+      '## 通用 Skill',
+      '',
+      '| 意图 | Skill |',
+      '| --- | --- |',
+      '| 通用创建器 | mearl-skill-creator |',
+      '| 格式转换 | format-converter |',
+      '',
+      '{{setup}} plugin install mearlhq/mearl --skill <skill-name> --yes',
+    ].join('\n'),
+  );
+  vi.mocked(readInstallationManagement).mockResolvedValue({
+    setup: { package: '@team/setup', version: 'latest' },
+    source: 'https://example.test/preset.json',
+    revision: 'a'.repeat(64),
+    skillCatalog: {
+      'mearl-skill-creator': { description: '团队版 Skill 创建器', source: 'team/skills' },
+    },
+  });
+  const guide = await readGuide('skills');
+  expect(guide).not.toContain('<a id=');
+  expect(guide).toContain('| 团队版 Skill 创建器 | `mearl-skill-creator` | `team/skills` |');
+  expect(guide).not.toContain('| 通用创建器 | mearl-skill-creator |');
+  expect(guide).toContain('| 格式转换 | format-converter |');
+  expect(guide).toContain(
+    'npx @team/setup plugin install mearlhq/mearl --skill <skill-name> --yes',
+  );
+});
+
 it.each([['unknown'], ['../core'], ['--full'], ['--list', 'core'], ['core', 'extra']])(
   'rejects invalid guide input: %j',
   async (...args) => {

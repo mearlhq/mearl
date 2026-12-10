@@ -24,7 +24,7 @@ mearl page_click --payload '{"tabId":12345,"selector":"@e3"}'
 ## 观察、操作与判读
 
 1. 需要理解页面或选择目标时取一次 `page_snapshot`；只要求截图时直接截图。优先 viewport、局部根节点或 query，确需全貌才取 full；AX 不足时再用 dom。只使用本次快照的 ref。
-2. 优先结构化点击、输入、滚动等动作。已知目标的紧密步骤可组合执行；有条件、循环或等待后立即点击时用 `mearl run`，见[代码组合](./scripting.md)。`mearl run` 的 SDK 方法名即 CLI action 的小驼峰（高频：`tabOpen` / `tabList` / `tabClose` / `pageSnapshot` / `pageClick` / `pageType` / `pagePress` / `pageHover` / `pageScroll` / `pageWait` / `pageNavigate` / `pageEval` / `pageScreenshot` / `sessionManage`）。未知页面先输出最小观察，再由模型决定下一步，不预写未知 ref。
+2. 优先结构化点击、输入、滚动等动作。已知目标的紧密步骤可组合执行；有条件、循环或等待后立即点击时用 `mearl run`（SDK 方法名为 CLI action 的小驼峰形式，见[代码组合](./scripting.md)）。未知页面先输出最小观察，再由模型决定下一步，不预写未知 ref。
 3. 默认交互检查 `action.success`；`precondition` 表示未派发，可修正输入；`dispatch-uncertain` 表示可能生效，先看 attempt、observation 或必要快照，不直接重试。关闭观察且没有诊断时可能返回裸结果，按实际结构判读。
 4. 使用 effects、导航和 openedTabs 判断效果。新页已有 tabId 时直接使用。动作已内置观察，不固定追加等待、快照或截图；ref 过期、增量不足或 `fullSnapshotRecommended` 时再补观察。`changed:true` 且 effects 为空不表示失败。
 5. 用 URL、页面内容或实际配置核验用户要求的终态；动作成功或中间页不单独证明任务完成。视觉、Canvas、跨域 iframe 用截图；只要求切换设备/时区等状态时，以设置响应结束。

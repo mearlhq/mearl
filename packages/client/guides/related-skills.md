@@ -23,20 +23,10 @@
 有脚本入口的 Skill 可安装并自动注册插件：
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --skill <skill-name> --yes
+{{setup}} plugin install mearlhq/mearl --skill <skill-name> --yes
 ```
 
-已可用的专用 Skill 按其说明执行。用户明确要求使用表中某项专用能力、且执行任务需要该插件时，可在缺失时按需安装并继续。普通网页操作使用通用流程。
-
-## 操作 Web 终端
-
-任务需要读取或操作已打开的 Web 终端时，先用 `mearl --help` 查看已注册插件中是否有 `terminal`。缺失时用安装器安装 `web-terminal` 并注册 CLI：
-
-```bash
-npx @mearl/setup plugin install mearlhq/mearl --skill web-terminal --yes
-```
-
-已有包含此 Skill 的本地源码时，可以直接注册其 `skills/web-terminal` 目录。安装后用 `mearl terminal discover <tabId>` 找到页面或 iframe 中的面板，用 `mearl terminal --help` 查看命令。
+已可用的专用 Skill 按其说明执行。用户明确要求使用表中某项专用能力、且执行任务需要该插件时，可在缺失时按需安装并继续（例如 `web-terminal` 注册为 `terminal`，安装后用 `mearl terminal discover <tabId>` 与 `mearl terminal --help` 操作）。普通网页操作使用通用流程。
 
 ## 开发与协作指引
 

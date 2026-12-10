@@ -63,6 +63,40 @@ function renderPresetSkills(
   return lines.join('\n') + '\n';
 }
 
+function stripHtmlAnchors(source: string): string {
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  return source
+    .replace(/^[ \t]*<a\s+id="[^"]+"><\/a>[ \t]*\r?\n?/gm, '')
+    .replace(/<a\s+id="[^"]+"><\/a>/g, '')
+    .replace(/(?:\r?\n){3,}/g, `${newline}${newline}`);
+}
+
+function deduplicateGenericSkills(
+  source: string,
+  skillCatalog?: Record<string, PresetSkillCatalogEntry>,
+): string {
+  if (!skillCatalog) return source;
+  const presetNames = new Set(Object.keys(skillCatalog));
+  if (presetNames.size === 0) return source;
+  const genericHeading = source.indexOf('## 通用 Skill');
+  if (genericHeading === -1) return source;
+  const newline = source.includes('\r\n') ? '\r\n' : '\n';
+  const before = source.slice(0, genericHeading);
+  const rest = source.slice(genericHeading);
+  const nextSectionMatch = rest.slice('## 通用 Skill'.length).search(/\r?\n##\s+/);
+  const sectionEnd =
+    nextSectionMatch === -1 ? rest.length : '## 通用 Skill'.length + nextSectionMatch;
+  const genericSection = rest
+    .slice(0, sectionEnd)
+    .split(/\r?\n/)
+    .filter(line => {
+      const match = line.match(/^\|\s*[^|]+\|\s*`?([a-z0-9][a-z0-9-]*)`?\s*\|$/i);
+      return !(match && presetNames.has(match[1]!));
+    })
+    .join(newline);
+  return before + genericSection + rest.slice(sectionEnd);
+}
+
 /** Only packaged files are read; unknown IDs never become filesystem paths. */
 export async function readGuide(
   id: string,
@@ -98,17 +132,21 @@ export async function readGuide(
           : `首次安装入口：${command}；本机尚未选择 preset。`;
       }
     }
-    if (id === 'skills')
+    if (id === 'skills') {
       presetSkills = renderPresetSkills(command, installed.skillCatalog, installed.agentDocs);
+      source = deduplicateGenericSkills(source, installed.skillCatalog);
+    }
   }
   return [
     `[mearl:guide] CLI ${version} · ${topic.id}`,
     '本指南随 CLI 分发；扩展、远端宿主与已安装能力仍须按目标实际帮助核验。',
     ...(management ? [management] : []),
     '',
-    renderGuideLinks(source.trim(), commandName).replace(
-      /^\{\{presetSkills\}\}\r?\n\r?\n/m,
-      () => presetSkills,
+    stripHtmlAnchors(
+      renderGuideLinks(source.trim(), commandName).replace(
+        /^\{\{presetSkills\}\}\r?\n\r?\n/m,
+        () => presetSkills,
+      ),
     ),
     '',
     `其他主题：${commandName} guide --list；具体参数：${commandName} <action> --help。`,

@@ -2,16 +2,6 @@
 
 需要管理控制会话、选择远端 connector、在同一 connector 下选择浏览器，或列出、启动、关闭、释放普通及 Provider 托管浏览器实例时读取本文件。设备、时区和 Cookie 操作见 [页面测试环境准备](./api-page-environment.md)。
 
-## 目录
-
-- [浏览器实例](#browser-instances)
-- [Electron 桌面应用](#electron-cdp)
-- [控制会话与人工交接](#control-sessions)
-- [目标宿主与高级路由参数](#cloud-connectors)
-- [可选浏览器 Provider](#browser-providers)
-
-<a id="browser-instances"></a>
-
 ## 浏览器实例
 
 `browser_list` 返回 `browsers` 和 `defaultBrowserId`，部分来源发现失败时还会返回 `warnings`。使用 `browserId` 选择实例，`name` 是实例名，`source` 标识本机或远端来源。
@@ -72,9 +62,7 @@ Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次点击、�
 
 用 `session_list` 列出当前会话。用 `session_manage` 的 `new` 和 `--browser` 显式创建空会话，或在首次 `tab_open` / `page_snapshot` / `page_screenshot` 传 `--session new`，后续命令传 `--session <sessionId>`，使用响应的完整 `session.sessionId`。会话绑定浏览器与传输，页面操作同时指定 `tabId`；仅支持视觉感知的 Provider 可从截图建立会话。
 
-扩展新建的后台页面默认进入折叠的 `Mearl` 标签组，前台新页进入展开的 `Mearl · 待操作` 组；两个管理组复用同一个已有窗口，页面打开的后续标签继承源组状态。复用用户的普通页面保留原窗口和分组，`tab_open.group` 可指定其他分组。接管时会话内的管理页移入待操作组，交还后收回 `Mearl` 组；用户正在查看组内其他页面或窗口没有其他页面时保留展开状态。纯 CDP 和外部 Provider 沿用各自的页面组织方式。
-
-常规响应的 session 只包含 ID、浏览器、传输、状态、代次和可选 reason，不重复标签页清单。页面列表用 tab_list 查询；session_manage 的交接结果还包含会话页面的 tabs。CLI、SDK、MCP 使用同一结构。
+扩展新建的受控页面会自动归入 Mearl 标签组管理（复用用户的普通页面保留原分组，`tab_open.group` 可指定分组）；纯 CDP 和外部 Provider 沿用各自的页面组织方式。常规响应的 `session` 仅含 ID、浏览器、传输、状态与代次；页面清单用 `tab_list` 查询。
 
 会话自动记录新建与复用页面，串行执行同页面操作，并阻止其他会话或无会话调用占用其页面。不同任务使用独立会话。会话共享 Cookie 与存储，账号或资源冲突时使用独立浏览器。支持任务会话的 Provider 可在 `session_manage new` 绑定原生任务，交接和收尾通过同一会话的 ID 执行。
 
