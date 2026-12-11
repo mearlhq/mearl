@@ -1,8 +1,27 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { homedir } from 'node:os';
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DAEMON_HOME, hashKey, keyedDir, keyedConfigFile, keyedLogFile } from '../paths';
+import {
+  DAEMON_HOME,
+  hashKey,
+  isLiveUnixSocket,
+  keyedConfigFile,
+  keyedDir,
+  keyedLogFile,
+  runtimeSocketDir,
+} from '../paths';
+
+const temporaryDirectories: string[] = [];
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  for (const directory of temporaryDirectories.splice(0)) {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 describe('DAEMON_HOME', () => {
   it('roots under the user home directory', () => {
@@ -52,5 +71,69 @@ describe('keyed path helpers', () => {
     const cfg = keyedConfigFile('connectors', 'k');
     const log = keyedLogFile('connectors', 'k');
     expect(cfg.replace(/\.json$/, '')).toBe(log.replace(/\.log$/, ''));
+  });
+});
+
+describe('runtimeSocketDir', () => {
+  it('prefers a private user-owned XDG_RUNTIME_DIR over ephemeral TMPDIR on Linux', () => {
+    if (process.platform !== 'linux') return;
+    const xdgDir = mkdtempSync('/tmp/mr-xdg-');
+    const ephemeralTmp = mkdtempSync('/tmp/mr-task-');
+    temporaryDirectories.push(xdgDir, ephemeralTmp);
+    chmodSync(xdgDir, 0o700);
+    vi.stubEnv('XDG_RUNTIME_DIR', xdgDir);
+    vi.stubEnv('TMPDIR', ephemeralTmp);
+
+    expect(runtimeSocketDir()).toBe(xdgDir);
+  });
+
+  it('ignores non-private or overly long XDG_RUNTIME_DIR and never selects an ephemeral TMPDIR on Linux', () => {
+    if (process.platform !== 'linux') return;
+    const worldReadable = mkdtempSync('/tmp/mr-pub-');
+    const longDir = mkdtempSync('/tmp/mr-xdg-directory-name-exceeding-forty-eight-bytes-');
+    const ephemeralTmp = mkdtempSync('/tmp/mr-task-');
+    temporaryDirectories.push(worldReadable, longDir, ephemeralTmp);
+    chmodSync(worldReadable, 0o755);
+    chmodSync(longDir, 0o700);
+    vi.stubEnv('TMPDIR', ephemeralTmp);
+
+    for (const candidate of [worldReadable, longDir]) {
+      vi.stubEnv('XDG_RUNTIME_DIR', candidate);
+      const resolved = runtimeSocketDir();
+      expect(resolved).not.toBe(candidate);
+      expect(resolved).not.toBe(ephemeralTmp);
+      expect([`/run/user/${process.getuid?.()}`, '/tmp']).toContain(resolved);
+    }
+  });
+});
+
+describe('isLiveUnixSocket', () => {
+  it('requires a non-empty existing Unix socket path on Unix', async () => {
+    expect(isLiveUnixSocket('')).toBe(false);
+    if (process.platform === 'win32') {
+      expect(isLiveUnixSocket('\\\\.\\pipe\\mearl-test')).toBe(true);
+      return;
+    }
+
+    const directory = mkdtempSync(join(tmpdir(), 'mr-sock-'));
+    temporaryDirectories.push(directory);
+    const regularFile = join(directory, 'regular.sock');
+    const missingFile = join(directory, 'missing.sock');
+    const socketFile = join(directory, 'live.sock');
+    writeFileSync(regularFile, '');
+
+    expect(isLiveUnixSocket(missingFile)).toBe(false);
+    expect(isLiveUnixSocket(regularFile)).toBe(false);
+
+    const server = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(socketFile, () => resolve());
+    });
+    try {
+      expect(isLiveUnixSocket(socketFile)).toBe(true);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
   });
 });

@@ -8,7 +8,6 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { browserProviderFormOperation } from '@mearl/browser-core';
 import {
@@ -17,13 +16,17 @@ import {
   ensureDir,
   hashKey,
   isAlive,
+  isDaemonRecordAlive,
+  isLiveUnixSocket,
   keyedConfigFile,
   keyedDir,
+  linuxDaemonOwner,
   listRecordFiles,
   readLiveRecords,
   readRecord,
   removeInvalidRecord,
   removeRecordIfPid,
+  runtimeSocketDir,
   writeRecord,
   writeRecordIfPid,
   type DaemonRecord,
@@ -127,7 +130,7 @@ export function providerSocketPath(providerId: string): string {
   const suffix = hashKey(providerId);
   if (process.platform === 'win32') return `\\\\.\\pipe\\mearl-provider-${suffix}`;
   // Provider records can live on a shared home mount that cannot bind a Unix socket.
-  return join(tmpdir(), `mearl-p-${hashKey(DAEMON_HOME)}`, `${suffix}.sock`);
+  return join(runtimeSocketDir(), `mearl-p-${hashKey(DAEMON_HOME)}`, `${suffix}.sock`);
 }
 
 /** Persistent private data directory owned by one installed provider. */
@@ -446,13 +449,30 @@ export function uninstallProvider(providerId: string): void {
   rmSync(installedProviderFile(providerId), { force: true });
 }
 
+const reapWaitBuffer = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT));
+
+function hasOptionalLiveSocket(socketPath: unknown): boolean {
+  if (typeof socketPath !== 'string' || !socketPath) return true;
+  return isLiveUnixSocket(socketPath);
+}
+
+function waitForPidExit(pid: number, timeoutMs: number): void {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline && isAlive(pid)) {
+    Atomics.wait(reapWaitBuffer, 0, 0, 20);
+  }
+}
+
 export function stopProvider(providerId: string): boolean {
-  const live = readLiveProvider(providerId);
-  if (!live) return false;
+  const file = liveProviderFile(providerId);
+  const live = readRecord<LiveProviderRecord>(file);
+  if (!live || !isDaemonRecordAlive(live)) return false;
   try {
     process.kill(live.pid, 'SIGTERM');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code !== 'ESRCH' && code !== 'EPERM') throw error;
+    return false;
   }
   return true;
 }
@@ -478,7 +498,37 @@ export function listInstalledProviders(): InstalledProviderManifest[] {
 
 export function readLiveProvider(providerId: string): LiveProviderRecord | null {
   const record = readRecord<LiveProviderRecord>(liveProviderFile(providerId));
-  return record && isAlive(record.pid) ? record : null;
+  return record && isDaemonRecordAlive(record) && hasOptionalLiveSocket(record.socketPath)
+    ? record
+    : null;
+}
+
+/**
+ * Terminate and clean up a live provider whose Unix socket path disappeared
+ * (for example, after an ephemeral TMPDIR was deleted while the daemon stayed alive).
+ */
+export function reapOrphanedLiveProvider(providerId: string): boolean {
+  const file = liveProviderFile(providerId);
+  const record = readRecord<LiveProviderRecord>(file);
+  if (!record) return false;
+  if (!isDaemonRecordAlive(record)) {
+    removeRecordIfPid(file, record.pid);
+    return false;
+  }
+  if (hasOptionalLiveSocket(record.socketPath)) return false;
+  if (record.pid !== process.pid) {
+    try {
+      process.kill(record.pid, 'SIGTERM');
+      if (record.socketPath === providerSocketPath(providerId)) {
+        waitForPidExit(record.pid, 500);
+      }
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'ESRCH' && code !== 'EPERM') throw error;
+    }
+  }
+  removeRecordIfPid(file, record.pid);
+  return true;
 }
 
 export function publishLiveProvider(
@@ -488,6 +538,7 @@ export function publishLiveProvider(
   const now = Date.now();
   const record: LiveProviderRecord = {
     pid: process.pid,
+    ...linuxDaemonOwner(process.pid),
     providerId: descriptor.providerId,
     providerName: descriptor.name,
     providerVersion: descriptor.version,
@@ -505,7 +556,9 @@ export function unpublishLiveProvider(providerId: string, pid = process.pid): vo
 }
 
 export function listLiveProviders(): LiveProviderRecord[] {
-  return readLiveRecords<LiveProviderRecord>(keyedDir(LIVE_PROVIDERS_SUBDIR));
+  return readLiveRecords<LiveProviderRecord>(keyedDir(LIVE_PROVIDERS_SUBDIR)).filter(record =>
+    hasOptionalLiveSocket(record.socketPath),
+  );
 }
 
 export function publishProviderBrowsers(

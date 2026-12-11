@@ -13,6 +13,7 @@ import {
   publishLiveProvider,
   publishProviderBrowsers,
   readLiveProvider,
+  reapOrphanedLiveProvider,
   releaseProviderStart,
   removeStaleProviderSocket,
   touchProviderBrowser,
@@ -329,6 +330,7 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
           `Provider ${descriptor.providerId} is already running (pid ${existing.pid})`,
         );
       }
+      reapOrphanedLiveProvider(providerId);
       if (!claimProviderStart(providerId, startToken)) {
         state = 'idle';
         activeProviderIds.delete(providerId);

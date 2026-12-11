@@ -1,9 +1,78 @@
-import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { accessSync, constants, lstatSync, statSync } from 'node:fs';
+import { isAbsolute, join } from 'node:path';
+import { homedir, tmpdir } from 'node:os';
 import { createHash } from 'node:crypto';
 
 /** Root directory for all mearl daemon runtime files (configs / logs). */
 export const DAEMON_HOME = join(homedir(), '.mearl');
+
+const MAX_RUNTIME_SOCKET_DIR_BYTES = 48;
+
+function isPrivateOwnedDirectory(directory: string, uid: number): boolean {
+  try {
+    const info = lstatSync(directory);
+    if (!info.isDirectory() || info.uid !== uid || (info.mode & 0o777) !== 0o700) {
+      return false;
+    }
+    accessSync(directory, constants.W_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isWritableDirectory(directory: string): boolean {
+  try {
+    if (!statSync(directory).isDirectory()) return false;
+    accessSync(directory, constants.W_OK | constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Stable base directory for long-lived Unix domain sockets.
+ *
+ * On Linux, task runners often point TMPDIR at an ephemeral per-task directory
+ * that is removed on exit while user-scoped daemons stay alive. Prefer the
+ * user's private XDG runtime directory (or /run/user/<uid>), then /tmp, before
+ * falling back to os.tmpdir(). Cap directory byte length so sun_path stays
+ * safely below the kernel 108-byte limit.
+ */
+export function runtimeSocketDir(): string {
+  if (process.platform === 'linux') {
+    const uid = process.getuid?.();
+    if (uid !== undefined) {
+      const xdg = process.env.XDG_RUNTIME_DIR?.trim();
+      if (
+        xdg &&
+        isAbsolute(xdg) &&
+        Buffer.byteLength(xdg) <= MAX_RUNTIME_SOCKET_DIR_BYTES &&
+        isPrivateOwnedDirectory(xdg, uid)
+      ) {
+        return xdg;
+      }
+      const userRuntimeDir = `/run/user/${uid}`;
+      if (isPrivateOwnedDirectory(userRuntimeDir, uid)) {
+        return userRuntimeDir;
+      }
+    }
+    if (isWritableDirectory('/tmp')) return '/tmp';
+  }
+  return tmpdir();
+}
+
+/** Check whether a recorded Unix domain socket path exists as a socket on disk. */
+export function isLiveUnixSocket(socketPath: string): boolean {
+  if (typeof socketPath !== 'string' || !socketPath) return false;
+  if (process.platform === 'win32') return true;
+  try {
+    return lstatSync(socketPath).isSocket();
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Stable short hash of an arbitrary instance key (e.g. a server URL). Used to

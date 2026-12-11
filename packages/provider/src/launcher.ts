@@ -13,6 +13,7 @@ import {
   listLiveProviders,
   readLiveProvider,
   readProviderStart,
+  reapOrphanedLiveProvider,
   releaseProviderStart,
   transferProviderStart,
   validateInstalledProviderManifest,
@@ -100,6 +101,7 @@ export async function ensureInstalledProvidersRunning(
     let startToken: string | undefined;
     try {
       if (hasCompatibleLiveProvider(manifest.providerId)) continue;
+      reapOrphanedLiveProvider(manifest.providerId);
       startToken = randomUUID();
       if (!claimProviderStart(manifest.providerId, startToken)) {
         if (hasCompatibleLiveProvider(manifest.providerId)) continue;

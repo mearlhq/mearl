@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events';
 import { existsSync, mkdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import net from 'node:net';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -10,6 +11,7 @@ const { spawnMock, testHome } = vi.hoisted(() => ({
 
 vi.mock('node:os', () => ({
   homedir: () => testHome,
+  tmpdir: () => '/tmp',
 }));
 
 vi.mock('node:child_process', () => ({
@@ -18,7 +20,12 @@ vi.mock('node:child_process', () => ({
 
 import { ensureInstalledProvidersRunning } from '../launcher.js';
 import { MEARL_PROVIDER_PROTOCOL_VERSION } from '../types.js';
-import { liveProviderFile } from '../registry.js';
+import {
+  listLiveProviders,
+  liveProviderFile,
+  reapOrphanedLiveProvider,
+  stopProvider,
+} from '../registry.js';
 import { hashKey } from '@mearl/daemon-core';
 
 const installedDir = join(testHome, '.mearl', 'providers', 'installed');
@@ -336,5 +343,125 @@ describe('installed provider launcher', () => {
     await expect(first).resolves.toEqual([]);
     await expect(second).resolves.toEqual([]);
     expect(spawnMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reaps and restarts a live provider whose Unix socket has vanished', async () => {
+    if (process.platform === 'win32') return;
+    const packageRoot = join(testHome, 'orphaned-package');
+    const entryPath = join(packageRoot, 'runtime.js');
+    mkdirSync(packageRoot, { recursive: true });
+    writeFileSync(entryPath, 'export {};\n');
+    writeFileSync(
+      join(installedDir, 'fixture.json'),
+      JSON.stringify({
+        providerId: 'fixture',
+        name: 'Fixture provider',
+        version: '1.0.0',
+        protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+        browserType: {
+          name: 'Fixture browser',
+          inputSchema: { type: 'object', properties: {} },
+        },
+        packageName: '@example/provider-fixture',
+        packageRoot,
+        entryPath,
+      }),
+    );
+    const vanishedSocket = join(testHome, 'vanished.sock');
+    const freshSocket = join(testHome, 'fresh.sock');
+    const server = net.createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(freshSocket, () => resolve());
+    });
+    try {
+      writeFileSync(
+        liveProviderFile('fixture'),
+        JSON.stringify({
+          pid: process.pid,
+          providerId: 'fixture',
+          providerProtocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+          socketPath: vanishedSocket,
+        }),
+      );
+      expect(listLiveProviders()).toEqual([]);
+      expect(existsSync(liveProviderFile('fixture'))).toBe(true);
+
+      spawnMock.mockImplementation(() => {
+        const child = new EventEmitter() as EventEmitter & {
+          pid: number;
+          unref: ReturnType<typeof vi.fn>;
+        };
+        child.pid = process.pid;
+        child.unref = vi.fn();
+        queueMicrotask(() => child.emit('spawn'));
+        setTimeout(() => {
+          writeFileSync(
+            liveProviderFile('fixture'),
+            JSON.stringify({
+              pid: process.pid,
+              providerId: 'fixture',
+              providerProtocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+              socketPath: freshSocket,
+            }),
+          );
+        }, 100);
+        return child;
+      });
+
+      const result = ensureInstalledProvidersRunning(['fixture']);
+      await vi.runAllTimersAsync();
+      await expect(result).resolves.toEqual([]);
+      expect(spawnMock).toHaveBeenCalledTimes(1);
+    } finally {
+      await new Promise<void>(resolve => server.close(() => resolve()));
+    }
+  });
+
+  it('terminates distinct-PID orphaned providers in reapOrphanedLiveProvider and stopProvider, tolerating EPERM', () => {
+    if (process.platform === 'win32') return;
+    const distinctPid = process.pid + 100_000;
+    const vanishedSocket = join(testHome, 'vanished-distinct.sock');
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === distinctPid && signal === 0) return true;
+      if (pid === distinctPid && signal === 'SIGTERM') return true;
+      return true;
+    });
+    try {
+      writeFileSync(
+        liveProviderFile('orphan-stop'),
+        JSON.stringify({
+          pid: distinctPid,
+          providerId: 'orphan-stop',
+          providerProtocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+          socketPath: vanishedSocket,
+        }),
+      );
+      expect(stopProvider('orphan-stop')).toBe(true);
+      expect(killSpy).toHaveBeenCalledWith(distinctPid, 'SIGTERM');
+
+      killSpy.mockClear();
+      expect(reapOrphanedLiveProvider('orphan-stop')).toBe(true);
+      expect(killSpy).toHaveBeenCalledWith(distinctPid, 'SIGTERM');
+      expect(existsSync(liveProviderFile('orphan-stop'))).toBe(false);
+
+      killSpy.mockImplementation((pid, signal) => {
+        if (pid === distinctPid && signal === 0) return true;
+        throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+      });
+      writeFileSync(
+        liveProviderFile('orphan-eperm'),
+        JSON.stringify({
+          pid: distinctPid,
+          providerId: 'orphan-eperm',
+          providerProtocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+          socketPath: vanishedSocket,
+        }),
+      );
+      expect(reapOrphanedLiveProvider('orphan-eperm')).toBe(true);
+      expect(existsSync(liveProviderFile('orphan-eperm'))).toBe(false);
+    } finally {
+      killSpy.mockRestore();
+    }
   });
 });
