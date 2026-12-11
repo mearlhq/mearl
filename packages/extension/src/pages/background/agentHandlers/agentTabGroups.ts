@@ -1,6 +1,7 @@
 import { t } from '../../../shared/i18n';
 
 const AGENT_GROUP_TITLE = 'Mearl';
+type GroupCollapseMode = boolean | 'on-create';
 let groupQueue: Promise<void> = Promise.resolve();
 const workWindowIds = new Map<boolean, number>();
 
@@ -67,11 +68,21 @@ async function setGroupCollapsed(
   await chrome.tabGroups.update(groupId, { collapsed });
 }
 
+function resolveTargetCollapsed(
+  collapsed: GroupCollapseMode | undefined,
+  existing: chrome.tabGroups.TabGroup | undefined,
+  tabs: chrome.tabs.Tab[],
+): boolean | undefined {
+  if (collapsed !== 'on-create') return collapsed;
+  if (!existing || (existing.collapsed && tabs.some(tab => tab.active))) return true;
+  return undefined;
+}
+
 /** Both managed groups share one window; duplicate groups contribute their tabs to the survivor. */
 async function groupManagedTabs(
   tabs: chrome.tabs.Tab[],
   title: string,
-  collapsed?: boolean,
+  collapsed?: GroupCollapseMode,
 ): Promise<void> {
   const incognito = Boolean(tabs[0].incognito);
   const groups = await getAgentGroups(incognito);
@@ -105,13 +116,16 @@ async function groupManagedTabs(
       });
       if (!existing) await chrome.tabGroups.update(groupId, { title: groupTitle });
     }
-    if (groupId !== undefined && groupTitle === title && collapsed !== undefined) {
-      await setGroupCollapsed(
-        groupId,
-        windowId,
-        tabs.map(tab => tab.id!),
-        collapsed,
-      );
+    if (groupId !== undefined && groupTitle === title) {
+      const targetCollapsed = resolveTargetCollapsed(collapsed, existing, tabs);
+      if (targetCollapsed !== undefined) {
+        await setGroupCollapsed(
+          groupId,
+          windowId,
+          tabs.map(tab => tab.id!),
+          targetCollapsed,
+        );
+      }
     }
   }
 }
@@ -120,7 +134,7 @@ async function groupManagedTabs(
 export function addTabsToNamedGroup(
   tabIds: number[],
   title: string,
-  collapsed?: boolean,
+  collapsed?: GroupCollapseMode,
 ): Promise<void> {
   groupQueue = groupQueue
     .catch(() => {})
@@ -161,7 +175,14 @@ export function addTabsToNamedGroup(
             ...(existing ? { groupId: existing.id } : { createProperties: { windowId } }),
           });
           if (!existing) await chrome.tabGroups.update(groupId, { title });
-          if (collapsed !== undefined) await setGroupCollapsed(groupId, windowId, ids, collapsed);
+          const targetCollapsed = resolveTargetCollapsed(
+            collapsed,
+            existing,
+            tabs.filter(tab => tab.windowId === windowId),
+          );
+          if (targetCollapsed !== undefined) {
+            await setGroupCollapsed(groupId, windowId, ids, targetCollapsed);
+          }
         } catch (error) {
           console.warn('[AgentBridge] Failed to organize agent tabs:', error);
         }
@@ -178,7 +199,7 @@ export function groupOpenedAgentTab(
   return addTabsToNamedGroup(
     [tabId],
     group?.trim() ?? (foreground ? userGroupTitle() : AGENT_GROUP_TITLE),
-    group === undefined ? !foreground : undefined,
+    group === undefined ? (foreground ? false : 'on-create') : undefined,
   );
 }
 

@@ -182,9 +182,35 @@ describe('agent tab presentation', () => {
     await groupOpenedAgentTab(2);
     await chrome.tabGroups.update(100, { collapsed: false });
     await chrome.tabs.update(2, { active: true });
+    vi.mocked(chrome.tabGroups.update).mockClear();
     await groupOpenedAgentTab(3);
     expect(groups.get(100)!.collapsed).toBe(false);
     expect(tabs.get(2)!.active).toBe(true);
+    expect(chrome.tabGroups.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps an expanded Mearl group open when a background page joins while another tab is active', async () => {
+    await groupOpenedAgentTab(2);
+    await chrome.tabGroups.update(100, { collapsed: false });
+    vi.mocked(chrome.tabGroups.update).mockClear();
+
+    await groupOpenedAgentTab(3);
+
+    expect(tabs.get(3)!.groupId).toBe(100);
+    expect(groups.get(100)!.collapsed).toBe(false);
+    expect(tabs.get(1)!.active).toBe(true);
+    expect(chrome.tabGroups.update).not.toHaveBeenCalled();
+  });
+
+  it('keeps a collapsed Mearl group folded when an active child from an agent action joins', async () => {
+    await groupOpenedAgentTab(2);
+    await chrome.tabs.update(3, { active: true });
+
+    await groupAgentNavigationTarget({ sourceTabId: 1, tabId: 3 } as any, true);
+
+    expect(tabs.get(3)!.groupId).toBe(100);
+    expect(groups.get(100)!.collapsed).toBe(true);
+    expect(tabs.get(1)!.active).toBe(true);
   });
 
   it('keeps the only available page visible without creating extra tabs', async () => {
