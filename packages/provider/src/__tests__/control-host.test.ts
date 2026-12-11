@@ -2,11 +2,19 @@ import { EventEmitter } from 'node:events';
 import { MEARL_PROVIDER_PROTOCOL_VERSION } from '../protocol.js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const state = vi.hoisted(() => ({ record: null as any, spawn: vi.fn() }));
+const state = vi.hoisted(() => ({
+  record: null as any,
+  spawn: vi.fn(),
+  liveSockets: new Set<string>(['/tmp/old.sock', '/tmp/ready.sock', '/tmp/recovered.sock']),
+}));
 vi.mock('node:child_process', () => ({ spawn: state.spawn }));
 vi.mock('@mearl/daemon-core', () => ({
   keyedConfigFile: () => '/tmp/control-fixture.json',
-  isAlive: (pid: number) => pid > 0,
+  isDaemonRecordAlive: (record: { pid?: number } | null) =>
+    Boolean(record && (record.pid ?? 0) > 0),
+  isLiveUnixSocket: (socketPath: string) =>
+    typeof socketPath === 'string' && socketPath.length > 0 && state.liveSockets.has(socketPath),
+  runtimeSocketDir: () => '/tmp',
   readRecord: () => state.record,
   removeInvalidRecord: vi.fn(),
   removeRecordIfPid: (_file: string, pid: number) => {
@@ -29,6 +37,7 @@ vi.mock('@mearl/daemon-core', () => ({
 
 afterEach(() => {
   state.record = null;
+  state.liveSockets = new Set(['/tmp/old.sock', '/tmp/ready.sock', '/tmp/recovered.sock']);
   vi.clearAllMocks();
   vi.resetModules();
 });
@@ -125,5 +134,75 @@ describe('shared Provider control host startup', () => {
       socketPath: '/tmp/recovered.sock',
     };
     expect(await ensureProviderControlHost()).toMatchObject({ pid: 456 });
+  });
+
+  it('replaces a ready host whose Unix socket has disappeared', async () => {
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => true);
+    try {
+      state.record = {
+        pid: 999,
+        ready: true,
+        protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+        token: 'orphaned',
+        socketPath: '/tmp/vanished.sock',
+      };
+      state.spawn.mockImplementation(() => {
+        const child = Object.assign(new EventEmitter(), { pid: 1001, unref: vi.fn() });
+        queueMicrotask(() => {
+          state.record = {
+            ...state.record,
+            pid: 1001,
+            ready: true,
+            protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+            socketPath: '/tmp/ready.sock',
+          };
+          child.emit('spawn');
+        });
+        return child;
+      });
+      const { ensureProviderControlHost } = await import('../control-host.js');
+      const host = await ensureProviderControlHost();
+      expect(killSpy).toHaveBeenCalledWith(999, 'SIGTERM');
+      expect(state.spawn).toHaveBeenCalledOnce();
+      expect(host).toMatchObject({ pid: 1001, socketPath: '/tmp/ready.sock' });
+    } finally {
+      killSpy.mockRestore();
+    }
+  });
+
+  it('recovers when terminating an orphaned control host fails with EPERM or socketPath is empty', async () => {
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' });
+    });
+    try {
+      state.record = {
+        pid: 888,
+        ready: true,
+        protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+        token: 'orphaned-eperm',
+        socketPath: '',
+      };
+      state.spawn.mockImplementation(() => {
+        const child = Object.assign(new EventEmitter(), { pid: 1002, unref: vi.fn() });
+        queueMicrotask(() => {
+          state.record = {
+            ...state.record,
+            pid: 1002,
+            ready: true,
+            protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+            socketPath: '/tmp/ready.sock',
+          };
+          child.emit('spawn');
+        });
+        return child;
+      });
+      const { ensureProviderControlHost } = await import('../control-host.js');
+      const host = await ensureProviderControlHost();
+      expect(killSpy).toHaveBeenCalledWith(888, 'SIGTERM');
+      expect(state.spawn).toHaveBeenCalledOnce();
+      expect(host).toMatchObject({ pid: 1002, socketPath: '/tmp/ready.sock' });
+    } finally {
+      killSpy.mockRestore();
+    }
   });
 });

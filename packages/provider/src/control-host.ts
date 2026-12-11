@@ -1,17 +1,18 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertProviderProtocolVersion, MEARL_PROVIDER_PROTOCOL_VERSION } from './protocol.js';
 import type { BrowserControlSessionMode } from '@mearl/browser-core';
 import {
-  isAlive,
+  isDaemonRecordAlive,
+  isLiveUnixSocket,
   keyedConfigFile,
   claimRecord,
   readRecord,
   removeInvalidRecord,
   removeRecordIfPid,
   resolveExecutableSpawn,
+  runtimeSocketDir,
   writeRecordIfPid,
   type DaemonRecord,
 } from '@mearl/daemon-core';
@@ -53,12 +54,20 @@ export function providerControlHostFile(): string {
 export function providerControlSocketPath(pid: number): string {
   return process.platform === 'win32'
     ? `\\\\.\\pipe\\mearl-provider-control-${pid}`
-    : join(tmpdir(), `mearl-provider-control-${pid}.sock`);
+    : join(runtimeSocketDir(), `mearl-provider-control-${pid}.sock`);
 }
 
 export function readProviderControlHost(): ProviderControlHostRecord | null {
   const record = readRecord<ProviderControlHostRecord>(providerControlHostFile());
-  if (!record?.ready || typeof record.socketPath !== 'string' || !isAlive(record.pid)) return null;
+  if (
+    !record?.ready ||
+    typeof record.socketPath !== 'string' ||
+    !record.socketPath ||
+    !isDaemonRecordAlive(record) ||
+    !isLiveUnixSocket(record.socketPath)
+  ) {
+    return null;
+  }
   assertProviderProtocolVersion(record.protocolVersion, 'Provider control host');
   return record;
 }
@@ -75,7 +84,20 @@ export function ensureProviderControlHost(timeoutMs = 10_000): Promise<ProviderC
       const ready = readProviderControlHost();
       if (ready) return ready;
       const previous = readRecord<ProviderControlHostRecord>(file);
-      if (!previous || !isAlive(previous.pid)) {
+      const alivePrevious = Boolean(previous && isDaemonRecordAlive(previous));
+      const orphanedSocket =
+        alivePrevious &&
+        Boolean(previous?.ready) &&
+        (!previous!.socketPath || !isLiveUnixSocket(previous!.socketPath));
+      if (!previous || !alivePrevious || orphanedSocket) {
+        if (orphanedSocket && previous && previous.pid !== process.pid) {
+          try {
+            process.kill(previous.pid, 'SIGTERM');
+          } catch (error) {
+            const code = (error as NodeJS.ErrnoException).code;
+            if (code !== 'ESRCH' && code !== 'EPERM') throw error;
+          }
+        }
         if (previous) removeRecordIfPid(file, previous.pid);
         else removeInvalidRecord(file);
         const token = randomUUID();

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { runtimeSocketDir } from '@mearl/daemon-core';
 import {
   MEARL_PROVIDER_PROTOCOL_VERSION,
   createProviderRuntime,
@@ -154,7 +155,7 @@ describe('@mearl/provider', () => {
       const server = createProviderServer({ definition: fixtureDefinition(uniqueId('socket')) });
       activeServers.push(server);
       const directory = dirname(server.socketPath);
-      expect(dirname(directory)).toBe(tmpdir());
+      expect(dirname(directory)).toBe(runtimeSocketDir());
 
       await server.start();
       expect(statSync(directory).mode & 0o777).toBe(0o700);
