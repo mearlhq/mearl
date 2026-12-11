@@ -10,12 +10,12 @@ export interface SSEMessage {
   duration?: number; // 与前一条消息的间隔时间（毫秒），用于 mock 时模拟真实时序
 }
 
-// 请求用例 Mock 配置引用（保证 id、appname、caseId 一致性）
-export interface MockConfigRef {
-  id: string; // Mock 配置 ID
-  appname: string; // App 名称
-  caseId: number; // 用例集 ID
-}
+// 请求用例 Mock 配置引用（允许能力包透传不透明元数据）
+export type MockConfigRef = Record<string, unknown> & {
+  id?: string;
+  appname?: string;
+  caseId?: number;
+};
 
 // 响应覆盖配置（用于 background 和 panel 之间通信）
 export interface ResponseOverride {
@@ -34,26 +34,4 @@ export interface ResponseOverride {
   mockConfig?: MockConfigRef; // 请求用例 Mock 配置引用
   sceneComment?: string; // 场景名称备注，生成二维码时作为 comment 参数
   source?: 'protocol' | 'requests'; // 请求来源：mtop 接口或普通 XHR/Fetch
-}
-
-export interface BrowserAccountItem {
-  provider?: { bundleId: string; revision: string };
-  id: number;
-  principalId?: number | string;
-  loginId: string;
-  ownerName?: string;
-  site?: string;
-  status?: string;
-  reborrowSelector?: string;
-}
-
-export interface AccountListItem extends BrowserAccountItem {
-  expired?: boolean;
-}
-
-export interface BrowserAccountsData {
-  pagedNum?: number;
-  totalNum?: number;
-  currentNum?: number;
-  accountList: BrowserAccountItem[];
 }

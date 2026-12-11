@@ -232,7 +232,7 @@ export const COMMANDS = [
   },
   {
     name: 'get_events',
-    description: '获取 RUM/aplus/ARMS 埋点事件',
+    description: '获取已安装埋点能力解析的跟踪事件',
     params: [
       {
         name: 'tabId',
@@ -242,8 +242,8 @@ export const COMMANDS = [
       },
       {
         name: 'source',
-        type: '"rum" | "aplus" | "arms" | "all"',
-        description: '数据来源，默认 all',
+        type: 'string',
+        description: '数据来源名称（或 "all" 表示全部，默认 "all"）',
       },
       { name: 'event_type', type: 'string', description: '按事件类型过滤，支持正则，如 CLK/PV' },
       { name: 'filter', type: 'string', description: '按 name 或 url 过滤，支持正则' },
@@ -264,7 +264,7 @@ export const COMMANDS = [
       'captureStatus 为 armed/active/inactive；空结果附 hint 时按提示刷新或触发。默认去除 tracking URL query 与 _raw/_context，includeRaw=true 时保留。',
     ],
     examples: [
-      `get_events --payload '{"tabId":12345,"source":"aplus","event_type":"CLK","limit":10}'`,
+      `get_events --payload '{"tabId":12345,"event_type":"CLK","limit":10}'`,
       `get_events --payload '{"tabId":12345,"filter":"order","includeRaw":true,"limit":1}'`,
       `get_events --payload '{"tabId":12345,"source":"all","limit":20}'`,
     ],

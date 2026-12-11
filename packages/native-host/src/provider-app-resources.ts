@@ -19,8 +19,11 @@ import { browserConnectionIdentity, type BrowserRecord } from './browser-registr
 export async function acceptedAppResources() {
   await nativeCapabilities.refresh();
   const status = nativeCapabilities.status();
-  const runtime = nativeCapabilities.get('app.pageRuntime');
-  const defaultRuntime = nativeCapabilities.get('app.defaultPageRuntime');
+  const runtime =
+    nativeCapabilities.get('app.pageRuntime') ?? nativeCapabilities.presetPageRuntime?.();
+  const defaultRuntime =
+    nativeCapabilities.get('app.defaultPageRuntime') ??
+    nativeCapabilities.presetDefaultPageRuntime?.();
   const catalog = await listInstalledAppProfiles({ refresh: false });
   if (JSON.stringify(nativeCapabilities.status()) !== JSON.stringify(status))
     throw new Error('APP_RESOURCE_CATALOG_CHANGED');

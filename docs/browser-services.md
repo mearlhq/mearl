@@ -4,7 +4,7 @@
 
 能力包可以通过 `contributions.browserRuntimes.extension` 声明浏览器后台处理器，资源仍使用现有 bundle 的摘要、配额和离线存储。它与 `pageRuntimes` 分工不同：页面运行时提供首屏同步桥，后台能力为界面提供异步操作。两者均可在安装完成后脱离 Native Host 工作。
 
-操作和公共登录声明放在 `contributions.extension` 引用的 JSON 中，格式为 `{ schemaVersion: 1, operations?, logins? }`；下文的 `extension.operations/logins` 指宿主合并后的展示结构。Preset 的 `defaults.extension` 提供配置默认值。完整合同与示例见 [能力包模型](capability-model.md)。
+操作、公共登录、动态服务开关与请求字段装饰器声明放在 `contributions.extension` 引用的 JSON 中，格式为 `{ schemaVersion: 1, operations?, logins?, services?, fieldDecorators? }`；下文的 `extension.operations/logins` 指宿主合并后的展示结构。Preset 的 `defaults.extension` 提供配置默认值。完整合同与示例见 [能力包模型](capability-model.md)。
 
 ```json
 {
@@ -129,27 +129,19 @@ CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chro
 
 ## 顶栏状态徽章与弹层扩展点
 
-能力包可通过 `contributions.headerWidgets` 声明最多 4 个顶栏扩展组件（全部激活包合计最多 8 个），供 Popup 与 DevTools Panel 顶栏右侧统一渲染。每个定义包含 `id`、`title`、内置安全图标名或单色 SVG 资源 `icon`、可选适用界面 `surfaces`（`popup` / `panel`）、可选服务开关 `setting`、可选 `badge`（绑定同包 `badge.hook`、占位文案与 `cacheLabel`）以及 `popover`（复用 `browserViews` 沙箱契约，支持 `width`、`maxHeight`、`permissions`、`actions`、`preferences`、`logins` 与 `transports`）。
+能力包可通过 `contributions.headerWidgets` 声明最多 4 个顶栏扩展组件（全部激活包合计最多 8 个），供 Popup 与 DevTools Panel 顶栏统一渲染：其中 `panel` / `popup` 位于顶栏右侧（设置按钮左侧），`panel:requests` / `panel:rum` 位于 DevTools Panel 顶栏最前面的模式专属工具位。每个定义包含 `id`、`title`、内置安全图标名或单色 SVG 资源 `icon`、可选适用界面 `surfaces`（`popup` / `panel` / `panel:requests` / `panel:rum`）、可选服务开关 `setting`、可选 `badge`（绑定同包 `badge.hook`、占位文案与 `cacheLabel`）以及 `popover`（复用 `browserViews` 沙箱契约，支持 `width`、`maxHeight`、`permissions`、`actions`、`preferences`、`logins` 与 `transports`）。
 
-顶栏触发按钮由宿主原生渲染，保持统一高度与主题风格；`badge.hook` 返回 `{ label?, tooltip?, tone?, watchCookies? }`，命中 `watchCookies` 变更时后台定向通知对应组件刷新。弹层支持 `trigger: "click" | "hover"`（`hover` 模式支持延迟展开与预热保活），通过 `window.mearlView` 提供 `popover.resize`、`badge.refresh`、`badge.set`（如切换中展示徽章 loading）、`qrcode.show` / `qrcode.hide`（宿主浮层二维码）、`permissions.check` / `permissions.request`、`hiddenNavigate`（仅限已授权 HTTPS 目标的隐藏沙箱加载）以及 `activeTab.inspect` / `activeTab.navigate`（当前页与目标页均须通过域名授权与 Chrome 主机权限校验）。登录弹窗继续在宿主视口顶层渲染，不受弹层尺寸裁剪。超出可见数量的顶栏组件自动折叠进溢出菜单。
+顶栏触发按钮由宿主原生渲染，保持统一高度与主题风格（有 `badge` 时渲染胶囊徽章，无 `badge` 时渲染紧凑图标按钮）；`badge.hook` 返回 `{ label?, tooltip?, tone?, watchCookies? }`，命中 `watchCookies` 变更时后台定向通知对应组件刷新。弹层支持 `trigger: "click" | "hover"`（`hover` 模式同时支持悬停展开/移出关闭与点击即开即关，内置预热保活、防闪关宽限期及原生控件防误关 `popover.keepOpen`），通过 `window.mearlView` 提供 `popover.resize`、`popover.keepOpen`、`badge.refresh`、`badge.set`（支持设置徽章 loading 与 tone 状态）、`qrcode.show` / `qrcode.hide`（宿主浮层二维码）、`permissions.check` / `permissions.request`（同时对所有 `browserViews` 开放）、`controller.call`（同包视图与常驻控制器直连）、`hiddenNavigate`（仅限已授权 HTTPS 目标的隐藏沙箱加载）、`activeTab.inspect` / `activeTab.navigate`（当前页与目标页均须通过域名授权与 Chrome 主机权限校验），以及受控页面读取与浮层渲染 `page.queryDom` / `pageOverlay.renderHeatmap` / `pageOverlay.clear`。登录弹窗继续在宿主视口顶层渲染，不受弹层尺寸裁剪。超出可见数量的顶栏组件自动折叠进溢出菜单。
 
-通用后台账号操作 `extension.operations.accounts` 与 `extension.operations.accountIdentity` 继续服务于新建浏览器账号选择、日志分享身份与登录页自动登录。`accounts` 接受 `list`、`borrow`、`sso`、`qr`、`normalize`、`current` 和 `loginContext`，`extension.logins.accounts` 提供登录地址；账号平台的路径、身份字段、分页、借号参数、票据策略、登录页面识别与顶栏面板界面均由能力包自行提供。
+通用后台身份与登录辅助操作 `extension.operations.launchIdentities`（`list` / `resolveLaunch`）与 `extension.operations.loginAssist`（`inspect` / `execute`）分别服务于新建浏览器身份选择与登录页自动登录。账号平台、热力图数据服务等业务状态统一由能力包通过 `host.storage` 与 `host.cookie` 自主维护；公共宿主不再包含平台专属账号缓存或热力图配置结构。
 
-借用历史按执行处理器所属的包和修订版本保存。同一个包的不同修订版本可能使用不同配置。完整的在借账号列表会将缺失的账号标记为已过期。宿主根据 `totalNum` 验证列表完整性，并使用 `pagedNum`（每页条数）读取后续页。列表不完整时，已读到的账号仍可使用。确认借用的账号按确认时间倒序排列，借用时间未知的账号排在后面。
-
-支持再次借用的处理器在对应账号记录上返回非空的 `reborrowSelector`。刷新或自动登录省略该字段时，如果处理器修订版本、记录 ID、站点、主体 ID 和登录 ID 均一致，宿主会保留已有的选择值。后台确认请求中的选择值和身份与该处理器修订版本下的一条已过期历史记录一致后，使用历史记录中的选择值发送 `{ command: "reborrow", selector }`。处理器使用这个不透明的选择值定位唯一账号（包含适用的站点），并按 `borrow` 的格式返回已确认借用的账号记录。按文本搜索借用仍使用 `{ command: "borrow", input }`。
-
-`extension.operations.accountIdentity` 独立绑定身份读取，返回 `{ value, watch: [{ name, domain }] }`，供当前身份标记和 Cookie 变更监听使用。宿主将账号记录与身份缓存绑定到实际执行的 bundle/revision；同一 bundle 更新时，由新版本的 `normalize` 固定新 revision 重新校验缓存，票据等业务操作仍严格固定接受时的 revision。切换 preset 后丢弃旧请求结果，归属验证失败时隐藏记录并保留原缓存。`normalize` 可接收 `legacyIdentity`，仅在能力包识别其原始记录归属后返回额外 `identity`，用于首次恢复旧缓存。平台字段识别与兼容规则不放在公共宿主。
-
-首次确认空身份或 `ACCOUNT_LOGIN_REQUIRED` 后，同步失效本地名称快照与后台的名称恢复资格，后续打开 Popup 不再闪现旧名称。上次账号标识仍保留给自动登录使用，重新确认有效身份后才恢复名称缓存；网络错误和不完整的身份响应不当作退出登录。身份探测按存储作用域核对请求先后次序，迟到的旧结果不能恢复已失效的显示状态。
-
-日志分享按钮通过 `logs.share` 操作获取 HTTPS 链接。处理器定义查询参数和结果；宿主验证链接后提供复制操作，失败时显示错误并保留操作入口。
+`logs.share` 操作获取 HTTPS 链接。处理器定义查询参数与身份兜底读取；宿主验证链接后提供复制操作，失败时显示错误并保留操作入口。
 
 `links.manual`、`links.agentDocs` 和 `links.skillSetup` 配置帮助入口；未配置时使用仓库文档。登录提示使用已校验 URL 的 hostname 作为翻译替换参数。Skill 安装提示使用标准 `skills` CLI。
 
-服务开关为 `accountsEnabled`、`requestCasesEnabled`、`requestMetadataEnabled`、`requestImportEnabled` 和 `trackingMetadataEnabled`。默认值来自已安装能力配置，通过 session 中的 `{ services }` 快照通知界面；用户偏好优先。偏好修改与默认值刷新共用串行队列。请求元数据处理器的自定义设置键通过同一入口写入，提交时核对当前选择。
+服务开关支持任意能力包通过 `contributions.extension` 的 `services` 动态声明（键名须满足 `*Enabled` 且不能占用宿主保留键），`Options` 页面按已激活包声明动态渲染开关；用户偏好优先于能力默认值，并与默认值刷新共用串行队列。`contributions.extension` 还支持声明 `fieldDecorators`（按 `queryParam` / `requestHeader` / `responseHeader` 渲染链接模板、元数据查询或快捷复制徽章）。
 
-账号登录策略由 `accounts` 操作的 `sso` 命令提供。宿主验证返回的 HTTPS 目的地、域名授权和 Chrome 权限，再通过文档拥有的 iframe 执行。Preset 的权限声明覆盖操作涉及的来源和目的地。
+`contributions.browserViews` 支持开放槽位名与可选 `resident: true`、`permissions`、`allowedUrlSchemes`（例如受校验的 `itms-services:` 清单链接）。`BrowserRequestDetail` 可通过通用 `rows[]` 返回多行详情，`tracking.decode` 可通过 `presentation` 描述事件展示标签、分段和定位器；Node 侧支持共享 Preset 的 `appProfiles` / `pageRuntimes` 以及可组合 hook（如 `tracking.request`）的多提供方有序加载。
 
 环境切换通过 bundle 的 `contributions.browserControls` 引用经过完整性校验的本地 JSON 资源。资源定义一个 `schemaVersion: 1`、`kind: "segmented"` 的原生快捷控件：`id`、中英文 `label` / `description`、`defaultValue`、`messages.changed` / `messages.failed` 及 `options`。每个选项包含 `value`、`label` 和 `networkRoutes: { routes: [{ id?: "api", fromHost: "api.example.test", toHost: "qa.example.test" }] }`，默认选项必须清空路由。选项名称、网关和业务文案由 capability 提供；同一 preset 图只能有一个提供者。
 
@@ -161,10 +153,8 @@ CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chro
 
 iframe 的 origin 上报只扩充已接受配置。运行中文档固定其接受的映射；重新点击同目标按钮接受当前配置，并提示刷新。会话规则在 worker 重启后保留，写入失败恢复完整旧规则。CORS 目的地从已接受配置中按授权范围扩充。
 
-`extension.accountState` 可声明 `{ cacheKey, identityKey }`，供能力包沿用已有账号缓存。两键必须共享命名空间，分别为 `<namespace>-accounts-cache` 和 `<namespace>-last-<field>-id`；宿主拒绝其他设置键与跨命名空间组合。未配置时使用默认键。能力更新或切换存储键时，界面会重新读取对应缓存，读取完成前不展示或写入另一键的数据。
-
 抓包控制器通过 `state.channels` 声明当前实现的通道，各项包含 `label`、`supportsModify`、`connection`、`overrides` 和可选 `onlineMocks`。通道 ID 为最多 64 字符的小写字母、数字与连字符；宿主不枚举平台名称。每个通道的命令使用 `<id>.setOverride`、`removeOverride`、`removeAllOverrides`、`reconnect`、`disconnect`，在线 Mock 可提供 `refreshOnlineMocks` 与 `cleanOnlineMock`。`prepareOverride` 在导入修改前执行能力专属校验；失败保留用户原先的修改开关。控制器仍同时维护各通道，页面按接受的通道订阅请求。无已选通道或旧选择不可用时，使用控制器返回的第一项并保存选择。
 
 `extension.captureState.namespace` 为现有抓包开关、请求子模式和列表宽度指定统一存储前缀；只能组合宿主固定的角色后缀，不能读取任意其他设置。未配置时使用默认前缀。代理选择与连接生命周期通过通用抓包代理上下文传递；`logins.captureProxy` 提供代理平台登录地址与标题。
 
-请求用例、请求导入、元数据和热力图使用通用入口；服务名称、按钮与提示可由 `extension.messages` 覆盖。热力图操作绑定为 `tracking.heatmap`。保存请求读取用例视图的应用选择时，只接受与当前元数据提供者相同 bundle/revision、明确声明为 local 的 `appKey` 偏好；session 偏好不从 Chrome local 读取。普通偏好使用包与 slot 命名空间，共享编辑器偏好使用有限的 `shared` 合同。
+请求用例、请求导入、元数据和顶栏组件使用通用入口；服务名称、按钮与提示可由 `extension.messages` 覆盖。保存请求直接调用同包 `save` 处理器，不跨视图读取偏好。普通偏好使用包与 slot 命名空间，共享编辑器偏好使用有限的 `shared` 合同。

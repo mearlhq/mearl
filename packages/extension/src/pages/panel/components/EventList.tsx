@@ -52,10 +52,10 @@ const SOURCE_COLORS: Record<string, string> = {
 };
 
 export function getEventLabel(ev: RumEvent): string {
+  if (ev.presentation?.displayLabel) return ev.presentation.displayLabel;
   const raw = ev.name || ev.url;
-  const isAplus = ev.source === 'aplus';
-  // i18n-tracker 转换后的 rum EXP/CLK 事件也使用 aplus 风格的 label 展示
-  const isAplusLike = isAplus || (ev.source === 'rum' && ['EXP', 'CLK'].includes(ev.event_type));
+  const preferTwoSegments =
+    ev.source === 'aplus' || (ev.source === 'rum' && ['EXP', 'CLK'].includes(ev.event_type));
   if (raw) {
     try {
       if (raw.startsWith('http')) {
@@ -63,11 +63,9 @@ export function getEventLabel(ev: RumEvent): string {
         const parts = pathname.split('/').filter(Boolean);
         return parts.slice(-3).join('/') || raw;
       }
-      // SPM 字符串（用点分隔，如 181.29022011.foo.bar-item）
-      // aplus 只取最后两段，rum 取最后三段
       if (raw.includes('.') && !raw.startsWith('/') && !raw.includes('/')) {
         const parts = raw.split('.');
-        return parts.slice(isAplusLike ? -2 : -3).join('.') || raw;
+        return parts.slice(preferTwoSegments ? -2 : -3).join('.') || raw;
       }
       const parts = raw.split('/').filter(Boolean);
       return parts.slice(-3).join('/') || raw;
@@ -303,7 +301,9 @@ export const EventList: FC<RumEventListProps> = ({
             const subTypeColor = item.type
               ? (SUB_TYPE_COLORS[item.type] ?? 'bg-gray-500/20 text-text-secondary')
               : null;
-            const sourceColor = item.source ? (SOURCE_COLORS[item.source] ?? null) : null;
+            const sourceColor = item.source
+              ? (SOURCE_COLORS[item.source] ?? 'bg-gray-500/20 text-text-secondary')
+              : null;
             const isFailed = item.success === 0;
 
             return (

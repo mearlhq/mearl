@@ -40,8 +40,8 @@ export interface AgentServiceActionMap {
     request: { providerId: string };
     response: AgentChatStatus;
   };
-  agent_chat_login_qoder: {
-    request: undefined;
+  agent_chat_provider_login: {
+    request: { providerId: string };
     response: { url: string | null };
   };
   agent_chat_prepare: {
@@ -148,7 +148,7 @@ export const AGENT_SERVICE_ACTIONS = {
   agent_chat_pick_directory: true,
   agent_chat_status: true,
   agent_chat_install_provider: true,
-  agent_chat_login_qoder: true,
+  agent_chat_provider_login: true,
   agent_chat_prepare: true,
   agent_chat_list_sessions: true,
   agent_chat_start: true,

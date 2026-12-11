@@ -635,9 +635,9 @@ const agentServiceHandlers = {
     managedAgentPrograms.describe(await getAgentChatManager().getStatus()),
   agent_chat_install_provider: data =>
     managedAgentPrograms.install(data?.providerId, () => getAgentChatManager().getStatus()),
-  agent_chat_login_qoder: async () => ({
-    url: await managedAgentPrograms.loginQoder(() =>
-      getAgentChatManager().qoderCredentialsChanged(),
+  agent_chat_provider_login: async data => ({
+    url: await managedAgentPrograms.loginProvider(data?.providerId, () =>
+      getAgentChatManager().providerCredentialsChanged(data?.providerId),
     ),
   }),
   agent_chat_prepare: async data => {

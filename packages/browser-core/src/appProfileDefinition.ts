@@ -1,13 +1,8 @@
 import type { BrowserDevicePresetName, AppBridgeConfig } from './browserActionProtocol.js';
 import type {
   AppBridgeSpec,
-  AppImagePickerConfig,
   AppLayerUrlProxyConfig,
-  AppMiniProgramConfig,
-  AppNativeBackConfig,
-  AppOverlayConfig,
   AppSchemeRule,
-  AppTitleBarHostStyle,
   BridgeActionMap,
 } from './app-profile-runtime/types.js';
 
@@ -23,7 +18,7 @@ export interface AppProfileSetting {
   id: string;
   label: string;
   type: 'select' | 'boolean' | 'number' | 'text' | 'json';
-  target: { option: 'language' } | { method: string; field?: string };
+  target: { option: string } | { method: string; field?: string };
   choices?: Array<{ label: string; value: string }>;
   minimum?: number;
   maximum?: number;
@@ -39,6 +34,7 @@ export interface AppProfileOptions {
   devicePreset?: BrowserDevicePresetName;
   orientation?: 'portrait' | 'landscape';
   bridgeConfig?: AppBridgeConfig;
+  runtimeOptions?: Record<string, unknown>;
 }
 
 export interface AppProfileBinding {
@@ -104,36 +100,14 @@ export interface AppProfileDefinition {
   activeEvents: string[];
   actions: BridgeActionMap;
   schemes: AppSchemeRule[];
-  /** 小程序原生页面与 WebView 通信规则。 */
-  miniProgram?: AppMiniProgramConfig;
-  /** 原生图片页 scheme 的浏览器选图与上传配置 */
-  imagePicker?: AppImagePickerConfig;
-  /**
-   * 地址栏借位同步的可选 host 白名单：容器栈顶 URL 的 host 命中时，地址栏借 top
-   * 域名同步其 path+query+hash（pushState 同源约束下保持域名不变只改 path）；
-   * 不配置则同步所有 HTTP(S) 业务层 URL。
-   */
-  urlSyncHostSuffixes?: string[];
-  /** URL / pageParams 浮层协议 */
-  overlay?: AppOverlayConfig;
-  /** URL 参数为真时以新 WebView 替换当前业务层。 */
-  popBeforeOpenParam?: string;
-  /** 跨 WebView 消息抵达 opener 时分发的 document 事件。 */
-  messageEvent?: string;
-  /** 原生返回键的页面接管协议。 */
-  nativeBack?: AppNativeBackConfig;
+  /** Explicit allowlist of native capability hooks this profile may invoke via the generic host bridge. */
+  allowedHostHooks?: string[];
   /** 开发代理 origin 下的业务层 URL 映射 */
   layerUrlProxy?: AppLayerUrlProxyConfig;
-  /** App 框架的根 WebView 与自绘标题栏协议。 */
+  /** App 框架的根 WebView 与初始状态栏 Cookie 协议。 */
   rootContainer?: {
     statusBarHeightCookie?: { name: string; domain?: string; path?: string };
   };
-  /** 页面自行绘制导航区域时，不渲染模拟标题栏。 */
-  titleBarHiddenPathnames?: string[];
-  /** 页面级状态栏背景色，key 为业务 pathname。 */
-  statusBarBackgroundColors?: Record<string, string>;
-  /** 按业务根域配置标题栏与状态栏样式。 */
-  titleBarHostStyles?: AppTitleBarHostStyle[];
   /** Opaque configuration owned by the installed page runtime. */
   runtimeOptions?: Record<string, unknown>;
 }
@@ -253,18 +227,9 @@ export function validateAppProfileDefinition(value: unknown): AppProfileDefiniti
     'settingsGroup',
     'settingsUi',
     'authorization',
-    'miniProgram',
-    'imagePicker',
-    'urlSyncHostSuffixes',
-    'overlay',
-    'popBeforeOpenParam',
-    'messageEvent',
-    'nativeBack',
+    'allowedHostHooks',
     'layerUrlProxy',
     'rootContainer',
-    'titleBarHiddenPathnames',
-    'statusBarBackgroundColors',
-    'titleBarHostStyles',
     'runtimeOptions',
   ];
   fields(value, required, optional, 'definition');
@@ -333,13 +298,19 @@ export function validateAppProfileDefinition(value: unknown): AppProfileDefiniti
     )
       invalid('pageRuntime');
   }
-  for (const key of [
-    'uaTokens',
-    'activeEvents',
-    'urlSyncHostSuffixes',
-    'titleBarHiddenPathnames',
-  ]) {
+  for (const key of ['uaTokens', 'activeEvents']) {
     if (value[key] !== undefined && !strings(value[key])) invalid(key);
+  }
+  if (value.allowedHostHooks !== undefined) {
+    if (
+      !Array.isArray(value.allowedHostHooks) ||
+      value.allowedHostHooks.length > 32 ||
+      new Set(value.allowedHostHooks).size !== value.allowedHostHooks.length ||
+      value.allowedHostHooks.some(
+        hook => typeof hook !== 'string' || !/^app\.bridge\.[a-zA-Z0-9_.-]{1,100}$/.test(hook),
+      )
+    )
+      invalid('allowedHostHooks');
   }
   if (!stringMap(value.globals)) invalid('globals');
   if (!Array.isArray(value.bridges) || value.bridges.length > 20) invalid('bridges');
@@ -477,7 +448,12 @@ export function validateAppProfileDefinition(value: unknown): AppProfileDefiniti
       ids.add(setting.id);
       if (record(setting.target) && setting.target.option !== undefined) {
         fields(setting.target, ['option'], [], 'setting.target');
-        if (setting.target.option !== 'language') invalid('setting.target.option');
+        if (
+          typeof setting.target.option !== 'string' ||
+          !/^[a-z][a-zA-Z0-9_-]{0,63}$/.test(setting.target.option) ||
+          ['__proto__', 'prototype', 'constructor'].includes(setting.target.option)
+        )
+          invalid('setting.target.option');
       } else {
         fields(setting.target, ['method'], ['field'], 'setting.target');
         if (
@@ -531,7 +507,11 @@ export function validateAppProfileDefinition(value: unknown): AppProfileDefiniti
         (setting.minimum as number) > (setting.maximum as number)
       )
         invalid('setting range');
-      if ('option' in setting.target && !['select', 'text'].includes(setting.type as string))
+      if (
+        'option' in setting.target &&
+        setting.target.option === 'language' &&
+        !['select', 'text'].includes(setting.type as string)
+      )
         invalid('setting.option type');
     }
   }
@@ -540,65 +520,21 @@ export function validateAppProfileDefinition(value: unknown): AppProfileDefiniti
     (!record(value.runtimeOptions) || !json(value.runtimeOptions))
   )
     invalid('runtimeOptions');
-  for (const key of ['popBeforeOpenParam', 'messageEvent'])
-    if (value[key] !== undefined && !text(value[key])) invalid(key);
-  if (value.statusBarBackgroundColors !== undefined && !stringMap(value.statusBarBackgroundColors))
-    invalid('statusBarBackgroundColors');
-  validateStructuredOptions(value);
+  validateHostOptions(value);
   return JSON.parse(JSON.stringify(value)) as AppProfileDefinition;
 }
 
-function validateStructuredOptions(value: Record<string, unknown>): void {
-  const shapes: Record<string, [string[], string[]]> = {
-    nativeBack: [[], ['event', 'controlFunction', 'handler']],
-    layerUrlProxy: [
+function validateHostOptions(value: Record<string, unknown>): void {
+  if (value.layerUrlProxy !== undefined) {
+    fields(
+      value.layerUrlProxy,
       ['sourceHostPrefix', 'pathPrefix', 'targetHostSuffixes'],
       ['defaultTargetHost'],
-    ],
-    imagePicker: [
-      ['schemes', 'api', 'version', 'fcId', 'fcGroup', 'uploadUrlFunction', 'prefix', 'region'],
-      [],
-    ],
-    overlay: [
-      [
-        'enabledParam',
-        'topRatioParam',
-        'radiusParam',
-        'maskAlphaParam',
-        'tapCloseParam',
-        'defaultTopRatio',
-        'defaultRadius',
-        'defaultMaskAlpha',
-        'defaultTapClose',
-      ],
-      [
-        'heightRatioParam',
-        'tapCloseSelectors',
-        'silentTapClose',
-        'maxWidthPx',
-        'maxWidthMinAppVersion',
-      ],
-    ],
-  };
-  for (const [key, [required, optional]] of Object.entries(shapes)) {
-    if (value[key] === undefined) continue;
-    fields(value[key], required, optional, key);
-    for (const [field, item] of Object.entries(value[key])) {
-      const valid =
-        field === 'maxWidthPx'
-          ? typeof item === 'number' && Number.isFinite(item) && item > 0
-          : field === 'maxWidthMinAppVersion'
-            ? typeof item === 'string' && /^\d+(?:\.\d+)*$/.test(item)
-            : field.startsWith('default') && field !== 'defaultTargetHost'
-              ? field === 'defaultTapClose'
-                ? typeof item === 'boolean'
-                : typeof item === 'number'
-              : field === 'silentTapClose'
-                ? typeof item === 'boolean'
-                : ['schemes', 'targetHostSuffixes', 'tapCloseSelectors'].includes(field)
-                  ? strings(item)
-                  : text(item);
-      if (!valid) invalid(`${key}.${field}`);
+      'layerUrlProxy',
+    );
+    for (const [field, item] of Object.entries(value.layerUrlProxy)) {
+      const valid = field === 'targetHostSuffixes' ? strings(item) : text(item);
+      if (!valid) invalid(`layerUrlProxy.${field}`);
     }
   }
   if (value.rootContainer !== undefined) {
@@ -612,65 +548,6 @@ function validateStructuredOptions(value: Record<string, unknown>): void {
       );
       if (!Object.values(value.rootContainer.statusBarHeightCookie).every(text))
         invalid('rootContainer.statusBarHeightCookie');
-    }
-  }
-  if (
-    value.titleBarHostStyles !== undefined &&
-    (!Array.isArray(value.titleBarHostStyles) ||
-      value.titleBarHostStyles.some(rule => {
-        fields(
-          rule,
-          ['hostSuffix'],
-          ['titleBarBackgroundColor', 'statusBarBackgroundColor'],
-          'titleBarHostStyle',
-        );
-        return !Object.values(rule).every(text);
-      }))
-  )
-    invalid('titleBarHostStyles');
-  if (value.miniProgram !== undefined) {
-    fields(value.miniProgram, [], ['paymentRoutes', 'nativeRoutes', 'messageRules'], 'miniProgram');
-    const shapes: Record<string, [string[], string[]]> = {
-      paymentRoutes: [
-        ['pathname', 'paymentParamsParam', 'successUrlParams', 'failureUrlParams'],
-        ['hostSuffixes', 'successResultParam', 'forwardParams', 'useCurrentOrigin'],
-      ],
-      nativeRoutes: [['pathname', 'actions'], ['hostSuffixes']],
-      messageRules: [['type', 'action'], ['hostSuffixes']],
-    };
-    for (const [key, list] of Object.entries(value.miniProgram)) {
-      if (!Array.isArray(list) || list.length > 100) invalid(`miniProgram.${key}`);
-      for (const rule of list) {
-        fields(rule, ...shapes[key], `miniProgram.${key}`);
-        for (const [field, item] of Object.entries(rule)) {
-          if (
-            [
-              'hostSuffixes',
-              'successUrlParams',
-              'failureUrlParams',
-              'forwardParams',
-              'actions',
-            ].includes(field)
-              ? !strings(item)
-              : field === 'useCurrentOrigin'
-                ? typeof item !== 'boolean'
-                : !text(item)
-          )
-            invalid(`miniProgram.${key}.${field}`);
-        }
-        if (
-          key === 'messageRules' &&
-          !['stageBackData', 'closeAll'].includes(rule.action as string)
-        )
-          invalid('miniProgram.messageRules.action');
-        if (
-          key === 'nativeRoutes' &&
-          !(rule.actions as string[]).every(action =>
-            ['navigateMiniProgram', 'subscribeMessage'].includes(action),
-          )
-        )
-          invalid('miniProgram.nativeRoutes.actions');
-      }
     }
   }
 }

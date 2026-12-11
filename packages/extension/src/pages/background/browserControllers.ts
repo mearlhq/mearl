@@ -80,6 +80,35 @@ export async function reconcileBrowserControllers(): Promise<void> {
   );
 }
 
+export async function invokeSameBundleController(
+  caller: BrowserViewInstance,
+  controllerSlot: unknown,
+  method: unknown,
+  input: unknown,
+): Promise<unknown> {
+  if (
+    typeof controllerSlot !== 'string' ||
+    !/^[a-z][a-zA-Z0-9_.-]{0,79}$/.test(controllerSlot) ||
+    controllerSlot === 'headerWidget'
+  )
+    throw new Error('Unsupported browser controller position');
+  if (typeof method !== 'string' || !/^[a-z][a-zA-Z0-9_.-]{0,79}$/.test(method))
+    throw new Error('Invalid browser controller command');
+  const instances = await listBrowserViewControllers();
+  const target = instances.find(
+    instance =>
+      instance.documentId === caller.documentId &&
+      instance.selected.bundleId === caller.selected.bundleId &&
+      instance.selected.revision === caller.selected.revision &&
+      instance.selected.slot === controllerSlot,
+  );
+  if (!target?.controller) throw new Error('Browser controller is unavailable');
+  if (closing.has(target.id)) throw new Error('Browser controller is closing');
+  if (!(await isBrowserDocumentAlive(target.documentId)))
+    throw new Error('Browser controller owner closed');
+  return offscreen(target.id, target, 'command', { method, input });
+}
+
 async function handleController(input: unknown, sender: chrome.runtime.MessageSender) {
   if (!isExtensionUiSender(sender, chrome.runtime.id) || !sender.documentId)
     return { success: false, error: 'Extension UI required' };
@@ -87,14 +116,18 @@ async function handleController(input: unknown, sender: chrome.runtime.MessageSe
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Expected a browser controller operation');
     const value = input as Record<string, unknown>;
-    if (value.slot !== 'captureController')
+    if (
+      typeof value.slot !== 'string' ||
+      !/^[a-z][a-zA-Z0-9_.-]{0,79}$/.test(value.slot) ||
+      value.slot === 'headerWidget'
+    )
       throw new Error('Unsupported browser controller position');
     if (value.operation === 'controllerStart') {
       await reconcileBrowserControllers();
-      await openBrowserViewInstance(value, sender);
+      await openBrowserViewInstance(value, sender, { allowResident: true });
     }
     const instance = await readBrowserViewInstance(value, sender);
-    if (!instance.controller) throw new Error('Browser controller is unavailable');
+    if (!instance.controller) throw new Error('Unsupported browser controller position');
     const id = value.instanceId as string;
     if (value.operation === 'controllerClose') {
       await close(id, instance);
@@ -164,7 +197,11 @@ export async function handleBrowserController(
     .then(async () => {
       const instances = await listBrowserViewControllers();
       for (const instance of instances)
-        if (instance.documentId === documentId && instance.id !== value.instanceId)
+        if (
+          instance.documentId === documentId &&
+          instance.selected.slot === value.slot &&
+          instance.id !== value.instanceId
+        )
           await close(instance.id, instance);
       return handleController(input, sender);
     })

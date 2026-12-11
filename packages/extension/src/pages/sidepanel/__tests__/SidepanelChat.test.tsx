@@ -2297,8 +2297,8 @@ describe('SidepanelChat', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'agentChatQoderSignIn' }));
 
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
-      action: 'agent_chat_login_qoder',
-      data: {},
+      action: 'agent_chat_provider_login',
+      data: { providerId: 'qoder' },
     });
     await waitFor(() => expect(chrome.tabs.create).toHaveBeenCalledWith({ url }));
     expect(await screen.findByText('agentChatQoderSignInPending')).toBeInTheDocument();

@@ -1,6 +1,6 @@
 import {
   BrowserBundleStore,
-  selectBrowserView,
+  selectBrowserViews,
   type SelectedBrowserView,
   type BrowserViewSlot,
 } from '@mearl/preset/bundles';
@@ -9,7 +9,13 @@ import { useEffect, useState } from 'react';
 import { validateBrowserViewPreferences } from '../../../../shared/browserViewPreferences';
 
 type ViewState = { loaded: boolean; selected?: SelectedBrowserView };
-let current: Partial<Record<BrowserViewSlot, ViewState>> = {};
+const DEFAULT_SLOTS = [
+  'requestImport',
+  'requestCases',
+  'captureLauncher',
+  'captureController',
+] as const;
+let current: Record<string, ViewState> = {};
 const empty: ViewState = { loaded: false };
 let inFlight: Promise<void> | undefined;
 const listeners = new Set<() => void>();
@@ -32,24 +38,17 @@ export async function refreshBrowserView() {
           )
         )
           throw new Error('The browser view graph is unavailable');
-        current = Object.fromEntries(
-          (['requestImport', 'requestCases', 'captureLauncher', 'captureController'] as const).map(
-            slot => [
-              slot,
-              {
-                loaded: true,
-                selected: validateBrowserViewPreferences(
-                  selectBrowserView(stored.bundles, slot, '1.0.0'),
-                ),
-              },
-            ],
-          ),
+        const next: Record<string, ViewState> = Object.fromEntries(
+          DEFAULT_SLOTS.map(slot => [slot, { loaded: true, selected: undefined }]),
         );
+        for (const view of selectBrowserViews(stored.bundles, '1.0.0')) {
+          next[view.slot] = { loaded: true, selected: validateBrowserViewPreferences(view) };
+        }
+        current = next;
       } catch {
+        const keys = new Set([...DEFAULT_SLOTS, ...Object.keys(current)]);
         current = Object.fromEntries(
-          (['requestImport', 'requestCases', 'captureLauncher', 'captureController'] as const).map(
-            slot => [slot, { ...current[slot], loaded: true }],
-          ),
+          [...keys].map(slot => [slot, { ...current[slot], loaded: true }]),
         );
       }
       for (const listener of listeners) listener();
@@ -79,4 +78,6 @@ export function useBrowserView(slot: BrowserViewSlot = 'requestImport') {
   return snapshot;
 }
 
-export function getBrowserViewState(slot: BrowserViewSlot) { return current[slot] ?? empty; }
+export function getBrowserViewState(slot: BrowserViewSlot) {
+  return current[slot] ?? empty;
+}

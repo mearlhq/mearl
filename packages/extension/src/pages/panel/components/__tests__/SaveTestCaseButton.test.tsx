@@ -21,7 +21,19 @@ vi.mock('../RequestSaveButton', () => ({
 }));
 vi.mock('../../hooks/useBrowserRequestUi', () => ({ useBrowserRequestUi: () => mocks.ui }));
 vi.mock('../../utils/safeChrome', () => ({ storageGetSafely: mocks.storage }));
-vi.mock('../browser-view/viewState', () => ({ getBrowserViewState: () => ({ loaded: true, selected: { ...mocks.caseOverride ?? mocks.ui.selected, slot: 'requestCases', definition: { preferences: { appKey: mocks.preferenceArea ? { area: mocks.preferenceArea } : {} } } } }), refreshBrowserView: async () => {} }));
+vi.mock('../browser-view/viewState', () => ({
+  getBrowserViewState: () => ({
+    loaded: true,
+    selected: {
+      ...(mocks.caseOverride ?? mocks.ui.selected),
+      slot: 'requestCases',
+      definition: {
+        preferences: { appKey: mocks.preferenceArea ? { area: mocks.preferenceArea } : {} },
+      },
+    },
+  }),
+  refreshBrowserView: async () => {},
+}));
 vi.mock('../../hooks/useCaptureIdentity', () => ({
   captureIdentitySelection: () => mocks.selection,
   useCaptureIdentity: () => ({
@@ -95,7 +107,10 @@ it('retains each list response identity when A completes after B', async () => {
 });
 it('refreshes partial identity before saving and keeps automatic-login wrapping', async () => {
   mocks.user = { subject: 'member-1', complete: false };
-  mocks.fetch.mockResolvedValue({ success: true, data: { subject: 'member-1', displayName: '完整昵称', complete: true } });
+  mocks.fetch.mockResolvedValue({
+    success: true,
+    data: { subject: 'member-1', displayName: '完整昵称', complete: true },
+  });
   render(<SaveTestCaseButton {...props} />);
   const suite = (await mocks.props.loadChoices('')).data[0].value;
   await mocks.props.save(suite, undefined);
@@ -127,34 +142,37 @@ it('opens the existing shared login on missing identity without issuing a save',
 it.each([
   { success: false, error: 'Capture identity provider changed' },
   { success: true, data: { subject: 'member-1', displayName: 'Old provider', complete: true } },
-])('does not log in or save through another preset after identity completion: $success', async result => {
-  mocks.user = { subject: 'member-1', complete: false };
-  let finish!: (value: unknown) => void;
-  mocks.fetch.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const view = render(<SaveTestCaseButton {...props} />);
-  const pending = mocks.props.save(undefined, undefined);
-  mocks.selection++;
-  mocks.ui = state('B');
-  view.rerender(<SaveTestCaseButton {...props} />);
-  finish(result);
-  await expect(pending).rejects.toThrow('Capture identity provider changed');
-  expect(mocks.login).not.toHaveBeenCalled();
-  expect(mocks.autoLogin).not.toHaveBeenCalled();
-  expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
-});
+])(
+  'does not log in or save through another preset after identity completion: $success',
+  async result => {
+    mocks.user = { subject: 'member-1', complete: false };
+    let finish!: (value: unknown) => void;
+    mocks.fetch.mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    );
+    const view = render(<SaveTestCaseButton {...props} />);
+    const pending = mocks.props.save(undefined, undefined);
+    mocks.selection++;
+    mocks.ui = state('B');
+    view.rerender(<SaveTestCaseButton {...props} />);
+    finish(result);
+    await expect(pending).rejects.toThrow('Capture identity provider changed');
+    expect(mocks.login).not.toHaveBeenCalled();
+    expect(mocks.autoLogin).not.toHaveBeenCalled();
+    expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+  },
+);
 
-it('does not read an application selection owned by another case provider', async () => {
-  mocks.caseOverride = { bundleId: 'other-provider', revision: 'A' };
+it('delegates suite choice listing directly to the save capability without reading cross-slot preferences', async () => {
   render(<SaveTestCaseButton {...props} />);
   await mocks.props.loadChoices('');
   expect(mocks.storage).not.toHaveBeenCalled();
-  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ input: { operation: 'list', appKey: undefined, search: '' } }) }));
-});
-
-it('does not read session-scoped application preferences from Chrome local storage', async () => {
-  mocks.preferenceArea = 'session';
-  render(<SaveTestCaseButton {...props} />);
-  await mocks.props.loadChoices('');
-  expect(mocks.storage).not.toHaveBeenCalled();
-  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ input: { operation: 'list', appKey: undefined, search: '' } }) }));
+  expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+    expect.objectContaining({
+      data: expect.objectContaining({ input: { operation: 'list', search: '' } }),
+    }),
+  );
 });

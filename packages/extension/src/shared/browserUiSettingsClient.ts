@@ -4,7 +4,6 @@ import {
   validateExtensionContributions,
   type SelectedBrowserControl,
 } from '@mearl/preset/bundles';
-import { validateInstallationOrigin } from '@mearl/preset/installation';
 import { parseAppProfileMenu, type AppProfileMenuEntry } from './appProfileMenu';
 import { BROWSER_UI_OPERATION_PORT } from './browserCapabilityMessages';
 import { BROWSER_REQUEST_UI_CHANGED } from './browserRequestUi';
@@ -64,13 +63,6 @@ export function refreshBrowserUiSettings(): Promise<BrowserUiSettings> {
         response.contributions ?? { schemaVersion: 1 },
       );
       const nextSettings = { ...parseBrowserUiSettings(response.data).settings, ...contributions };
-      if (
-        Array.isArray(response.accountPermissionOrigins) &&
-        response.accountPermissionOrigins.length
-      )
-        nextSettings.accountPermissionOrigins = response.accountPermissionOrigins.map(
-          validateInstallationOrigin,
-        );
       const nextProfiles = parseAppProfileMenu(response.appProfiles ?? []).filter(
         profile => profile.available !== false,
       );

@@ -48,7 +48,7 @@ export interface CaptureCheckpointResult {
 
 export interface GetEventsParams {
   tabId: number;
-  source?: 'rum' | 'aplus' | 'arms' | 'all';
+  source?: string;
   event_type?: string;
   filter?: string;
   since?: number;

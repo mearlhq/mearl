@@ -14,6 +14,20 @@ const mocks = vi.hoisted(() => ({
   allowAll: vi.fn(),
   grantPresetOrigins: vi.fn(),
   missingPresetPermissions: vi.fn(),
+  queryPageDomAttributes: vi.fn(),
+  renderPageHeatmapOverlay: vi.fn(),
+  clearPageOverlayForTab: vi.fn(async () => {}),
+  clearPageOverlayForInstance: vi.fn(async () => {}),
+  invokeSameBundleController: vi.fn(),
+}));
+vi.mock('../pageOverlay', () => ({
+  queryPageDomAttributes: mocks.queryPageDomAttributes,
+  renderPageHeatmapOverlay: mocks.renderPageHeatmapOverlay,
+  clearPageOverlayForTab: mocks.clearPageOverlayForTab,
+  clearPageOverlayForInstance: mocks.clearPageOverlayForInstance,
+}));
+vi.mock('../browserControllers', () => ({
+  invokeSameBundleController: mocks.invokeSameBundleController,
 }));
 vi.mock('../browserCapabilityRegistry', () => ({
   browserCapabilityRegistry: () => ({ view: mocks.view, headerWidget: mocks.headerWidget }),
@@ -402,4 +416,156 @@ it('opens header widget popovers and gates hiddenNavigate and activeTab operatio
     await handleBrowserView({ ...widgetInstance, operation: 'permissionsGrant' }, sender),
   ).toEqual({ success: true, data: { granted: true } });
   expect(mocks.grantPresetOrigins).toHaveBeenCalledWith(['https://example.test/*']);
+});
+
+it('supports permissionsCheck/permissionsGrant on regular BrowserViews too', async () => {
+  mocks.view.mockResolvedValueOnce({
+    ...base,
+    html: '<main>view</main>',
+    definition: {
+      schemaVersion: 1,
+      entry: 'view.html',
+      actions: {},
+      permissions: ['https://example.test/*'],
+    },
+  });
+  mocks.view.mockResolvedValueOnce({
+    ...base,
+    html: '<main>view</main>',
+    definition: {
+      schemaVersion: 1,
+      entry: 'view.html',
+      actions: {},
+      permissions: ['https://example.test/*'],
+    },
+  });
+  mocks.missingPresetPermissions.mockResolvedValue({
+    missingOrigins: ['https://example.test/*'],
+    missingAuthorization: [],
+  });
+  await handleBrowserView(message('open'), sender);
+  expect(await handleBrowserView(message('permissionsCheck'), sender)).toEqual({
+    success: true,
+    data: {
+      origins: ['https://example.test/*'],
+      granted: false,
+      missingOrigins: ['https://example.test/*'],
+      missingAuthorization: [],
+    },
+  });
+  chrome.permissions.contains = vi.fn().mockResolvedValue(true) as any;
+  mocks.grantPresetOrigins.mockResolvedValue(undefined);
+  expect(await handleBrowserView(message('permissionsGrant'), sender)).toEqual({
+    success: true,
+    data: { granted: true },
+  });
+  expect(mocks.grantPresetOrigins).toHaveBeenCalledWith(['https://example.test/*']);
+});
+
+it('authorizes tab origin and widget scope for pageQueryDom, pageOverlayRenderHeatmap, pageOverlayClear, and routes controllerCall', async () => {
+  await handleBrowserView(message('open'), sender);
+  // Regular BrowserViews cannot call page overlay operations
+  expect(
+    await handleBrowserView(
+      message('pageQueryDom', { queries: [{ selector: 'body', attribute: 'data-spm' }] }),
+      sender,
+    ),
+  ).toMatchObject({ success: false, error: 'Page overlay operations require a header widget' });
+
+  // Same-bundle controller call delegates to invokeSameBundleController
+  mocks.invokeSameBundleController.mockResolvedValue({ connected: true });
+  expect(
+    await handleBrowserView(
+      message('controllerCall', {
+        controllerSlot: 'captureController',
+        method: 'status',
+        input: {},
+      }),
+      sender,
+    ),
+  ).toEqual({ success: true, data: { connected: true } });
+  expect(mocks.invokeSameBundleController).toHaveBeenCalledWith(
+    expect.objectContaining({
+      documentId: 'doc-a',
+      selected: expect.objectContaining({ instanceId, bundleId: 'example' }),
+    }),
+    'captureController',
+    'status',
+    {},
+  );
+
+  // Header widget with authorized tab origin succeeds
+  const widgetInstance = {
+    instanceId: '22345678-1234-1234-1234-123456789abc',
+    bundleId: 'example',
+    revision: 'accepted',
+    slot: 'headerWidget',
+    widgetId: 'heatmap',
+  };
+  mocks.headerWidget.mockResolvedValue({
+    bundleId: 'example',
+    revision: 'accepted',
+    html: '<main>heatmap</main>',
+    definition: {
+      schemaVersion: 1,
+      id: 'heatmap',
+      title: 'Heatmap',
+      icon: 'flame',
+      setting: 'heatmapEnabled',
+      popover: { schemaVersion: 1, entry: 'heatmap.html', actions: {} },
+    },
+  });
+  chrome.tabs = {
+    query: vi.fn(async () => [{ id: 42, url: 'https://shop.example.test/page' }]),
+    get: vi.fn(async () => ({ id: 42, url: 'https://shop.example.test/page' })),
+    update: vi.fn(async () => ({})),
+  } as any;
+  mocks.authorize.mockResolvedValue(new URL('https://shop.example.test/page'));
+  mocks.queryPageDomAttributes.mockResolvedValue(['a1z10']);
+  mocks.renderPageHeatmapOverlay.mockResolvedValue({ delivered: 1 });
+  mocks.clearPageOverlayForTab.mockResolvedValue(undefined);
+
+  expect(await handleBrowserView({ ...widgetInstance, operation: 'open' }, sender)).toEqual({
+    success: true,
+  });
+  expect(
+    await handleBrowserView(
+      {
+        ...widgetInstance,
+        operation: 'pageQueryDom',
+        queries: [{ selector: 'body', attribute: 'data-spm' }],
+      },
+      sender,
+    ),
+  ).toEqual({ success: true, data: ['a1z10'] });
+  expect(mocks.authorize).toHaveBeenCalledWith('https://shop.example.test/page');
+
+  expect(
+    await handleBrowserView(
+      {
+        ...widgetInstance,
+        operation: 'pageOverlayRenderHeatmap',
+        payload: { measures: [{ id: 'pv', format: 'number' }], points: [] },
+      },
+      sender,
+    ),
+  ).toEqual({ success: true, data: { delivered: 1 } });
+
+  expect(
+    await handleBrowserView({ ...widgetInstance, operation: 'pageOverlayClear' }, sender),
+  ).toEqual({ success: true, data: { cleared: true } });
+  expect(mocks.clearPageOverlayForTab).toHaveBeenCalledWith(42, widgetInstance.instanceId);
+
+  // Unauthorized tab origin fails closed
+  mocks.authorize.mockRejectedValue(new Error('Domain permission required'));
+  expect(
+    await handleBrowserView(
+      {
+        ...widgetInstance,
+        operation: 'pageQueryDom',
+        queries: [{ selector: 'body', attribute: 'data-spm' }],
+      },
+      sender,
+    ),
+  ).toMatchObject({ success: false, error: 'Domain permission required' });
 });

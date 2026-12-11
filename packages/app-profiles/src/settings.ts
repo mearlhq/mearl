@@ -9,7 +9,11 @@ export function readAppProfileSetting(
   config: InjectedAppProfileConfig,
   setting: AppProfileSetting,
 ): unknown {
-  if ('option' in setting.target) return config.language;
+  if ('option' in setting.target) {
+    return setting.target.option === 'language'
+      ? config.language
+      : config.runtimeOptions?.[setting.target.option];
+  }
   const response = config.actions.responses?.[setting.target.method];
   if (setting.target.field) {
     return response && typeof response === 'object' && !Array.isArray(response)
@@ -48,7 +52,16 @@ export function updateAppProfileSetting(
   if (JSON.stringify(value)?.length > 16_384 || value === undefined)
     throw new Error('Invalid app profile setting value');
   if ('option' in setting.target) {
-    const next = rebuildAppProfileConfig(config, { language: String(value) });
+    if (setting.target.option === 'language') {
+      const next = rebuildAppProfileConfig(config, { language: String(value) });
+      return { config: next, options: next.binding!.options, reload: true };
+    }
+    const next = rebuildAppProfileConfig(config, {
+      runtimeOptions: {
+        ...(binding.options.runtimeOptions ?? {}),
+        [setting.target.option]: value,
+      },
+    });
     return { config: next, options: next.binding!.options, reload: true };
   }
   const { method, field } = setting.target;

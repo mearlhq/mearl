@@ -50,11 +50,8 @@ import {
 } from '../../shared/externalServices';
 import {
   clearAccountAutoLoginTab,
-  getAccountIdentity,
-  initializeAccountTracking,
   accountAutoLoginAvailability,
   startAccountAutoLogin,
-  redirectAccountLoginTab,
 } from './accountAutoLogin';
 import { fetchApiSchema } from './api/requestMetadata';
 import { handleBrowserView } from './browserViewService';
@@ -86,13 +83,7 @@ import {
   clearSimulationSitePermission,
   resolveSimulationSitePermission,
 } from './simulationSitePermission';
-import {
-  getHeatmapPage,
-  handleStartHeatmap,
-  handleStopHeatmap,
-  reconcileHeatmapService,
-  stopDevicePreviewHeatmap,
-} from './heatmapHandler';
+import { clearPageOverlayForTab, reconcilePageOverlays } from './pageOverlay';
 import {
   getTabFrameIds,
   sendTabMessageToFrameIdsSafe,
@@ -403,7 +394,6 @@ installAgentChatTabBindingObservers(async removed => {
 
 // ==================== 菜单和初始化 ====================
 
-initializeAccountTracking();
 initializeHeaderWidgetCookieWatch();
 initializeBrowserRequestLogins();
 initializeBrowserControllers();
@@ -784,10 +774,10 @@ chrome.storage.onChanged.addListener((changes, area) => {
     })().catch(error => console.warn('[Background] Agent access refresh failed:', error));
   }
   if (
-    (area === 'sync' && changes.trackingMetadataEnabled) ||
+    (area === 'sync' && Object.keys(changes).some(key => key.endsWith('Enabled'))) ||
     (area === 'session' && changes[SERVICE_DEFAULTS_CACHE_KEY])
   ) {
-    void reconcileHeatmapService().catch(() => {});
+    void reconcilePageOverlays().catch(() => {});
   }
   if (area === 'sync') {
     if (changes.sseMonitoringEnabled !== undefined) {
@@ -1023,31 +1013,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         ? accountAutoLoginAvailability(tabId, pageUrl)
         : startAccountAutoLogin(tabId, pageUrl);
     void action.then(sendResponse).catch(() => sendResponse({ success: false, available: false }));
-    return true;
-  }
-  if (message.action === 'accountIdentity' || message.action === 'accountRedirect') {
-    if (!isExtensionUiSender(sender, chrome.runtime.id)) {
-      sendResponse({ success: false, error: 'Extension UI required' });
-      return;
-    }
-    const action =
-      message.action === 'accountIdentity'
-        ? getAccountIdentity({ cachedOnly: message.cachedOnly === true })
-        : (async () => {
-            const id =
-              typeof message.tabId === 'number'
-                ? message.tabId
-                : (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
-            if (typeof id === 'number') await redirectAccountLoginTab(id);
-          })();
-    void action
-      .then(data => sendResponse({ success: true, data }))
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
     return true;
   }
 
@@ -2612,41 +2577,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.action === 'getHeatmapPage') {
-    if (!sender.url?.startsWith(chrome.runtime.getURL('src/pages/'))) return;
-    getHeatmapPage(tabId).then(sendResponse, () => sendResponse(null));
-    return true;
-  }
-
-  if (message.action === 'startHeatmap') {
-    if (previewSuppressed) {
-      sendResponse({ success: false, errorCode: 'unknown', error: 'HEATMAP_CANCELLED' });
-      return;
-    }
-    ensureFrameVisualRuntime(tabId)
-      .then(() =>
-        handleStartHeatmap(tabId, message.spmAB, message.ds, message.measures, fromDevicePreview),
-      )
-      .then(sendResponse)
-      .catch(err =>
-        sendResponse({
-          success: false,
-          errorCode: 'unknown',
-          error: err instanceof Error ? err.message : String(err),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === 'stopHeatmap') {
-    if (previewSuppressed) {
-      sendResponse({ success: true });
-      return;
-    }
-    handleStopHeatmap(tabId).then(sendResponse);
-    return true;
-  }
-
   if (message.action === 'setGlobalTranslation') {
     setGlobalTranslation(message.target);
     sendResponse({ success: true });
@@ -2930,7 +2860,7 @@ chrome.runtime.onConnect.addListener(port => {
       ) {
         setDevicePreviewDevtoolsVisible(tabId, message.visible);
         if (message.visible) {
-          stopDevicePreviewHeatmap(tabId);
+          void clearPageOverlayForTab(tabId).catch(() => {});
           if (sourceTraceOwners.get(tabId)?.previewPort) void stopTabElementPicker(tabId);
         }
       }

@@ -1,5 +1,6 @@
 import { FC } from 'react';
 import { Loader } from 'lucide-react';
+import type { BrowserRequestDetailRow } from '@mearl/preset/bundles';
 import { t } from '../../utils/i18n';
 import { DetailRow } from './DetailRow';
 
@@ -9,6 +10,7 @@ interface HsfDetailRowsProps {
   displayValue?: string;
   maintainerDisplayValue?: string;
   maintainerTitle?: string;
+  rows?: BrowserRequestDetailRow[];
   onOpenHsf?: () => void;
   interfaceLabel?: string;
   maintainerLabel?: string;
@@ -21,6 +23,7 @@ export const HsfDetailRows: FC<HsfDetailRowsProps> = ({
   displayValue,
   maintainerDisplayValue,
   maintainerTitle,
+  rows,
   onOpenHsf,
   interfaceLabel,
   maintainerLabel,
@@ -28,6 +31,32 @@ export const HsfDetailRows: FC<HsfDetailRowsProps> = ({
 }) => {
   if (!visible) {
     return null;
+  }
+
+  if (!loading && rows && rows.length > 0) {
+    return (
+      <>
+        {rows.map((row, index) => (
+          <DetailRow
+            key={`${row.label}-${index}`}
+            label={row.label}
+            value={<span title={row.title || row.value}>{row.value}</span>}
+            action={
+              row.href ? (
+                <button
+                  type="button"
+                  onClick={() => window.open(row.href, '_blank')}
+                  title={row.title || row.actionLabel || t('view')}
+                  className="px-2 py-0.5 rounded transition-colors text-2xs min-w-11.25 h-5 flex items-center justify-center cursor-pointer bg-bg-secondary text-text-primary hover:bg-bg-hover"
+                >
+                  {row.actionLabel || t('view')}
+                </button>
+              ) : undefined
+            }
+          />
+        ))}
+      </>
+    );
   }
 
   const viewButtonClassName = `px-2 py-0.5 rounded transition-colors text-2xs min-w-11.25 h-5 flex items-center justify-center ${

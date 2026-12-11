@@ -79,17 +79,19 @@ export const EventDetail: FC<RumEventDetailProps> = ({
     ? t('aplusHighlightOnPageTitle')
     : t('aplusHighlightButtonTitle');
 
-  const isAplus = event?.source === 'aplus';
-  // i18n-tracker 转换后的 rum EXP/CLK 事件也需要展示 aplus 风格的详情
-  const isAplusLike =
-    isAplus || (event?.source === 'rum' && ['EXP', 'CLK'].includes(event?.event_type ?? ''));
+  const presentation = event?.presentation;
+  const isLegacyStructured =
+    !presentation &&
+    (event?.source === 'aplus' ||
+      (event?.source === 'rum' && ['EXP', 'CLK'].includes(event?.event_type ?? '')));
+  const shouldResolvePoint = Boolean(event?.point || presentation || isLegacyStructured);
   const [resolvedPoint, setResolvedPoint] = useState<{
     event: RumEvent;
     point: AplusSpmResolution;
   } | null>(null);
   useEffect(() => {
     let current = true;
-    if (event && isAplusLike && !event.point) {
+    if (event && shouldResolvePoint && !event.point) {
       void resolveAplusSpm(event.event_type, event._raw)
         .then(point => {
           if (current) setResolvedPoint({ event, point });
@@ -99,8 +101,8 @@ export const EventDetail: FC<RumEventDetailProps> = ({
     return () => {
       current = false;
     };
-  }, [event, isAplusLike]);
-  const { mainSpm, highlightSpm } = isAplusLike
+  }, [event, shouldResolvePoint]);
+  const { mainSpm, highlightSpm } = shouldResolvePoint
     ? (event?.point ??
       (resolvedPoint?.event === event ? resolvedPoint.point : { mainSpm: '', highlightSpm: '' }))
     : { mainSpm: '', highlightSpm: '' };
@@ -177,8 +179,18 @@ export const EventDetail: FC<RumEventDetailProps> = ({
 
   const { timing_data, expdata, _path, _url, ...displayRaw } = _raw;
   const { bizArgs: aplusBizArgs, ...displayRawWithoutBizArgs } = displayRaw;
-  const eventFields = isAplusLike ? displayRawWithoutBizArgs : displayRaw;
-  const aplusExpdata: any[] = Array.isArray(expdata) ? expdata : [];
+  const hiddenRawKeys = presentation?.hiddenRawKeys;
+  const eventFields = hiddenRawKeys?.length
+    ? Object.fromEntries(Object.entries(displayRaw).filter(([key]) => !hiddenRawKeys.includes(key)))
+    : isLegacyStructured
+      ? displayRawWithoutBizArgs
+      : displayRaw;
+  const aplusExpdata: any[] = isLegacyStructured && Array.isArray(expdata) ? expdata : [];
+  const presentationSections = presentation?.sections ?? [];
+  const locatorLabel = presentation?.locatorLabel ?? 'SPM';
+  const metadataLookupValue =
+    presentation?.metadataLookup?.value ??
+    (isLegacyStructured && event.source === 'aplus' ? mainSpm : '');
 
   let parsedTiming: any = undefined;
   if (timing_data) {
@@ -225,10 +237,10 @@ export const EventDetail: FC<RumEventDetailProps> = ({
               <DetailRow label={t('duration')} value={`${Math.round(event.duration)}ms`} />
             )}
             <DetailRow label={t('timestamp')} value={event.batchTimestamp} />
-            {/* aplus / i18n-tracker 主 SPM */}
-            {isAplusLike && displaySpm && (
+            {/* 主定位点（如 SPM） */}
+            {shouldResolvePoint && displaySpm && (
               <DetailRow
-                label="SPM"
+                label={locatorLabel}
                 showCopy
                 copyText={displaySpm}
                 value={
@@ -254,16 +266,18 @@ export const EventDetail: FC<RumEventDetailProps> = ({
                 }
               />
             )}
-            {/* SPM 中文名称（手动查询） */}
-            {trackingMetadataEnabled && isAplus && mainSpm && <SpmQueryParam spmValue={mainSpm} />}
+            {/* 元数据名称查询（如 SPM 中文名称） */}
+            {trackingMetadataEnabled && metadataLookupValue && (
+              <SpmQueryParam spmValue={metadataLookupValue} />
+            )}
             {/* URL */}
             {event._context.requestUrl && (
               <DetailRowUrl label="URL" value={event._context.requestUrl} />
             )}
           </DetailSection>
 
-          {/* aplus / i18n-tracker 校验结果 */}
-          {isAplusLike && event.validation && (
+          {/* 校验结果 */}
+          {event.validation && (
             <DetailSection
               title={
                 event.validation.level === 'success' ? (
@@ -318,7 +332,95 @@ export const EventDetail: FC<RumEventDetailProps> = ({
             </DetailSection>
           )}
 
-          {isAplusLike && aplusBizArgs !== undefined && (
+          {presentationSections.map(section => (
+            <DetailSection
+              key={section.id}
+              title={section.title}
+              collapsed={!!collapsedSections[section.id]}
+              onToggle={() => toggleSection(section.id)}
+            >
+              {section.kind === 'json' ? (
+                <JsonViewer
+                  json={section.data}
+                  expandedPaths={expandedPaths}
+                  onToggleExpand={handleToggleExpand}
+                  pathPrefix={section.id}
+                  defaultExpandDepth={1}
+                />
+              ) : (
+                (section.entries ?? []).map((entry, idx) => {
+                  const entryKey = `${section.id}-${idx}`;
+                  const canHighlightEntry = tabId !== null && Boolean(entry.locator);
+                  const canLocateEntry =
+                    canHighlightEntry && (!devtoolsNetwork || hotzoneResults[entryKey] !== 0);
+                  return (
+                    <div key={idx} className="mb-1 last:mb-0">
+                      {entry.locator && (
+                        <DetailRow
+                          label={locatorLabel.toLowerCase()}
+                          showCopy
+                          copyText={entry.locator}
+                          value={
+                            <div className="flex items-center gap-1.5">
+                              <span
+                                onClick={
+                                  canLocateEntry
+                                    ? () => handleLocate(entry.locator!, entryKey)
+                                    : undefined
+                                }
+                                title={canLocateEntry ? locateTitle : undefined}
+                                className={getSpmJumpClass(canLocateEntry, true)}
+                              >
+                                {entry.locator}
+                              </span>
+                              {canHighlightEntry && (
+                                <HotzoneButton
+                                  spm={entry.locator}
+                                  hkey={entryKey}
+                                  result={hotzoneResults[entryKey]}
+                                  onHighlight={handleHighlight}
+                                />
+                              )}
+                            </div>
+                          }
+                        />
+                      )}
+                      {entry.fields.map((field, fieldIdx) => (
+                        <DetailRow
+                          key={`${field.label}-${fieldIdx}`}
+                          label={field.label}
+                          showCopy={field.copyable}
+                          copyText={field.copyable ? String(field.value ?? '') : undefined}
+                          value={
+                            field.json ? (
+                              <JsonViewer
+                                json={field.value}
+                                expandedPaths={expandedPaths}
+                                onToggleExpand={handleToggleExpand}
+                                pathPrefix={`${entryKey}-${field.label}`}
+                                defaultExpandDepth={1}
+                              />
+                            ) : (
+                              <span
+                                className={clsx(
+                                  field.mono && 'font-mono',
+                                  !field.value && 'text-text-secondary',
+                                )}
+                              >
+                                {field.value ? String(field.value) : '(empty)'}
+                              </span>
+                            )
+                          }
+                        />
+                      ))}
+                    </div>
+                  );
+                })
+              )}
+            </DetailSection>
+          ))}
+
+          {isLegacyStructured && aplusBizArgs !== undefined && (
             <DetailSection
               title="bizArgs"
               collapsed={!!collapsedSections['aplus-biz-args']}
@@ -334,8 +436,8 @@ export const EventDetail: FC<RumEventDetailProps> = ({
             </DetailSection>
           )}
 
-          {/* aplus / i18n-tracker expdata — 自定义渲染，支持每条 SPM 热区高亮 */}
-          {isAplusLike && aplusExpdata.length > 0 && (
+          {/* legacy fallback when capability did not provide presentation.sections */}
+          {isLegacyStructured && aplusExpdata.length > 0 && (
             <DetailSection
               title={t('aplusExpdata')}
               collapsed={!!collapsedSections['aplus-expdata']}

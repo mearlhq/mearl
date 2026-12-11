@@ -24,9 +24,11 @@ import {
 } from '@mearl/daemon-core';
 import type { AgentCapabilityFactory } from '../capability-hooks.js';
 import type { AgentProviderLoader } from './manager.js';
+import { NATIVE_HOST_VERSION } from '../version.js';
 
 const require = createRequire(import.meta.url);
-const QODER_ADAPTER = '@mearl/plugin-qoder@3.0.0-beta.9';
+const HOST_MAJOR = /^\d+/.exec(NATIVE_HOST_VERSION)?.[0] ?? '3';
+const QODER_ADAPTER = `@mearl/plugin-qoder@^${HOST_MAJOR}.0.0`;
 const QODER_RUNTIME = 'node_modules/@mearl/plugin-qoder/dist/capability/runtime.cjs';
 const AGENT_PROGRAMS = {
   codex: { executable: 'codex', packageName: '@openai/codex' },
@@ -121,6 +123,13 @@ export class ManagedAgentPrograms {
     const pending = this.installMissing(id, status).finally(() => this.installing.delete(id));
     this.installing.set(id, pending);
     return pending;
+  }
+
+  loginProvider(providerId: unknown, onSignedIn: () => void): Promise<string | null> {
+    if (providerId === 'qoder') return this.loginQoder(onSignedIn);
+    return Promise.reject(
+      new Error(`Browser sign-in is not supported for provider: ${String(providerId ?? '')}`),
+    );
   }
 
   loginQoder(onSignedIn: () => void): Promise<string | null> {

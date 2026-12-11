@@ -4,6 +4,7 @@ import { MockConfigRef } from '../../../shared/types';
 import { t } from '../utils/i18n';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 import { useHsfState } from '../hooks/useHsfState';
+import { useBrowserUiSettings } from '../utils/browserUiSettings';
 import {
   extractRequestData,
   preprocessData,
@@ -52,6 +53,7 @@ interface RequestDetailProps {
   requestCasesEnabled?: boolean;
   requestImportEnabled?: boolean;
   trackingMetadataEnabled?: boolean;
+  services?: Record<string, boolean>;
 }
 
 export const RequestDetail: FC<RequestDetailProps> = ({
@@ -69,6 +71,7 @@ export const RequestDetail: FC<RequestDetailProps> = ({
   requestCasesEnabled = false,
   requestImportEnabled = false,
   trackingMetadataEnabled = false,
+  services,
 }) => {
   const {
     hsfEnabled,
@@ -76,9 +79,11 @@ export const RequestDetail: FC<RequestDetailProps> = ({
     hsfDisplayValue,
     hsfMaintainerDisplayValue,
     hsfMaintainerTitle,
+    hsfRows,
     onToggleHsf,
     onOpenHsf,
   } = useHsfState(request, requestMetadataEnabled);
+  const uiSettings = useBrowserUiSettings();
 
   const [modalData, setModalData] = useState<ModalData | null>(null);
   const [collapsedSections, setCollapsedSections] = useLocalStorage<Record<string, boolean>>(
@@ -318,9 +323,13 @@ export const RequestDetail: FC<RequestDetailProps> = ({
 
   const isModalEditable =
     modalData?.editable ?? (modificationEnabled && modalData?.type === 'response');
-  const traceid = request.responseHeaders.find(
-    header => header.name.toLowerCase() === 'eagleeye-traceid',
-  )?.value;
+  const headerCopyDecorator = uiSettings.fieldDecorators?.find(
+    item => item.target === 'responseHeader' && item.headerCopy,
+  );
+  const headerCopyName = headerCopyDecorator?.name.toLowerCase();
+  const traceid = headerCopyName
+    ? request.responseHeaders.find(header => header.name.toLowerCase() === headerCopyName)?.value
+    : undefined;
 
   return (
     <div className="w-full h-full flex flex-col bg-bg-primary text-text-primary">
@@ -343,12 +352,14 @@ export const RequestDetail: FC<RequestDetailProps> = ({
                 hsfDisplayValue={hsfDisplayValue}
                 hsfMaintainerDisplayValue={hsfMaintainerDisplayValue}
                 hsfMaintainerTitle={hsfMaintainerTitle}
+                hsfRows={hsfRows}
                 onToggleHsf={onToggleHsf}
                 onOpenHsf={onOpenHsf}
                 onOpenModal={setModalData}
                 requestMetadataEnabled={requestMetadataEnabled}
                 requestImportEnabled={requestImportEnabled}
                 trackingMetadataEnabled={trackingMetadataEnabled}
+                services={services}
               />
             ),
           },

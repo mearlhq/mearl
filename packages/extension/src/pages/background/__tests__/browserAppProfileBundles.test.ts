@@ -250,7 +250,9 @@ describe('browser app profile bundles', () => {
     const load = f.load.getMockImplementation()!;
     f.load.mockImplementation(async url => (url.endsWith('/extension.json') ? bytes : load(url)));
     await f.registry.applyPreset({ source: presetSource, expectedRevision: null });
-    expect((await f.registry.settings()).accountPermissionOrigins).toEqual(accountOrigins);
+    expect((await f.registry.settings()).extension?.logins?.accounts?.url).toBe(
+      'https://accounts.example.com/',
+    );
   });
 
   it('installs every profile in a bundle without changing the active Preset', async () => {

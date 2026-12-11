@@ -342,7 +342,7 @@ export function getExtensionServiceTimeout(
   if (action === 'toolbox_task' && data.operation === 'events') return 40000;
   if (action === 'agent_chat_pick_directory') return 300000;
   if (action === 'agent_chat_install_provider') return 420000;
-  if (action === 'agent_chat_login_qoder') return 60000;
+  if (action === 'agent_chat_provider_login') return 60000;
   // Installation can prepare a plugin's runtime after the Skill manager returns.
   if (action === 'agent_skills_install' || action === 'agent_skills_update') return 600000;
   if (action.startsWith('agent_skills_')) return 130000;

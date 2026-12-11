@@ -6,9 +6,6 @@ import { isExtensionUiSender } from './extensionMessageTrust';
 import { isExternalServiceEnabled } from './externalServices';
 import { BROWSER_UI_OPERATION_PORT } from '../../shared/browserCapabilityMessages';
 import { parseAppProfileMenu } from '../../shared/appProfileMenu';
-import { accountStateStorageKeys } from '../../shared/browserUiSettings';
-import { matchesInstallationOrigin, validateInstallationOrigin } from '@mearl/preset/installation';
-import { borrowConfiguredAccount, readAccounts, refreshAccounts } from './accountOperations';
 import type { BrowserBundleSelection } from './browserCapabilityCatalog';
 
 export function initializeBrowserUiOperations() {
@@ -60,38 +57,6 @@ export async function handleBrowserUiService(
       await closeBrowserRequestLogin(value.id, sender);
       return { success: true };
     }
-    if (value.operation === 'authorizeAccounts') {
-      if (typeof value.origin !== 'string') throw new Error('Expected an account origin');
-      const url = new URL(value.origin);
-      if (
-        url.origin !== value.origin ||
-        !['http:', 'https:'].includes(url.protocol) ||
-        url.hostname.includes('*')
-      )
-        throw new Error('Expected an HTTP(S) account origin');
-      let origins = [`${url.origin}/*`];
-      if (value.origins !== undefined) {
-        if (!Array.isArray(value.origins) || !value.origins.length || value.origins.length > 64)
-          throw new Error('Invalid account permission scopes');
-        origins = [...new Set(value.origins.map(validateInstallationOrigin))];
-        if (!origins.every(scope => matchesInstallationOrigin(scope, url)))
-          throw new Error('Invalid account permission scopes');
-      }
-      // Start in the message's click gesture and finish in the worker if the popup closes.
-      if (!(await chrome.permissions.request({ origins }))) return { success: false };
-      const { extension, accountPermissionOrigins } = await browserCapabilityRegistry().settings();
-      const login = extension?.logins?.accounts;
-      const current = accountPermissionOrigins ?? [`${url.origin}/*`];
-      if (
-        !login ||
-        new URL(login.url).origin !== url.origin ||
-        origins.length !== current.length ||
-        !origins.every(scope => current.includes(scope))
-      )
-        throw new Error('Account service changed');
-      await grantPresetOrigins(origins);
-      return { success: true };
-    }
     if (value.operation === 'presetPermissions' || value.operation === 'authorizePreset') {
       const status = await browserCapabilityRegistry().installationStatus();
       const revision = status.installationRevision ?? status.browserRevision;
@@ -114,34 +79,6 @@ export async function handleBrowserUiService(
         },
       };
     }
-    if (
-      value.operation === 'accountRead' ||
-      value.operation === 'accountRefresh' ||
-      value.operation === 'accountBorrow'
-    ) {
-      const registry = browserCapabilityRegistry();
-      const selection = await registry.captureSelection();
-      const settings = await registry.settings(selection);
-      if (value.cacheScope !== undefined && value.cacheScope !== settings.cacheScope)
-        throw new Error('Account service changed');
-      const expected = (value.account as Record<string, unknown> | undefined)?.provider;
-      if (value.account !== undefined && !expected) throw new Error('Expected an account provider');
-      const { bundleId, revision, invoke } = await prepareConfiguredBrowserOperation(
-        'accounts',
-        expected,
-        selection,
-      );
-      const operation = {
-        provider: { bundleId, revision },
-        cacheKey: accountStateStorageKeys(settings.extension).cacheKey,
-        invoke,
-        isCurrent: async () => (await registry.settings()).cacheScope === settings.cacheScope,
-      };
-      if (value.operation === 'accountRead')
-        return { success: true, data: await readAccounts(operation, signal) };
-      if (value.operation === 'accountRefresh') return await refreshAccounts(operation, signal);
-      return await borrowConfiguredAccount(operation, value.input, value.account);
-    }
     if (value.operation === 'invoke' && typeof value.name === 'string')
       return {
         success: true,
@@ -162,7 +99,7 @@ export async function handleBrowserUiService(
       return { success: true, data: { id, definition } };
     }
     if (value.operation === 'settings') {
-      const { operations, logins, ...data } = settings.extension ?? {};
+      const { operations, logins, services, fieldDecorators, ...data } = settings.extension ?? {};
       return {
         success: true,
         data,
@@ -170,12 +107,11 @@ export async function handleBrowserUiService(
           schemaVersion: 1,
           ...(operations ? { operations } : {}),
           ...(logins ? { logins } : {}),
+          ...(services ? { services } : {}),
+          ...(fieldDecorators ? { fieldDecorators } : {}),
         },
         setup: settings.setup,
         cacheScope: settings.cacheScope,
-        ...(settings.accountPermissionOrigins
-          ? { accountPermissionOrigins: settings.accountPermissionOrigins }
-          : {}),
         appProfiles: parseAppProfileMenu(settings.appProfiles ?? []),
         browserControl: settings.browserControl,
       };

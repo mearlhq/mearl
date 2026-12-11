@@ -49,12 +49,25 @@ export function presetSettings(
     ]),
   );
   const declarations = selectExtensionContributions(bundles);
+  const declaredServiceDefaults = Object.fromEntries(
+    Object.entries(declarations.services)
+      .filter(([, entry]) => typeof entry.default === 'boolean')
+      .map(([key, entry]) => [key, entry.default as boolean]),
+  );
   return {
     ...settings,
+    services: {
+      ...declaredServiceDefaults,
+      ...settings.services,
+    },
     extension: {
       ...settings.extension,
       operations: declarations.operations,
       logins: declarations.logins,
+      ...(Object.keys(declarations.services).length ? { services: declarations.services } : {}),
+      ...(declarations.fieldDecorators.length
+        ? { fieldDecorators: declarations.fieldDecorators }
+        : {}),
     },
     browserControl,
   };

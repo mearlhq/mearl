@@ -40,16 +40,16 @@ import {
   type NativeHostUpdateInfo,
 } from '../../panel/components/NativeHostUpdateGuide';
 import { SearchableSelect } from '../../panel/components/SearchableSelect';
-import { useAccounts } from '../../panel/hooks/useAccounts';
+import { useLaunchIdentities } from '../../panel/hooks/useLaunchIdentities';
 import { getCurrentLanguage, t } from '../../panel/utils/i18n';
 import { showToast } from '../../panel/utils/toast';
 import { generateQrCodeSvgMarkup } from '../../panel/utils/qrCode';
 import {
-  fetchAccountSso,
-  isAccountLoginError,
-  withAccountAutoLogin,
-  type BrowserAccountItem,
-} from '../../panel/utils/accounts';
+  isLaunchIdentityLoginError,
+  resolveLaunchIdentityUrl,
+  withLaunchIdentityAutoLogin,
+  type LaunchIdentityOption,
+} from '../../panel/utils/launchIdentities';
 import {
   CookieSyncOption,
   CookieSyncScopeEditor,
@@ -111,7 +111,7 @@ function cacheProviders(providers: BrowserProviderSummary[]): void {
   }
 }
 
-function randomLocalInstanceName(account?: BrowserAccountItem): string {
+function randomLocalInstanceName(identity?: LaunchIdentityOption): string {
   const suffix = Array.from(
     { length: LOCAL_INSTANCE_NAME_SUFFIX_LENGTH },
     () =>
@@ -120,7 +120,7 @@ function randomLocalInstanceName(account?: BrowserAccountItem): string {
       ],
   ).join('');
   const maxPrefixLength = LOCAL_INSTANCE_NAME_MAX_LENGTH - suffix.length - 1;
-  const prefix = (account?.loginId.trim() || 'local')
+  const prefix = (identity?.label.trim() || 'local')
     .replace(/[/\\\0\r\n]+/g, '-')
     .slice(0, maxPrefixLength)
     .replace(/-+$/g, '');
@@ -703,12 +703,12 @@ function BrowserRow({
 interface LaunchFormProps {
   busy: boolean;
   accountsEnabled: boolean;
-  accounts: BrowserAccountItem[];
+  accounts: LaunchIdentityOption[];
   accountsInitialized: boolean;
   accountsLoading: boolean;
   accountsError: string;
   requestAccounts: () => Promise<void>;
-  retryAccounts: (options?: { requestPermission?: boolean }) => Promise<void>;
+  retryAccounts: () => Promise<void>;
   providers: BrowserProviderSummary[];
   onCancel: () => void;
   onLaunch: (
@@ -1180,7 +1180,7 @@ function selectedCookieSyncSelections(
 }
 
 interface AccountPickerProps {
-  accounts: BrowserAccountItem[];
+  accounts: LaunchIdentityOption[];
   initialized?: boolean;
   loading: boolean;
   error: string;
@@ -1198,7 +1198,6 @@ function AccountPicker({
   onChange,
   onRetry,
 }: AccountPickerProps) {
-  const availableAccounts = accounts.filter(account => account.site);
   const optionClass = (selected: boolean) =>
     clsx(
       'flex h-7 min-w-0 cursor-pointer items-center gap-1.5 rounded border px-2 text-left transition-colors',
@@ -1235,35 +1234,32 @@ function AccountPicker({
           </span>
           {value === '' && <Check className="h-3 w-3 shrink-0" />}
         </button>
-        {availableAccounts.map(account => {
-          const accountId = String(account.id);
-          const selected = value === accountId;
+        {accounts.map(account => {
+          const selected = value === account.id;
           return (
             <button
-              key={accountId}
+              key={account.id}
               type="button"
               role="radio"
               aria-checked={selected}
-              aria-label={account.loginId}
-              title={account.loginId}
-              onClick={() => onChange(accountId)}
+              aria-label={account.label}
+              title={account.label}
+              onClick={() => onChange(account.id)}
               className={optionClass(selected)}
             >
-              <span className="min-w-0 flex-1 truncate text-2xs font-medium">
-                {account.loginId}
-              </span>
+              <span className="min-w-0 flex-1 truncate text-2xs font-medium">{account.label}</span>
               {selected && <Check className="h-3 w-3 shrink-0" />}
             </button>
           );
         })}
       </div>
-      {loading && availableAccounts.length === 0 && (
+      {loading && accounts.length === 0 && (
         <div className="mt-1.5 flex items-center gap-1 text-3xs text-text-secondary">
           <LoaderCircle className="h-3 w-3 animate-spin" />
           {t('requestCasesLoading')}
         </div>
       )}
-      {initialized && !loading && !error && availableAccounts.length === 0 && (
+      {initialized && !loading && !error && accounts.length === 0 && (
         <div className="mt-1.5 text-3xs text-text-secondary">{t('requestCasesNoData')}</div>
       )}
       {error && (
@@ -1498,20 +1494,20 @@ function LaunchForm({
         return;
       }
       const account = effectiveAccountId
-        ? accounts.find(account => String(account.id) === effectiveAccountId)
+        ? accounts.find(item => item.id === effectiveAccountId)
         : undefined;
-      if (effectiveAccountId && (!account || !account.site)) {
+      if (effectiveAccountId && !account) {
         throw new Error(t('browserManagerAccountUnavailable'));
       }
       const instanceName = name.trim() || randomLocalInstanceName(account);
       let loginUrl: string | undefined;
-      if (account?.site) {
-        const { result } = await withAccountAutoLogin(() =>
-          fetchAccountSso(account.principalId ?? account.id, account.site!, account.provider),
+      if (account) {
+        const { result } = await withLaunchIdentityAutoLogin(() =>
+          resolveLaunchIdentityUrl(account.id, account.provider),
         );
         if (!result.success || !result.data) {
           throw new Error(
-            isAccountLoginError(result.error)
+            isLaunchIdentityLoginError(result.error)
               ? t('accountLoginRequired')
               : result.error || t('browserManagerAccountLoginFailed'),
           );
@@ -1797,7 +1793,7 @@ function LaunchForm({
                     error={accountsError}
                     value={accountId}
                     onChange={setAccountId}
-                    onRetry={() => retryAccounts({ requestPermission: true })}
+                    onRetry={() => retryAccounts()}
                   />
                 ) : undefined
               }
@@ -1926,7 +1922,7 @@ export function BrowserManager({
   const providersRequest = useRef<Promise<BrowserProviderSummary[]> | null>(null);
   const providersPrefetched = useRef(false);
   const accountsRequested = useRef(false);
-  const accountsState = useAccounts(accountsEnabled);
+  const accountsState = useLaunchIdentities();
   const [loading, setLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(false);
   useEffect(() => {
@@ -2076,9 +2072,7 @@ export function BrowserManager({
     setShowLaunchForm(true);
     setError(null);
     if (accountsEnabled) {
-      void (accountsRequested.current
-        ? accountsState.retryAccounts()
-        : accountsState.requestAccounts());
+      void (accountsRequested.current ? accountsState.retryItems() : accountsState.requestItems());
       accountsRequested.current = true;
     }
     await loadProviders({ reportError: true });
@@ -2271,12 +2265,12 @@ export function BrowserManager({
         <LaunchForm
           busy={busyAction?.browserId === 'launch'}
           accountsEnabled={accountsEnabled}
-          accounts={accountsState.accounts}
+          accounts={accountsState.items}
           accountsInitialized={accountsState.initialized}
           accountsLoading={accountsState.loading}
           accountsError={accountsState.error}
-          requestAccounts={accountsState.requestAccounts}
-          retryAccounts={accountsState.retryAccounts}
+          requestAccounts={accountsState.requestItems}
+          retryAccounts={accountsState.retryItems}
           providers={providers}
           onCancel={() => setShowLaunchForm(false)}
           onLaunch={launch}

@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import { FC, useMemo } from 'react';
 import { ArrowLeftRight, Radio, BookText, Book, Webhook, MapPin, Cloud } from 'lucide-react';
 import { clsx } from 'clsx';
 import { t } from '../../utils/i18n';
@@ -7,9 +7,7 @@ import { HeaderWidgetBar } from './HeaderWidgetBar';
 import { QuickSettingsMenu } from './QuickSettingsMenu';
 import { Banner } from './Banner';
 import { SpmOverlayMenu } from './SpmOverlayMenu';
-import { HeatmapButton } from './HeatmapButton';
 import { SpmPickerButton } from './SpmPickerButton';
-import type { HeatmapErrorCode, HeatmapMeasure, HeatmapStatus } from '../../utils/heatmap';
 import { useRemoteConfig } from '../../hooks/useRemoteConfig';
 
 interface HeaderProps {
@@ -27,16 +25,6 @@ interface HeaderProps {
   onShowSettings: () => void;
   showAllSpm: boolean;
   onToggleShowAllSpm: () => void;
-  // 热度数据
-  heatmapAvailable: boolean;
-  pageSpmAB: string | null;
-  heatmapMeasures: HeatmapMeasure[];
-  heatmapDs: string;
-  heatmapStatus: HeatmapStatus;
-  heatmapError: string | null;
-  heatmapErrorCode: HeatmapErrorCode | null;
-  onSelectHeatmapMeasure: (m: HeatmapMeasure) => void;
-  onSelectHeatmapDs: (ds: string) => void;
   onToggleSourceTrace?: () => void;
   sourceTraceActive?: boolean;
   onToggleSpmPicker?: () => void;
@@ -60,15 +48,6 @@ export const Header: FC<HeaderProps> = ({
   onShowSettings,
   showAllSpm,
   onToggleShowAllSpm,
-  heatmapAvailable,
-  pageSpmAB,
-  heatmapMeasures,
-  heatmapDs,
-  heatmapStatus,
-  heatmapError,
-  heatmapErrorCode,
-  onSelectHeatmapMeasure,
-  onSelectHeatmapDs,
   onToggleSourceTrace,
   sourceTraceActive = false,
   onToggleSpmPicker,
@@ -77,6 +56,7 @@ export const Header: FC<HeaderProps> = ({
   spmPickerContinuous = false,
 }) => {
   const remoteConfig = useRemoteConfig();
+  const widgetExtraContext = useMemo(() => ({ panelMode: mode, showAllSpm }), [mode, showAllSpm]);
   const integrationTitle = agentConnected
     ? t('mcpIntegrationConnected')
     : t('mcpIntegrationDisconnected');
@@ -132,19 +112,13 @@ export const Header: FC<HeaderProps> = ({
           />
         )}
 
-        {/* 热度数据 */}
-        {mode === 'rum' && !showAllSpm && heatmapAvailable && (
-          <HeatmapButton
-            pageSpmAB={pageSpmAB}
-            heatmapMeasures={heatmapMeasures}
-            heatmapDs={heatmapDs}
-            heatmapStatus={heatmapStatus}
-            heatmapError={heatmapError}
-            heatmapErrorCode={heatmapErrorCode}
-            onSelectMeasure={onSelectHeatmapMeasure}
-            onSelectDs={onSelectHeatmapDs}
-          />
-        )}
+        {/* 模式专属工具扩展位（置于最前面，紧邻模式图标按钮） */}
+        <HeaderWidgetBar
+          surface={mode === 'rum' ? 'panel:rum' : 'panel:requests'}
+          align="start"
+          extraContext={widgetExtraContext}
+          inspectedTabId={inspectedTabId}
+        />
 
         {/* 保留日志 */}
         <button
@@ -195,7 +169,12 @@ export const Header: FC<HeaderProps> = ({
           </span>
         </button>
         {/* 通用顶栏能力扩展点，放在设置按钮左侧 */}
-        <HeaderWidgetBar surface="panel" inspectedTabId={inspectedTabId} />
+        <HeaderWidgetBar
+          surface="panel"
+          align="end"
+          extraContext={widgetExtraContext}
+          inspectedTabId={inspectedTabId}
+        />
         <QuickSettingsMenu
           inspectedTabId={inspectedTabId}
           onShowSettings={onShowSettings}

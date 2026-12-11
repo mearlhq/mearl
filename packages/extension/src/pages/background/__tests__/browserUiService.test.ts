@@ -164,35 +164,6 @@ it('rejects missing, inherited and disabled operations without executing any cod
   expect(mocks.prepare).not.toHaveBeenCalled();
   expect(mocks.invoke).not.toHaveBeenCalled();
 });
-
-it('rejects reborrow from a stale selection or provider revision before invoking a handler', async () => {
-  const provider = { bundleId: 'fixture', revision: 'previous' };
-  const input = {
-    operation: 'accountBorrow',
-    account: { id: 1, loginId: 'test', reborrowSelector: 'test/1', provider },
-  };
-  mocks.settings.mockResolvedValue({
-    cacheScope: 'current',
-    extension: { operations: { accounts: { hook: 'accounts.fixture' } } },
-  });
-  expect(await handleBrowserUiService({ ...input, cacheScope: 'stale' }, sender)).toEqual({
-    success: false,
-    error: 'Account service changed',
-  });
-  expect(mocks.prepare).not.toHaveBeenCalled();
-
-  mocks.prepare.mockRejectedValueOnce(new Error('The selected browser handler changed'));
-  expect(await handleBrowserUiService({ ...input, cacheScope: 'current' }, sender)).toEqual({
-    success: false,
-    error: 'The selected browser handler changed',
-  });
-  expect(mocks.prepare).toHaveBeenCalledExactlyOnceWith(
-    'accounts.fixture',
-    provider,
-    await mocks.capture.mock.results[0].value,
-  );
-  expect(mocks.invoke).not.toHaveBeenCalled();
-});
 it('accepts only a configured login URL and can release after uninstall or graph damage', async () => {
   mocks.open.mockResolvedValue('lease');
   expect(
@@ -269,54 +240,21 @@ it('authorizes only the current preset selection through the background grant qu
   expect(mocks.grant).toHaveBeenCalledWith(['https://accounts.example.test/*']);
 });
 
-it('requests the account origin immediately and registers only the approved, current origin', async () => {
-  const origin = 'https://accounts.example.test';
+it('forwards declared extension services through settings contributions', async () => {
   mocks.settings.mockResolvedValue({
-    extension: { logins: { accounts: { url: `${origin}/login` } } },
-  });
-  const request = vi.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(true);
-  vi.stubGlobal('chrome', { ...chrome, permissions: { request } });
-  const input = { operation: 'authorizeAccounts', origin };
-  expect(await handleBrowserUiService(input, { ...sender, url: `${origin}/` })).toMatchObject({
-    success: false,
-  });
-  expect(request).not.toHaveBeenCalled();
-  const denied = handleBrowserUiService(input, sender);
-  expect(request).toHaveBeenCalledExactlyOnceWith({ origins: [`${origin}/*`] });
-  expect(await denied).toEqual({ success: false });
-  expect(mocks.grant).not.toHaveBeenCalled();
-  expect(await handleBrowserUiService(input, sender)).toEqual({ success: true });
-  expect(mocks.grant).toHaveBeenCalledExactlyOnceWith([`${origin}/*`]);
-  vi.unstubAllGlobals();
-});
-
-it('uses the existing Chrome permission request for the declared account parent scope', async () => {
-  const origin = 'https://accounts.example.test';
-  const origins = ['*://*.example.test/*'];
-  mocks.settings.mockResolvedValue({
-    extension: { logins: { accounts: { url: `${origin}/`, title: { en: 'Accounts' } } } },
-    accountPermissionOrigins: origins,
+    extension: {
+      services: {
+        customToolEnabled: { label: { en: 'Custom Tool' }, default: true },
+      },
+    },
   });
   const settings = await handleBrowserUiService({ operation: 'settings' }, sender);
   const send = vi.spyOn(chrome.runtime, 'sendMessage').mockResolvedValue(settings);
   try {
-    expect((await refreshBrowserUiSettings()).accountPermissionOrigins).toEqual(origins);
+    expect((await refreshBrowserUiSettings()).services).toEqual({
+      customToolEnabled: { label: { en: 'Custom Tool' }, default: true },
+    });
   } finally {
     send.mockRestore();
-  }
-  const request = vi.fn().mockResolvedValue(true);
-  vi.stubGlobal('chrome', { ...chrome, permissions: { request } });
-  try {
-    const input = { operation: 'authorizeAccounts', origin };
-    await expect(
-      handleBrowserUiService({ ...input, origins: ['*://*.other.test/*'] }, sender),
-    ).resolves.toMatchObject({ success: false });
-    expect(request).not.toHaveBeenCalled();
-    const granted = handleBrowserUiService({ ...input, origins }, sender);
-    expect(request).toHaveBeenCalledExactlyOnceWith({ origins });
-    await expect(granted).resolves.toEqual({ success: true });
-    expect(mocks.grant).toHaveBeenCalledExactlyOnceWith(origins);
-  } finally {
-    vi.unstubAllGlobals();
   }
 });

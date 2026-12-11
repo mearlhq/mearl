@@ -23,9 +23,11 @@ import {
   verifyCapabilityActivation,
   resolveCapabilityConfig,
   MAX_CAPABILITY_SELECTION_BYTES,
+  MULTI_PROVIDER_CAPABILITY_HOOKS,
   parseSetupManagement,
   type JsonObject,
   type CapabilityActivation,
+  type CapabilityBindingRef,
   type ResolvedPreset,
 } from '@mearl/preset';
 import {
@@ -270,18 +272,29 @@ export class PresetInstallationStore {
         mergePresetDefaults(prepared.preset.defaults, captured.receipt.overrides),
       ),
     );
+    const managedSet = new Set(captured.receipt.managedModules);
+    const actualManagedProviders: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(activation.bindings)) {
+      const list = (activation.multiBindings?.[hook] ?? [primary]).filter(entry =>
+        managedSet.has(entry.module),
+      );
+      if (list.length) actualManagedProviders[hook] = list;
+    }
+    const expectedManagedProviders: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(selected.snapshot.bindings)) {
+      expectedManagedProviders[hook] = selected.snapshot.multiBindings?.[hook] ?? [primary];
+    }
     if (
       Object.keys(selected.snapshot.modules).length !== captured.receipt.managedModules.length ||
       captured.receipt.managedModules.some(id => !Object.hasOwn(selected.snapshot.modules, id)) ||
       Object.entries(selected.snapshot.modules).some(
         ([id, entry]) => JSON.stringify(entry) !== JSON.stringify(activation.modules[id]),
       ) ||
-      Object.entries(selected.snapshot.bindings).some(
-        ([hook, entry]) => JSON.stringify(entry) !== JSON.stringify(activation.bindings[hook]),
-      ) ||
-      Object.values(activation.bindings).filter(entry =>
-        captured.receipt.managedModules.includes(entry.module),
-      ).length !== Object.keys(selected.snapshot.bindings).length
+      Object.keys(actualManagedProviders).length !== Object.keys(expectedManagedProviders).length ||
+      Object.entries(expectedManagedProviders).some(
+        ([hook, entries]) =>
+          JSON.stringify(entries) !== JSON.stringify(actualManagedProviders[hook]),
+      )
     ) {
       throw new BundleError(
         'BUNDLE_INTEGRITY',
@@ -339,20 +352,38 @@ export class PresetInstallationStore {
         'BUNDLE_CONFLICT',
         'A preset module conflicts with an independently installed Node module',
       );
-    const bindings = Object.fromEntries(
-      Object.entries(current.activation?.bindings ?? {}).filter(([, entry]) =>
+    const mergedProviders: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(current.activation?.bindings ?? {})) {
+      const list = (current.activation?.multiBindings?.[hook] ?? [primary]).filter(entry =>
         Object.hasOwn(unmanaged, entry.module),
-      ),
-    );
-    if (Object.keys(selected.snapshot.bindings).some(hook => Object.hasOwn(bindings, hook)))
-      throw new BundleError(
-        'BUNDLE_CONFLICT',
-        'A preset hook conflicts with an independently installed Node module',
       );
+      if (list.length) mergedProviders[hook] = list;
+    }
+    for (const [hook, primary] of Object.entries(selected.snapshot.bindings)) {
+      const managedList = selected.snapshot.multiBindings?.[hook] ?? [primary];
+      if (Object.hasOwn(mergedProviders, hook)) {
+        if (!MULTI_PROVIDER_CAPABILITY_HOOKS.has(hook)) {
+          throw new BundleError(
+            'BUNDLE_CONFLICT',
+            'A preset hook conflicts with an independently installed Node module',
+          );
+        }
+        mergedProviders[hook] = [...mergedProviders[hook], ...managedList];
+      } else {
+        mergedProviders[hook] = managedList;
+      }
+    }
+    const bindings: Record<string, CapabilityBindingRef> = {};
+    const multiBindings: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, list] of Object.entries(mergedProviders)) {
+      bindings[hook] = list[0];
+      if (list.length > 1) multiBindings[hook] = list;
+    }
     const snapshot = await prepareCapabilitySnapshot({
       schemaVersion: 1,
       modules: { ...unmanaged, ...selected.snapshot.modules },
-      bindings: { ...bindings, ...selected.snapshot.bindings },
+      bindings,
+      ...(Object.keys(multiBindings).length ? { multiBindings } : {}),
     });
     const data = {
       schemaVersion: 1 as const,
@@ -428,13 +459,24 @@ export class PresetInstallationStore {
     const modules = Object.fromEntries(
       Object.entries(current.activation.modules).filter(([id]) => !managed.has(id)),
     );
-    const bindings = Object.fromEntries(
-      Object.entries(current.activation.bindings).filter(([, entry]) =>
+    const bindings: Record<string, CapabilityBindingRef> = {};
+    const multiBindings: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(current.activation.bindings)) {
+      const list = (current.activation.multiBindings?.[hook] ?? [primary]).filter(entry =>
         Object.hasOwn(modules, entry.module),
-      ),
-    );
+      );
+      if (list.length) {
+        bindings[hook] = list[0];
+        if (list.length > 1) multiBindings[hook] = list;
+      }
+    }
     const remaining = Object.keys(modules).length
-      ? await prepareCapabilitySnapshot({ schemaVersion: 1, modules, bindings })
+      ? await prepareCapabilitySnapshot({
+          schemaVersion: 1,
+          modules,
+          bindings,
+          ...(Object.keys(multiBindings).length ? { multiBindings } : {}),
+        })
       : undefined;
     const sha256 = current.rawHash;
     withRecordLock(this.pointer, () => {

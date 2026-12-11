@@ -2,15 +2,20 @@ export type AgentChatEventKind = 'lifecycle' | 'notification' | 'request' | 'err
 
 export type AgentChatSessionStatus = 'idle' | 'running' | 'waiting' | 'error';
 
-export function isQoderAuthenticationError(message: unknown): boolean {
+export function isAgentProviderAuthenticationError(message: unknown): boolean {
   return (
     typeof message === 'string' &&
-    /^(?:Authentication (?:is )?required|Unauthenticated|Sign-in required)(?:[:.\s]|$)/i.test(message)
+    /^(?:Authentication (?:is )?required|Unauthenticated|Sign-in required)(?:[:.\s]|$)/i.test(
+      message,
+    )
   );
 }
 
-export function isQoderMissingSessionError(message: unknown): boolean {
-  return typeof message === 'string' && /^(?:Invalid params:\s*)?Invalid session identifier\b/i.test(message);
+export function isAgentProviderMissingSessionError(message: unknown): boolean {
+  return (
+    typeof message === 'string' &&
+    /^(?:Invalid params:\s*)?Invalid session identifier\b/i.test(message)
+  );
 }
 
 // Runtime capabilities are supported by the adapter but confirmed after the provider starts.
@@ -372,7 +377,9 @@ function readAgentChatRequestParams(
 
 const AGENT_CHAT_EVENT_PARAM_READERS = {
   'session/reconnected': params =>
-    typeof params.providerSessionId === 'string' ? { providerSessionId: params.providerSessionId } : null,
+    typeof params.providerSessionId === 'string'
+      ? { providerSessionId: params.providerSessionId }
+      : null,
   'turn/started': readAgentChatTurnParams,
   'turn/completed': readAgentChatTurnParams,
   'session/model/updated': readAgentChatModelParams,

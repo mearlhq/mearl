@@ -22,10 +22,16 @@ export type {
   CapabilityRuntimeDeclaration,
 } from './bundle.js';
 export {
+  RESERVED_SERVICE_SETTINGS,
   selectExtensionContributions,
   validateExtensionContributions,
+  validateServiceSettingKey,
 } from './extensionContributions.js';
-export type { ExtensionContributions } from './extensionContributions.js';
+export type {
+  ExtensionContributions,
+  ExtensionFieldDecorator,
+  ExtensionServiceDefinition,
+} from './extensionContributions.js';
 export { createBundleFetchLoader } from './bundleFetch.js';
 export { parseProfileSource, resolveProfileSource } from './profileSource.js';
 export { BrowserBundleStore } from './bundleStore.js';
@@ -78,10 +84,21 @@ export type {
   BrowserUiText,
   BrowserRequestUi,
   BrowserRequestDetail,
+  BrowserRequestDetailRow,
   SelectedBrowserRequestUi,
 } from './requestUi.js';
-export { validateBrowserView, selectBrowserView, buildBrowserViewPage } from './browserViews.js';
+export {
+  ALLOWED_BROWSER_VIEW_URL_SCHEMES,
+  isResidentBrowserView,
+  validateBrowserView,
+  validateBrowserViewOpenUrl,
+  selectBrowserView,
+  selectBrowserViews,
+  buildBrowserViewPage,
+} from './browserViews.js';
 export type {
+  BuiltinBrowserViewSlot,
+  BrowserViewAllowedUrlScheme,
   BrowserViewSlot,
   BrowserViewDefinition,
   BrowserViewAction,

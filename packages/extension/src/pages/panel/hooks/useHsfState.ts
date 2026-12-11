@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CapturedRequest } from '../types';
 import { getCurrentLanguage } from '../utils/i18n';
-import { browserUiText } from '@mearl/preset/bundles';
+import { browserUiText, type BrowserRequestDetailRow } from '@mearl/preset/bundles';
 import { BROWSER_REQUEST_UI_ACTION } from '../../../shared/browserRequestUi';
 import { useBrowserRequestUi } from './useBrowserRequestUi';
 import { resolveRequestVersion } from '../utils/requestVersion';
@@ -13,6 +13,7 @@ interface HsfInfo {
   jumpUrl: string;
   maintainerDisplayValue?: string;
   maintainerTitle?: string;
+  rows?: BrowserRequestDetailRow[];
 }
 
 function getHsfCacheKey(req: CapturedRequest | null, revision: string): string | null {
@@ -147,6 +148,7 @@ export function useHsfState(request: CapturedRequest | null, enabled = true) {
     hsfDisplayValue: hsfInfo?.displayValue,
     hsfMaintainerDisplayValue: hsfInfo?.maintainerDisplayValue,
     hsfMaintainerTitle: hsfInfo?.maintainerTitle,
+    hsfRows: hsfInfo?.rows,
     onToggleHsf,
     onOpenHsf,
   };

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { accountStateStorageKeys, parseBrowserUiSettings } from '../browserUiSettings';
+import { parseBrowserUiSettings } from '../browserUiSettings';
 import { resolveBrowserPresetSettings } from '../browserPresetSettings';
 it('keeps configuration overrides separate from package-owned operations and logins', () => {
   const defaults = { extension: { links: { docs: 'https://docs.example.test/' } } };
@@ -10,9 +10,14 @@ it('keeps configuration overrides separate from package-owned operations and log
       new Set(),
     ).extension?.links?.docs,
   ).toBe('https://team.example.test/');
-  for (const extension of [{ operations: {} }, { logins: {} }, { preferenceAliases: {} }])
+  for (const extension of [
+    { operations: {} },
+    { logins: {} },
+    { services: {} },
+    { preferenceAliases: {} },
+  ])
     expect(() => resolveBrowserPresetSettings({ extension } as never, {}, new Set())).toThrow(
-      'Settings cannot declare operations, logins, or preference aliases',
+      'Settings cannot declare operations, logins, services, or preference aliases',
     );
 });
 it.each([
@@ -30,51 +35,11 @@ it.each([
 ])('rejects unsafe or unsupported known settings %#', value =>
   expect(() => parseBrowserUiSettings(value)).toThrow(),
 );
-it('allows only the original iOS manifest installer shape and preserves its exact link', () => {
-  const url =
-    'itms-services://?action=download-manifest&url=https%3A%2F%2Fdownloads.example.test%2Fapp.plist';
-  expect(parseBrowserUiSettings({ installers: { ios: url } }).settings.installers?.ios).toBe(url);
-  for (const value of [
-    'javascript:alert(1)',
-    'itms-services://host?url=https://example.test/&action=download-manifest',
-    'itms-services://?action=other&url=https://example.test/',
-    'itms-services://?action=download-manifest&url=file:///app.plist',
-  ])
-    expect(() => parseBrowserUiSettings({ installers: { ios: value } })).toThrow();
-});
 it('reports unknown extension fields as pending without claiming they are applied', () => {
   expect(parseBrowserUiSettings({ unknown: true })).toEqual({
     settings: {},
     pending: ['extension.unknown'],
   });
-});
-
-it('inherits heatmap display rules and validates the selected default and formats', () => {
-  const heatmap = {
-    measures: [
-      { id: 'clicks', label: { en: 'Clicks', zh_CN: '点击' }, format: 'number' },
-      { id: 'ratio', label: { en: 'Rate', zh_CN: '比例' }, format: 'percent' },
-    ],
-    defaultMeasure: 'clicks',
-    pathPrefix: '/reports',
-    bodySpmPrefix: 'site',
-  };
-  expect(
-    resolveBrowserPresetSettings(
-      { extension: { heatmap } },
-      { extension: { heatmap: { defaultMeasure: 'ratio' } } },
-      new Set(),
-    ).extension?.heatmap,
-  ).toEqual({ ...heatmap, defaultMeasure: 'ratio' });
-  for (const change of [
-    { defaultMeasure: 'missing' },
-    { measures: [] },
-    { measures: [heatmap.measures[0], heatmap.measures[0]] },
-    { measures: [{ ...heatmap.measures[0], format: 'arbitrary' }] },
-    { bodySpmPrefix: '";alert(1)' },
-    { pathPrefix: 'https://example.test' },
-  ])
-    expect(() => parseBrowserUiSettings({ heatmap: { ...heatmap, ...change } })).toThrow();
 });
 
 it('inherits fixed-destination link templates and encodes only supplied data', async () => {
@@ -164,32 +129,6 @@ it('inherits template and message dictionaries while allowing focused preset ove
     { ['bad-key']: { en: 'Title' } },
   ])
     expect(() => parseBrowserUiSettings({ messages })).toThrow();
-});
-
-it('limits account storage to matching role-specific keys while allowing preset inheritance', () => {
-  const accountState = { cacheKey: 'team-accounts-cache', identityKey: 'team-last-user-id' };
-  const settings = resolveBrowserPresetSettings(
-    { extension: { accountState } },
-    { extension: { accountState: { identityKey: 'team-last-principal-id' } } },
-    new Set(),
-  );
-  expect(accountStateStorageKeys(settings.extension)).toEqual({
-    cacheKey: 'team-accounts-cache',
-    identityKey: 'team-last-principal-id',
-  });
-  expect(settings.pending).toEqual([]);
-  expect(accountStateStorageKeys()).toEqual({
-    cacheKey: 'browser-accounts-cache',
-    identityKey: 'browser-last-account-id',
-  });
-  for (const value of [
-    { ...accountState, cacheKey: 'agent-api-key' },
-    { ...accountState, identityKey: 'other-last-user-id' },
-    { ...accountState, identityKey: 'team-api-key' },
-    { ...accountState, identityKey: 'team-last-secret' },
-    { ...accountState, arbitrary: true },
-  ])
-    expect(() => parseBrowserUiSettings({ accountState: value })).toThrow();
 });
 
 it('confines capture storage aliases to the declared role suffixes', () => {

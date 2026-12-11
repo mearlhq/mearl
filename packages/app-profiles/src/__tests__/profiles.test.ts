@@ -196,3 +196,30 @@ it('retains pinned full code when automatic discovery only finds a basic fallbac
       .pageRuntime,
   ).toBeUndefined();
 });
+
+it('persists custom target.option values through runtimeOptions across updates', () => {
+  const input = {
+    ...definition(),
+    settings: [
+      {
+        id: 'region',
+        label: 'Region',
+        type: 'select' as const,
+        target: { option: 'region' },
+        choices: [
+          { value: 'cn', label: 'CN' },
+          { value: 'sg', label: 'SG' },
+        ],
+      },
+    ],
+    runtimeOptions: { region: 'cn', retained: true },
+  };
+  const current = resolveAppProfileDefinition(input).injected;
+  const updated = updateAppProfileSetting(current, 'region', 'sg');
+  expect(updated.reload).toBe(true);
+  expect(updated.config.runtimeOptions).toEqual({ region: 'sg', retained: true });
+  expect(updated.config.binding?.options.runtimeOptions).toEqual({ region: 'sg' });
+  expect(updated.config.binding?.explicitOptions.runtimeOptions).toEqual({ region: 'sg' });
+  const rebuilt = rebuildAppProfileConfig(updated.config, { appVersion: '9' });
+  expect(rebuilt.runtimeOptions).toEqual({ region: 'sg', retained: true });
+});

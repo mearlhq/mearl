@@ -107,6 +107,7 @@ interface CdpAppProfileRestoreOptions {
   devicePreset?: BrowserDevicePresetName;
   orientation?: 'portrait' | 'landscape';
   bridgeConfig?: ResolveCdpAppProfileOptions['bridgeConfig'];
+  runtimeOptions?: Record<string, unknown>;
 }
 
 interface CdpAppProfileRestoreEmulation {
@@ -158,7 +159,7 @@ function buildDocumentSource(config: InjectedAppProfileConfig, session: PageSess
   const source = runtime
     ? new NodePageRuntimeStore(nativeCapabilityDirectory()).resolve(
         runtime,
-        nativeCapabilities.get('app.pageRuntime'),
+        nativeCapabilities.get('app.pageRuntime') ?? nativeCapabilities.presetPageRuntime?.(),
         session.runtimeOwner,
       )
     : undefined;
@@ -549,6 +550,38 @@ function listenForBridgeRequests(
         }
         return;
       }
+      if (request.type === 'hostInvoke') {
+        if (client !== session.client) return;
+        try {
+          const hook = request.payload?.hook;
+          if (typeof hook !== 'string' || !/^app\.bridge\.[a-zA-Z0-9_.-]{1,100}$/.test(hook)) {
+            throw new Error('Invalid host bridge hook');
+          }
+          const allowed = state.config.binding?.definition.allowedHostHooks ?? [];
+          if (!allowed.includes(hook)) {
+            throw new Error(`Host bridge hook is not allowed by profile: ${hook}`);
+          }
+          const currentUrl = await readCdpCurrentUrl(session, 'host_invoke').catch(() => '');
+          const handler = nativeCapabilities.requireCustom(hook);
+          const response = await handler(request.payload?.input, {
+            tabId: session.tabId,
+            currentUrl,
+          });
+          await reply({
+            type: 'APP_BRIDGE_HOST_INVOKE_RESPONSE',
+            result: { success: true, response },
+          });
+        } catch (error) {
+          await reply({
+            type: 'APP_BRIDGE_HOST_INVOKE_RESPONSE',
+            result: {
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+            },
+          });
+        }
+        return;
+      }
       if (request.type === 'userInfo') {
         try {
           const currentUrl = await readCdpCurrentUrl(session, 'user_info');
@@ -799,7 +832,10 @@ export function resolveCdpAppProfile(
     !candidate.pageRuntime &&
     (candidate.bridges.length > 0 || Object.keys(candidate.globals).length > 0)
   ) {
-    const runtime = nativeCapabilities.get('app.defaultPageRuntime')?.();
+    const runtime = (
+      nativeCapabilities.get('app.defaultPageRuntime') ??
+      nativeCapabilities.presetDefaultPageRuntime?.()
+    )?.();
     if (!runtime) throw new Error('This App profile requires an installed page runtime capability');
     definition = validateAppProfileDefinition({ ...candidate, pageRuntime: runtime });
   }
@@ -826,6 +862,9 @@ export function resolveCdpAppProfile(
       : {}),
     ...(resolved.injected.binding?.options.bridgeConfig
       ? { bridgeConfig: resolved.injected.binding.options.bridgeConfig }
+      : {}),
+    ...(resolved.injected.binding?.options.runtimeOptions
+      ? { runtimeOptions: resolved.injected.binding.options.runtimeOptions }
       : {}),
   };
   return {
@@ -922,10 +961,21 @@ function parseCdpAppProfileRestoreState(value: unknown): CdpAppProfileRestoreSta
     'devicePreset',
     'orientation',
     'bridgeConfig',
+    'runtimeOptions',
     'lockDefinition',
   ]);
   if (Object.keys(options).some(key => !supportedKeys.has(key))) return null;
   if (options.lockDefinition !== undefined && typeof options.lockDefinition !== 'boolean')
+    return null;
+  if (
+    options.runtimeOptions !== undefined &&
+    (!options.runtimeOptions ||
+      typeof options.runtimeOptions !== 'object' ||
+      Array.isArray(options.runtimeOptions) ||
+      Object.keys(options.runtimeOptions).some(
+        key => key === '__proto__' || key === 'constructor' || key === 'prototype',
+      ))
+  )
     return null;
   if (
     options.language !== undefined &&

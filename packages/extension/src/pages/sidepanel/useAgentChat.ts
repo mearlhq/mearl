@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AGENT_CHAT_MAX_PAGE_TITLE_CHARS,
   AGENT_CHAT_MAX_PAGE_URL_CHARS,
-  isQoderMissingSessionError,
+  isAgentProviderMissingSessionError,
   readAgentChatEventParams,
   sanitizeBrowserAgentPageUrl,
 } from '@mearl/browser-core';
@@ -885,9 +885,9 @@ export function useAgentChat(
         const openTabsPromise = chrome.tabs.query({});
         const bindingsPromise = toolboxScopeStorageKey
           ? Promise.resolve<AgentChatTabBindingSnapshot>({ bindings: {} })
-          : requestAgentChatTabBindings().catch(
-              (): AgentChatTabBindingSnapshot => ({ bindings: {} }),
-            );
+          : requestAgentChatTabBindings().catch((): AgentChatTabBindingSnapshot => ({
+              bindings: {},
+            }));
         const [stored, bindingSnapshot] = await Promise.all([storedPromise, bindingsPromise]);
         tabBindingsRef.current = bindingSnapshot.bindings;
         setTabBindings(bindingSnapshot.bindings);
@@ -897,8 +897,7 @@ export function useAgentChat(
           toolboxScopeStorageKey || tabStorageKey(activeConversationTabId)
         ] as PersistedTabChatGroup | undefined;
         const legacySavedActiveChat = stored[legacyTabStorageKey(activeConversationTabId)] as
-          | PersistedTabChatState
-          | undefined;
+          PersistedTabChatState | undefined;
         const storedProviderId = stored[LAST_USED_PROVIDER_STORAGE_KEY];
         const warmupProviderId =
           typeof savedActiveGroup?.activeProviderId === 'string'
@@ -1211,7 +1210,8 @@ export function useAgentChat(
               ? replayBySession.get(runtimeSession.id) || []
               : EMPTY_EVENTS;
             const cwd = runtimeSession?.cwd ?? (sameHistory ? saved.cwd : undefined);
-            const ephemeral = runtimeSession?.ephemeral ?? (sameHistory ? saved.ephemeral : undefined);
+            const ephemeral =
+              runtimeSession?.ephemeral ?? (sameHistory ? saved.ephemeral : undefined);
             if (runtimeSession) sessionToTabRef.current.set(runtimeSession.id, tabId);
             const restoredRawEvents = runtimeSession
               ? mergeEvents(remapEvents(savedRawEvents, runtimeSession.id), replayEvents).slice(
@@ -1229,7 +1229,9 @@ export function useAgentChat(
             restoredProviderChats[providerId] = {
               providerId,
               ...(runtimeSession || (saved.providerSessionId && !saved.ephemeral)
-                ? { providerSessionId: runtimeSession?.providerSessionId ?? saved.providerSessionId }
+                ? {
+                    providerSessionId: runtimeSession?.providerSessionId ?? saved.providerSessionId,
+                  }
                 : {}),
               ...(ephemeral !== undefined ? { ephemeral } : {}),
               ...(cwd ? { cwd } : {}),
@@ -1244,10 +1246,9 @@ export function useAgentChat(
           }
           const boundSession = boundSessions.get(tabId);
           const preferredProviderId =
-            boundSession && (
-              boundSession.id === externalSessionId ||
-              restoredProviderChats[savedGroup.activeProviderId]?.session
-            )
+            boundSession &&
+            (boundSession.id === externalSessionId ||
+              restoredProviderChats[savedGroup.activeProviderId]?.session)
               ? boundSession.providerId
               : savedGroup.activeProviderId;
           const activeProviderId = restoredProviderChats[preferredProviderId]
@@ -1441,16 +1442,21 @@ export function useAgentChat(
             ...pageBinding,
           };
           let replacedMissingSession = false;
-          const nextSession = await requestNativeHost('agent_chat_start', startOptions).catch(error => {
-            if (
-              chat.providerId !== 'qoder' || !chat.providerSessionId ||
-              !(error instanceof Error) || !isQoderMissingSessionError(error.message) ||
-              (sessionGenerationRef.current.get(ownerTabId) || 0) !== generation
-            ) throw error;
-            const { providerSessionId: _missingSession, ...freshOptions } = startOptions;
-            replacedMissingSession = true;
-            return requestNativeHost('agent_chat_start', freshOptions);
-          });
+          const nextSession = await requestNativeHost('agent_chat_start', startOptions).catch(
+            error => {
+              if (
+                chat.providerId !== 'qoder' ||
+                !chat.providerSessionId ||
+                !(error instanceof Error) ||
+                !isAgentProviderMissingSessionError(error.message) ||
+                (sessionGenerationRef.current.get(ownerTabId) || 0) !== generation
+              )
+                throw error;
+              const { providerSessionId: _missingSession, ...freshOptions } = startOptions;
+              replacedMissingSession = true;
+              return requestNativeHost('agent_chat_start', freshOptions);
+            },
+          );
           if ((sessionGenerationRef.current.get(ownerTabId) || 0) !== generation) {
             await requestNativeHost('agent_chat_close', { sessionId: nextSession.id }).catch(
               () => {},

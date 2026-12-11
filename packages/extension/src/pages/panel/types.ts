@@ -4,6 +4,8 @@ export { ResponseOverride, SSEMessage };
 
 export interface CapturedRequest {
   environment?: string;
+  version?: string;
+  editablePayloadParam?: string;
   id: number;
   timestamp: string;
   timestampMs: number; // 毫秒时间戳，用于生成链接
@@ -41,13 +43,15 @@ export interface CapturedRequest {
   captureTransport?: 'debugger' | 'background'; // 后台采集的页面请求或扩展代发请求
 }
 
+import type { RumEventPresentation } from '@mearl/browser-core';
+
 // ---- RUM (埋点验证) 相关类型 ----
 
 export interface RumEvent {
   /** 全局唯一 ID，由 batchId + event_id 拼合 */
   id: string;
   /** 事件来源：由已安装的事件解析能力提供 */
-  source: 'rum' | 'aplus' | 'arms';
+  source: string;
   /** 所属批次 ID */
   batchId: number;
   /** 批次接收时间戳（ms） */
@@ -78,7 +82,9 @@ export interface RumEvent {
   _raw: Record<string, any>;
   /** 解析器提供的展示与高亮位置。 */
   point?: { mainSpm: string; highlightSpm: string };
-  /** aplus 埋点校验结果（仅 source='aplus' 时存在）；arms 上报不做校验 */
+  /** 解析器提供的通用展示描述（标签、分段、字段定位等）。 */
+  presentation?: RumEventPresentation;
+  /** 埋点校验结果 */
   validation?: {
     level: 'success' | 'warning' | 'error';
     issues: { level: 'warning' | 'error'; message: string }[];

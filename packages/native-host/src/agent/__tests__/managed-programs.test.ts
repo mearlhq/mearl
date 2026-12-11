@@ -14,8 +14,13 @@ const codex: AgentChatProviderDescriptor = {
   name: 'Codex',
   available: true,
   capabilities: {
-    streaming: true, resume: true, listSessions: true, refreshHistory: true,
-    imageInput: true, interrupt: true, requests: true,
+    streaming: true,
+    resume: true,
+    listSessions: true,
+    refreshHistory: true,
+    imageInput: true,
+    interrupt: true,
+    requests: true,
   },
 };
 
@@ -39,7 +44,11 @@ describe('ManagedAgentPrograms', () => {
     const child = Object.assign(new EventEmitter(), { stdout: new PassThrough(), kill: vi.fn() });
     const spawnLogin = vi.fn(() => child);
     const onSignedIn = vi.fn();
-    const programs = new ManagedAgentPrograms(directory, run, spawnLogin as unknown as typeof spawn);
+    const programs = new ManagedAgentPrograms(
+      directory,
+      run,
+      spawnLogin as unknown as typeof spawn,
+    );
     const login = programs.loginQoder(onSignedIn);
     expect(programs.loginQoder(onSignedIn)).toBe(login);
     await vi.waitFor(() => expect(spawnLogin).toHaveBeenCalledOnce());
@@ -60,18 +69,22 @@ describe('ManagedAgentPrograms', () => {
     ]);
     const qoder = { ...codex, id: 'qoder', name: 'Qoder' };
     const custom = { ...codex, id: 'custom', name: 'Custom' };
-    expect(programs.describe({ providers: [codex, qoder, custom], sessions: [] }).providers)
-      .toMatchObject([codex, qoder, custom]);
+    expect(
+      programs.describe({ providers: [codex, qoder, custom], sessions: [] }).providers,
+    ).toMatchObject([codex, qoder, custom]);
   });
 
   it('installs the adapter once and skips a CLI already available to that adapter', async () => {
     const run = vi.fn<CommandRunner>(async (_npm, args) => {
       expect(args).toContain('--ignore-scripts');
-      expect(args.at(-1)).toMatch(/^@mearl\/plugin-qoder@3\./);
+      expect(args.at(-1)).toMatch(/^@mearl\/plugin-qoder@\^?3\./);
       const staging = args[args.indexOf('--prefix') + 1]!;
       const capability = path.join(staging, 'node_modules/@mearl/plugin-qoder/dist/capability');
       await mkdir(capability, { recursive: true });
-      await writeFile(path.join(capability, 'runtime.cjs'), 'module.exports = () => ({ agent: () => ({ id: "qoder" }) })');
+      await writeFile(
+        path.join(capability, 'runtime.cjs'),
+        'module.exports = () => ({ agent: () => ({ id: "qoder" }) })',
+      );
       return { code: 0, stdout: '', stderr: '' };
     });
     const programs = new ManagedAgentPrograms(directory, run);
@@ -86,12 +99,14 @@ describe('ManagedAgentPrograms', () => {
     expect(programs.install('qoder', status)).toBe(install);
     expect((await install).providers[1]).toMatchObject({ id: 'qoder', available: true });
     expect(run).toHaveBeenCalledOnce();
-    await expect(programs.qoderLoader({ log: () => {}, version: '3.0.0' })?.load())
-      .resolves.toMatchObject({ id: 'qoder' });
+    await expect(
+      programs.qoderLoader({ log: () => {}, version: '3.0.0' })?.load(),
+    ).resolves.toMatchObject({ id: 'qoder' });
   });
 
   it('cleans up failed downloads and retries a missing CLI without accepting arbitrary package names', async () => {
-    const run = vi.fn<CommandRunner>()
+    const run = vi
+      .fn<CommandRunner>()
       .mockResolvedValueOnce({ code: 1, stdout: '', stderr: 'failed' })
       .mockImplementationOnce(async (_npm, args) => {
         expect(args.at(-1)).toBe('@openai/codex');

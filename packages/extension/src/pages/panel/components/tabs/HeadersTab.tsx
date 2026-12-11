@@ -1,8 +1,9 @@
 import { FC } from 'react';
 import { CapturedRequest } from '../../types';
 import { t, getCurrentLanguage } from '../../utils/i18n';
-import { browserUiText } from '@mearl/preset/bundles';
+import { browserUiText, type BrowserRequestDetailRow } from '@mearl/preset/bundles';
 import { useBrowserRequestUi } from '../../hooks/useBrowserRequestUi';
+import { useBrowserUiSettings } from '../../utils/browserUiSettings';
 import { DetailSection } from '../detail/DetailSection';
 import { DetailRow } from '../detail/DetailRow';
 import { DetailRowUrl } from '../detail/DetailRowUrl';
@@ -13,8 +14,7 @@ import { JsonViewer } from '../detail/JsonViewer';
 import { CookieDisplay } from '../CookieDisplay';
 import { CopyButton } from '../CopyButton';
 import { SizeDisplay } from '../detail/SizeDisplay';
-import { EagleeyeTraceidLink } from '../detail/EagleeyeTraceidLink';
-import { TtidQueryParam } from '../detail/TtidQueryParam';
+import { FieldDecoratorRow } from '../detail/FieldDecoratorRow';
 import {
   formatTimestamp,
   parseCookies,
@@ -37,6 +37,7 @@ interface HeadersTabProps {
   hsfDisplayValue?: string;
   hsfMaintainerDisplayValue?: string;
   hsfMaintainerTitle?: string;
+  hsfRows?: BrowserRequestDetailRow[];
   onToggleHsf?: () => void;
   onOpenHsf?: () => void;
   onOpenModal: (data: {
@@ -48,6 +49,7 @@ interface HeadersTabProps {
   requestMetadataEnabled?: boolean;
   requestImportEnabled?: boolean;
   trackingMetadataEnabled?: boolean;
+  services?: Record<string, boolean>;
 }
 
 export const HeadersTab: FC<HeadersTabProps> = ({
@@ -63,14 +65,38 @@ export const HeadersTab: FC<HeadersTabProps> = ({
   hsfDisplayValue,
   hsfMaintainerDisplayValue,
   hsfMaintainerTitle,
+  hsfRows,
   onToggleHsf,
   onOpenHsf,
   onOpenModal,
   requestMetadataEnabled = false,
   requestImportEnabled = false,
   trackingMetadataEnabled = false,
+  services,
 }) => {
   const { definition } = useBrowserRequestUi();
+  const uiSettings = useBrowserUiSettings();
+  const fieldDecorators = uiSettings.fieldDecorators ?? [];
+  const isSettingActive = (setting?: string) => {
+    if (!setting) return true;
+    if (services && Object.hasOwn(services, setting)) return services[setting] === true;
+    if (setting === 'requestImportEnabled') return requestImportEnabled;
+    if (setting === 'trackingMetadataEnabled') return trackingMetadataEnabled;
+    if (setting === 'requestMetadataEnabled') return requestMetadataEnabled;
+    return false;
+  };
+  const findDecorator = (
+    target: 'queryParam' | 'requestHeader' | 'responseHeader',
+    name: string,
+  ) => {
+    const lower = name.toLowerCase();
+    return fieldDecorators.find(
+      item =>
+        item.target === target &&
+        (target === 'queryParam' ? item.name === name : item.name.toLowerCase() === lower),
+    );
+  };
+  const payloadParam = request.editablePayloadParam ?? 'data';
   const metadataLocale = getCurrentLanguage();
   const requestUrl = request.proxyRequestUrl || request.url;
   const envInfo = detectRequestEnvironment(requestUrl, request.environment);
@@ -105,17 +131,20 @@ export const HeadersTab: FC<HeadersTabProps> = ({
             </div>
           }
         />
-        {definition && <HsfDetailRows
-          visible={showHsfDetails}
-          loading={hsfLoading}
-          displayValue={hsfDisplayValue}
-          maintainerDisplayValue={hsfMaintainerDisplayValue}
-          maintainerTitle={hsfMaintainerTitle}
-          onOpenHsf={onOpenHsf}
-          interfaceLabel={browserUiText(definition.details.interfaceLabel, metadataLocale)}
-          maintainerLabel={browserUiText(definition.details.maintainerLabel, metadataLocale)}
-          viewTitle={browserUiText(definition.details.viewTitle, metadataLocale)}
-        />}
+        {definition && (
+          <HsfDetailRows
+            visible={showHsfDetails}
+            loading={hsfLoading}
+            displayValue={hsfDisplayValue}
+            maintainerDisplayValue={hsfMaintainerDisplayValue}
+            maintainerTitle={hsfMaintainerTitle}
+            rows={hsfRows}
+            onOpenHsf={onOpenHsf}
+            interfaceLabel={browserUiText(definition.details.interfaceLabel, metadataLocale)}
+            maintainerLabel={browserUiText(definition.details.maintainerLabel, metadataLocale)}
+            viewTitle={browserUiText(definition.details.viewTitle, metadataLocale)}
+          />
+        )}
         <DetailRow label={t('requestMethod')} value={request.method} />
         <DetailRow label={t('statusCode')} value={`${request.status} ${request.statusText}`} />
         <DetailRow
@@ -148,8 +177,7 @@ export const HeadersTab: FC<HeadersTabProps> = ({
 
             const { parsed, format } = tryParseJsonString(displayValue);
             if (format) {
-              // 如果是 data 参数，只显示按钮跳转到 Request tab
-              if (q.name === 'data') {
+              if (q.name === payloadParam) {
                 return (
                   <DetailRow
                     key={idx}
@@ -183,9 +211,18 @@ export const HeadersTab: FC<HeadersTabProps> = ({
               );
             }
 
-            // TTID 参数特殊处理
-            if (trackingMetadataEnabled && q.name === 'ttid') {
-              return <TtidQueryParam key={idx} ttidValue={displayValue} />;
+            const queryDecorator = findDecorator('queryParam', q.name);
+            if (queryDecorator) {
+              return (
+                <FieldDecoratorRow
+                  key={idx}
+                  decorator={queryDecorator}
+                  label={q.name}
+                  value={displayValue}
+                  timestampMs={request.timestampMs}
+                  enabled={isSettingActive(queryDecorator.setting)}
+                />
+              );
             }
 
             return <DetailRow key={idx} label={q.name} value={displayValue} />;
@@ -267,21 +304,16 @@ export const HeadersTab: FC<HeadersTabProps> = ({
               <DetailRow key={idx} label={h.name} value={<CookieDisplay cookies={cookies} />} />
             );
           }
-          const headerNameLower = h.name.toLowerCase();
-          if (headerNameLower === 'eagleeye-traceid') {
+          const respDecorator = findDecorator('responseHeader', h.name);
+          if (respDecorator) {
             return (
-              <DetailRow
+              <FieldDecoratorRow
                 key={idx}
+                decorator={respDecorator}
                 label={h.name}
-                value={
-                  requestImportEnabled ? (
-                    <EagleeyeTraceidLink traceid={h.value} timestampMs={request.timestampMs} />
-                  ) : (
-                    h.value
-                  )
-                }
-                showCopy
-                copyText={h.value}
+                value={h.value}
+                timestampMs={request.timestampMs}
+                enabled={isSettingActive(respDecorator.setting)}
               />
             );
           }

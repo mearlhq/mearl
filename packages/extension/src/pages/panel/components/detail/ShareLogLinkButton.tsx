@@ -6,7 +6,6 @@ import { callBrowserUiOperation, useBrowserUiSettings } from '../../utils/browse
 import { browserUiUrl } from '../../../../shared/browserUiSettings';
 import { showToast } from '../../utils/toast';
 import { t } from '../../utils/i18n';
-import { fetchAccountIdentity } from '../../utils/accounts';
 
 interface ShareLogLinkButtonProps {
   request: CapturedRequest;
@@ -30,26 +29,28 @@ export const ShareLogLinkButton: FC<ShareLogLinkButtonProps> = ({ request }) => 
 
   const traceId = getEagleeyeTraceId(request);
   // apiName 和 traceId 都没有时，链接无法定位到具体日志，直接不展示按钮
-  if (!settings.operations?.['logs.share'] || !request.apiName && !traceId) return null;
+  if (!settings.operations?.['logs.share'] || (!request.apiName && !traceId)) return null;
 
   const handleClick = async () => {
     try {
       const requestUserId = getRequestHeader(request, 'x-uid');
-      const browserUserId = requestUserId ? '' : (await fetchAccountIdentity()).value;
-      const url = browserUiUrl(await callBrowserUiOperation('logs.share', {
-        apiName: request.apiName,
-        timestampMs: request.timestampMs,
-        traceId,
-        // 真机抓包优先使用设备账号；浏览器请求则使用当前 unb。
-        uid: requestUserId || browserUserId,
-        utdid: getRequestHeader(request, 'x-utdid'),
-      }));
+      const url = browserUiUrl(
+        await callBrowserUiOperation('logs.share', {
+          apiName: request.apiName,
+          timestampMs: request.timestampMs,
+          traceId,
+          uid: requestUserId ?? '',
+          utdid: getRequestHeader(request, 'x-utdid'),
+        }),
+      );
       const success = await copyToClipboard(url);
       if (success) {
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
       }
-    } catch { showToast(t('copyFailed'), 'error'); }
+    } catch {
+      showToast(t('copyFailed'), 'error');
+    }
   };
 
   return (

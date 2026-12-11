@@ -21,34 +21,86 @@ let cachedFactory: (() => CapabilityCatalog) | undefined;
 let cachedCatalog: AppProfileCatalogEntry[] = [];
 function capabilityCatalog(): AppProfileCatalogEntry[] {
   const factory = nativeCapabilities.get('app.profileCatalog');
-  if (!factory) { cachedFactory = undefined; cachedCatalog = []; return []; }
+  if (!factory) {
+    cachedFactory = undefined;
+    cachedCatalog = [];
+    const presetProfiles = nativeCapabilities.presetAppProfiles?.() ?? [];
+    return structuredClone(presetProfiles);
+  }
   if (factory === cachedFactory) return structuredClone(cachedCatalog);
   const contribution = structuredClone(factory());
-  if (!contribution || !/^[a-z][a-z0-9-]{0,79}$/.test(contribution.namespace) || !Array.isArray(contribution.profiles) || contribution.profiles.length > 64 || !contribution.bindings || typeof contribution.bindings !== 'object' || Array.isArray(contribution.bindings) || Object.keys(contribution.bindings).length > 64) throw new Error('Invalid capability App catalog');
+  if (
+    !contribution ||
+    !/^[a-z][a-z0-9-]{0,79}$/.test(contribution.namespace) ||
+    !Array.isArray(contribution.profiles) ||
+    contribution.profiles.length > 64 ||
+    !contribution.bindings ||
+    typeof contribution.bindings !== 'object' ||
+    Array.isArray(contribution.bindings) ||
+    Object.keys(contribution.bindings).length > 64
+  )
+    throw new Error('Invalid capability App catalog');
   const definitions = new Map<string, AppProfileDefinition>();
   for (const raw of contribution.profiles) {
     const definition = validateAppProfileDefinition(raw);
-    if (!definition.name.startsWith(contribution.namespace + '/') || definitions.has(definition.name)) throw new Error('Invalid capability App namespace');
+    if (
+      !definition.name.startsWith(contribution.namespace + '/') ||
+      definitions.has(definition.name)
+    )
+      throw new Error('Invalid capability App namespace');
     definitions.set(definition.name, definition);
   }
   const bound = new Set<string>();
   const entries: AppProfileCatalogEntry[] = [];
   for (const [id, target] of Object.entries(contribution.bindings)) {
-    if (!/^[a-z][a-z0-9-]{0,79}$/.test(id) || typeof target !== 'string' || !definitions.has(target)) throw new Error('Invalid capability App binding');
+    if (
+      !/^[a-z][a-z0-9-]{0,79}$/.test(id) ||
+      typeof target !== 'string' ||
+      !definitions.has(target)
+    )
+      throw new Error('Invalid capability App binding');
     bound.add(target);
     const definition = validateAppProfileDefinition({ ...definitions.get(target)!, name: id });
-    entries.push({ id, label: definition.label, source: 'plugin', plugin: contribution.namespace, revision: appProfileRevision(definition), definition });
+    entries.push({
+      id,
+      label: definition.label,
+      source: 'plugin',
+      plugin: contribution.namespace,
+      revision: appProfileRevision(definition),
+      definition,
+    });
   }
-  for (const [id, definition] of definitions) if (!bound.has(id)) entries.push({ id, label: definition.label, source: 'plugin', plugin: contribution.namespace, revision: appProfileRevision(definition), definition });
+  for (const [id, definition] of definitions)
+    if (!bound.has(id))
+      entries.push({
+        id,
+        label: definition.label,
+        source: 'plugin',
+        plugin: contribution.namespace,
+        revision: appProfileRevision(definition),
+        definition,
+      });
   if (contribution.order !== undefined) {
-    if (!Array.isArray(contribution.order) || new Set(contribution.order).size !== contribution.order.length || contribution.order.some(id => !entries.some(entry => entry.id === id))) throw new Error('Invalid capability App order');
-    entries.sort((a, b) => { const first = contribution.order!.indexOf(a.id); const second = contribution.order!.indexOf(b.id); return (first < 0 ? Infinity : first) - (second < 0 ? Infinity : second); });
+    if (
+      !Array.isArray(contribution.order) ||
+      new Set(contribution.order).size !== contribution.order.length ||
+      contribution.order.some(id => !entries.some(entry => entry.id === id))
+    )
+      throw new Error('Invalid capability App order');
+    entries.sort((a, b) => {
+      const first = contribution.order!.indexOf(a.id);
+      const second = contribution.order!.indexOf(b.id);
+      return (first < 0 ? Infinity : first) - (second < 0 ? Infinity : second);
+    });
   }
-  cachedCatalog = entries; cachedFactory = factory;
+  cachedCatalog = entries;
+  cachedFactory = factory;
   return entries;
 }
 
-export function findCapabilityAppProfile(id: string): AppProfileCatalogEntry | undefined { return capabilityCatalog().find(entry => entry.id === id); }
+export function findCapabilityAppProfile(id: string): AppProfileCatalogEntry | undefined {
+  return capabilityCatalog().find(entry => entry.id === id);
+}
 
 export async function listInstalledAppProfiles(options: { refresh?: boolean } = {}): Promise<{
   profiles: AppProfileCatalogEntry[];
@@ -62,13 +114,19 @@ export async function listInstalledAppProfiles(options: { refresh?: boolean } = 
       const overridden = new Set(contributed.map(entry => entry.id));
       profiles = [...contributed, ...profiles.filter(entry => !overridden.has(entry.id))];
     }
-  } catch (error) { errors.push({ plugin: 'capabilities', error: error instanceof Error ? error.message : String(error) }); }
+  } catch (error) {
+    errors.push({
+      plugin: 'capabilities',
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 
   for (const plugin of listPluginNames()) {
     try {
       const registered = findPluginRegistration(plugin);
       if (!registered) continue;
-      const registration = options.refresh === false ? registered : await refreshRegisteredPlugin(plugin);
+      const registration =
+        options.refresh === false ? registered : await refreshRegisteredPlugin(plugin);
       for (const raw of registration?.appProfiles?.profiles ?? []) {
         if (raw.name.includes('/'))
           throw new Error('Plugin profile names must be local identifiers');

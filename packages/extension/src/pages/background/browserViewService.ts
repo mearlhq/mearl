@@ -2,6 +2,7 @@ import {
   BundleError,
   browserTransportUrl,
   browserTransportPolicies,
+  type BrowserViewDefinition,
   type HeaderWidgetPopoverDefinition,
 } from '@mearl/preset/bundles';
 import { clonePresetDefaults } from '@mearl/preset';
@@ -15,6 +16,13 @@ import {
   readBrowserViewInstance,
   closeBrowserViewInstance,
 } from './browserViewInstances';
+import { invokeSameBundleController } from './browserControllers';
+import {
+  clearPageOverlayForInstance,
+  clearPageOverlayForTab,
+  queryPageDomAttributes,
+  renderPageHeatmapOverlay,
+} from './pageOverlay';
 import { browserCapabilityRegistry } from './browserCapabilityRegistry';
 import { closeBrowserRequestLogin, openBrowserRequestLogin } from './browserRequestLogin';
 import { isExternalServiceEnabled } from './externalServices';
@@ -28,11 +36,6 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
     if (!input || typeof input !== 'object' || Array.isArray(input))
       throw new Error('Expected a browser view operation');
     const value = input as Record<string, unknown>;
-    if (
-      value.slot === 'captureController' &&
-      (value.operation === 'open' || value.operation === 'close')
-    )
-      throw new Error('Browser controllers require their resident lifecycle');
     if (value.operation === 'loginClose') {
       if (typeof value.id !== 'string' || !/^[a-f0-9-]{36}$/.test(value.id))
         throw new Error('Expected a login lease');
@@ -45,6 +48,9 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
     }
     if (value.operation === 'close') {
       await closeBrowserViewInstance(value, sender);
+      if (typeof value.instanceId === 'string') {
+        await clearPageOverlayForInstance(value.instanceId).catch(() => {});
+      }
       return { success: true };
     }
     const instance = await readBrowserViewInstance(value, sender);
@@ -104,10 +110,9 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
       return { success: true, data: result };
     }
     if (value.operation === 'permissionsCheck' || value.operation === 'permissionsGrant') {
-      if (selected.slot !== HEADER_WIDGET_POPOVER_SLOT)
-        throw new Error('Browser view permissions require a header widget');
-      const popover = selected.definition as HeaderWidgetPopoverDefinition;
-      const origins = popover.permissions ?? [];
+      const origins =
+        (selected.definition as BrowserViewDefinition | HeaderWidgetPopoverDefinition)
+          .permissions ?? [];
       if (value.operation === 'permissionsCheck') {
         const missing = origins.length
           ? await missingPresetPermissions(origins)
@@ -124,14 +129,79 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
       if (!origins.length) return { success: true, data: { granted: true } };
       if (!(await chrome.permissions.contains({ origins })))
         return { success: true, data: { granted: false } };
-      const current = await browserCapabilityRegistry().headerWidget(
-        selected.bundleId,
-        selected.widgetId!,
-      );
-      if (!current || current.revision !== selected.revision)
-        throw new Error('Header widget selection changed');
+      const current =
+        selected.slot === HEADER_WIDGET_POPOVER_SLOT
+          ? await browserCapabilityRegistry().headerWidget(selected.bundleId, selected.widgetId!)
+          : await browserCapabilityRegistry().view(selected.slot);
+      if (
+        !current ||
+        current.bundleId !== selected.bundleId ||
+        current.revision !== selected.revision
+      )
+        throw new Error('Browser view selection changed');
       await grantPresetOrigins(origins);
       return { success: true, data: { granted: true } };
+    }
+    if (value.operation === 'controllerCall') {
+      const data = await invokeSameBundleController(
+        instance,
+        value.controllerSlot,
+        value.method,
+        value.input,
+      );
+      return { success: true, data };
+    }
+    if (
+      value.operation === 'pageQueryDom' ||
+      value.operation === 'pageOverlayRenderHeatmap' ||
+      value.operation === 'pageOverlayClear'
+    ) {
+      if (selected.slot !== HEADER_WIDGET_POPOVER_SLOT || !selected.widgetId) {
+        throw new Error('Page overlay operations require a header widget');
+      }
+      const tab =
+        typeof value.tabId === 'number' && Number.isSafeInteger(value.tabId)
+          ? await chrome.tabs.get(value.tabId).catch(() => undefined)
+          : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
+      if (!tab?.id || !tab.url) {
+        if (value.operation === 'pageQueryDom') return { success: true, data: [] };
+        if (value.operation === 'pageOverlayClear')
+          return { success: true, data: { cleared: true } };
+        throw new Error('No target tab available');
+      }
+      await authorizeBrowserCapabilityUrl(tab.url);
+      if (value.operation === 'pageOverlayClear') {
+        await clearPageOverlayForTab(tab.id, String(value.instanceId));
+        return { success: true, data: { cleared: true } };
+      }
+      const widget = await browserCapabilityRegistry().headerWidget(
+        selected.bundleId,
+        selected.widgetId,
+      );
+      if (
+        !widget ||
+        widget.bundleId !== selected.bundleId ||
+        widget.revision !== selected.revision
+      ) {
+        throw new Error('Browser view selection changed');
+      }
+      if (
+        widget.definition.setting &&
+        !(await isExternalServiceEnabled(widget.definition.setting))
+      ) {
+        throw new Error('Header widget service is disabled');
+      }
+      if (value.operation === 'pageQueryDom') {
+        const values = await queryPageDomAttributes(tab.id, value.queries);
+        return { success: true, data: values };
+      }
+      const result = await renderPageHeatmapOverlay(
+        String(value.instanceId),
+        tab.id,
+        value.payload,
+        widget.definition.setting,
+      );
+      return { success: true, data: result };
     }
     if (value.operation === 'authorizeHiddenNavigate') {
       const target = await authorizeBrowserCapabilityUrl(value.url);

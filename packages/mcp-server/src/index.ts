@@ -5,7 +5,7 @@
  *
  * 提供 MCP 工具让 AI 能够与浏览器交互:
  * - browser_get_requests: 获取历史请求
- * - browser_get_events: 获取 RUM/aplus/ARMS 埋点事件
+ * - browser_get_events: 获取已安装埋点能力解析的跟踪事件
  * - browser_get_logs: 获取控制台日志
  * - browser_set_mock: 设置 Mock 数据
  *
@@ -598,7 +598,7 @@ async function main() {
       events: {
         type: ['object', 'boolean'],
         properties: {
-          source: { type: 'string', enum: ['rum', 'aplus', 'arms', 'all'] },
+          source: { type: 'string' },
           event_type: { type: 'string' },
           filter: { type: 'string' },
           limit: { type: 'number', default: 100 },
@@ -802,7 +802,7 @@ async function main() {
     {
       name: 'browser_get_events',
       description:
-        '获取目标标签页后台采集的 RUM/aplus/ARMS 埋点事件，无需打开 DevTools panel。不传 after 时返回最新事件，传 after 时按完整上报批次从最早未读项开始分页。',
+        '获取目标标签页后台采集的埋点/监控跟踪事件（由已安装追踪能力解析），无需打开 DevTools panel。不传 after 时返回最新事件，传 after 时按完整上报批次从最早未读项开始分页。',
       inputSchema: {
         type: 'object',
         properties: {
@@ -812,9 +812,8 @@ async function main() {
           },
           source: {
             type: 'string',
-            enum: ['rum', 'aplus', 'arms', 'all'],
             description:
-              '事件来源。rum: RUM 性能监控事件; aplus: aplus 埋点事件; arms: ARMS 前端监控事件; all: 全部（默认）',
+              '事件来源过滤。传入具体来源名称（由已安装追踪能力定义）或 "all" 返回全部（默认）',
             default: 'all',
           },
           event_type: {
@@ -907,7 +906,7 @@ async function main() {
           mockData: {
             type: ['object', 'string'],
             description:
-              '【方式一】直接设置完整 Mock 响应数据（JSON 对象）。传入后该接口将完全返回此数据，不再请求真实服务端。示例: {"data":{"result":{"list":[]}},"ret":["SUCCESS"]}。注意：mockData 和 fields 二选一，同时提供时优先使用 fields。大体积响应体可传文件引用字符串 "@/abs/resp.json"（从该文件读取，建议绝对路径）以减少上下文占用',
+              '【方式一】直接设置完整 Mock 响应数据（JSON 对象）。传入后该接口将完全返回此数据，不再请求真实服务端。示例: {"data":{"result":{"list":[]}},"ok":true}。注意：mockData 和 fields 二选一，同时提供时优先使用 fields。大体积响应体可传文件引用字符串 "@/abs/resp.json"（从该文件读取，建议绝对路径）以减少上下文占用',
           },
           fields: {
             type: 'array',
@@ -919,7 +918,7 @@ async function main() {
                 path: {
                   type: 'string',
                   description:
-                    '字段路径，支持点号和数组索引。例如: "data.result.passengerList[0].name.text"',
+                    '字段路径，支持点号和数组索引。例如: "data.result.items[0].name.text"',
                 },
                 value: {
                   description: '要设置的值，可以是任意类型（字符串、数字、对象、数组等）',

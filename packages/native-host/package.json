@@ -52,7 +52,6 @@
     "registry": "https://registry.npmjs.org"
   },
   "dependencies": {
-    "uqr": "^0.1.2",
     "semver": "^7.8.5",
     "ws": "^8.18.3",
     "@mearl/app-profiles": "workspace:*",
@@ -66,8 +65,7 @@
     "@types/ws": "^8.18.1",
     "@mearl/agent-runtime": "workspace:*",
     "@mearl/preset": "workspace:*",
-    "tough-cookie": "^6.0.0",
-    "@mearl/plugin-tracking": "workspace:*"
+    "tough-cookie": "^6.0.0"
   },
   "devDependencies": {
     "@types/semver": "^7.7.1",

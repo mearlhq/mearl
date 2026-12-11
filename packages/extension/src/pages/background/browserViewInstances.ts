@@ -1,6 +1,7 @@
 import { isBrowserDocumentAlive } from './browserDocuments';
 import {
   BundleError,
+  isResidentBrowserView,
   type BrowserCapabilityInvocation,
   type BrowserViewDefinition,
   type BrowserViewSlot,
@@ -9,6 +10,8 @@ import {
 import { HEADER_WIDGET_POPOVER_SLOT } from '../../shared/headerWidgets';
 import { prepareBrowserCapabilities } from './browserCapabilities';
 import { browserCapabilityRegistry } from './browserCapabilityRegistry';
+
+const viewSlotPattern = /^[a-z][a-zA-Z0-9_.-]{0,79}$/;
 
 type Runtime = Omit<BrowserCapabilityInvocation, 'code' | 'input' | 'handler'> & { code: string };
 export interface BrowserViewInstanceSelected {
@@ -56,6 +59,7 @@ function matches(instance: BrowserViewInstance, input: Record<string, unknown>) 
 export function openBrowserViewInstance(
   input: Record<string, unknown>,
   sender: chrome.runtime.MessageSender,
+  options: { allowResident?: boolean } = {},
 ) {
   return exclusive(async () => {
     const storageKey = key(input.instanceId),
@@ -82,6 +86,7 @@ export function openBrowserViewInstance(
     }
     let metadata: BrowserViewInstanceSelected;
     let html: string;
+    let resident = false;
     if (input.slot === HEADER_WIDGET_POPOVER_SLOT) {
       if (typeof input.bundleId !== 'string' || typeof input.widgetId !== 'string')
         throw new Error('Header widget view requires bundle and widget identity');
@@ -96,15 +101,13 @@ export function openBrowserViewInstance(
       };
       html = widget.html;
     } else {
-      if (
-        input.slot !== 'requestImport' &&
-        input.slot !== 'requestCases' &&
-        input.slot !== 'captureLauncher' &&
-        input.slot !== 'captureController'
-      )
+      if (typeof input.slot !== 'string' || !viewSlotPattern.test(input.slot))
         throw new Error('Unsupported browser view position');
       const selected = await browserCapabilityRegistry().view(input.slot);
       if (!selected) throw new Error('The browser view is unavailable');
+      resident = isResidentBrowserView(selected.slot, selected.definition);
+      if (resident && !options.allowResident)
+        throw new Error('Browser controllers require their resident lifecycle');
       const { html: selectedHtml, ...rest } = selected;
       metadata = rest;
       html = selectedHtml;
@@ -119,8 +122,7 @@ export function openBrowserViewInstance(
     });
     const first = hooks.length ? accepted[hooks[0]]?.invocation : undefined;
     const instance: BrowserViewInstance = { documentId, selected: metadata, handlers: {} };
-    if (metadata.slot === 'captureController')
-      instance.controller = { html, token: crypto.randomUUID() };
+    if (resident) instance.controller = { html, token: crypto.randomUUID() };
     if (first) {
       const { code, handler: _handler, ...runtime } = first;
       instance.runtime = {
@@ -165,6 +167,8 @@ export function closeBrowserViewInstance(
       BrowserViewInstance | undefined;
     if (instance && instance.documentId !== documentId)
       throw new Error('The browser view belongs to another document');
+    if (instance?.controller)
+      throw new Error('Browser controllers require their resident lifecycle');
     await chrome.storage.session.remove(storageKey);
   });
 }

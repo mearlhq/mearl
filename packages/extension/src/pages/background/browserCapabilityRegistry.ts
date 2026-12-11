@@ -1,6 +1,5 @@
 import { invalidateRequestInspection } from './requestInspection';
 import { missingPresetPermissions } from '../../shared/presetPermissions';
-import { matchesInstallationOrigin } from '@mearl/preset/installation';
 import {
   appProfileRevision,
   DomainPermissionError,
@@ -18,7 +17,7 @@ import {
   prepareBrowserBundleSnapshot,
   verifyPreparedBrowserPreset,
   selectBrowserRequestUi,
-  selectBrowserView,
+  selectBrowserViews,
   selectExtensionContributions,
   selectHeaderWidgets,
   type SelectedBrowserControl,
@@ -56,10 +55,7 @@ function bumpBrowserCapabilityRevision() {
 
 function validateBrowserUiContributions(bundles: PreparedBundle[], apiVersion: string) {
   selectExtensionContributions(bundles);
-  validateBrowserViewPreferences(selectBrowserView(bundles, 'requestImport', apiVersion));
-  validateBrowserViewPreferences(selectBrowserView(bundles, 'requestCases', apiVersion));
-  validateBrowserViewPreferences(selectBrowserView(bundles, 'captureLauncher', apiVersion));
-  validateBrowserViewPreferences(selectBrowserView(bundles, 'captureController', apiVersion));
+  for (const view of selectBrowserViews(bundles, apiVersion)) validateBrowserViewPreferences(view);
   selectHeaderWidgets(bundles, apiVersion);
   const selected = selectBrowserRequestUi(bundles, apiVersion);
   if (selected) validateRequestUiSetting(selected.definition);
@@ -270,7 +266,6 @@ export function createBrowserCapabilityRegistry(
         cacheScope: string;
         browserControl?: SelectedBrowserControl;
         appProfiles: AppProfileCatalogEntry[];
-        accountPermissionOrigins?: string[];
       }
     > {
       const current = selection ?? (await store.list());
@@ -287,16 +282,8 @@ export function createBrowserCapabilityRegistry(
         );
       const catalog = browserCapabilityCatalog(current);
       const settings = catalog.settings();
-      const accountLogin = settings.extension?.logins?.accounts;
-      const accountUrl = accountLogin && new URL(accountLogin.url);
-      const accountPermissionOrigins = accountUrl
-        ? current.activation?.preset.permissions.origins.filter(scope =>
-            matchesInstallationOrigin(scope, accountUrl),
-          )
-        : undefined;
       return {
         ...settings,
-        ...(accountPermissionOrigins?.length ? { accountPermissionOrigins } : {}),
         appProfiles: catalog.profiles().profiles,
         cacheScope: JSON.stringify([
           current.activeRevision,

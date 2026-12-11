@@ -27,6 +27,8 @@ export interface ResponseOverride {
 export interface CapturedRequest {
   namespace?: string;
   environment?: string;
+  version?: string;
+  editablePayloadParam?: string;
   id: number;
   timestamp: string;
   timestampMs: number;
@@ -65,9 +67,38 @@ export interface CapturedRequest {
 
 // ─── RumEvent ─────────────────────────────────────────────────────────────────
 
+export interface RumEventSectionField {
+  label: string;
+  value: unknown;
+  mono?: boolean;
+  json?: boolean;
+  copyable?: boolean;
+}
+
+export interface RumEventSectionEntry {
+  locator?: string;
+  fields: RumEventSectionField[];
+}
+
+export interface RumEventSection {
+  id: string;
+  title: string;
+  kind: 'json' | 'entries';
+  data?: unknown;
+  entries?: RumEventSectionEntry[];
+}
+
+export interface RumEventPresentation {
+  displayLabel?: string;
+  locatorLabel?: string;
+  metadataLookup?: { operation: string; setting?: string; value: string; label?: string };
+  hiddenRawKeys?: string[];
+  sections?: RumEventSection[];
+}
+
 export interface RumEvent {
   id: string;
-  source: 'rum' | 'aplus' | 'arms';
+  source: string;
   batchId: number;
   batchTimestampMs: number;
   batchTimestamp: string;
@@ -84,6 +115,7 @@ export interface RumEvent {
   captureSequence?: number;
   _raw: Record<string, any>;
   point?: { mainSpm: string; highlightSpm: string };
+  presentation?: RumEventPresentation;
   validation?: {
     level: 'success' | 'warning' | 'error';
     issues: { level: 'warning' | 'error'; message: string }[];

@@ -41,7 +41,7 @@ import {
   AGENT_CHAT_MAX_TOTAL_IMAGE_BYTES,
   AGENT_CHAT_SUPPORTED_IMAGE_MIME_TYPES,
   createBrowserAgentDeveloperInstructions,
-  isQoderAuthenticationError,
+  isAgentProviderAuthenticationError,
 } from '@mearl/browser-core';
 import type { AgentChatEvent, AgentChatImageInput } from '@mearl/browser-core';
 import type {
@@ -1094,10 +1094,10 @@ export function SidepanelChat({
   const lastChatMessage = chatMessages.at(-1);
   const qoderNeedsSignIn =
     providerId === 'qoder' &&
-    (isQoderAuthenticationError(error) ||
+    (isAgentProviderAuthenticationError(error) ||
       ((!error || error === t('agentChatSessionUnavailable')) &&
         lastChatMessage?.role === 'system' &&
-        isQoderAuthenticationError(lastChatMessage.message)));
+        isAgentProviderAuthenticationError(lastChatMessage.message)));
   const canSend =
     canSendToProvider &&
     (Boolean(input.trim()) ||
@@ -1119,7 +1119,7 @@ export function SidepanelChat({
   const hideLatestAuthMessage =
     qoderNeedsSignIn &&
     lastChatMessage?.role === 'system' &&
-    isQoderAuthenticationError(lastChatMessage.message);
+    isAgentProviderAuthenticationError(lastChatMessage.message);
   const visibleChatMessages = hideLatestAuthMessage ? chatMessages.slice(0, -1) : chatMessages;
   const canExportConversation = Boolean(
     session &&
@@ -1819,7 +1819,7 @@ export function SidepanelChat({
                   message={
                     providerId === 'qoder' &&
                     message.role === 'system' &&
-                    isQoderAuthenticationError(message.message)
+                    isAgentProviderAuthenticationError(message.message)
                       ? { ...message, message: t('agentChatQoderSignInRequired') }
                       : message
                   }

@@ -32,7 +32,8 @@ export async function findAppProfileDefinitionUpdate(
       }),
     ]);
     // Removing a code provider does not replace a pinned full environment with a UA-only fallback.
-    if (current.binding.definition.pageRuntime && definition && !definition.pageRuntime) return undefined;
+    if (current.binding.definition.pageRuntime && definition && !definition.pageRuntime)
+      return undefined;
     return definition &&
       definition.name === current.profile &&
       appProfileRevision(definition) !== current.binding.revision
@@ -57,6 +58,11 @@ export function mergeAppProfileOptions(
     }
     if (source.bridgeConfig !== undefined)
       result.bridgeConfig = mergeAppBridgeConfigs(result.bridgeConfig, source.bridgeConfig);
+    if (source.runtimeOptions !== undefined)
+      result.runtimeOptions = {
+        ...(result.runtimeOptions ?? {}),
+        ...JSON.parse(JSON.stringify(source.runtimeOptions)),
+      };
   }
   return result;
 }
@@ -105,7 +111,11 @@ export function resolveAppProfileUpdate(
   resolved.injected.binding!.explicitOptions = Object.fromEntries(
     Object.entries(explicit).filter(([key]) => key !== 'bridgeConfig'),
   );
-  if (active?.hostCapabilities && (definition === undefined || definition === active.binding?.definition)) resolved.injected.hostCapabilities = structuredClone(active.hostCapabilities);
+  if (
+    active?.hostCapabilities &&
+    (definition === undefined || definition === active.binding?.definition)
+  )
+    resolved.injected.hostCapabilities = structuredClone(active.hostCapabilities);
   return resolved;
 }
 

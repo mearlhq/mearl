@@ -424,16 +424,14 @@ export function resolveAppProfileDefinition(
       clientType: os === 'android' ? 'android' : 'iphone',
       actions: applyAppBridgeConfig(profile.actions, options.bridgeConfig),
       schemes: profile.schemes,
-      ...(profile.miniProgram && { miniProgram: profile.miniProgram }),
-      ...(profile.imagePicker && { imagePicker: profile.imagePicker }),
-      ...(profile.overlay && { overlay: profile.overlay }),
-      ...(profile.popBeforeOpenParam && { popBeforeOpenParam: profile.popBeforeOpenParam }),
-      ...(profile.messageEvent && { messageEvent: profile.messageEvent }),
-      ...(profile.nativeBack && { nativeBack: profile.nativeBack }),
       ...(profile.layerUrlProxy && { layerUrlProxy: profile.layerUrlProxy }),
-      ...(profile.urlSyncHostSuffixes && { urlSyncHostSuffixes: profile.urlSyncHostSuffixes }),
-      ...(profile.runtimeOptions && {
-        runtimeOptions: JSON.parse(JSON.stringify(profile.runtimeOptions)),
+      ...((profile.runtimeOptions || options.runtimeOptions) && {
+        runtimeOptions: JSON.parse(
+          JSON.stringify({
+            ...(profile.runtimeOptions ?? {}),
+            ...(options.runtimeOptions ?? {}),
+          }),
+        ),
       }),
       simulateSystemBars: false,
       externalDeviceChrome: false,
@@ -452,13 +450,6 @@ export function resolveAppProfileDefinition(
         navigationBarHeight: os === 'android' ? 48 : 44,
         backgroundColor: '#ffffff',
         textColor: '#0f131a',
-        ...(profile.titleBarHiddenPathnames && {
-          hiddenPathnames: profile.titleBarHiddenPathnames,
-        }),
-        ...(profile.statusBarBackgroundColors && {
-          statusBarBackgroundColors: profile.statusBarBackgroundColors,
-        }),
-        ...(profile.titleBarHostStyles && { hostStyles: profile.titleBarHostStyles }),
       },
     },
     recommendedPreset,

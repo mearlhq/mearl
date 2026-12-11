@@ -1,4 +1,3 @@
-import { useBrowserUiSettings } from './utils/browserUiSettings';
 import { useExtensionConfig } from './hooks/useExtensionConfig';
 import { useState, useEffect, useCallback, useMemo, useRef, FC, lazy, Suspense } from 'react';
 import {
@@ -46,15 +45,6 @@ import { getRequestType, useRequestFilters } from './hooks/useRequestFilters';
 import { sendMessageSafely } from './utils/safeChrome';
 import { initI18n, t, getCurrentLanguage } from './utils/i18n';
 import { toggleSpmOverlay } from './utils/spmHighlight';
-import {
-  startHeatmap,
-  stopHeatmap,
-  detectHeatmapPage,
-  getYesterdayDs,
-  type HeatmapErrorCode,
-  type HeatmapMeasure,
-  type HeatmapStatus,
-} from './utils/heatmap';
 import { setValueByPathInParsedData } from './utils/helpers';
 import { normalizeRumSelectedTypes } from './utils/rumEventTypes';
 import type { PanelRequestCaptureState } from './utils/capturedState';
@@ -86,7 +76,6 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
   const [previewState, setPreviewState] = useState<'connecting' | 'capturing' | 'error'>(
     'connecting',
   );
-  const browserUiSettings = useBrowserUiSettings();
   const [requests, setRequests] = useState<CapturedRequest[]>([]);
   const [selectedRequestId, setSelectedRequestId] = useState<number | null>(null);
   const [preserveLog, setPreserveLog] = useLocalStorage<boolean>(PANEL_PRESERVE_LOG_KEY, false, {
@@ -121,25 +110,6 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
   const [nonCapturedRequests, setNonCapturedRequests] = useState<CapturedRequest[]>([]);
   const [showAllSpm, setShowAllSpm] = useState<boolean>(false);
   const spmOverlayRevision = useRef(0);
-
-  // ─── 热度地图 ──────────────────────────────────────────────────────────────
-  const [pageSpmAB, setPageSpmAB] = useState<string | null>(null);
-  const [pageSpmA, setPageSpmA] = useState<string | null>(null);
-  const expectedSpmA = browserUiSettings.heatmap?.bodySpmPrefix;
-  const heatmapAvailable = trackingMetadataEnabled && !!expectedSpmA && pageSpmA === expectedSpmA;
-  const [heatmapMeasures, setHeatmapMeasures] = useState<HeatmapMeasure[]>([]);
-  const heatmapMeasuresRef = useRef(heatmapMeasures);
-  const [heatmapStatus, setHeatmapStatus] = useState<HeatmapStatus>('idle');
-  const [heatmapError, setHeatmapError] = useState<string | null>(null);
-  const [heatmapErrorCode, setHeatmapErrorCode] = useState<HeatmapErrorCode | null>(null);
-  const heatmapStatusRef = useRef(heatmapStatus);
-  const heatmapRequestRevision = useRef(0);
-  // 数据日期 ds（yyyyMMdd）；不持久化，panel 重开默认 T-1
-  const [heatmapDs, setHeatmapDs] = useState<string>(() => getYesterdayDs());
-  const heatmapDsRef = useRef(heatmapDs);
-  useEffect(() => {
-    heatmapDsRef.current = heatmapDs;
-  }, [heatmapDs]);
   const [, forceUpdate] = useState({});
   // 记录最近被自动翻译的 API 名，用于在请求创建时打标记
   const recentlyAutoTranslatedRef = useRef<Set<string>>(new Set());
@@ -495,148 +465,6 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
     }
   }, [mode, showAllSpm, tabId]);
 
-  const updateHeatmapStatus = useCallback((status: HeatmapStatus) => {
-    heatmapStatusRef.current = status;
-    setHeatmapStatus(status);
-  }, []);
-
-  const updateHeatmapMeasures = useCallback((measures: HeatmapMeasure[]) => {
-    heatmapMeasuresRef.current = measures;
-    setHeatmapMeasures(measures);
-  }, []);
-
-  const loadHeatmap = useCallback(
-    async (targetTabId: number, spmAB: string, measures: HeatmapMeasure[], ds: string) => {
-      const revision = ++heatmapRequestRevision.current;
-      updateHeatmapMeasures(measures);
-      updateHeatmapStatus('loading');
-      setHeatmapError(null);
-      setHeatmapErrorCode(null);
-      const result = await startHeatmap(targetTabId, spmAB, measures, ds);
-      if (revision !== heatmapRequestRevision.current || !trackingMetadataEnabledRef.current)
-        return;
-
-      if (result.success) {
-        updateHeatmapStatus('active');
-        return;
-      }
-
-      updateHeatmapMeasures([]);
-      if (result.error === 'HEATMAP_CANCELLED') {
-        updateHeatmapStatus('idle');
-      } else {
-        void stopHeatmap(targetTabId);
-        updateHeatmapStatus('error');
-        setHeatmapError(result.error);
-        setHeatmapErrorCode(result.errorCode);
-      }
-    },
-    [updateHeatmapMeasures, updateHeatmapStatus],
-  );
-
-  const clearHeatmap = useCallback(
-    (targetTabId: number) => {
-      heatmapRequestRevision.current++;
-      updateHeatmapMeasures([]);
-      updateHeatmapStatus('idle');
-      setHeatmapError(null);
-      setHeatmapErrorCode(null);
-      void stopHeatmap(targetTabId);
-    },
-    [updateHeatmapMeasures, updateHeatmapStatus],
-  );
-
-  useEffect(() => {
-    if (tabId === null || mode !== 'rum' || !trackingMetadataEnabled || !expectedSpmA) return;
-
-    let revision = 0;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const refreshPage = async (current: number, navigated: boolean) => {
-      const page = await detectHeatmapPage(tabId);
-      if (current !== revision) return;
-      setPageSpmA(page?.spmA ?? null);
-      setPageSpmAB(page?.spmAB ?? null);
-      if (!navigated || page?.spmA !== expectedSpmA) return;
-      const status = heatmapStatusRef.current;
-      if (status !== 'active' && status !== 'loading') return;
-      if (!page.spmAB) {
-        clearHeatmap(tabId);
-        return;
-      }
-      void loadHeatmap(tabId, page.spmAB, heatmapMeasuresRef.current, heatmapDsRef.current);
-    };
-    const handleNavigated = () => {
-      setPageSpmAB(null);
-      const current = ++revision;
-      clearTimeout(timer);
-      // 等待新页面写入 SPM 后再读取，连续导航只处理最后一次。
-      timer = setTimeout(() => void refreshPage(current, true), 800);
-    };
-    const handlePermissionsChanged = ({ origins }: chrome.permissions.Permissions) => {
-      if (origins?.length) handleNavigated();
-    };
-    const permissionsAdded = chrome.permissions.onAdded as chrome.events.Event<
-      (permissions: chrome.permissions.Permissions) => void
-    >;
-    setPageSpmA(null);
-    setPageSpmAB(null);
-    void refreshPage(revision, false);
-    window.addEventListener('mearl-panel-page-navigated', handleNavigated);
-    permissionsAdded.addListener(handlePermissionsChanged);
-    chrome.permissions.onRemoved.addListener(handlePermissionsChanged);
-    return () => {
-      revision++;
-      clearTimeout(timer);
-      window.removeEventListener('mearl-panel-page-navigated', handleNavigated);
-      permissionsAdded.removeListener(handlePermissionsChanged);
-      chrome.permissions.onRemoved.removeListener(handlePermissionsChanged);
-    };
-  }, [tabId, mode, trackingMetadataEnabled, expectedSpmA, loadHeatmap, clearHeatmap]);
-
-  const handleSelectHeatmapMeasure = useCallback(
-    (measure: HeatmapMeasure) => {
-      if (tabId === null || !pageSpmAB || !trackingMetadataEnabledRef.current) return;
-      const current = heatmapMeasuresRef.current;
-      const next = current.includes(measure)
-        ? current.filter(id => id !== measure)
-        : [...current, measure];
-      if (!next.length) {
-        clearHeatmap(tabId);
-        return;
-      }
-      void loadHeatmap(tabId, pageSpmAB, next, heatmapDs);
-    },
-    [tabId, pageSpmAB, heatmapDs, clearHeatmap, loadHeatmap],
-  );
-
-  const handleSelectHeatmapDs = useCallback(
-    (ds: string) => {
-      if (ds === heatmapDs || heatmapStatusRef.current === 'loading') return;
-      setHeatmapDs(ds);
-      // 已开启则按新日期重拉（背景层按 spmAB+ds 缓存，换日 = 重新发请求）
-      if (
-        tabId !== null &&
-        trackingMetadataEnabledRef.current &&
-        heatmapStatusRef.current === 'active' &&
-        pageSpmAB
-      ) {
-        void loadHeatmap(tabId, pageSpmAB, heatmapMeasuresRef.current, ds);
-      }
-    },
-    [tabId, heatmapDs, pageSpmAB, loadHeatmap],
-  );
-
-  // 热度地图按已安装设置、RUM 模式和页面 A 点显示。
-  useEffect(() => {
-    if (
-      tabId !== null &&
-      (!heatmapAvailable || mode !== 'rum') &&
-      heatmapStatusRef.current !== 'idle'
-    ) {
-      clearHeatmap(tabId);
-    }
-  }, [tabId, mode, heatmapAvailable, clearHeatmap]);
-
   const hideApi = (apiName: string) => {
     setHiddenApis(prev => (prev.includes(apiName) ? prev : [...prev, apiName]));
   };
@@ -886,15 +714,6 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
         onShowSettings={() => setShowSettingsModal(true)}
         showAllSpm={showAllSpm}
         onToggleShowAllSpm={handleToggleShowAllSpm}
-        heatmapAvailable={heatmapAvailable}
-        pageSpmAB={pageSpmAB}
-        heatmapMeasures={heatmapMeasures}
-        heatmapDs={heatmapDs}
-        heatmapStatus={heatmapStatus}
-        heatmapError={heatmapError}
-        heatmapErrorCode={heatmapErrorCode}
-        onSelectHeatmapMeasure={handleSelectHeatmapMeasure}
-        onSelectHeatmapDs={handleSelectHeatmapDs}
         onToggleSourceTrace={sourceTracer.toggle}
         sourceTraceActive={sourceTracer.isPicking}
         onToggleSpmPicker={() => {
@@ -1037,6 +856,7 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
               requestCasesEnabled={requestCasesEnabled}
               requestImportEnabled={requestImportEnabled}
               trackingMetadataEnabled={trackingMetadataEnabled}
+              services={config.services}
             />
           }
           defaultLeftWidth={30}

@@ -23,7 +23,7 @@ import AgentPermissionsSection from './components/AgentPermissionsSection';
 import { InstalledPresets } from './components/InstalledPresets';
 import { ProfileInstallModal } from '../panel/components/modal/ProfileInstallModal';
 import { Button } from './components/Button';
-import { EXTERNAL_SERVICE_KEYS, type ExternalServiceKey } from '../../shared/externalServices';
+import { EXTERNAL_SERVICE_KEYS } from '../../shared/externalServices';
 import {
   DEFAULT_CONFIG,
   getConfig,
@@ -57,20 +57,53 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
   const casesView = useBrowserView('requestCases');
   const captureView = useBrowserView('captureLauncher');
   const { widgets: headerWidgets } = useHeaderWidgets();
-  const declaredServices = new Set([
+  const currentLocale = getCurrentLanguage();
+  const declaredOperationSettings = new Set([
     ...Object.values(settings.operations ?? {})
       .map(operation => operation.setting)
-      .filter(Boolean),
-    ...headerWidgets.map(widget => widget.definition.setting).filter(Boolean),
+      .filter((key): key is string => Boolean(key)),
+    ...headerWidgets
+      .map(widget => widget.definition.setting)
+      .filter((key): key is string => Boolean(key)),
   ]);
-  const availableServices = {
-    accountsEnabled: declaredServices.has('accountsEnabled'),
-    requestCasesEnabled: Boolean(casesView.selected || captureView.selected),
-    requestMetadataEnabled: Boolean(requestUiDefinition),
-    requestImportEnabled: Boolean(importView.selected),
-    trackingMetadataEnabled: declaredServices.has('trackingMetadataEnabled'),
-  };
-  const hasServices = Object.values(availableServices).some(Boolean);
+  const serviceItems = (() => {
+    const items: Array<{ key: string; label: string; description?: string }> = [];
+    const seen = new Set<string>();
+    const pushItem = (key: string, label: string, description?: string) => {
+      if (!label || seen.has(key)) return;
+      seen.add(key);
+      items.push({ key, label, ...(description ? { description } : {}) });
+    };
+    for (const [key, service] of Object.entries(settings.services ?? {})) {
+      pushItem(
+        key,
+        browserUiText(service.label, currentLocale),
+        service.description ? browserUiText(service.description, currentLocale) : undefined,
+      );
+    }
+    if (requestUiDefinition) {
+      pushItem(
+        requestUiDefinition.setting.key,
+        browserUiText(requestUiDefinition.setting.label, currentLocale),
+      );
+    }
+    // Fallback for bundles that reference legacy host toggles without declaring extension.services.
+    if (declaredOperationSettings.has('accountsEnabled')) {
+      pushItem('accountsEnabled', t('accountsServices'));
+    }
+    if (casesView.selected || captureView.selected) {
+      pushItem('requestCasesEnabled', t('requestCasesServices'));
+    }
+    if (importView.selected) {
+      pushItem('requestImportEnabled', t('requestImportServices'));
+    }
+    if (declaredOperationSettings.has('trackingMetadataEnabled')) {
+      pushItem('trackingMetadataEnabled', t('trackingMetadataServices'));
+    }
+    return items;
+  })();
+  const serviceKeySignature = serviceItems.map(item => item.key).join(',');
+  const hasServices = serviceItems.length > 0;
   const searchParams = new URLSearchParams(window.location.search);
   const profileConfirmation = searchParams.get('profileConfirmation');
   const isEmbedded = embeddedTabId !== undefined || searchParams.get('iframe') === '1';
@@ -84,7 +117,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
   const [translationSaving, setTranslationSaving] = useState(false);
   const [externalServicesSaving, setExternalServicesSaving] = useState(false);
-  const pendingService = useRef<ExternalServiceKey | undefined>(undefined);
+  const pendingService = useRef<string | undefined>(undefined);
   const [isLoading, setIsLoading] = useState(true);
   const [showDict, setShowDict] = useState(false);
   const hideTimerRef = useRef<number | null>(null);
@@ -115,8 +148,9 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     });
 
   useEffect(() => {
+    const extraServiceKeys = serviceKeySignature ? serviceKeySignature.split(',') : [];
     // 从 chrome.storage 加载配置
-    getConfig().then(async loadedConfig => {
+    getConfig({ extraServiceKeys }).then(async loadedConfig => {
       setConfig(loadedConfig);
       let pageOverrides = DEFAULT_TAB_PAGE_OVERRIDES;
       if (settingsTabId !== null) {
@@ -161,12 +195,26 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
       );
     };
     chrome.storage.onChanged.addListener(handleStorageChange);
-    const unsubscribe = onConfigChange(changes => {
-      const service = pendingService.current;
-      const updates = { ...changes };
-      if (service) delete updates[service];
-      setConfig(previous => ({ ...previous, ...updates }));
-    });
+    const unsubscribe = onConfigChange(
+      changes => {
+        const service = pendingService.current;
+        const updates: Partial<Config> = { ...changes };
+        if (service) {
+          if (service in updates) delete (updates as Record<string, unknown>)[service];
+          if (updates.services && service in updates.services) {
+            const nextServices = { ...updates.services };
+            delete nextServices[service];
+            updates.services = nextServices;
+          }
+        }
+        setConfig(previous => ({
+          ...previous,
+          ...updates,
+          ...(updates.services ? { services: { ...previous.services, ...updates.services } } : {}),
+        }));
+      },
+      { extraServiceKeys },
+    );
 
     // 组件卸载时清除定时器
     return () => {
@@ -174,7 +222,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
       chrome.storage.onChanged.removeListener(handleStorageChange);
       unsubscribe();
     };
-  }, [embeddedTabId, settingsTabId]);
+  }, [embeddedTabId, settingsTabId, serviceKeySignature]);
 
   const showSaveStatus = (status: 'saving' | 'success' | 'error') => {
     if (hideTimerRef.current !== null) {
@@ -191,7 +239,8 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
   };
 
   const saveConfig = async (patch: Partial<Config>, afterSave?: () => Promise<void>) => {
-    const service = EXTERNAL_SERVICE_KEYS.find(key => patch[key] !== undefined);
+    const serviceFromMap = patch.services ? Object.keys(patch.services)[0] : undefined;
+    const service = serviceFromMap ?? EXTERNAL_SERVICE_KEYS.find(key => patch[key] !== undefined);
     const setSaving = service
       ? setExternalServicesSaving
       : patch.globalTranslation !== undefined
@@ -204,7 +253,8 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
       await updateConfig(patch);
       await afterSave?.();
       if (service) {
-        const resolved = await getConfig();
+        const extraServiceKeys = serviceKeySignature ? serviceKeySignature.split(',') : [];
+        const resolved = await getConfig({ extraServiceKeys });
         setConfig(previous => ({
           ...previous,
           accountsEnabled: resolved.accountsEnabled,
@@ -212,12 +262,14 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
           requestMetadataEnabled: resolved.requestMetadataEnabled,
           requestImportEnabled: resolved.requestImportEnabled,
           trackingMetadataEnabled: resolved.trackingMetadataEnabled,
+          services: resolved.services,
         }));
       }
       showSaveStatus('success');
     } catch (error) {
       console.error('Failed to save config:', error);
-      const stored = await getConfig();
+      const extraServiceKeys = serviceKeySignature ? serviceKeySignature.split(',') : [];
+      const stored = await getConfig({ extraServiceKeys });
       const restored = Object.fromEntries(
         (Object.keys(patch) as (keyof Config)[]).map(key => [key, stored[key]]),
       );
@@ -300,34 +352,23 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     void saveConfig({ agentFloatingButtonEnabled: newConfig.agentFloatingButtonEnabled });
   };
 
-  const handleAccountEnabledToggle = () => {
-    const newConfig = { ...config, accountsEnabled: !config.accountsEnabled };
-    setConfig(newConfig);
-    void saveConfig({ accountsEnabled: newConfig.accountsEnabled });
-  };
-
-  const handleRequestCasesEnabledToggle = () => {
-    const newConfig = { ...config, requestCasesEnabled: !config.requestCasesEnabled };
-    setConfig(newConfig);
-    void saveConfig({ requestCasesEnabled: newConfig.requestCasesEnabled });
-  };
-
-  const handleRequestMetadataEnabledToggle = () => {
-    const newConfig = { ...config, requestMetadataEnabled: !config.requestMetadataEnabled };
-    setConfig(newConfig);
-    void saveConfig({ requestMetadataEnabled: newConfig.requestMetadataEnabled });
-  };
-
-  const handleRequestImportEnabledToggle = () => {
-    const newConfig = { ...config, requestImportEnabled: !config.requestImportEnabled };
-    setConfig(newConfig);
-    void saveConfig({ requestImportEnabled: newConfig.requestImportEnabled });
-  };
-
-  const handleTrackingMetadataEnabledToggle = () => {
-    const newConfig = { ...config, trackingMetadataEnabled: !config.trackingMetadataEnabled };
-    setConfig(newConfig);
-    void saveConfig({ trackingMetadataEnabled: newConfig.trackingMetadataEnabled });
+  const handleServiceToggle = (key: string) => {
+    const isRequestUiKey = requestUiDefinition?.setting.key === key;
+    const current = isRequestUiKey
+      ? config.requestMetadataEnabled
+      : (config.services[key] ?? Boolean((config as unknown as Record<string, unknown>)[key]));
+    const next = !current;
+    setConfig(previous => ({
+      ...previous,
+      ...(isRequestUiKey ? { requestMetadataEnabled: next } : {}),
+      ...(EXTERNAL_SERVICE_KEYS.includes(key as (typeof EXTERNAL_SERVICE_KEYS)[number])
+        ? { [key]: next }
+        : {}),
+      services: { ...previous.services, [key]: next },
+    }));
+    void saveConfig(
+      isRequestUiKey ? { requestMetadataEnabled: next } : { services: { [key]: next } },
+    );
   };
 
   const handleGlobalTranslationChange = (target: GlobalTranslationTarget) => {
@@ -803,53 +844,26 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                     </h2>
                     <p className="text-xs text-text-secondary mb-3">{t('externalServicesDesc')}</p>
                     <div className="flex gap-2 flex-wrap">
-                      {[
-                        {
-                          available: availableServices.accountsEnabled,
-                          label: t('accountsServices'),
-                          enabled: config.accountsEnabled,
-                          onToggle: handleAccountEnabledToggle,
-                        },
-                        {
-                          available: availableServices.requestCasesEnabled,
-                          label: t('requestCasesServices'),
-                          enabled: config.requestCasesEnabled,
-                          onToggle: handleRequestCasesEnabledToggle,
-                        },
-                        {
-                          available: availableServices.requestMetadataEnabled,
-                          label: requestUiDefinition
-                            ? browserUiText(requestUiDefinition.setting.label, getCurrentLanguage())
-                            : '',
-                          enabled: config.requestMetadataEnabled,
-                          onToggle: handleRequestMetadataEnabledToggle,
-                        },
-                        {
-                          available: availableServices.requestImportEnabled,
-                          label: t('requestImportServices'),
-                          enabled: config.requestImportEnabled,
-                          onToggle: handleRequestImportEnabledToggle,
-                        },
-                        {
-                          available: availableServices.trackingMetadataEnabled,
-                          label: t('trackingMetadataServices'),
-                          enabled: config.trackingMetadataEnabled,
-                          onToggle: handleTrackingMetadataEnabledToggle,
-                        },
-                      ]
-                        .filter(item => item.available && item.label)
-                        .map(({ label, enabled, onToggle }) => (
+                      {serviceItems.map(({ key, label, description }) => {
+                        const enabled =
+                          requestUiDefinition?.setting.key === key
+                            ? config.requestMetadataEnabled
+                            : (config.services[key] ??
+                              Boolean((config as unknown as Record<string, unknown>)[key]));
+                        return (
                           <Button
-                            key={label}
-                            onClick={onToggle}
+                            key={key}
+                            onClick={() => handleServiceToggle(key)}
                             disabled={externalServicesSaving}
                             aria-pressed={enabled}
+                            title={description}
                             variant={enabled ? 'primary' : 'secondary'}
                             className={clsx(!enabled && 'line-through opacity-50')}
                           >
                             {label}
                           </Button>
-                        ))}
+                        );
+                      })}
                     </div>
                   </div>
                 )}

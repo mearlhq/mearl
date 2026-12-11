@@ -10,9 +10,11 @@ import { createPortal } from 'react-dom';
 import {
   buildBrowserViewPage,
   browserUiText,
+  validateBrowserViewOpenUrl,
   type BrowserViewDefinition,
   type BrowserViewSlot,
   type HeaderWidgetPopoverDefinition,
+  type HeaderWidgetTone,
   type SelectedBrowserView,
 } from '@mearl/preset/bundles';
 import type { JsonObject } from '@mearl/preset';
@@ -49,7 +51,7 @@ interface BrowserViewProps<
   onCall(method: string, input: any): Promise<unknown>;
   onPopoverResize?: (size: { width?: number; height?: number }) => void;
   onBadgeRefresh?: () => void | Promise<void>;
-  onBadgeSet?: (patch: { loading?: boolean }) => void;
+  onBadgeSet?: (patch: { loading?: boolean; tone?: HeaderWidgetTone }) => void;
   onLoginActiveChange?: (active: boolean) => void;
   onMountedChange?: (mounted: boolean) => void;
 }
@@ -352,7 +354,15 @@ export function BrowserView<
       }
       if (method === 'badge.set') {
         const loading = typeof input?.loading === 'boolean' ? input.loading : undefined;
-        badgeSetRef.current?.({ ...(loading !== undefined ? { loading } : {}) });
+        const tone =
+          typeof input?.tone === 'string' &&
+          ['default', 'active', 'warning', 'error'].includes(input.tone)
+            ? (input.tone as HeaderWidgetTone)
+            : undefined;
+        badgeSetRef.current?.({
+          ...(loading !== undefined ? { loading } : {}),
+          ...(tone !== undefined ? { tone } : {}),
+        });
         return null;
       }
       if (method === 'qrcode.show') {
@@ -500,12 +510,40 @@ export function BrowserView<
       if (method === 'clipboard.writeText') return copyToClipboard(String(input.text));
       if (method === 'clipboard.readText') return readFromClipboard();
       if (method === 'openUrl') {
-        if (typeof input.url !== 'string') throw new Error('Expected an HTTP(S) link');
-        const url = new URL(input.url);
-        if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password)
-          throw new Error('Expected an HTTP(S) link without credentials');
-        await chrome.tabs.create({ url: url.href, active: input.background !== true });
+        const allowedSchemes =
+          'allowedUrlSchemes' in selected.definition
+            ? selected.definition.allowedUrlSchemes
+            : undefined;
+        const href = validateBrowserViewOpenUrl(input.url, allowedSchemes);
+        await chrome.tabs.create({ url: href, active: input.background !== true });
         return null;
+      }
+      if (method === 'controller.call') {
+        return request('controllerCall', {
+          controllerSlot: input.slot,
+          method: input.method,
+          input: input.input,
+        });
+      }
+      if (method === 'page.queryDom') {
+        const tabId = inspectedTabIdRef.current ?? chrome.devtools?.inspectedWindow?.tabId;
+        return request('pageQueryDom', {
+          queries: input.queries,
+          ...(typeof tabId === 'number' ? { tabId } : {}),
+        });
+      }
+      if (method === 'pageOverlay.renderHeatmap') {
+        const tabId = inspectedTabIdRef.current ?? chrome.devtools?.inspectedWindow?.tabId;
+        return request('pageOverlayRenderHeatmap', {
+          payload: input.payload,
+          ...(typeof tabId === 'number' ? { tabId } : {}),
+        });
+      }
+      if (method === 'pageOverlay.clear') {
+        const tabId = inspectedTabIdRef.current ?? chrome.devtools?.inspectedWindow?.tabId;
+        return request('pageOverlayClear', {
+          ...(typeof tabId === 'number' ? { tabId } : {}),
+        });
       }
       if (method === 'login.prepare') {
         await prepareLogin(input.name);

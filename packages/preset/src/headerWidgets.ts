@@ -9,6 +9,7 @@ import {
 import { clonePresetDefaults, isJsonObject } from './manifest.js';
 import type { JsonObject } from './types.js';
 import { browserUiHttpUrl, validateBrowserUiText, type BrowserUiText } from './requestUi.js';
+import { validateServiceSettingKey } from './extensionContributions.js';
 import { validateInstallationOrigin } from './installation.js';
 import type { BrowserViewAction, BrowserViewTransport } from './browserViews.js';
 
@@ -34,11 +35,12 @@ export const HEADER_WIDGET_ICONS = [
   'activity',
   'check-circle',
   'info',
+  'flame',
 ] as const;
 
 export type HeaderWidgetIconName = (typeof HEADER_WIDGET_ICONS)[number];
 export type HeaderWidgetIcon = HeaderWidgetIconName | { resource: string };
-export type HeaderWidgetSurface = 'popup' | 'panel';
+export type HeaderWidgetSurface = 'popup' | 'panel' | 'panel:requests' | 'panel:rum';
 export type HeaderWidgetTone = 'default' | 'active' | 'warning' | 'error';
 export type HeaderWidgetTrigger = 'click' | 'hover';
 
@@ -104,13 +106,7 @@ export interface HeaderWidgetBadgeState {
 
 const identifier = /^[a-z][a-zA-Z0-9_.-]{0,79}$/;
 const hookPattern = /^[a-z][a-zA-Z0-9_.-]{0,127}$/;
-const settingPattern = /^[a-z][a-zA-Z0-9_-]{0,72}Enabled$/;
 const resourcePattern = /^[a-zA-Z0-9_][a-zA-Z0-9_./-]{0,255}$/;
-const reservedSettings = new Set([
-  'agentEnabled',
-  'sseMonitoringEnabled',
-  'agentFloatingButtonEnabled',
-]);
 const iconSet = new Set<string>(HEADER_WIDGET_ICONS);
 const toneSet = new Set<string>(['default', 'active', 'warning', 'error']);
 
@@ -144,9 +140,7 @@ function safeResourcePath(value: unknown): string {
 }
 
 function validateSetting(value: unknown): string {
-  if (typeof value !== 'string' || !settingPattern.test(value) || reservedSettings.has(value))
-    invalid('Invalid header widget setting');
-  return value;
+  return validateServiceSettingKey(value, 'Invalid header widget setting');
 }
 
 function validatePermissionOrigin(value: unknown): string {
@@ -212,9 +206,15 @@ export function validateHeaderWidget(input: unknown): HeaderWidgetDefinition {
     if (
       !Array.isArray(value.surfaces) ||
       !value.surfaces.length ||
-      value.surfaces.length > 2 ||
+      value.surfaces.length > 4 ||
       new Set(value.surfaces).size !== value.surfaces.length ||
-      value.surfaces.some(surface => surface !== 'popup' && surface !== 'panel')
+      value.surfaces.some(
+        surface =>
+          surface !== 'popup' &&
+          surface !== 'panel' &&
+          surface !== 'panel:requests' &&
+          surface !== 'panel:rum',
+      )
     )
       invalid('Invalid header widget surfaces');
   }

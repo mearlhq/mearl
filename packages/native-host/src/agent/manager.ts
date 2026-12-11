@@ -37,8 +37,8 @@ import {
   createAgentDirectoryContextInstructions,
   createBrowserAgentDeveloperInstructions,
   isAgentChatStreamMethod,
-  isQoderAuthenticationError,
-  isQoderMissingSessionError,
+  isAgentProviderAuthenticationError,
+  isAgentProviderMissingSessionError,
   readAgentChatEventParams,
   sanitizeBrowserAgentPageUrl,
 } from '@mearl/browser-core';
@@ -227,8 +227,8 @@ export class AgentChatManager {
   private readonly truncatedEventSessions = new Set<string>();
   private readonly unsubscribe = new Map<string, () => void>();
   private readonly taskListeners = new Set<(event: AgentChatEvent) => void>();
-  private qoderNeedsReconnect = false;
-  private readonly qoderSessionsToResume = new Set<string>();
+  private readonly providersNeedingReconnect = new Set<string>();
+  private readonly sessionsToResume = new Set<string>();
 
   constructor(
     providers: Array<AgentProvider | AgentProviderLoader>,
@@ -243,11 +243,20 @@ export class AgentChatManager {
 
   async getStatus(): Promise<AgentChatStatus> {
     this.refreshInstalledProviders();
-    const ids = new Set([...this.providers.keys(), ...this.providerLoaders.keys()].filter(id => !this.unavailableProviders.has(id) || this.providers.has(id)));
+    const ids = new Set(
+      [...this.providers.keys(), ...this.providerLoaders.keys()].filter(
+        id => !this.unavailableProviders.has(id) || this.providers.has(id),
+      ),
+    );
     const descriptors = await Promise.all(
-      [...ids].map(id => this.unavailableProviders.has(id)
-        ? this.withAcceptedProvider(id, async provider => ({ ...await provider.getDescriptor(), acceptsNewSessions: false }))
-        : this.withProvider(id, provider => provider.getDescriptor())),
+      [...ids].map(id =>
+        this.unavailableProviders.has(id)
+          ? this.withAcceptedProvider(id, async provider => ({
+              ...(await provider.getDescriptor()),
+              acceptsNewSessions: false,
+            }))
+          : this.withProvider(id, provider => provider.getDescriptor()),
+      ),
     );
     return {
       providers: descriptors,
@@ -257,21 +266,22 @@ export class AgentChatManager {
 
   async prepare(options: AgentChatPrepareOptions): Promise<void> {
     return this.withProvider(options.providerId, async provider => {
-    if (this.disposed) throw new Error('Agent manager has been disposed');
-    await provider.prepare();
+      if (this.disposed) throw new Error('Agent manager has been disposed');
+      await provider.prepare();
     });
   }
 
   async listSkills(options: AgentSkillInstalledListOptions): Promise<AgentInstalledSkill[]> {
-    if (typeof options.providerId !== 'string' || !options.providerId) throw new Error('Skill provider ID is required');
+    if (typeof options.providerId !== 'string' || !options.providerId)
+      throw new Error('Skill provider ID is required');
     const providerId: AgentSkillProviderId = options.providerId;
     return this.withProvider(providerId, async provider => {
-    if (this.disposed) throw new Error('Agent manager has been disposed');
-    if (!provider.listSkills) {
-      throw new Error(`${providerId} does not support listing skills`);
-    }
-    const cwd = options.cwd === undefined ? undefined : resolveWorkspaceDirectory(options.cwd);
-    return provider.listSkills(cwd);
+      if (this.disposed) throw new Error('Agent manager has been disposed');
+      if (!provider.listSkills) {
+        throw new Error(`${providerId} does not support listing skills`);
+      }
+      const cwd = options.cwd === undefined ? undefined : resolveWorkspaceDirectory(options.cwd);
+      return provider.listSkills(cwd);
     });
   }
 
@@ -313,27 +323,27 @@ export class AgentChatManager {
       throw new Error('limit must be an integer between 1 and 50');
     }
     return this.withProvider(options.providerId, async provider => {
-    if (this.disposed) throw new Error('Agent manager has been disposed');
-    if (!provider.listSessions) {
-      throw new Error(`${options.providerId} does not support listing conversations`);
-    }
-    const cwd = options.cwd === undefined ? undefined : resolveWorkspaceDirectory(options.cwd);
-    const result = await provider.listSessions({
-      limit: options.limit ?? 25,
-      ...(cwd ? { cwd } : {}),
-      ...(options.cursor ? { cursor: options.cursor } : {}),
-    });
-    return {
-      sessions: result.sessions.map(session => ({
-        providerId: provider.id,
-        providerSessionId: session.providerSessionId,
-        ...(session.title ? { title: session.title } : {}),
-        ...(session.cwd ? { cwd: session.cwd } : {}),
-        ...(session.updatedAt !== undefined ? { updatedAt: session.updatedAt } : {}),
-        ...(session.ephemeral !== undefined ? { ephemeral: session.ephemeral } : {}),
-      })),
-      ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
-    };
+      if (this.disposed) throw new Error('Agent manager has been disposed');
+      if (!provider.listSessions) {
+        throw new Error(`${options.providerId} does not support listing conversations`);
+      }
+      const cwd = options.cwd === undefined ? undefined : resolveWorkspaceDirectory(options.cwd);
+      const result = await provider.listSessions({
+        limit: options.limit ?? 25,
+        ...(cwd ? { cwd } : {}),
+        ...(options.cursor ? { cursor: options.cursor } : {}),
+      });
+      return {
+        sessions: result.sessions.map(session => ({
+          providerId: provider.id,
+          providerSessionId: session.providerSessionId,
+          ...(session.title ? { title: session.title } : {}),
+          ...(session.cwd ? { cwd: session.cwd } : {}),
+          ...(session.updatedAt !== undefined ? { updatedAt: session.updatedAt } : {}),
+          ...(session.ephemeral !== undefined ? { ephemeral: session.ephemeral } : {}),
+        })),
+        ...(result.nextCursor ? { nextCursor: result.nextCursor } : {}),
+      };
     });
   }
 
@@ -341,145 +351,145 @@ export class AgentChatManager {
     options: AgentChatStartOptions,
     providerOptionsOverride: Pick<AgentProviderSessionOptions, 'readOnly'> = {},
   ): Promise<AgentChatSession> {
-    if (options.providerId === 'qoder') this.reconnectQoderIfIdle();
+    this.reconnectProviderIfIdle(options.providerId);
     return this.withProvider(options.providerId, async provider => {
-    if (this.disposed) throw new Error('Agent manager has been disposed');
-    if (options.tabId !== undefined && (!Number.isInteger(options.tabId) || options.tabId < 0)) {
-      throw new Error('tabId must be a non-negative integer');
-    }
-    if (options.ephemeral !== undefined && typeof options.ephemeral !== 'boolean') {
-      throw new Error('ephemeral must be a boolean');
-    }
-    if (
-      options.toolboxToolId !== undefined &&
-      (typeof options.toolboxToolId !== 'string' || !options.toolboxToolId)
-    ) {
-      throw new Error('toolboxToolId must be a non-empty string');
-    }
-    const toolboxAgent =
-      options.toolboxToolId !== undefined
-        ? (this.dependencies.resolveToolboxAgent ?? resolveToolboxPluginAgent)(
-            options.toolboxToolId,
-          )
-        : undefined;
-    const toolboxContext = options.toolboxContext;
-    if (
-      toolboxContext !== undefined &&
-      (typeof toolboxContext !== 'string' ||
-        !toolboxContext.trim() ||
-        toolboxContext.length > AGENT_CHAT_MAX_TOOLBOX_CONTEXT_CHARS)
-    ) {
-      throw new Error(
-        `toolboxContext must be a non-empty string of at most ${AGENT_CHAT_MAX_TOOLBOX_CONTEXT_CHARS} characters`,
-      );
-    }
-    if (toolboxContext !== undefined && !toolboxAgent) {
-      throw new Error('toolboxContext requires toolboxToolId');
-    }
-    const initialPageUrlValue = validatedPageMetadata(
-      options.initialPageUrl,
-      'initialPageUrl',
-      AGENT_CHAT_MAX_PAGE_URL_CHARS,
-    );
-    const initialPageUrl = initialPageUrlValue
-      ? sanitizeBrowserAgentPageUrl(initialPageUrlValue)
-      : undefined;
-    const initialPageTitle = validatedPageMetadata(
-      options.initialPageTitle,
-      'initialPageTitle',
-      AGENT_CHAT_MAX_PAGE_TITLE_CHARS,
-    );
-    const cwd = options.cwd === undefined ? undefined : resolveWorkspaceDirectory(options.cwd);
-    const developerInstructions = createAgentDeveloperInstructions({
-      inlineVisualizations: provider.id === 'codex' && !providerOptionsOverride.readOnly,
-      cwd,
-      tabId: options.tabId,
-      initialPageUrl,
-      initialPageTitle,
-      toolboxAgent,
-      toolboxContext: toolboxContext?.trim(),
-    });
-    const providerOptions = {
-      ...(cwd ? { cwd } : {}),
-      ...providerOptionsOverride,
-      ...(!options.providerSessionId && options.ephemeral !== undefined
-        ? { ephemeral: options.ephemeral }
-        : {}),
-      ...(developerInstructions ? { developerInstructions } : {}),
-    };
-    if (options.providerSessionId) {
-      const existingId = this.sessionByProviderThread.get(
-        this.providerThreadKey(provider.id, options.providerSessionId),
-      );
-      const existing = existingId ? this.sessions.get(existingId) : undefined;
-      if (existing) {
-        if (existing.toolboxToolId !== options.toolboxToolId) {
-          throw new Error('The toolbox context does not match the existing agent session');
-        }
-        if (existing.cwd !== cwd) {
-          throw new Error(
-            'The selected reference directory does not match the existing agent session',
-          );
-        }
-        if (
-          options.tabId !== undefined &&
-          existing.tabId !== undefined &&
-          existing.tabId !== options.tabId
-        ) {
-          throw new Error(
-            `Agent thread ${options.providerSessionId} is already bound to tab ${existing.tabId}`,
-          );
-        }
-        if (options.tabId !== undefined && existing.tabId === undefined) {
-          await provider.resumeSession(options.providerSessionId, providerOptions);
-          existing.tabId = options.tabId;
-          existing.initialPageUrl = initialPageUrl;
-          existing.initialPageTitle = initialPageTitle;
-          existing.developerInstructions = developerInstructions;
-          const model = provider.getSessionModel?.(options.providerSessionId);
-          if (model) existing.model = model;
-          else delete existing.model;
-        }
-        return { ...existing };
+      if (this.disposed) throw new Error('Agent manager has been disposed');
+      if (options.tabId !== undefined && (!Number.isInteger(options.tabId) || options.tabId < 0)) {
+        throw new Error('tabId must be a non-negative integer');
       }
-    }
+      if (options.ephemeral !== undefined && typeof options.ephemeral !== 'boolean') {
+        throw new Error('ephemeral must be a boolean');
+      }
+      if (
+        options.toolboxToolId !== undefined &&
+        (typeof options.toolboxToolId !== 'string' || !options.toolboxToolId)
+      ) {
+        throw new Error('toolboxToolId must be a non-empty string');
+      }
+      const toolboxAgent =
+        options.toolboxToolId !== undefined
+          ? (this.dependencies.resolveToolboxAgent ?? resolveToolboxPluginAgent)(
+              options.toolboxToolId,
+            )
+          : undefined;
+      const toolboxContext = options.toolboxContext;
+      if (
+        toolboxContext !== undefined &&
+        (typeof toolboxContext !== 'string' ||
+          !toolboxContext.trim() ||
+          toolboxContext.length > AGENT_CHAT_MAX_TOOLBOX_CONTEXT_CHARS)
+      ) {
+        throw new Error(
+          `toolboxContext must be a non-empty string of at most ${AGENT_CHAT_MAX_TOOLBOX_CONTEXT_CHARS} characters`,
+        );
+      }
+      if (toolboxContext !== undefined && !toolboxAgent) {
+        throw new Error('toolboxContext requires toolboxToolId');
+      }
+      const initialPageUrlValue = validatedPageMetadata(
+        options.initialPageUrl,
+        'initialPageUrl',
+        AGENT_CHAT_MAX_PAGE_URL_CHARS,
+      );
+      const initialPageUrl = initialPageUrlValue
+        ? sanitizeBrowserAgentPageUrl(initialPageUrlValue)
+        : undefined;
+      const initialPageTitle = validatedPageMetadata(
+        options.initialPageTitle,
+        'initialPageTitle',
+        AGENT_CHAT_MAX_PAGE_TITLE_CHARS,
+      );
+      const cwd = options.cwd === undefined ? undefined : resolveWorkspaceDirectory(options.cwd);
+      const developerInstructions = createAgentDeveloperInstructions({
+        inlineVisualizations: provider.id === 'codex' && !providerOptionsOverride.readOnly,
+        cwd,
+        tabId: options.tabId,
+        initialPageUrl,
+        initialPageTitle,
+        toolboxAgent,
+        toolboxContext: toolboxContext?.trim(),
+      });
+      const providerOptions = {
+        ...(cwd ? { cwd } : {}),
+        ...providerOptionsOverride,
+        ...(!options.providerSessionId && options.ephemeral !== undefined
+          ? { ephemeral: options.ephemeral }
+          : {}),
+        ...(developerInstructions ? { developerInstructions } : {}),
+      };
+      if (options.providerSessionId) {
+        const existingId = this.sessionByProviderThread.get(
+          this.providerThreadKey(provider.id, options.providerSessionId),
+        );
+        const existing = existingId ? this.sessions.get(existingId) : undefined;
+        if (existing) {
+          if (existing.toolboxToolId !== options.toolboxToolId) {
+            throw new Error('The toolbox context does not match the existing agent session');
+          }
+          if (existing.cwd !== cwd) {
+            throw new Error(
+              'The selected reference directory does not match the existing agent session',
+            );
+          }
+          if (
+            options.tabId !== undefined &&
+            existing.tabId !== undefined &&
+            existing.tabId !== options.tabId
+          ) {
+            throw new Error(
+              `Agent thread ${options.providerSessionId} is already bound to tab ${existing.tabId}`,
+            );
+          }
+          if (options.tabId !== undefined && existing.tabId === undefined) {
+            await provider.resumeSession(options.providerSessionId, providerOptions);
+            existing.tabId = options.tabId;
+            existing.initialPageUrl = initialPageUrl;
+            existing.initialPageTitle = initialPageTitle;
+            existing.developerInstructions = developerInstructions;
+            const model = provider.getSessionModel?.(options.providerSessionId);
+            if (model) existing.model = model;
+            else delete existing.model;
+          }
+          return { ...existing };
+        }
+      }
 
-    const resumed = options.providerSessionId
-      ? await provider.resumeSession(options.providerSessionId, providerOptions)
-      : null;
-    const providerSessionId = resumed
-      ? resumed.providerSessionId
-      : await provider.startSession(providerOptions);
-    const model = provider.getSessionModel?.(providerSessionId);
-    const id = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const session: AgentChatSession = {
-      id,
-      providerId: provider.id,
-      providerSessionId,
-      status: 'idle',
-      ...(model ? { model } : {}),
-      ...(options.ephemeral !== undefined ? { ephemeral: options.ephemeral } : {}),
-      ...(options.tabId !== undefined ? { tabId: options.tabId } : {}),
-      ...(initialPageUrl ? { initialPageUrl } : {}),
-      ...(initialPageTitle ? { initialPageTitle } : {}),
-      ...(cwd ? { cwd } : {}),
-      ...(toolboxAgent ? { toolboxToolId: toolboxAgent.toolId } : {}),
-      ...(developerInstructions ? { developerInstructions } : {}),
-    };
-    this.sessions.set(id, session);
-    this.sessionByProviderThread.set(this.providerThreadKey(provider.id, providerSessionId), id);
-    for (const event of resumed?.history || []) {
-      this.handleProviderEvent(provider.id, { ...event, providerSessionId });
-    }
-    this.emitEvent(session, {
-      kind: 'lifecycle',
-      method: options.providerSessionId ? 'session/resumed' : 'session/started',
-      params: { session: { ...session } },
-    });
-    return { ...session };
+      const resumed = options.providerSessionId
+        ? await provider.resumeSession(options.providerSessionId, providerOptions)
+        : null;
+      const providerSessionId = resumed
+        ? resumed.providerSessionId
+        : await provider.startSession(providerOptions);
+      const model = provider.getSessionModel?.(providerSessionId);
+      const id = `chat_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+      const session: AgentChatSession = {
+        id,
+        providerId: provider.id,
+        providerSessionId,
+        status: 'idle',
+        ...(model ? { model } : {}),
+        ...(options.ephemeral !== undefined ? { ephemeral: options.ephemeral } : {}),
+        ...(options.tabId !== undefined ? { tabId: options.tabId } : {}),
+        ...(initialPageUrl ? { initialPageUrl } : {}),
+        ...(initialPageTitle ? { initialPageTitle } : {}),
+        ...(cwd ? { cwd } : {}),
+        ...(toolboxAgent ? { toolboxToolId: toolboxAgent.toolId } : {}),
+        ...(developerInstructions ? { developerInstructions } : {}),
+      };
+      this.sessions.set(id, session);
+      this.sessionByProviderThread.set(this.providerThreadKey(provider.id, providerSessionId), id);
+      for (const event of resumed?.history || []) {
+        this.handleProviderEvent(provider.id, { ...event, providerSessionId });
+      }
+      this.emitEvent(session, {
+        kind: 'lifecycle',
+        method: options.providerSessionId ? 'session/resumed' : 'session/started',
+        params: { session: { ...session } },
+      });
+      return { ...session };
     }).catch(error => {
-      if (options.providerId === 'qoder' && error instanceof Error && isQoderAuthenticationError(error.message)) {
-        this.qoderCredentialsChanged();
+      if (error instanceof Error && isAgentProviderAuthenticationError(error.message)) {
+        this.providerCredentialsChanged(options.providerId);
       }
       throw error;
     });
@@ -506,65 +516,71 @@ export class AgentChatManager {
       throw new Error('displayMessage must be a string');
     }
 
-    if (session.providerId === 'qoder') this.reconnectQoderIfIdle();
+    this.reconnectProviderIfIdle(session.providerId);
     return this.withAcceptedProvider(session.providerId, async provider => {
-    if (images.length > 0) await provider.validateMessageInput?.(images);
-    const displayMessage =
-      options.displayMessage !== undefined ? options.displayMessage.trim() : message;
-    session.status = 'running';
-    this.emitEvent(
-      session,
-      {
-        kind: 'lifecycle',
-        method: 'chat/userMessage',
-        params: {
-          text: displayMessage,
-          ...(options.hasAdditionalContext === true ? { hasAdditionalContext: true } : {}),
-          ...(images.length > 0 ? { imageCount: images.length } : {}),
+      if (images.length > 0) await provider.validateMessageInput?.(images);
+      const displayMessage =
+        options.displayMessage !== undefined ? options.displayMessage.trim() : message;
+      session.status = 'running';
+      this.emitEvent(
+        session,
+        {
+          kind: 'lifecycle',
+          method: 'chat/userMessage',
+          params: {
+            text: displayMessage,
+            ...(options.hasAdditionalContext === true ? { hasAdditionalContext: true } : {}),
+            ...(images.length > 0 ? { imageCount: images.length } : {}),
+          },
         },
-      },
-      options.clientMessageId,
-    );
-    try {
-      if (this.qoderSessionsToResume.has(session.id)) {
-        const sessionOptions = {
-          cwd: session.cwd,
-          developerInstructions: session.developerInstructions,
-        };
-        try {
-          await provider.resumeSession(session.providerSessionId, sessionOptions);
-        } catch (error) {
-          if (!(error instanceof Error) || !isQoderMissingSessionError(error.message)) throw error;
-          // An authentication failure can precede the first on-disk Qoder history entry.
-          const providerSessionId = await provider.startSession(sessionOptions);
-          this.sessionByProviderThread.delete(this.providerThreadKey(provider.id, session.providerSessionId));
-          this.sessionByProviderThread.set(this.providerThreadKey(provider.id, providerSessionId), session.id);
-          session.providerSessionId = providerSessionId;
-          this.emitEvent(session, {
-            kind: 'lifecycle',
-            method: 'session/reconnected',
-            params: { providerSessionId },
-          });
+        options.clientMessageId,
+      );
+      try {
+        if (this.sessionsToResume.has(session.id)) {
+          const sessionOptions = {
+            cwd: session.cwd,
+            developerInstructions: session.developerInstructions,
+          };
+          try {
+            await provider.resumeSession(session.providerSessionId, sessionOptions);
+          } catch (error) {
+            if (!(error instanceof Error) || !isAgentProviderMissingSessionError(error.message))
+              throw error;
+            // An authentication failure can precede the first on-disk provider history entry.
+            const providerSessionId = await provider.startSession(sessionOptions);
+            this.sessionByProviderThread.delete(
+              this.providerThreadKey(provider.id, session.providerSessionId),
+            );
+            this.sessionByProviderThread.set(
+              this.providerThreadKey(provider.id, providerSessionId),
+              session.id,
+            );
+            session.providerSessionId = providerSessionId;
+            this.emitEvent(session, {
+              kind: 'lifecycle',
+              method: 'session/reconnected',
+              params: { providerSessionId },
+            });
+          }
+          this.sessionsToResume.delete(session.id);
         }
-        this.qoderSessionsToResume.delete(session.id);
+        const result = turnOptions
+          ? await provider.sendMessage(session.providerSessionId, message, images, turnOptions)
+          : images.length > 0
+            ? await provider.sendMessage(session.providerSessionId, message, images)
+            : await provider.sendMessage(session.providerSessionId, message);
+        const turnKey = this.sessionTurnKey(session.id, result.turnId);
+        if (!this.completedTurns.delete(turnKey)) {
+          session.activeTurnId = result.turnId;
+        }
+        return result;
+      } catch (error) {
+        session.status = 'error';
+        if (error instanceof Error && isAgentProviderAuthenticationError(error.message)) {
+          this.providerCredentialsChanged(session.providerId);
+        }
+        throw error;
       }
-      const result = turnOptions
-        ? await provider.sendMessage(session.providerSessionId, message, images, turnOptions)
-        : images.length > 0
-          ? await provider.sendMessage(session.providerSessionId, message, images)
-          : await provider.sendMessage(session.providerSessionId, message);
-      const turnKey = this.sessionTurnKey(session.id, result.turnId);
-      if (!this.completedTurns.delete(turnKey)) {
-        session.activeTurnId = result.turnId;
-      }
-      return result;
-    } catch (error) {
-      session.status = 'error';
-      if (session.providerId === 'qoder' && error instanceof Error && isQoderAuthenticationError(error.message)) {
-        this.qoderCredentialsChanged();
-      }
-      throw error;
-    }
     });
   }
 
@@ -656,10 +672,9 @@ export class AgentChatManager {
   async interrupt(options: AgentChatSessionTarget): Promise<void> {
     const session = this.getSession(options.sessionId);
     if (!session.activeTurnId) throw new Error('There is no active turn to interrupt');
-    await this.withAcceptedProvider(session.providerId, provider => provider.interrupt(
-      session.providerSessionId,
-      session.activeTurnId!,
-    ));
+    await this.withAcceptedProvider(session.providerId, provider =>
+      provider.interrupt(session.providerSessionId, session.activeTurnId!),
+    );
   }
 
   async openSession(options: AgentChatSessionTarget): Promise<void> {
@@ -668,42 +683,42 @@ export class AgentChatManager {
       throw new Error('Temporary Codex conversations cannot be opened in Codex App');
     }
     return this.withAcceptedProvider(session.providerId, async provider => {
-    if (!provider.openSession) {
-      throw new Error(`${session.providerId} does not support opening conversations in its app`);
-    }
-    await provider.openSession(session.providerSessionId);
+      if (!provider.openSession) {
+        throw new Error(`${session.providerId} does not support opening conversations in its app`);
+      }
+      await provider.openSession(session.providerSessionId);
     });
   }
 
   async openWorkspace(options: AgentChatOpenWorkspaceOptions): Promise<void> {
     return this.withProvider('codex', async provider => {
-    if (this.disposed) throw new Error('Agent manager has been disposed');
-    if (!provider.openWorkspace) {
-      throw new Error('Codex does not support opening workspace directories in its app');
-    }
-    await provider.openWorkspace(resolveWorkspaceDirectory(options.cwd));
+      if (this.disposed) throw new Error('Agent manager has been disposed');
+      if (!provider.openWorkspace) {
+        throw new Error('Codex does not support opening workspace directories in its app');
+      }
+      await provider.openWorkspace(resolveWorkspaceDirectory(options.cwd));
     });
   }
 
   async closeSession(options: AgentChatSessionTarget): Promise<void> {
     const session = this.getSession(options.sessionId);
     return this.withAcceptedProvider(session.providerId, async provider => {
-    this.sessions.delete(session.id);
-    this.qoderSessionsToResume.delete(session.id);
-    this.sessionByProviderThread.delete(
-      this.providerThreadKey(session.providerId, session.providerSessionId),
-    );
-    this.recentEvents.delete(session.id);
-    this.recentEventBytes.delete(session.id);
-    this.compactedEventCounts.delete(session.id);
-    this.truncatedEventSessions.delete(session.id);
-    for (const [requestKey, requestSessionId] of this.pendingRequests) {
-      if (requestSessionId === session.id) this.pendingRequests.delete(requestKey);
-    }
-    for (const turnKey of this.completedTurns) {
-      if (turnKey.startsWith(`${session.id}:`)) this.completedTurns.delete(turnKey);
-    }
-    await provider.closeSession(session.providerSessionId);
+      this.sessions.delete(session.id);
+      this.sessionsToResume.delete(session.id);
+      this.sessionByProviderThread.delete(
+        this.providerThreadKey(session.providerId, session.providerSessionId),
+      );
+      this.recentEvents.delete(session.id);
+      this.recentEventBytes.delete(session.id);
+      this.compactedEventCounts.delete(session.id);
+      this.truncatedEventSessions.delete(session.id);
+      for (const [requestKey, requestSessionId] of this.pendingRequests) {
+        if (requestSessionId === session.id) this.pendingRequests.delete(requestKey);
+      }
+      for (const turnKey of this.completedTurns) {
+        if (turnKey.startsWith(`${session.id}:`)) this.completedTurns.delete(turnKey);
+      }
+      await provider.closeSession(session.providerSessionId);
     });
   }
 
@@ -746,49 +761,49 @@ export class AgentChatManager {
     }
 
     return this.withAcceptedProvider(session.providerId, async provider => {
-    const developerInstructions =
-      session.developerInstructions ||
-      createAgentDeveloperInstructions({
-        cwd: session.cwd,
-        tabId: session.tabId,
-        initialPageUrl: session.initialPageUrl,
-        initialPageTitle: session.initialPageTitle,
-      });
-    const resumed = await provider.resumeSession(session.providerSessionId, {
-      ...(session.cwd ? { cwd: session.cwd } : {}),
-      ...(developerInstructions ? { developerInstructions } : {}),
-    });
-    if (resumed.providerSessionId !== session.providerSessionId) {
-      throw new Error('The provider returned a different conversation while refreshing');
-    }
-
-    if (resumed.historyComplete) {
-      this.recentEvents.delete(session.id);
-      this.recentEventBytes.delete(session.id);
-      this.compactedEventCounts.delete(session.id);
-      this.truncatedEventSessions.delete(session.id);
-    }
-    session.status = 'idle';
-    delete session.activeTurnId;
-    delete session.activeModel;
-    const model = provider.getSessionModel?.(session.providerSessionId);
-    if (model) session.model = model;
-    else delete session.model;
-    if (resumed.historyComplete) {
-      for (const event of resumed.history || []) {
-        this.handleProviderEvent(provider.id, {
-          ...event,
-          providerSessionId: session.providerSessionId,
+      const developerInstructions =
+        session.developerInstructions ||
+        createAgentDeveloperInstructions({
+          cwd: session.cwd,
+          tabId: session.tabId,
+          initialPageUrl: session.initialPageUrl,
+          initialPageTitle: session.initialPageTitle,
         });
+      const resumed = await provider.resumeSession(session.providerSessionId, {
+        ...(session.cwd ? { cwd: session.cwd } : {}),
+        ...(developerInstructions ? { developerInstructions } : {}),
+      });
+      if (resumed.providerSessionId !== session.providerSessionId) {
+        throw new Error('The provider returned a different conversation while refreshing');
       }
-    }
-    this.emitEvent(session, {
-      kind: 'lifecycle',
-      method: 'session/refreshed',
-      params: { session: { ...session } },
-    });
 
-    return { session: { ...session }, ...this.getEvents(options) };
+      if (resumed.historyComplete) {
+        this.recentEvents.delete(session.id);
+        this.recentEventBytes.delete(session.id);
+        this.compactedEventCounts.delete(session.id);
+        this.truncatedEventSessions.delete(session.id);
+      }
+      session.status = 'idle';
+      delete session.activeTurnId;
+      delete session.activeModel;
+      const model = provider.getSessionModel?.(session.providerSessionId);
+      if (model) session.model = model;
+      else delete session.model;
+      if (resumed.historyComplete) {
+        for (const event of resumed.history || []) {
+          this.handleProviderEvent(provider.id, {
+            ...event,
+            providerSessionId: session.providerSessionId,
+          });
+        }
+      }
+      this.emitEvent(session, {
+        kind: 'lifecycle',
+        method: 'session/refreshed',
+        params: { session: { ...session } },
+      });
+
+      return { session: { ...session }, ...this.getEvents(options) };
     });
   }
 
@@ -828,8 +843,11 @@ export class AgentChatManager {
     const session = this.sessions.get(sessionId);
     if (!session) return;
 
-    if (providerId === 'qoder' && event.kind === 'error' && isQoderAuthenticationError(eventRecord(event.params)?.message)) {
-      this.qoderCredentialsChanged();
+    if (
+      event.kind === 'error' &&
+      isAgentProviderAuthenticationError(eventRecord(event.params)?.message)
+    ) {
+      this.providerCredentialsChanged(providerId);
     }
 
     if (event.kind === 'request') {
@@ -985,58 +1003,102 @@ export class AgentChatManager {
     return provider;
   }
 
-  qoderCredentialsChanged(): void {
-    this.qoderNeedsReconnect = true;
+  providerCredentialsChanged(providerId: string): void {
+    this.providersNeedingReconnect.add(providerId);
   }
 
-  private reconnectQoderIfIdle(): void {
-    if (!this.qoderNeedsReconnect || this.providerOperations.has('qoder')) return;
-    const sessions = [...this.sessions.values()].filter(session => session.providerId === 'qoder');
-    if (sessions.some(session => session.status === 'running' || session.status === 'waiting')) return;
-    this.qoderNeedsReconnect = false;
-    // Qoder reads its credentials at startup. Restore conversations from disk on their next send.
-    this.providers.get('qoder')?.dispose();
-    for (const session of sessions) this.qoderSessionsToResume.add(session.id);
+  qoderCredentialsChanged(): void {
+    this.providerCredentialsChanged('qoder');
+  }
+
+  private reconnectProviderIfIdle(providerId: string): void {
+    if (!this.providersNeedingReconnect.has(providerId) || this.providerOperations.has(providerId))
+      return;
+    const sessions = [...this.sessions.values()].filter(
+      session => session.providerId === providerId,
+    );
+    if (sessions.some(session => session.status === 'running' || session.status === 'waiting'))
+      return;
+    this.providersNeedingReconnect.delete(providerId);
+    // Providers may read credentials at startup. Restore conversations from disk on their next send.
+    this.providers.get(providerId)?.dispose();
+    for (const session of sessions) this.sessionsToResume.add(session.id);
   }
 
   private registerProvider(provider: AgentProvider): void {
     this.providers.set(provider.id, provider);
-    this.unsubscribe.set(provider.id, provider.onEvent(event => this.handleProviderEvent(provider.id, event)));
+    this.unsubscribe.set(
+      provider.id,
+      provider.onEvent(event => this.handleProviderEvent(provider.id, event)),
+    );
   }
 
-  private async withProvider<T>(id: string, work: (provider: AgentProvider) => Promise<T>): Promise<T> {
+  private async withProvider<T>(
+    id: string,
+    work: (provider: AgentProvider) => Promise<T>,
+  ): Promise<T> {
     this.refreshInstalledProviders();
     this.providerOperations.set(id, (this.providerOperations.get(id) ?? 0) + 1);
-    try { return await work(await this.loadProvider(id)); }
-    finally { this.releaseProviderOperation(id); }
+    try {
+      return await work(await this.loadProvider(id));
+    } finally {
+      this.releaseProviderOperation(id);
+    }
   }
 
-  private async withAcceptedProvider<T>(id: string, work: (provider: AgentProvider) => Promise<T>): Promise<T> {
+  private async withAcceptedProvider<T>(
+    id: string,
+    work: (provider: AgentProvider) => Promise<T>,
+  ): Promise<T> {
     if (this.disposed) throw new Error('Agent manager has been disposed');
     const provider = this.getProvider(id);
     this.providerOperations.set(id, (this.providerOperations.get(id) ?? 0) + 1);
-    try { return await work(provider); }
-    finally { this.releaseProviderOperation(id); }
+    try {
+      return await work(provider);
+    } finally {
+      this.releaseProviderOperation(id);
+    }
   }
 
   private releaseProviderOperation(id: string): void {
     const remaining = (this.providerOperations.get(id) ?? 1) - 1;
-    if (remaining) this.providerOperations.set(id, remaining); else this.providerOperations.delete(id);
+    if (remaining) this.providerOperations.set(id, remaining);
+    else this.providerOperations.delete(id);
   }
 
   private refreshInstalledProviders(): void {
     if (!this.dependencies.installedProviders) return;
     const installed = this.dependencies.installedProviders();
     const next = new Map(installed.map(loader => [loader.id, loader]));
-    if (next.size !== installed.length || installed.some(loader => !/^[a-z][a-z0-9-]{0,63}$/.test(loader.id) || (!this.installedSources.has(loader.id) && (this.providers.has(loader.id) || this.providerLoaders.has(loader.id))))) throw new Error('Invalid or duplicate installed agent provider');
+    if (
+      next.size !== installed.length ||
+      installed.some(
+        loader =>
+          !/^[a-z][a-z0-9-]{0,63}$/.test(loader.id) ||
+          (!this.installedSources.has(loader.id) &&
+            (this.providers.has(loader.id) || this.providerLoaders.has(loader.id))),
+      )
+    )
+      throw new Error('Invalid or duplicate installed agent provider');
     for (const [id, source] of this.installedSources) {
-      if (next.get(id)?.revision === source) { this.unavailableProviders.delete(id); continue; }
+      if (next.get(id)?.revision === source) {
+        this.unavailableProviders.delete(id);
+        continue;
+      }
       this.unavailableProviders.add(id);
       // Active conversations retain their accepted runtime until the user closes them.
-      if (this.providerLoads.has(id) || (this.providerOperations.get(id) ?? 0) > 0 || [...this.sessions.values()].some(session => session.providerId === id)) continue;
-      this.unsubscribe.get(id)?.(); this.unsubscribe.delete(id);
-      this.providers.get(id)?.dispose(); this.providers.delete(id);
-      this.providerLoaders.delete(id); this.installedSources.delete(id);
+      if (
+        this.providerLoads.has(id) ||
+        (this.providerOperations.get(id) ?? 0) > 0 ||
+        [...this.sessions.values()].some(session => session.providerId === id)
+      )
+        continue;
+      this.unsubscribe.get(id)?.();
+      this.unsubscribe.delete(id);
+      this.providers.get(id)?.dispose();
+      this.providers.delete(id);
+      this.providerLoaders.delete(id);
+      this.installedSources.delete(id);
       this.unavailableProviders.delete(id);
     }
     for (const loader of installed) {
@@ -1049,7 +1111,10 @@ export class AgentChatManager {
   private async loadProvider(providerId: string): Promise<AgentProvider> {
     if (this.disposed) throw new Error('Agent manager has been disposed');
     this.refreshInstalledProviders();
-    if (this.unavailableProviders.has(providerId)) throw new Error(`Agent provider ${providerId} was removed or updated; close its existing conversations before starting another`);
+    if (this.unavailableProviders.has(providerId))
+      throw new Error(
+        `Agent provider ${providerId} was removed or updated; close its existing conversations before starting another`,
+      );
     const loaded = this.providers.get(providerId);
     if (loaded) return loaded;
     const loader = this.providerLoaders.get(providerId);

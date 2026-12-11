@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   ChevronDown,
   Database,
+  Flame,
   Globe,
   Info,
   Key,
@@ -83,13 +84,17 @@ const ICON_MAP: Record<HeaderWidgetIconName, LucideIcon> = {
   activity: Activity,
   'check-circle': CheckCircle2,
   info: Info,
+  flame: Flame,
 };
 
 const POPOVER_MIN_HEIGHT = 84;
 const HOVER_DELAY_MS = 200;
+const HOVER_CLICK_GRACE_MS = 300;
 
 interface HeaderWidgetBarProps {
   surface: HeaderWidgetSurface;
+  align?: 'start' | 'end';
+  extraContext?: JsonObject;
   inspectedTabId?: number;
   maxVisible?: number;
   className?: string;
@@ -144,10 +149,18 @@ function toneDotClass(tone?: HeaderWidgetBadgeState['tone']) {
 
 export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
   surface,
+  align = 'end',
+  extraContext,
   inspectedTabId,
   maxVisible = surface === 'popup' ? 2 : 3,
   className,
 }) => {
+  const [pageNavigationSeq, setPageNavigationSeq] = useState(0);
+  useEffect(() => {
+    const onNavigated = () => setPageNavigationSeq(seq => seq + 1);
+    window.addEventListener('mearl-panel-page-navigated', onNavigated);
+    return () => window.removeEventListener('mearl-panel-page-navigated', onNavigated);
+  }, []);
   const { loaded: widgetsLoaded, widgets, presetRevision } = useHeaderWidgets();
   const locale = getCurrentLanguage();
   const [cachedShells] = useState<HeaderWidgetShellCacheEntry[]>(() =>
@@ -165,14 +178,20 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
   >({});
   const [overflowOpen, setOverflowOpen] = useState(false);
   const [loginActiveKey, setLoginActiveKey] = useState<string | null>(null);
+  const [keepOpenKey, setKeepOpenKey] = useState<string | null>(null);
+  const [popoverOffsets, setPopoverOffsets] = useState<Record<string, number>>({});
   const loginActive = loginActiveKey !== null;
+  const holdOpen = loginActive || keepOpenKey !== null;
   const containerRef = useRef<HTMLDivElement>(null);
+  const triggerWrapperRefs = useRef(new Map<string, HTMLDivElement>());
   const badgeRequestSeq = useRef(new Map<string, number>());
   const configRequestSeq = useRef(0);
   const hoverOpenTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const hoverCloseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const loginActiveRef = useRef(loginActive);
-  loginActiveRef.current = loginActive;
+  const hoverOpenedAtRef = useRef(new Map<string, number>());
+  const suppressHoverUntilLeaveRef = useRef<string | null>(null);
+  const holdOpenRef = useRef(holdOpen);
+  holdOpenRef.current = holdOpen;
 
   const cancelHoverTimers = useCallback(() => {
     if (hoverOpenTimerRef.current !== null) {
@@ -381,6 +400,9 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
     if (loginActiveKey && !activeKeys.has(loginActiveKey)) {
       setLoginActiveKey(null);
     }
+    if (keepOpenKey && !activeKeys.has(keepOpenKey)) {
+      setKeepOpenKey(null);
+    }
     setWarmKeys(prev => {
       const next = prev.filter(key => activeKeys.has(key));
       return next.length === prev.length ? prev : next;
@@ -393,12 +415,12 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
       const entries = Object.entries(prev).filter(([key]) => activeKeys.has(key));
       return entries.length === Object.keys(prev).length ? prev : Object.fromEntries(entries);
     });
-  }, [ready, visibleWidgets, openKey, loginActiveKey]);
+  }, [ready, visibleWidgets, openKey, loginActiveKey, keepOpenKey]);
 
   useEffect(() => {
     if (!openKey && !overflowOpen) return;
     const onPointerDown = (event: MouseEvent) => {
-      if (loginActive) return;
+      if (holdOpen) return;
       const target = event.target as HTMLElement | null;
       if (!target) return;
       if (containerRef.current?.contains(target)) return;
@@ -406,9 +428,50 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
       setOpenKey(null);
       setOverflowOpen(false);
     };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || loginActive) return;
+      setOpenKey(null);
+      setOverflowOpen(false);
+      setKeepOpenKey(null);
+    };
     document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [openKey, overflowOpen, loginActive]);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [openKey, overflowOpen, holdOpen, loginActive]);
+
+  const computePopoverOffset = useCallback(
+    (widgetKey: string, width: number) => {
+      const wrapper = triggerWrapperRefs.current.get(widgetKey);
+      if (!wrapper || typeof window === 'undefined') return undefined;
+      const rect = wrapper.getBoundingClientRect();
+      const viewportWidth = window.innerWidth;
+      const idealLeft = align === 'start' ? rect.left : rect.right - width;
+      const clampedLeft = Math.max(8, Math.min(idealLeft, viewportWidth - width - 8));
+      return Math.round(clampedLeft - rect.left);
+    },
+    [align],
+  );
+
+  useEffect(() => {
+    if (!openKey) return;
+    const syncOffset = () => {
+      const widget = visibleWidgetsRef.current.find(item => item.key === openKey);
+      if (!widget) return;
+      const defaultWidth = widget.definition.popover.width ?? HEADER_WIDGET_DEFAULT_WIDTH;
+      const viewportWidth = typeof window !== 'undefined' ? window.innerWidth : 680;
+      const rawWidth = popoverSizes[openKey]?.width ?? defaultWidth;
+      const width = Math.min(rawWidth, Math.max(HEADER_WIDGET_MIN_WIDTH, viewportWidth - 16));
+      const offset = computePopoverOffset(openKey, width);
+      if (offset === undefined) return;
+      setPopoverOffsets(prev => (prev[openKey] === offset ? prev : { ...prev, [openKey]: offset }));
+    };
+    syncOffset();
+    window.addEventListener('resize', syncOffset);
+    return () => window.removeEventListener('resize', syncOffset);
+  }, [openKey, popoverSizes, computePopoverOffset]);
 
   const ensureWarm = useCallback((widgetKey: string) => {
     setWarmKeys(prev => (prev.includes(widgetKey) ? prev : [...prev, widgetKey]));
@@ -418,41 +481,65 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
     cancelHoverTimers();
     setOverflowOpen(false);
     if (openKey === widget.key) {
+      const openedAt = hoverOpenedAtRef.current.get(widget.key);
+      if (
+        widget.definition.popover.trigger === 'hover' &&
+        openedAt !== undefined &&
+        Date.now() - openedAt < HOVER_CLICK_GRACE_MS
+      ) {
+        hoverOpenedAtRef.current.delete(widget.key);
+        return;
+      }
+      hoverOpenedAtRef.current.delete(widget.key);
+      suppressHoverUntilLeaveRef.current = widget.key;
+      setKeepOpenKey(current => (current === widget.key ? null : current));
       setOpenKey(null);
       return;
     }
+    suppressHoverUntilLeaveRef.current = null;
+    hoverOpenedAtRef.current.delete(widget.key);
     ensureWarm(widget.key);
     setOpenKey(widget.key);
   };
 
   const handleWidgetMouseEnter = (widget: SelectedHeaderWidget) => {
-    if (widget.definition.popover.trigger !== 'hover' || badgeLoadingMap[widget.key]) return;
+    if (
+      widget.definition.popover.trigger !== 'hover' ||
+      (Boolean(widget.definition.badge) && badgeLoadingMap[widget.key])
+    )
+      return;
     // Pre-warm the sandboxed popover during the 200ms hover delay so it opens without flashing.
     ensureWarm(widget.key);
     if (hoverCloseTimerRef.current !== null) {
       clearTimeout(hoverCloseTimerRef.current);
       hoverCloseTimerRef.current = null;
     }
+    if (suppressHoverUntilLeaveRef.current === widget.key) return;
     if (openKey === widget.key) return;
     if (hoverOpenTimerRef.current !== null) clearTimeout(hoverOpenTimerRef.current);
     hoverOpenTimerRef.current = setTimeout(() => {
       hoverOpenTimerRef.current = null;
       setOverflowOpen(false);
+      hoverOpenedAtRef.current.set(widget.key, Date.now());
       setOpenKey(widget.key);
     }, HOVER_DELAY_MS);
   };
 
   const handleWidgetMouseLeave = (widget: SelectedHeaderWidget) => {
+    if (suppressHoverUntilLeaveRef.current === widget.key) {
+      suppressHoverUntilLeaveRef.current = null;
+    }
     if (widget.definition.popover.trigger !== 'hover') return;
     if (hoverOpenTimerRef.current !== null) {
       clearTimeout(hoverOpenTimerRef.current);
       hoverOpenTimerRef.current = null;
     }
-    if (loginActiveRef.current) return;
+    if (holdOpenRef.current) return;
     if (hoverCloseTimerRef.current !== null) clearTimeout(hoverCloseTimerRef.current);
     hoverCloseTimerRef.current = setTimeout(() => {
       hoverCloseTimerRef.current = null;
-      if (!loginActiveRef.current) {
+      if (!holdOpenRef.current) {
+        hoverOpenedAtRef.current.delete(widget.key);
         setOpenKey(current => (current === widget.key ? null : current));
       }
     }, HOVER_DELAY_MS);
@@ -495,13 +582,22 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
     [],
   );
 
-  const handleViewCall = useCallback(async (widgetKey: string, method: string) => {
-    if (method === 'close') {
-      setOpenKey(current => (current === widgetKey ? null : current));
+  const handleViewCall = useCallback(
+    async (widgetKey: string, method: string, input?: JsonObject) => {
+      if (method === 'close') {
+        setKeepOpenKey(current => (current === widgetKey ? null : current));
+        setOpenKey(current => (current === widgetKey ? null : current));
+        return null;
+      }
+      if (method === 'popover.keepOpen') {
+        const active = input?.active === true;
+        setKeepOpenKey(current => (active ? widgetKey : current === widgetKey ? null : current));
+        return null;
+      }
       return null;
-    }
-    return null;
-  }, []);
+    },
+    [],
+  );
 
   const iconSize = surface === 'popup' ? 12 : 14;
 
@@ -519,14 +615,14 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
               aria-hidden="true"
               className={clsx(
                 'flex h-6 items-center justify-center gap-1 rounded px-1.5 py-0.5 text-xs select-none',
-                isHover
-                  ? clsx('bg-bg-secondary text-text-secondary', shell.hasBadge && '@[640px]:w-28')
-                  : 'border border-transparent text-text-secondary',
+                shell.hasBadge
+                  ? clsx('bg-bg-secondary text-text-secondary', isHover && '@[640px]:w-28')
+                  : 'text-text-secondary',
               )}
             >
               <span className="relative inline-flex items-center">
                 <WidgetIcon icon={shell.icon} svgIcon={shell.svgIcon} size={iconSize} />
-                {dotClass && (
+                {dotClass && shell.hasBadge && (
                   <span
                     className={clsx(
                       'absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ring-1 ring-toolbar',
@@ -557,8 +653,9 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
   const renderPopover = (widget: SelectedHeaderWidget) => {
     const isWarm = warmKeys.includes(widget.key);
     const isBadgeLoading = Boolean(badgeLoadingMap[widget.key]);
+    const hidePopoverWhileLoading = Boolean(widget.definition.badge) && isBadgeLoading;
     const isLoginActive = loginActiveKey === widget.key;
-    const popoverVisible = openKey === widget.key && !isBadgeLoading;
+    const popoverVisible = openKey === widget.key && !hidePopoverWhileLoading;
     const viewActive = openKey === widget.key || isBadgeLoading || isLoginActive;
     if (!isWarm && !viewActive) return null;
     const isHover = widget.definition.popover.trigger === 'hover';
@@ -584,8 +681,10 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
     };
     const state = badgeStates[widget.key];
     const context: JsonObject = {
+      ...(extraContext ?? {}),
       isOpen: viewActive,
       surface,
+      pageNavigationSeq,
       widgetId: widget.definition.id,
       badge: {
         ...(state?.label !== undefined ? { label: state.label } : {}),
@@ -593,14 +692,19 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
         ...(state?.tone !== undefined ? { tone: state.tone } : {}),
       },
     };
+    const offsetLeft = popoverOffsets[widget.key];
     return (
       <div
         key={`popover:${widget.key}`}
         onMouseEnter={handlePopoverMouseEnter}
         onMouseLeave={() => handleWidgetMouseLeave(widget)}
-        style={{ width }}
+        style={{
+          width,
+          ...(offsetLeft !== undefined ? { left: offsetLeft } : {}),
+        }}
         className={clsx(
-          'absolute right-0 top-full z-50',
+          'absolute top-full z-50',
+          offsetLeft === undefined && (align === 'start' ? 'left-0' : 'right-0'),
           isHover ? 'pt-1' : 'pt-2',
           popoverVisible ? 'visible pointer-events-auto' : 'invisible pointer-events-none',
         )}
@@ -626,7 +730,7 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
             context={context}
             onAccepted={() => {}}
             onRefresh={refreshHeaderWidgets}
-            onCall={method => handleViewCall(widget.key, method)}
+            onCall={(method, input) => handleViewCall(widget.key, method, input)}
             onPopoverResize={next => handlePopoverResize(widget, next)}
             onBadgeRefresh={() => fetchBadge(widget)}
             onBadgeSet={patch => {
@@ -636,10 +740,16 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
                     ? prev
                     : { ...prev, [widget.key]: patch.loading! },
                 );
-                if (patch.loading) {
+                if (patch.loading && isHover && widget.definition.badge) {
                   cancelHoverTimers();
                   setOpenKey(current => (current === widget.key ? null : current));
                 }
+              }
+              if (patch.tone !== undefined) {
+                setBadgeStates(prev => ({
+                  ...prev,
+                  [widget.key]: { ...prev[widget.key], tone: patch.tone },
+                }));
               }
             }}
             onLoginActiveChange={active =>
@@ -668,9 +778,23 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
         const dotClass = toneDotClass(state?.tone);
         const isHover = widget.definition.popover.trigger === 'hover';
         const isBadgeLoading = Boolean(badgeLoadingMap[widget.key]);
+        const hasBadge = Boolean(widget.definition.badge);
+        const hidePopoverWhileLoading = hasBadge && isBadgeLoading;
+        const iconToneClass =
+          !hasBadge && state?.tone === 'warning'
+            ? 'bg-orange-500/20 text-orange-600 hover:bg-orange-500/30 dark:text-orange-400'
+            : !hasBadge && state?.tone === 'active'
+              ? 'bg-emerald-500/20 text-emerald-600 hover:bg-emerald-500/30 dark:text-emerald-400'
+              : !hasBadge && state?.tone === 'error'
+                ? 'bg-red-500/15 text-red-600 hover:bg-red-500/25 dark:text-red-400'
+                : '';
         return (
           <div
             key={widget.key}
+            ref={node => {
+              if (node) triggerWrapperRefs.current.set(widget.key, node);
+              else triggerWrapperRefs.current.delete(widget.key);
+            }}
             className="relative shrink-0"
             onMouseEnter={() => handleWidgetMouseEnter(widget)}
             onMouseLeave={() => handleWidgetMouseLeave(widget)}
@@ -679,36 +803,48 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
               type="button"
               data-testid="header-widget-trigger"
               data-widget-key={widget.key}
-              aria-expanded={active && !isBadgeLoading}
+              aria-expanded={active && !hidePopoverWhileLoading}
               aria-haspopup="dialog"
               title={title}
-              onClick={() => !isBadgeLoading && handleToggleWidget(widget)}
+              onClick={() => !hidePopoverWhileLoading && handleToggleWidget(widget)}
               className={clsx(
-                'relative flex h-6 items-center justify-center gap-1 rounded px-1.5 py-0.5 transition-colors cursor-pointer select-none text-xs',
+                'relative flex h-6 items-center justify-center gap-1 rounded transition-colors cursor-pointer select-none text-xs',
+                hasBadge ? 'px-1.5 py-0.5' : 'p-1',
                 isBadgeLoading
                   ? clsx(
-                      'bg-bg-secondary text-transparent',
-                      isHover && widget.definition.badge && '@[640px]:w-28',
+                      hasBadge
+                        ? 'bg-bg-secondary text-transparent'
+                        : 'bg-orange-500/20 text-orange-600 dark:text-orange-400',
+                      isHover && hasBadge && '@[640px]:w-28',
                     )
-                  : isHover
-                    ? clsx(
-                        widget.definition.badge && '@[640px]:w-28',
-                        active
-                          ? 'bg-bg-hover text-text-primary'
-                          : 'bg-bg-secondary text-text-secondary hover:bg-bg-hover hover:text-text-primary',
-                      )
-                    : active
-                      ? 'border border-border bg-bg-primary text-text-primary shadow-2xs'
-                      : 'border border-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary',
+                  : hasBadge
+                    ? isHover
+                      ? clsx(
+                          '@[640px]:w-28',
+                          active
+                            ? 'bg-bg-hover text-text-primary'
+                            : 'bg-bg-secondary text-text-secondary hover:bg-bg-hover hover:text-text-primary',
+                        )
+                      : active
+                        ? 'border border-border bg-bg-primary text-text-primary shadow-2xs'
+                        : 'border border-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                    : iconToneClass ||
+                      (active
+                        ? 'bg-bg-hover text-text-primary'
+                        : 'text-text-secondary hover:bg-bg-hover hover:text-text-primary'),
               )}
             >
               <span className="relative inline-flex items-center">
-                <WidgetIcon
-                  icon={widget.definition.icon}
-                  svgIcon={widget.svgIcon}
-                  size={iconSize}
-                />
-                {dotClass && !isBadgeLoading && (
+                {!hasBadge && isBadgeLoading ? (
+                  <LoaderCircle size={iconSize} className="animate-spin shrink-0" />
+                ) : (
+                  <WidgetIcon
+                    icon={widget.definition.icon}
+                    svgIcon={widget.svgIcon}
+                    size={iconSize}
+                  />
+                )}
+                {hasBadge && dotClass && !isBadgeLoading && (
                   <span
                     className={clsx(
                       'absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full ring-1',
@@ -728,7 +864,7 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
                   {label}
                 </span>
               )}
-              {isBadgeLoading && (
+              {hasBadge && isBadgeLoading && (
                 <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <LoaderCircle size={12} className="animate-spin text-blue-500" />
                 </span>

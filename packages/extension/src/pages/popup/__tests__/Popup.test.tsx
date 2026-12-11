@@ -18,6 +18,7 @@ const bootstrapConfig: ExtensionConfig = {
   requestMetadataEnabled: true,
   requestImportEnabled: true,
   trackingMetadataEnabled: true,
+  services: {},
   queryPresets: [],
   seenBuiltinPresetIds: [],
 };

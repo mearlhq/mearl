@@ -170,27 +170,31 @@ describe('resolved extension config', () => {
       };
       listener({ requestCasesEnabled: { oldValue: false } }, 'sync');
       await vi.waitFor(() =>
-        expect(callback).toHaveBeenLastCalledWith({
-          agentEnabled: true,
-          accountsEnabled: true,
-          requestCasesEnabled: true,
-          requestMetadataEnabled: true,
-          requestImportEnabled: true,
-          trackingMetadataEnabled: true,
-        }),
+        expect(callback).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            agentEnabled: true,
+            accountsEnabled: true,
+            requestCasesEnabled: true,
+            requestMetadataEnabled: true,
+            requestImportEnabled: true,
+            trackingMetadataEnabled: true,
+          }),
+        ),
       );
       cache = {};
       preferences.requestMetadataEnabled = true;
       listener({ [SERVICE_DEFAULTS_CACHE_KEY]: { newValue: cache } }, 'session');
       await vi.waitFor(() =>
-        expect(callback).toHaveBeenLastCalledWith({
-          agentEnabled: true,
-          accountsEnabled: false,
-          requestCasesEnabled: false,
-          requestMetadataEnabled: true,
-          requestImportEnabled: false,
-          trackingMetadataEnabled: false,
-        }),
+        expect(callback).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            agentEnabled: true,
+            accountsEnabled: false,
+            requestCasesEnabled: false,
+            requestMetadataEnabled: true,
+            requestImportEnabled: false,
+            trackingMetadataEnabled: false,
+          }),
+        ),
       );
     } finally {
       unsubscribe();
@@ -234,14 +238,16 @@ describe('resolved extension config', () => {
     const unsubscribe = onConfigChange(callback);
     try {
       await vi.waitFor(() =>
-        expect(callback).toHaveBeenCalledWith({
-          agentEnabled: true,
-          accountsEnabled: true,
-          requestCasesEnabled: true,
-          requestMetadataEnabled: true,
-          requestImportEnabled: true,
-          trackingMetadataEnabled: true,
-        }),
+        expect(callback).toHaveBeenCalledWith(
+          expect.objectContaining({
+            agentEnabled: true,
+            accountsEnabled: true,
+            requestCasesEnabled: true,
+            requestMetadataEnabled: true,
+            requestImportEnabled: true,
+            trackingMetadataEnabled: true,
+          }),
+        ),
       );
     } finally {
       unsubscribe();

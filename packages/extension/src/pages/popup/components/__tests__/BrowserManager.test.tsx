@@ -39,24 +39,25 @@ vi.mock('../../../panel/utils/toast', () => ({
   showToast: managerMocks.toast,
 }));
 
-vi.mock('../../../panel/hooks/useAccounts', () => ({
-  useAccounts: (readCachedAccounts?: boolean) => {
-    accountMocks.useAccounts(readCachedAccounts);
+vi.mock('../../../panel/hooks/useLaunchIdentities', () => ({
+  useLaunchIdentities: () => {
+    accountMocks.useAccounts(true);
     return {
-      accounts: accountMocks.accounts,
+      items: accountMocks.accounts,
       initialized: accountMocks.initialized,
       loading: accountMocks.loading,
       error: accountMocks.error,
-      requestAccounts: accountMocks.requestAccounts,
-      retryAccounts: accountMocks.retryAccounts,
+      requestItems: accountMocks.requestAccounts,
+      retryItems: accountMocks.retryAccounts,
     };
   },
 }));
 
-vi.mock('../../../panel/utils/accounts', () => ({
-  fetchAccountSso: accountMocks.call,
-  isAccountLoginError: (error?: string) => error === 'ACCOUNT_LOGIN_REQUIRED',
-  withAccountAutoLogin: accountMocks.withAutoLogin,
+vi.mock('../../../panel/utils/launchIdentities', () => ({
+  resolveLaunchIdentityUrl: accountMocks.call,
+  isLaunchIdentityLoginError: (error?: string) =>
+    error === 'LOGIN_REQUIRED' || error === 'ACCOUNT_LOGIN_REQUIRED',
+  withLaunchIdentityAutoLogin: accountMocks.withAutoLogin,
 }));
 
 vi.mock('../../../panel/utils/qrCode', () => ({
@@ -1644,15 +1645,9 @@ describe('BrowserManager', () => {
 
   it('opens a selected Accounts account SSO URL in the launched local browser', async () => {
     accountMocks.accounts = [
-      {
-        id: 42,
-        principalId: 2215152400159,
-        loginId: 'qa-account',
-        ownerName: '测试同学',
-        site: 'shop',
-      },
-      { id: 43, principalId: 2215152400160, loginId: 'qa-account-2', site: 'shop' },
-      { id: 44, principalId: 2215152400161, loginId: 'qa-account-3', site: 'shop' },
+      { id: '42:shop', label: 'qa-account', subtitle: '测试同学' },
+      { id: '43:shop', label: 'qa-account-2' },
+      { id: '44:shop', label: 'qa-account-3' },
     ];
     accountMocks.call.mockResolvedValue({
       success: true,
@@ -1686,9 +1681,7 @@ describe('BrowserManager', () => {
     fireEvent.click(selectedAccount);
     fireEvent.click(screen.getByRole('button', { name: 'browserManagerLaunch' }));
 
-    await waitFor(() =>
-      expect(accountMocks.call).toHaveBeenCalledWith(2215152400159, 'shop', undefined),
-    );
+    await waitFor(() => expect(accountMocks.call).toHaveBeenCalledWith('42:shop', undefined));
     expect(accountMocks.withAutoLogin).toHaveBeenCalled();
     await waitFor(() =>
       expect(managerMocks.request).toHaveBeenCalledWith('launch', {
@@ -1705,9 +1698,7 @@ describe('BrowserManager', () => {
   });
 
   it('hides Accounts account selection when the global Accounts switch is off', async () => {
-    accountMocks.accounts = [
-      { id: 42, principalId: 2215152400159, loginId: 'qa-account', site: 'shop' },
-    ];
+    accountMocks.accounts = [{ id: '42:shop', label: 'qa-account' }];
     managerMocks.request.mockImplementation(async (operation: string) => {
       if (operation === 'list') {
         return { count: 0, connectedCount: 0, defaultBrowserId: null, browsers: [] };

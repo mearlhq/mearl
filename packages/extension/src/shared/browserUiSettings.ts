@@ -10,23 +10,6 @@ import {
   type BrowserRulePreset,
 } from './browserRulePresets';
 
-export interface BrowserHeatmapSettings {
-  measures: Array<{ id: string; label: BrowserUiText; format: 'number' | 'percent' }>;
-  defaultMeasure: string;
-  pathPrefix: string;
-  bodySpmPrefix: string;
-}
-export interface AccountStateStorage {
-  cacheKey: string;
-  identityKey: string;
-}
-const DEFAULT_ACCOUNT_STATE: AccountStateStorage = {
-  cacheKey: 'browser-accounts-cache',
-  identityKey: 'browser-last-account-id',
-};
-export const accountStateStorageKeys = (settings?: BrowserUiSettings): AccountStateStorage =>
-  settings?.accountState ?? DEFAULT_ACCOUNT_STATE;
-export const accountHistoryKey = (cacheKey: string) => `${cacheKey}:borrow-history`;
 export interface BrowserUiSettings extends Omit<ExtensionContributions, 'schemaVersion'> {
   toolCatalogs?: ToolboxCatalogConfigs;
   messages?: Record<string, BrowserUiText>;
@@ -35,12 +18,8 @@ export interface BrowserUiSettings extends Omit<ExtensionContributions, 'schemaV
     { label: BrowserUiText; params: Array<{ key: string; value: string }> }
   >;
   rulePresets?: Record<string, BrowserRulePreset>;
-  heatmap?: BrowserHeatmapSettings;
   links?: Record<string, string>;
   linkTemplates?: Record<string, { template: string; title: BrowserUiText }>;
-  installers?: Record<string, string>;
-  accountState?: AccountStateStorage;
-  accountPermissionOrigins?: string[];
   captureState?: { namespace: string };
 }
 const namePattern = /^[a-z][a-zA-Z0-9_.-]{0,95}$/;
@@ -68,10 +47,12 @@ export function parseBrowserUiSettings(input: unknown): {
 } {
   if (!record(input))
     throw new BundleError('BUNDLE_INVALID', 'Extension defaults must be an object');
-  if (['operations', 'logins', 'preferenceAliases'].some(key => Object.hasOwn(input, key)))
+  if (
+    ['operations', 'logins', 'services', 'preferenceAliases'].some(key => Object.hasOwn(input, key))
+  )
     throw new BundleError(
       'BUNDLE_INVALID',
-      'Settings cannot declare operations, logins, or preference aliases',
+      'Settings cannot declare operations, logins, services, or preference aliases',
     );
   const settings: BrowserUiSettings = {};
   const pending = Object.keys(input)
@@ -80,13 +61,10 @@ export function parseBrowserUiSettings(input: unknown): {
         ![
           'toolCatalogs',
           'links',
-          'installers',
-          'heatmap',
           'linkTemplates',
           'messages',
           'rulePresets',
           'queryPresets',
-          'accountState',
           'captureState',
         ].includes(key),
     )
@@ -103,26 +81,6 @@ export function parseBrowserUiSettings(input: unknown): {
     )
       throw new BundleError('BUNDLE_INVALID', 'Capture storage requires a bounded namespace');
     settings.captureState = { namespace: state.namespace };
-  }
-  if (input.accountState !== undefined) {
-    const state = input.accountState;
-    const namespace =
-      record(state) && typeof state.cacheKey === 'string'
-        ? /^([a-z][a-z0-9-]{0,63})-accounts-cache$/.exec(state.cacheKey)?.[1]
-        : undefined;
-    if (
-      !record(state) ||
-      Object.keys(state).some(key => !['cacheKey', 'identityKey'].includes(key)) ||
-      !namespace ||
-      typeof state.identityKey !== 'string' ||
-      !state.identityKey.startsWith(namespace + '-last-') ||
-      !/^[a-z][a-z0-9-]{0,31}-id$/.test(state.identityKey.slice(namespace.length + 6))
-    )
-      throw new BundleError(
-        'BUNDLE_INVALID',
-        'Account storage must use matching account-cache and identity keys',
-      );
-    settings.accountState = { cacheKey: state.cacheKey as string, identityKey: state.identityKey };
   }
   if (input.queryPresets !== undefined) {
     if (!record(input.queryPresets) || Object.keys(input.queryPresets).length > 32)
@@ -159,58 +117,7 @@ export function parseBrowserUiSettings(input: unknown): {
   if (input.messages !== undefined) settings.messages = browserUiMessages(input.messages);
   if (input.rulePresets !== undefined)
     settings.rulePresets = parseBrowserRulePresets(input.rulePresets);
-  if (input.heatmap !== undefined) {
-    const heatmap = input.heatmap;
-    if (
-      !record(heatmap) ||
-      Object.keys(heatmap).some(
-        key => !['measures', 'defaultMeasure', 'pathPrefix', 'bodySpmPrefix'].includes(key),
-      ) ||
-      !Array.isArray(heatmap.measures) ||
-      !heatmap.measures.length ||
-      heatmap.measures.length > 32 ||
-      typeof heatmap.pathPrefix !== 'string' ||
-      !heatmap.pathPrefix.startsWith('/') ||
-      heatmap.pathPrefix.length > 512 ||
-      typeof heatmap.bodySpmPrefix !== 'string' ||
-      !/^[a-zA-Z0-9_-]{1,64}$/.test(heatmap.bodySpmPrefix)
-    )
-      throw new BundleError('BUNDLE_INVALID', 'Invalid heatmap settings');
-    const ids = new Set<string>();
-    const measures = heatmap.measures.map(measure => {
-      if (
-        !record(measure) ||
-        Object.keys(measure).some(key => !['id', 'label', 'format'].includes(key)) ||
-        typeof measure.id !== 'string' ||
-        !/^[a-zA-Z0-9_.-]{1,128}$/.test(measure.id) ||
-        ids.has(measure.id) ||
-        !record(measure.label) ||
-        typeof measure.label.en !== 'string' ||
-        !measure.label.en ||
-        measure.label.en.length > 256 ||
-        Object.keys(measure.label).some(key => !['en', 'zh_CN'].includes(key)) ||
-        (measure.label.zh_CN !== undefined &&
-          (typeof measure.label.zh_CN !== 'string' || measure.label.zh_CN.length > 256)) ||
-        !['number', 'percent'].includes(measure.format as string)
-      )
-        throw new BundleError('BUNDLE_INVALID', 'Invalid heatmap measure');
-      ids.add(measure.id);
-      return {
-        id: measure.id,
-        label: { ...measure.label } as unknown as BrowserUiText,
-        format: measure.format as 'number' | 'percent',
-      };
-    });
-    if (typeof heatmap.defaultMeasure !== 'string' || !ids.has(heatmap.defaultMeasure))
-      throw new BundleError('BUNDLE_INVALID', 'Unavailable default heatmap measure');
-    settings.heatmap = {
-      measures,
-      defaultMeasure: heatmap.defaultMeasure,
-      pathPrefix: heatmap.pathPrefix,
-      bodySpmPrefix: heatmap.bodySpmPrefix,
-    };
-  }
-  for (const field of ['links', 'installers', 'linkTemplates'] as const) {
+  for (const field of ['links', 'linkTemplates'] as const) {
     const values = input[field];
     if (values === undefined) continue;
     if (
@@ -221,23 +128,6 @@ export function parseBrowserUiSettings(input: unknown): {
       throw new BundleError('BUNDLE_INVALID', `Invalid extension ${field}`);
     const output: Record<string, any> = {};
     for (const [name, value] of Object.entries(values)) {
-      if (field === 'installers') {
-        if (typeof value !== 'string')
-          throw new BundleError('BUNDLE_INVALID', 'Invalid installer URL');
-        const url = new URL(value);
-        if (
-          url.protocol !== 'itms-services:' ||
-          url.hostname ||
-          url.pathname ||
-          url.hash ||
-          [...url.searchParams].length !== 2 ||
-          url.searchParams.get('action') !== 'download-manifest' ||
-          new URL(browserUiUrl(url.searchParams.get('url'))).protocol !== 'https:'
-        )
-          throw new BundleError('BUNDLE_INVALID', 'Invalid installer URL');
-        output[name] = value;
-        continue;
-      }
       if (field === 'links') {
         output[name] = browserUiUrl(value);
         continue;

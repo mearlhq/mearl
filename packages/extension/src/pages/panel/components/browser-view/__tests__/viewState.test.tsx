@@ -1,12 +1,12 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ list: vi.fn(), select: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), selectAll: vi.fn() }));
 vi.mock('@mearl/preset/bundles', async original => ({
   ...(await original<any>()),
   BrowserBundleStore: class {
     list = mocks.list;
   },
-  selectBrowserView: mocks.select,
+  selectBrowserViews: mocks.selectAll,
 }));
 beforeEach(() => {
   vi.resetModules();
@@ -21,11 +21,14 @@ it('rereads a changed graph after an in-flight read instead of retaining an obso
       }),
     )
     .mockResolvedValue({ bundles: ['new'], errors: [] });
-  mocks.select.mockImplementation((bundles: string[]) => ({
-    bundleId: 'example',
-    revision: bundles[0],
-    definition: { preferences: {} },
-  }));
+  mocks.selectAll.mockImplementation((bundles: string[]) => [
+    {
+      bundleId: 'example',
+      revision: bundles[0],
+      slot: 'requestImport',
+      definition: { preferences: {} },
+    },
+  ]);
   const state = await import('../viewState');
   const hook = renderHook(() => state.useBrowserView());
   const changed = state.refreshBrowserView();
@@ -38,12 +41,20 @@ it('rereads a changed graph after an in-flight read instead of retaining an obso
 });
 it('keeps selections independent when two views share one installed bundle', async () => {
   mocks.list.mockResolvedValue({ bundles: [], errors: [] });
-  mocks.select.mockImplementation((_bundles, slot) => ({
-    bundleId: 'example',
-    revision: slot,
-    slot,
-    definition: { preferences: {} },
-  }));
+  mocks.selectAll.mockImplementation(() => [
+    {
+      bundleId: 'example',
+      revision: 'requestImport',
+      slot: 'requestImport',
+      definition: { preferences: {} },
+    },
+    {
+      bundleId: 'example',
+      revision: 'requestCases',
+      slot: 'requestCases',
+      definition: { preferences: {} },
+    },
+  ]);
   const state = await import('../viewState');
   await state.refreshBrowserView();
   const hook = renderHook(() => ({

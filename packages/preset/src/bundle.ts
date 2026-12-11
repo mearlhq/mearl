@@ -209,13 +209,18 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
     )
       throw new BundleError('BUNDLE_QUOTA', 'Request UI exceeds 64 KiB');
     if (json.contributions.browserViews !== undefined) {
-      fields(json.contributions.browserViews, [
-        'requestImport',
-        'requestCases',
-        'captureLauncher',
-        'captureController',
-      ]);
-      for (const resource of Object.values(json.contributions.browserViews)) {
+      const views = json.contributions.browserViews;
+      if (
+        !views ||
+        typeof views !== 'object' ||
+        Array.isArray(views) ||
+        Object.keys(views).length > 16 ||
+        Object.keys(views).some(
+          slot => !/^[a-z][a-zA-Z0-9_.-]{0,79}$/.test(slot) || slot === 'headerWidget',
+        )
+      )
+        invalid('Invalid browser view declarations');
+      for (const resource of Object.values(views)) {
         if (typeof resource !== 'string' || !Object.hasOwn(json.resources, resource))
           invalid('Browser views must reference declared resources');
         if (
