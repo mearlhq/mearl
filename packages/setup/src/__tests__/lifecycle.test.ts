@@ -510,6 +510,101 @@ describe('runMearlLifecycle', () => {
     },
   );
 
+  it.each(['rejected', 'unsuccessful'])(
+    'warns and completes installation when the standalone Skill operation is %s',
+    async failure => {
+      const deps = dependencies(new Map());
+      deps.detectPackage = vi.fn(() => detectedPackage('local', 'pnpm'));
+      if (failure === 'rejected') {
+        deps.runSkillOperation.mockRejectedValueOnce(new Error('Skill CLI unavailable'));
+      } else {
+        deps.runSkillOperation.mockResolvedValueOnce(false);
+      }
+
+      await expect(runMearlLifecycle({ operation: 'install' }, deps)).resolves.toBe(true);
+      expect(deps.runSkillOperation).toHaveBeenCalledOnce();
+      if (failure === 'rejected') {
+        expect(deps.writeLine).toHaveBeenCalledWith(
+          expect.stringContaining('Skill CLI unavailable'),
+        );
+      }
+      expect(deps.writeLine).toHaveBeenCalledWith('Mearl installation complete.');
+      expect(deps.writeLine).toHaveBeenCalledWith(
+        expect.stringMatching(/Warning: .*Skill is not installed/),
+      );
+      expect(deps.writeLine).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'npx skills add https://github.com/mearlhq/mearl --skill mearl --global --yes',
+        ),
+      );
+      expect(deps.writeLine).toHaveBeenLastCalledWith(expect.stringContaining('mearl check'));
+    },
+  );
+
+  it.each([true, false])(
+    'respects Skill ownership when the preset is active (managed=%s)',
+    async managed => {
+      const deps = dependencies(new Map());
+      deps.detectPackage = vi.fn(() => detectedPackage('local'));
+      const revision = 'a'.repeat(64);
+      deps.readManagement.mockResolvedValue({ setup: undefined, source: undefined, revision });
+      deps.preparePreset.mockResolvedValue({ revision, activate: vi.fn() });
+      deps.runSkillOperation.mockImplementationOnce(async (_, options) => {
+        if (managed) options.onPresetManagedSkill();
+        return false;
+      });
+
+      expect(await runMearlLifecycle({ operation: 'install' }, deps)).toBe(!managed);
+      expect(deps.runSkillOperation).toHaveBeenCalledOnce();
+      expect(deps.writeLine.mock.calls.some(([line]) => line.includes('npx skills add'))).toBe(
+        !managed,
+      );
+    },
+  );
+
+  it('keeps a custom Skill source on the distribution setup path after a failure', async () => {
+    const deps = dependencies(new Map());
+    deps.detectPackage = vi.fn(() => detectedPackage('local'));
+    deps.runSkillOperation.mockResolvedValueOnce(false);
+    const skillPolicy = { skillSource: 'https://example.test/team/skills' };
+
+    expect(await runMearlLifecycle({ operation: 'install', skillPolicy }, deps)).toBe(true);
+    expect(deps.writeLine).toHaveBeenCalledWith(expect.stringContaining('same setup command'));
+    expect(deps.writeLine).not.toHaveBeenCalledWith(expect.stringContaining('npx skills add'));
+  });
+
+  it('does not mask a preset change during Skill installation', async () => {
+    const deps = dependencies(new Map());
+    deps.detectPackage = vi.fn(() => detectedPackage('local'));
+    deps.runSkillOperation.mockImplementationOnce(async () => {
+      deps.readManagement.mockResolvedValue({
+        setup: undefined,
+        source: undefined,
+        revision: 'b'.repeat(64),
+      });
+      return false;
+    });
+
+    expect(await runMearlLifecycle({ operation: 'install' }, deps)).toBe(false);
+    expect(deps.writeLine).toHaveBeenCalledWith(
+      expect.stringContaining('PRESET_SELECTION_CHANGED'),
+    );
+    expect(deps.writeLine).not.toHaveBeenCalledWith('Mearl installation complete.');
+  });
+
+  it.each(['update', 'uninstall'] as const)(
+    'keeps standalone Skill failures fatal during %s',
+    async operation => {
+      const deps = dependencies(new Map([['local', detectedPackage('local')]]));
+      deps.runSkillOperation.mockResolvedValueOnce(false);
+
+      await expect(
+        runMearlLifecycle({ operation, profiles: ['local'], yes: true }, deps),
+      ).resolves.toBe(false);
+      expect(deps.runSkillOperation).toHaveBeenCalledWith(operation, expect.any(Object));
+    },
+  );
+
   it('fails setup when the configured skill batch throws', async () => {
     const deps = dependencies(new Map());
     deps.detectPackage = vi.fn(() => detectedPackage('local', 'pnpm'));

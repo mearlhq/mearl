@@ -1,5 +1,6 @@
 import path from 'node:path';
-import { SETUP_VERSION } from './setupVersion.js';
+import { satisfies } from 'semver';
+import { SETUP_NODE_RANGE, SETUP_VERSION } from './setupVersion.js';
 import { homedir } from 'node:os';
 import { NodeCapabilityRegistry } from '@mearl/daemon-core/capabilities';
 import {
@@ -124,6 +125,7 @@ export async function captureSkillsCli(
     SetupSkillPolicy & {
       runCommand?: CommandRunner;
       selection?: 'entry' | 'mearl';
+      onPresetManagedSkill?: () => void;
     } = {},
 ): Promise<SkillsCli | undefined> {
   const env = options.env ?? process.env;
@@ -136,8 +138,10 @@ export async function captureSkillsCli(
   const managedSkills = Object.fromEntries(
     Object.entries(current.preset?.skills ?? {}).filter(([, entry]) => entry.enabled !== false),
   );
-  if (options.selection === 'mearl' && !managedSkills.mearl)
-    return entrySkillsCli(options, runner, env);
+  if (options.selection === 'mearl') {
+    if (!managedSkills.mearl) return entrySkillsCli(options, runner, env);
+    options.onPresetManagedSkill?.();
+  }
   const registry = new NodeCapabilityRegistry(
     { env: Object.freeze({ ...env }), runCommand: runner },
     directory,
@@ -298,6 +302,7 @@ export async function runGlobalMearlSkillOperation(
       runCommand?: CommandRunner;
       yes?: boolean;
       writeLine?: (line: string) => void;
+      onPresetManagedSkill?: () => void;
     } = {},
 ): Promise<boolean> {
   const runner = options.runCommand ?? runCommand;
@@ -367,6 +372,16 @@ export async function runGlobalMearlSkillOperation(
     '--yes',
   ];
   if (operation === 'install') {
+    if (
+      !satisfies(process.versions.node, SETUP_NODE_RANGE) &&
+      !options.skillBackend &&
+      !resolveSkillsExecutable(options)
+    ) {
+      writeLine(
+        `Skill: Node.js ${process.version} is unsupported. Upgrade to Node.js ${SETUP_NODE_RANGE}.`,
+      );
+      return false;
+    }
     writeLine('Installing the Mearl Skill...');
     const installed = await run(installArgs, options.yes === true);
     if (!installed) return false;

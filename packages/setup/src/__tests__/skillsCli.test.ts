@@ -189,9 +189,15 @@ it('retains a preset-managed Mearl Skill at its declared source and ref', async 
   });
   await store.apply(prepared, { expectedRevision: null });
   const runCommand = vi.fn();
-  expect(await runGlobalMearlSkillOperation('install', { runCommand, writeLine: vi.fn() })).toBe(
-    false,
-  );
+  const onPresetManagedSkill = vi.fn();
+  expect(
+    await runGlobalMearlSkillOperation('install', {
+      runCommand,
+      writeLine: vi.fn(),
+      onPresetManagedSkill,
+    }),
+  ).toBe(false);
+  expect(onPresetManagedSkill).toHaveBeenCalledOnce();
   const skill = join(directory, '.agents', 'skills', 'mearl');
   await mkdir(skill, { recursive: true });
   await writeFile(join(skill, 'SKILL.md'), '---\nname: mearl\nversion: "3.0.0"\n---\n');

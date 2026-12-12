@@ -33,11 +33,12 @@ npx @mearl/setup provider <install|update|uninstall> <package|id> [--skip-skill]
 
 - **默认与环境组合**：直接运行 `npx @mearl/setup` 等同于 `install --local`。`update` 与 `uninstall` 未指定环境时，自动检测 `PATH` 中已安装的 `mearl-native-host`、`mearl-cloud-server` 与 `mearl-mcp-server`。`--local`、`--cloud`、`--mcp` 可组合；可选云协议通过 Preset 安装后用 `--cloud-mode <id>` 选用（Qoder 配对见 [`@mearl/plugin-qoder`](../../plugins/qoder/README.md)）。
 - **版本与镜像源**：`npx @mearl/setup` 使用稳定通道（测试预发行版请指定 `@beta`）。稳定版在 Preset 声明的运行时范围内解析版本（缺省 `latest`），可用 `--target-version <ver>` 或 `--target-line <major.minor.x>` 指定范围内的版本。`@mearl/*` 优先使用用户配置的 `@mearl:registry`（缺省公开 npm），可用 `MEARL_SETUP_REGISTRY` 显式覆盖。
-- **包管理器与共享依赖**：已有环境沿用原包管理器与全局前缀；`local` 与 `cloud` 共用一份 `@mearl/client` 和全局 Mearl Skill（`--skip-skill` 跳过 Skill 更新且不影响 Preset 托管资源）。`uninstall` 也识别 `npm link` / `dev:link` 开发软链并保留仓库源码。`--mcp` 的客户端配置由 `@mearl/mcp-server` 负责。
+- **包管理器与共享依赖**：已有环境沿用原包管理器与全局前缀。`local` 与 `cloud` 共用一份 `@mearl/client` 和全局 Mearl Skill。`uninstall` 也识别 `npm link` / `dev:link` 开发软链并保留仓库源码。`--mcp` 的客户端配置由 `@mearl/mcp-server` 负责。
+- **独立的 Mearl Skill**：如果只有这项安装失败，`install` 仍会完成环境安装，并提示如何补装 Skill。`--skip-skill` 可跳过独立 Skill，不影响 Preset 托管资源。
 - **交互、无 TTY 与退出码**：
   - 交互终端保留确认与选择提示；无交互终端下 `install` 自动采用默认项，无需传 `--yes`。
   - 无交互终端执行 `uninstall` 或 `extension`（不含 `--extract`）时必须显式传 `--yes` / `--non-interactive`，否则不做任何改动直接退出。
-  - 退出码：`0` 完整成功，`1` 执行未完成，`2` 参数或交互模式不适用，`3` Preset 仍有待完成项（如待扩展授权）。
+  - 退出码：`0` 操作完成（可包含独立 Skill 安装警告），`1` 执行未完成，`2` 参数或交互模式不适用，`3` Preset 仍有待完成项（如待扩展授权）。
 - **完整卸载（`uninstall --full`）**：除卸载全部环境外，还会逐项卸载所有已注册 CLI 插件与浏览器 Provider；全部成功后停止本地服务并**永久删除整个 `~/.mearl`**（包含本地 Preset、配置、笔记、扩展解压文件与缓存）。单项失败或仍有进程占用时会保留 `~/.mearl`。
 
 ## 浏览器扩展

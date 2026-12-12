@@ -8,6 +8,7 @@ import { listPluginNames } from '@mearl/client/plugin';
 import type { readNativeHostRegistration } from '@mearl/client/native-host';
 import { listInstalledProviders } from '@mearl/provider/host';
 import {
+  MEARL_SKILL_SOURCE,
   runGlobalMearlSkillOperation,
   SKILLS_CLI_PACKAGE,
   type SetupSkillPolicy,
@@ -408,6 +409,7 @@ export async function runMearlLifecycle(
         );
       }
       selector = mearlPackageSelector(SETUP_VERSION, explicitTarget, effectiveSetup?.runtime);
+      acceptedRevision = expected;
     };
     await assertManagement();
     const runner = dependencies.runCommand ?? runCommand;
@@ -421,10 +423,7 @@ export async function runMearlLifecycle(
             return runner(...args);
           },
         },
-        async revision => {
-          await assertManagement(revision);
-          acceptedRevision = revision;
-        },
+        assertManagement,
         () => selector,
       ),
     );
@@ -439,7 +438,7 @@ export async function runMearlLifecycle(
 async function executeLifecycle(
   options: MearlLifecycleOptions,
   dependencies: MearlLifecycleDependencies,
-  acceptPreset: (revision: string) => Promise<void>,
+  assertManagement: (revision?: string) => Promise<void>,
   packageSelector: () => string,
 ): Promise<boolean> {
   const env = packageRegistryEnvironment(
@@ -610,7 +609,7 @@ async function executeLifecycle(
         source: options.presetSource,
         env,
       });
-      if (stagedPreset) await acceptPreset(stagedPreset.revision);
+      if (stagedPreset) await assertManagement(stagedPreset.revision);
     } catch (error) {
       writeLine(`Preset preparation: ${error instanceof Error ? error.message : String(error)}`);
       return false;
@@ -853,7 +852,7 @@ async function executeLifecycle(
         env,
         writeLine,
       });
-      if (stagedPreset) await acceptPreset(stagedPreset.revision);
+      if (stagedPreset) await assertManagement(stagedPreset.revision);
     } catch (error) {
       writeLine(`Browser preset: ${error instanceof Error ? error.message : String(error)}`);
       packagesOk = false;
@@ -865,7 +864,7 @@ async function executeLifecycle(
         fallbackSource: options.defaultPresetSource,
         env,
       });
-      if (stagedPreset) await acceptPreset(stagedPreset.revision);
+      if (stagedPreset) await assertManagement(stagedPreset.revision);
     } catch (error) {
       writeLine(`Default preset: ${error instanceof Error ? error.message : String(error)}`);
       packagesOk = false;
@@ -892,6 +891,7 @@ async function executeLifecycle(
     profile => detected.has(profile) && !lifecycleSelected.includes(profile),
   );
   let runStandaloneSkill = true;
+  let presetManagedSkill = false;
   let skillOk = true;
   if (
     packagesOk &&
@@ -960,6 +960,9 @@ async function executeLifecycle(
           yes: options.yes,
           writeLine,
           runCommand: runner,
+          onPresetManagedSkill: () => {
+            presetManagedSkill = true;
+          },
           ...options.skillPolicy,
         });
       }
@@ -995,7 +998,11 @@ async function executeLifecycle(
     }
   }
 
-  if (packagesOk && skillOk && fullOk && providersOk) {
+  const missingSkill =
+    options.operation === 'install' && runStandaloneSkill && !presetManagedSkill && !skillOk;
+  if (packagesOk && (skillOk || missingSkill) && fullOk && providersOk) {
+    // A command rejected because the preset changed must still stop setup.
+    if (missingSkill) await assertManagement();
     if (removeData) {
       try {
         await (dependencies.cleanupRuntime ?? cleanupUninstalledRuntime)();
@@ -1012,9 +1019,23 @@ async function executeLifecycle(
         options.operation
       ];
       writeLine(`Mearl ${operation} complete.`);
-      if (options.operation !== 'uninstall' && lifecycleSelected.includes('local')) {
-        writeLine('Run "mearl check" to verify the browser connection.');
+    }
+    if (missingSkill) {
+      writeLine('Warning: The Mearl Skill is not installed.');
+      if (
+        env.MEARL_SKILLS_PATH ||
+        options.skillPolicy?.skillBackend ||
+        options.skillPolicy?.skillSource
+      ) {
+        writeLine('Rerun the same setup command to install the Skill.');
+      } else {
+        writeLine(
+          `To install it, run: npx skills add ${MEARL_SKILL_SOURCE} --skill mearl --global --yes`,
+        );
       }
+    }
+    if (!stagedPreset && options.operation !== 'uninstall' && lifecycleSelected.includes('local')) {
+      writeLine('Run "mearl check" to verify the browser connection.');
     }
     return true;
   }

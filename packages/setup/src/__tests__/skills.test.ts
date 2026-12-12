@@ -43,6 +43,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   rmSync(directory, { recursive: true, force: true });
+  vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
 
@@ -71,6 +72,30 @@ describe('parseGlobalMearlSkillPaths', () => {
 });
 
 describe('runGlobalMearlSkillOperation', () => {
+  it('explains the Node upgrade before launching the default Skills CLI on Node 18', async () => {
+    vi.stubGlobal(
+      'process',
+      Object.create(process, {
+        version: { value: 'v18.20.8' },
+        versions: { value: { ...process.versions, node: '18.20.8' } },
+      }),
+    );
+    const runCommand = vi.fn();
+    const writeLine = vi.fn();
+    await expect(
+      runGlobalMearlSkillOperation('install', {
+        env: { PATH: '/usr/bin' },
+        platform: 'linux',
+        processExecPath: '/usr/bin/node',
+        existsSync: candidate => candidate === '/usr/bin/npx',
+        runCommand,
+        writeLine,
+      }),
+    ).resolves.toBe(false);
+    expect(runCommand).not.toHaveBeenCalled();
+    expect(writeLine).toHaveBeenCalledWith(expect.stringMatching(/v18\.20\.8.*>=20\.18\.0/));
+  });
+
   it('installs and verifies a global skill through the resolved CLI', async () => {
     const runCommand = vi.fn<CommandRunner>(async (_command, args) => ({
       code: 0,
