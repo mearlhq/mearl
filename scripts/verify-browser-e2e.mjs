@@ -47,6 +47,8 @@ report.setMeta('chromePath', chromePath);
 
 // Keep socket paths short on macOS/Linux (Unix socket limit is ~104 bytes).
 const workspace = await mkdtemp('/tmp/mearl-e2e-');
+// Cross the extension's 256 KiB chunk boundary with a short final chunk.
+const uploadBytes = 256 * 1024 + 1;
 const children = [];
 let lab;
 let chrome;
@@ -223,8 +225,8 @@ async function runInteractionLabSuite({ mode, env, browserArg, origin, uploadFil
   });
   assert.equal(
     await pageEval(tabId, "document.getElementById('upload-status').textContent"),
-    'uploaded:sample.txt:11',
-    `${mode}: file upload must populate input.files`,
+    `uploaded:sample.mp4:${uploadBytes}:video/mp4`,
+    `${mode}: the change handler must see the uploaded filename, byte count and video MIME type`,
   );
 
   // 7. Keyboard press
@@ -504,8 +506,8 @@ let passed = false;
 let failure;
 try {
   lab = await startInteractionLab();
-  const uploadFile = join(workspace, 'sample.txt');
-  await writeFile(uploadFile, 'hello mearl');
+  const uploadFile = join(workspace, 'sample.mp4');
+  await writeFile(uploadFile, Buffer.alloc(uploadBytes));
 
   // Prepare isolated Extension + Native Host environment
   const extHome = join(workspace, 'ext-home');

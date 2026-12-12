@@ -354,7 +354,7 @@ const LAB_HTML = `<!doctype html>
     document.getElementById('file-upload').addEventListener('change', event => {
       const file = event.target.files?.[0];
       document.getElementById('upload-status').textContent = file
-        ? 'uploaded:' + file.name + ':' + file.size
+        ? 'uploaded:' + file.name + ':' + file.size + ':' + file.type
         : 'upload-idle';
     });
 

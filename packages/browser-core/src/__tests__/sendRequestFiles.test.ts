@@ -36,6 +36,9 @@ describe('send_request file utilities', () => {
   });
   it('infers known MIME types case-insensitively', () => {
     expect(inferSendRequestContentType('logo.PNG')).toBe('image/png');
+    expect(inferSendRequestContentType('demo.final.MP4')).toBe('video/mp4');
+    expect(inferSendRequestContentType('camera.mov')).toBe('video/quicktime');
+    expect(inferSendRequestContentType('recording.webm')).toBe('video/webm');
     expect(inferSendRequestContentType('archive.unknown')).toBe('application/octet-stream');
   });
 
