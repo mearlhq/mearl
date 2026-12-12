@@ -533,9 +533,7 @@ describe('runMearlLifecycle', () => {
         expect.stringMatching(/Warning: .*Skill is not installed/),
       );
       expect(deps.writeLine).toHaveBeenCalledWith(
-        expect.stringContaining(
-          'npx skills add https://github.com/mearlhq/mearl --skill mearl --global --yes',
-        ),
+        expect.stringMatching(/npx skills add mearlhq\/mearl --skill mearl --global$/),
       );
       expect(deps.writeLine).toHaveBeenLastCalledWith(expect.stringContaining('mearl check'));
     },

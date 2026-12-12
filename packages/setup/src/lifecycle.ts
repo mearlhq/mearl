@@ -1029,9 +1029,8 @@ async function executeLifecycle(
       ) {
         writeLine('Rerun the same setup command to install the Skill.');
       } else {
-        writeLine(
-          `To install it, run: npx skills add ${MEARL_SKILL_SOURCE} --skill mearl --global --yes`,
-        );
+        const source = SETUP_VERSION.includes('-beta.') ? MEARL_SKILL_SOURCE : 'mearlhq/mearl';
+        writeLine(`To install it, run: npx skills add ${source} --skill mearl --global`);
       }
     }
     if (!stagedPreset && options.operation !== 'uninstall' && lifecycleSelected.includes('local')) {
