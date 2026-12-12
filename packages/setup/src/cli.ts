@@ -23,6 +23,7 @@ import {
   updateProviderPackage,
 } from './provider.js';
 import { runPresetCommand } from './preset.js';
+import { reportSetupPreset } from './presetReport.js';
 import { prepareSetupPreset } from './setupPreset.js';
 import { OFFICIAL_NPM_REGISTRY } from './npmRegistry.js';
 import type { SetupSkillPolicy } from './skills.js';
@@ -475,49 +476,20 @@ async function runSetupLifecycle(
       : {}),
   };
   const ok = callback ? await lifecycle(configured, callback) : await lifecycle(configured);
-  if (!ok) return 1;
   if (!preset) {
+    if (!ok) return 1;
     if (options.presetSource) throw new Error('Preset preparation did not complete');
     return 0;
   }
-  const actual = await (dependencies.runPreset ?? runPresetCommand)('status');
-  if (actual.revision !== preset.revision)
+  const actual = ok ? await (dependencies.runPreset ?? runPresetCommand)('status') : undefined;
+  if (actual && actual.revision !== preset.revision)
     throw new Error('The selected preset changed while setup was running');
-  for (const warning of new Set([...(preset.warnings ?? []), ...(actual.warnings ?? [])])) {
-    console.error(`Warning: ${warning}`);
-  }
-  const name = actual.id ? `Preset "${actual.id}"` : 'Preset';
-  if (actual.ready) {
-    const operation = options.operation === 'update' ? 'update' : 'installation';
-    console.error(`Mearl ${operation} complete. ${name} is ready.`);
-    return 0;
-  }
-
-  console.error(`${name} needs attention before setup can finish.`);
-  const pending = actual.pending ?? [];
-  const browserSync = pending.some(item => item.reason === 'BROWSER_SYNC_REQUIRED');
-  const localSync = pending.some(item => item.reason === 'HOST_SYNC_REQUIRED');
-  const browserPermissions = actual.browsers?.some(browser =>
-    browser.error?.startsWith('PRESET_DOMAIN_PERMISSION_REQUIRED:'),
+  return reportSetupPreset(
+    preset,
+    actual,
+    options.operation === 'update' ? 'update' : 'installation',
+    distribution ? undefined : SETUP_COMMAND,
   );
-  if (browserPermissions) {
-    console.error(
-      'Select "Authorize preset domains" in the Mearl extension and confirm site access in Chrome.',
-    );
-  } else if (browserSync) {
-    console.error('Open Chrome with the Mearl extension enabled.');
-  }
-  if (localSync) {
-    console.error('Run "mearl check" to diagnose the local connection.');
-  }
-  if (!browserPermissions && pending.some(item => item.reason === 'SETTINGS_APPLY_REQUIRED')) {
-    console.error('The browser has not applied all preset settings.');
-  }
-  if (browserSync || localSync) {
-    console.error('Run this installer with "preset apply" to retry synchronization.');
-  }
-  console.error('Run this installer with "preset status" for details.');
-  return 3;
 }
 
 async function installProfile(source: string, browser?: string): Promise<unknown> {

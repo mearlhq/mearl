@@ -38,7 +38,7 @@ See [Native Host](../native-host/README.en.md) for in-process APIs and manual re
 - **Interactivity, non-TTY, and exit codes**:
   - Interactive terminals show prompts; in non-interactive terminals, `install` adopts defaults automatically without requiring `--yes`.
   - Non-interactive `uninstall` and `extension` (without `--extract`) require `--yes` / `--non-interactive`, exiting with code `2` before making changes otherwise.
-  - Exit codes: `0` complete (may include a standalone Skill installation warning), `1` incomplete/failed, `2` invalid arguments or interactive mode required, `3` Preset still has pending items (such as extension permissions).
+  - Exit code `0` means complete, `1` means failed, `2` indicates invalid arguments or required interactivity, and `3` indicates pending Preset items. Install and update check local readiness. A standalone Skill installation warning or browser sync warning can accompany exit code `0`. Check each extension under `browsers` in `preset status`, resolve the reported issues, then retry synchronization with `preset apply`.
 - **Full uninstall (`uninstall --full`)**: Removes all environments, registered CLI plugins, and browser Providers, then stops local services and **permanently deletes `~/.mearl`** (local Presets, config, notes, unpacked extension, and caches). `~/.mearl` is kept if any item fails or a process still holds it.
 
 ## Browser extension

@@ -143,7 +143,9 @@ describe('parseSetupArgs', () => {
     expect(() => parseSetupArgs(['uninstall', ...args])).toThrow('--preset is not available');
     expect(await main(args, false, { runLifecycle, runPreset })).toBe(0);
     expect(log).not.toHaveBeenCalled();
-    expect(error).toHaveBeenCalledWith('Mearl installation complete. Preset "team" is ready.');
+    expect(error).toHaveBeenCalledWith(
+      'Mearl installation complete. Preset "team" is ready locally.',
+    );
     expect(runLifecycle.mock.calls[0][0]).toMatchObject({ presetSource: args[1] });
     expect(runPreset.mock.calls).toEqual([['status']]);
     expect(runLifecycle.mock.invocationCallOrder[0]).toBeLessThan(
@@ -759,6 +761,99 @@ describe('parseSetupArgs', () => {
       expect.stringContaining('Open chrome://inspect/#remote-debugging'),
     );
   });
+});
+
+it('keeps local success separate from failed browser sync and uses the final browser status', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const rejected = {
+    id: '12345678-1111-2222-3333-444444444444',
+    browserName: 'Example',
+    extensionVersion: '3.1.0',
+    state: 'rejected',
+    error: 'BUNDLE_INVALID: Unexpected manifest structure',
+  };
+  const active = { id: 'other', browserName: 'Chrome', state: 'active', settingsReady: true };
+  const pending = { ...rejected, state: 'pending', error: undefined };
+  const status = { id: 'team', revision: 'a'.repeat(64), ready: true, browsers: [active, pending] };
+  const runLifecycle = vi.fn(async (_options, dependencies) => {
+    dependencies.onPresetStatus({
+      ...status,
+      browserRejections: [rejected],
+      warnings: [`Browser preset activation rejected by ${rejected.id}: ${rejected.error}`],
+    });
+    return true;
+  });
+  const runPreset = vi.fn().mockResolvedValue(status);
+  expect(await main(['update'], false, { runLifecycle, runPreset })).toBe(0);
+  expect(log).not.toHaveBeenCalled();
+  const report = error.mock.calls.flat().join('\n');
+  expect(report).toContain('Chrome — active');
+  expect(report).toContain('Example 3.1.0');
+  expect(report).toContain('extension update');
+  expect(report).toContain(`${SETUP_COMMAND} preset apply`);
+  expect(report).toContain('1 preset warning');
+  expect(report).toContain('ready locally');
+  expect(report).not.toContain(rejected.id);
+  error.mockClear();
+  runPreset.mockResolvedValueOnce({
+    ...status,
+    browsers: [{ ...pending, error: 'BROWSER_UNAVAILABLE' }],
+  });
+  expect(await main(['update'], false, { runLifecycle, runPreset })).toBe(0);
+  const disconnected = error.mock.calls.flat().join('\n');
+  expect(disconnected).toContain('extension update');
+  expect(disconnected).toContain('Reconnect');
+  expect(disconnected).toContain('1 preset warning');
+  error.mockClear();
+  runPreset.mockResolvedValueOnce({
+    ...status,
+    browsers: [active, { ...pending, state: 'active' }],
+  });
+  expect(await main(['update'], false, { runLifecycle, runPreset })).toBe(0);
+  expect(error.mock.calls.flat()).toEqual(['Mearl update complete. Preset "team" is ready.']);
+  error.mockClear();
+  runPreset.mockClear();
+  const failedLifecycle = vi.fn(async (options, dependencies) => {
+    await runLifecycle(options, dependencies);
+    return false;
+  });
+  expect(await main(['update'], false, { runLifecycle: failedLifecycle, runPreset })).toBe(1);
+  expect(runPreset).not.toHaveBeenCalled();
+  expect(error).toHaveBeenCalledWith(expect.stringContaining('extension update'));
+  expect(error).not.toHaveBeenCalledWith(expect.stringContaining('update complete'));
+});
+
+it('identifies each browser and surfaces permission and settings issues even when locally ready', async () => {
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const status = {
+    revision: 'a'.repeat(64),
+    ready: true,
+    settings: { example: true },
+    browsers: [
+      {
+        id: 'aaaaaaaa-123',
+        browserName: 'Example',
+        state: 'pending',
+        error: 'PRESET_DOMAIN_PERMISSION_REQUIRED: Grant access',
+      },
+      { id: 'bbbbbbbb-456', browserName: 'Example', state: 'active', settingsReady: false },
+    ],
+  };
+  const runLifecycle = vi.fn(async (_options, dependencies) => {
+    dependencies.onPresetStatus(status);
+    return true;
+  });
+  expect(
+    await main(['update'], false, { runLifecycle, runPreset: vi.fn().mockResolvedValue(status) }),
+  ).toBe(0);
+  const report = error.mock.calls.flat().join('\n');
+  expect(report).toContain('Example (aaaaaaaa)');
+  expect(report).toContain('Example (bbbbbbbb)');
+  expect(report).toContain('Authorize preset domains');
+  expect(report).toContain('settings pending');
+  expect(report).toContain('2 preset warnings');
+  expect(report).not.toContain('extension update');
 });
 
 it('shows the steps to finish a pending setup while explicit status returns JSON', async () => {

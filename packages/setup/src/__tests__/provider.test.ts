@@ -211,7 +211,9 @@ describe('Provider package setup', () => {
           };
         }
         expect(args).toEqual(['install', '-g', '@example/provider-device@0.3.0']);
-        return { code: 0, stdout: '', stderr: '' };
+        expect(options?.capture).toBe(true);
+        expect(options?.tee).toBeFalsy();
+        return { code: 0, stdout: 'changed 6 packages in 2s', stderr: '' };
       });
       const install = providers[0]!;
       const mirrorLookup = vi.fn<CommandRunner>().mockResolvedValue({
@@ -311,19 +313,42 @@ describe('Provider package setup', () => {
       expect(registerPackage).toHaveBeenCalledWith(install.packageRoot);
       expect(registerPackage).toHaveBeenCalledWith(providers.at(-1)!.packageRoot);
       expect(runCommand.mock.calls.filter(([, args]) => args[0] === 'install')).toHaveLength(1);
-      expect(writeLine).toHaveBeenCalledWith('Provider device: 0.2.0 → 0.3.0.');
+      expect(writeLine).toHaveBeenCalledWith(expect.stringContaining('device — 0.2.0 → 0.3.0'));
       expect(writeLine).toHaveBeenCalledWith(
-        'Provider interrupted: refreshed registration for 0.3.0.',
+        expect.stringContaining('interrupted — refreshed registration for 0.3.0'),
       );
       expect(writeLine).toHaveBeenCalledWith(
-        'Provider offline: latest version unavailable; skipped.',
+        expect.stringContaining('offline — skipped (latest version unavailable)'),
       );
       expect(writeLine).toHaveBeenCalledWith(
-        'Provider workspace: no matching global package installation; skipped.',
+        expect.stringContaining('workspace — skipped (linked package)'),
       );
+      expect(writeLine).not.toHaveBeenCalledWith(expect.stringContaining('changed 6 packages'));
       expect(writeLine).toHaveBeenCalledWith(
-        'Provider incompatible: release 0.3.0 does not declare the matching Provider ID and protocol; skipped.',
+        expect.stringContaining(
+          'incompatible — skipped (release 0.3.0 does not declare the matching Provider ID and protocol)',
+        ),
       );
+      writeLine.mockClear();
+      registerPackage.mockClear();
+      await expect(
+        updateInstalledProviderPackages({
+          env: { PATH: process.env.PATH, MEARL_CAPABILITY_DIR: join(directory, 'preset') },
+          listProviders: () => [install],
+          resolvePackageManager,
+          resolvePackageRoot: async () => install.packageRoot,
+          runCommand: (command, args, options) =>
+            args[0] === 'install'
+              ? Promise.resolve({ code: 1, stdout: 'install failed', stderr: 'permission denied' })
+              : runCommand(command, args, options),
+          stopProvider,
+          registerPackage,
+          writeLine,
+        }),
+      ).resolves.toBe(false);
+      expect(writeLine).toHaveBeenCalledWith('install failed');
+      expect(writeLine).toHaveBeenCalledWith('permission denied');
+      expect(registerPackage).not.toHaveBeenCalled();
     } finally {
       rmSync(directory, { force: true, recursive: true });
     }

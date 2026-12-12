@@ -233,6 +233,19 @@ async function runPackageOperation(
   return { command, ok: true };
 }
 
+function installedVersion(pkg: DetectedGlobalPackage | null | undefined): string | undefined {
+  if (!pkg) return;
+  try {
+    const manifest = JSON.parse(
+      fs.readFileSync(path.join(pkg.packageRoot, 'package.json'), 'utf8'),
+    );
+    if (manifest.name === pkg.packageName && isMearlReleaseVersion(manifest.version))
+      return manifest.version;
+  } catch {
+    // Version reporting is optional for package managers without a readable manifest.
+  }
+}
+
 async function runHook(
   profile: MearlProfile,
   operation: MearlLifecycleOperation,
@@ -659,6 +672,7 @@ async function executeLifecycle(
       : {};
 
   if (selectedUsesClient && options.operation !== 'uninstall') {
+    const previous = options.operation === 'update' ? installedVersion(detectedClient) : undefined;
     const clientInstallation =
       autoUpdateClient ??
       detectedClient ??
@@ -679,6 +693,13 @@ async function executeLifecycle(
     if (!sharedClient.ok) {
       writeLine('Mearl setup incomplete. Review the messages above.');
       return false;
+    }
+    if (previous) {
+      const updated = detectPackage(UNIFIED_CLIENT, ['mearl'], {
+        env: prependCommandPath(sharedClient.command.command, env),
+      });
+      const version = installedVersion(updated);
+      if (version && version !== previous) writeLine(`Mearl CLI: ${previous} → ${version}.`);
     }
   }
 
@@ -725,6 +746,7 @@ async function executeLifecycle(
     }
 
     const packageOperation: PackageOperation = options.operation;
+    const previous = packageOperation === 'update' ? installedVersion(current) : undefined;
     const packages = config.packages.filter(packageName => packageName !== UNIFIED_CLIENT);
     if (packages.length === 0) {
       continue;
@@ -753,6 +775,11 @@ async function executeLifecycle(
         detectPackage(config.anchorPackage, config.anchorBins, {
           env: prependCommandPath(packageResult.command.command, env),
         }) ?? current;
+      if (previous) {
+        const version = installedVersion(refreshed);
+        const label = { local: 'Native Host', cloud: 'Cloud server', mcp: 'MCP server' }[profile];
+        if (version && version !== previous) writeLine(`${label}: ${previous} → ${version}.`);
+      }
       if (!refreshed) {
         writeLine(
           `Could not find ${config.anchorBins[0]} after installation. Check your PATH and retry.`,
@@ -877,12 +904,18 @@ async function executeLifecycle(
   ) {
     try {
       if (stagedPreset) {
-        writeLine('Applying the Mearl preset...');
+        writeLine(
+          stagedPreset.id
+            ? `Applying preset "${stagedPreset.id}"...`
+            : 'Applying the Mearl preset...',
+        );
         const status = await stagedPreset.activate();
         dependencies.onPresetStatus?.(status);
       } else await dependencies.prepareSkills!();
     } catch (error) {
-      writeLine(`Skill preparation: ${error instanceof Error ? error.message : String(error)}`);
+      writeLine(
+        `${stagedPreset ? 'Preset activation' : 'Skill preparation'}: ${error instanceof Error ? error.message : String(error)}`,
+      );
       packagesOk = false;
     }
   }

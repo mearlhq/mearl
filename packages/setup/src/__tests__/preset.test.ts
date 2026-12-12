@@ -203,6 +203,7 @@ describe('preset installation and live selection', () => {
     invoke.mockImplementation(f.invoke);
     try {
       const staged = await prepareSetupPreset({});
+      expect(staged?.id).toBe('team');
       expect(await staged!.activate()).toMatchObject({
         revision,
         ready: true,
@@ -222,6 +223,8 @@ describe('preset installation and live selection', () => {
       const extension = {
         ...cdp,
         browserId: 'extension',
+        browserName: 'Example',
+        extensionVersion: '3.0.0',
         socketPath: 'second',
         transport: 'extension',
       } as const;
@@ -231,6 +234,14 @@ describe('preset installation and live selection', () => {
       invoke.mockImplementation(async (action, data, options) => {
         if (action === 'preset_browser_sync' && rejectSync)
           return { accepted: false, error: 'Extension rejected the preset' };
+        if (action === 'preset_browser_status' && rejectSync)
+          return {
+            ready: false,
+            settingsReady: true,
+            installationRevision: options?.socketPath === 'first' ? 'previous' : revision,
+            browserRevision: receipt.browserRevision,
+            permissionPending: ['https://example.com/*'],
+          };
         if (action === 'preset_browser_sync' || action === 'preset_browser_status') {
           return {
             ready: true,
@@ -244,7 +255,9 @@ describe('preset installation and live selection', () => {
       expect(await runPresetCommand('apply')).toMatchObject({
         revision,
         ready: true,
-        browsers: [{ id: 'extension', state: 'active' }],
+        browsers: [
+          { id: 'extension', browserName: 'Example', extensionVersion: '3.0.0', state: 'active' },
+        ],
       });
       expect(invoke.mock.calls.filter(([action]) => action === 'preset_browser_sync')).toEqual([
         [
@@ -254,9 +267,30 @@ describe('preset installation and live selection', () => {
         ],
       ]);
       rejectSync = true;
-      expect(await runPresetCommand('apply')).toMatchObject({
+      records.mockReturnValue([
+        { ...extension, browserId: 'second-extension', socketPath: 'first' },
+        extension,
+      ]);
+      const rejected = await runPresetCommand('apply');
+      expect(rejected.browsers[0]).not.toHaveProperty('error');
+      expect(rejected).toMatchObject({
         ready: true,
-        warnings: [expect.stringContaining('Extension rejected the preset')],
+        browsers: [
+          { id: 'second-extension', state: 'pending', settingsReady: false },
+          {
+            id: 'extension',
+            state: 'pending',
+            error: expect.stringContaining('PRESET_DOMAIN_PERMISSION_REQUIRED'),
+          },
+        ],
+        browserRejections: [
+          { id: 'second-extension', error: 'Extension rejected the preset' },
+          { id: 'extension', error: 'Extension rejected the preset' },
+        ],
+        warnings: [
+          expect.stringContaining('second-extension:'),
+          expect.stringContaining('by extension:'),
+        ],
       });
       expect(await runPresetCommand('repair')).toMatchObject({ revision, ready: true });
     } finally {

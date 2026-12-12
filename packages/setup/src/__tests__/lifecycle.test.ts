@@ -107,6 +107,39 @@ function dependencies(
 }
 
 describe('runMearlLifecycle', () => {
+  it('reports changed versions from the installed packages and omits unchanged versions', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'mearl-runtime-update-'));
+    try {
+      const client = { ...detectedClient(), packageRoot: join(root, 'client') };
+      const host = { ...detectedPackage('local'), packageRoot: join(root, 'host') };
+      function setVersion(pkg: DetectedGlobalPackage, version: string) {
+        mkdirSync(pkg.packageRoot, { recursive: true });
+        writeFileSync(
+          join(pkg.packageRoot, 'package.json'),
+          JSON.stringify({ name: pkg.packageName, version }),
+        );
+      }
+      setVersion(client, '3.1.1');
+      setVersion(host, '3.1.2');
+      const deps = dependencies(new Map([['local', host]]));
+      deps.detectPackage = vi.fn(name => (name === client.packageName ? client : host));
+      deps.runCommand.mockImplementation(async (_command, args) => {
+        if (args[0] === 'install') {
+          setVersion(args[2].startsWith(client.packageName) ? client : host, '3.2.0');
+        }
+        return { code: 0, stdout: '', stderr: '' };
+      });
+      expect(await runMearlLifecycle({ operation: 'update' }, deps)).toBe(true);
+      expect(deps.writeLine).toHaveBeenCalledWith('Mearl CLI: 3.1.1 → 3.2.0.');
+      expect(deps.writeLine).toHaveBeenCalledWith('Native Host: 3.1.2 → 3.2.0.');
+      deps.writeLine.mockClear();
+      expect(await runMearlLifecycle({ operation: 'update' }, deps)).toBe(true);
+      expect(deps.writeLine).not.toHaveBeenCalledWith(expect.stringContaining('→'));
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+
   it('updates Provider packages during a regular manual update', async () => {
     const deps = dependencies(new Map([['mcp', detectedPackage('mcp')]]));
     const updateProviders = vi.fn(async () => true);

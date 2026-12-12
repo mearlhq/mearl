@@ -77,14 +77,17 @@ function invalid(message: string): never {
   throw new BundleError('BUNDLE_INVALID', message);
 }
 
-function fields(value: unknown, names: string[]): asserts value is Record<string, unknown> {
-  if (
-    !value ||
-    typeof value !== 'object' ||
-    Array.isArray(value) ||
-    Object.keys(value).some(key => !names.includes(key))
-  )
-    invalid('Unexpected manifest structure');
+function fields(
+  value: unknown,
+  location: string,
+  names: string[],
+): asserts value is Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value))
+    invalid(`Expected an object at ${location}`);
+  for (const key of Object.keys(value)) {
+    if (!names.includes(key))
+      invalid(`Unknown manifest field ${JSON.stringify(`${location}.${key.slice(0, 80)}`)}`);
+  }
 }
 
 function path(value: string): void {
@@ -115,7 +118,7 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
   } catch {
     invalid('Expected a JSON manifest');
   }
-  fields(json, [
+  fields(json, 'manifest', [
     'schemaVersion',
     'id',
     'version',
@@ -135,7 +138,7 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
     invalid('Expected an exact bundle version');
   if (valid(mearlApiVersion) !== mearlApiVersion) invalid('Expected an exact host API version');
   if (json.requires !== undefined) {
-    fields(json.requires, ['mearlApi']);
+    fields(json.requires, 'requires', ['mearlApi']);
     const requirement = json.requires.mearlApi;
     if (typeof requirement !== 'string' || !requirement.trim() || validRange(requirement) === null)
       invalid('Invalid host API requirement');
@@ -149,7 +152,7 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
   let total = 0;
   for (const [name, resource] of resources) {
     path(name);
-    fields(resource, ['sha256', 'byteLength']);
+    fields(resource, `resources.${name}`, ['sha256', 'byteLength']);
     if (
       typeof resource.sha256 !== 'string' ||
       !/^[a-f0-9]{64}$/.test(resource.sha256) ||
@@ -163,7 +166,7 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
       throw new BundleError('BUNDLE_QUOTA', 'Bundle resources exceed 16 MiB');
   }
   if (json.contributions !== undefined) {
-    fields(json.contributions, [
+    fields(json.contributions, 'contributions', [
       'appProfiles',
       'pageRuntimes',
       'nodeRuntimes',
@@ -290,7 +293,7 @@ export function validateBundleManifest(value: unknown, mearlApiVersion: string):
         invalid(`Invalid ${label} runtime declarations`);
       for (const [host, declaration] of Object.entries(runtimes)) {
         if (!/^[a-z][a-z0-9-]{0,79}$/.test(host)) invalid(`Invalid ${label} runtime host`);
-        fields(declaration, ['entry', 'bindings']);
+        fields(declaration, `contributions.${kind}.${host}`, ['entry', 'bindings']);
         if (
           typeof declaration.entry !== 'string' ||
           !Object.hasOwn(json.resources as object, declaration.entry) ||

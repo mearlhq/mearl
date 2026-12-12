@@ -39,6 +39,17 @@ async function fixture(version = '1.0.0', id = 'simulation') {
 }
 
 describe('browser capability bundle preparation', () => {
+  it('identifies an unsupported manifest field without printing its value', async () => {
+    const { manifest } = await fixture();
+    const contributions = { futureWidgets: ['private-value'] };
+    expect(() => validateBundleManifest({ ...manifest, contributions }, '1.0.0')).toThrow(
+      /^BUNDLE_INVALID: Unknown manifest field "contributions\.futureWidgets"$/,
+    );
+    expect(() => validateBundleManifest({ ...manifest, contributions: [] }, '1.0.0')).toThrow(
+      'Expected an object at contributions',
+    );
+  });
+
   it.each([
     ['fixed', new ArrayBuffer(5)],
     ['shared', new SharedArrayBuffer(5)],

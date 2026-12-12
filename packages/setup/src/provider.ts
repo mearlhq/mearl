@@ -216,14 +216,20 @@ async function runPackageCommand(
   runner: CommandRunner,
   env: NodeJS.ProcessEnv,
   cwd?: string,
+  writeLine?: (line: string) => void,
 ): Promise<void> {
   const command = buildGlobalPackageCommand(installation, operation, [packageName], target);
   const result = await runner(command.command, command.args, {
     cwd,
     env: prependCommandPath(command.command, env),
-    tee: true,
+    ...(writeLine ? { capture: true } : { tee: true }),
   });
   if (result.code !== 0) {
+    if (writeLine) {
+      for (const detail of new Set([result.stdout.trim(), result.stderr.trim()])) {
+        if (detail) writeLine(detail);
+      }
+    }
     throw new Error(`${packageName} ${operation} failed (exit ${result.code})`);
   }
 }
@@ -333,7 +339,7 @@ async function updateRegisteredProvider(
   current: InstalledProviderManifest,
   installation: PackageManagerInstallation,
   target: string,
-  dependencies: ProviderSetupDependencies,
+  dependencies: ProviderSetupDependencies & { writeLine?: (line: string) => void },
   assertCurrent?: () => void,
 ): Promise<ProviderSetupResult> {
   const originalEnv = dependencies.env ?? process.env;
@@ -356,6 +362,7 @@ async function updateRegisteredProvider(
     runner,
     registryEnv,
     providerPackageCommandDirectory(current, installation),
+    dependencies.writeLine,
   );
   const manifest = (dependencies.registerPackage ?? registerProviderPackage)(current.packageRoot);
   const skill = await (dependencies.syncProviderSkill ?? syncProviderCompanionSkill)(
@@ -421,12 +428,14 @@ export async function updateInstalledProviderPackages(
       const installation = (
         dependencies.resolvePackageManager ?? resolvePackageManagerInstallation
       )(realRoot, provider.packageName, { env });
-      if (
-        !installation ||
-        installation.manager === 'volta' ||
-        (installation.manager === 'npm' && linked)
-      )
-        return { provider, realRoot };
+      if (installation?.manager === 'volta')
+        return { provider, realRoot, skipped: 'managed by Volta' };
+      if (!installation || (installation.manager === 'npm' && linked))
+        return {
+          provider,
+          realRoot,
+          skipped: linked ? 'linked package' : 'no matching global install',
+        };
       const update = await checkProviderPackageUpdate(provider, {
         env,
         registry: dependencies.registry,
@@ -438,14 +447,23 @@ export async function updateInstalledProviderPackages(
   );
 
   let ok = true;
-  for (const { provider, realRoot, installation, update } of results) {
-    const label = `Provider ${provider.providerId}`;
+  let showHeader = true;
+  for (const { provider, realRoot, installation, update, skipped } of results) {
+    const report = (marker: '✓' | '-' | '!', message: string) => {
+      if (showHeader) writeLine('Providers');
+      showHeader = false;
+      writeLine(`  ${marker} ${provider.providerId} — ${message}`);
+    };
+    const reportSkill = (skill?: ProviderSkillSyncResult) => {
+      if (skill?.status === 'warning' && skill.message)
+        report('!', `Skill${skill.name ? ` ${skill.name}` : ''}: ${skill.message}`);
+    };
     if (!realRoot) {
-      writeLine(`${label}: installed package metadata unavailable; skipped.`);
+      report('!', 'skipped (package metadata unavailable)');
       continue;
     }
     if (!installation || !update) {
-      writeLine(`${label}: no matching global package installation; skipped.`);
+      report('-', `skipped (${skipped})`);
       continue;
     }
     const target = update.status === 'available' ? update.latest : undefined;
@@ -456,7 +474,7 @@ export async function updateInstalledProviderPackages(
           : 'latest version unavailable'
         : undefined;
     if (update.installed === provider.version && !target) {
-      if (unavailable) writeLine(`${label}: ${unavailable}; skipped.`);
+      if (unavailable) report('!', `skipped (${unavailable})`);
       continue;
     }
     try {
@@ -471,7 +489,7 @@ export async function updateInstalledProviderPackages(
         providerPackageCommandDirectory(provider, installation),
       );
       if (realpathSync(globalRoot) !== realRoot) {
-        writeLine(`${label}: no matching global package installation; skipped.`);
+        report('-', 'skipped (registered path differs from global install)');
         continue;
       }
       await withProviderPackageWrite(provider.packageName, async () => {
@@ -507,16 +525,9 @@ export async function updateInstalledProviderPackages(
               skipSkill: dependencies.skipSkill,
             },
           );
-          writeLine(`${label}: refreshed registration for ${update.installed}.`);
-          if (skill?.status === 'warning' && skill.message) {
-            writeLine(
-              `${label}: Skill ${skill.name ?? ''}: ${skill.message}`.replace(
-                ': Skill : ',
-                ': Skill: ',
-              ),
-            );
-          }
-          if (unavailable) writeLine(`${label}: ${unavailable}.`);
+          report('✓', `refreshed registration for ${update.installed}`);
+          reportSkill(skill);
+          if (unavailable) report('!', unavailable);
           return;
         }
         const result = await updateRegisteredProvider(
@@ -531,19 +542,12 @@ export async function updateInstalledProviderPackages(
           result.manifest.version !== target
         )
           throw new Error(`expected ${provider.packageName}@${target}`);
-        writeLine(`${label}: ${update.installed} → ${result.manifest.version}.`);
-        if (result.skill?.status === 'warning' && result.skill.message) {
-          writeLine(
-            `${label}: Skill ${result.skill.name ?? ''}: ${result.skill.message}`.replace(
-              ': Skill : ',
-              ': Skill: ',
-            ),
-          );
-        }
+        report('✓', `${update.installed} → ${result.manifest.version}`);
+        reportSkill(result.skill);
       });
     } catch (error) {
       ok = false;
-      writeLine(`${label}: ${error instanceof Error ? error.message : String(error)}`);
+      report('!', error instanceof Error ? error.message : String(error));
     }
   }
   return ok;

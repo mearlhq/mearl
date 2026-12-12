@@ -38,7 +38,7 @@ npx @mearl/setup provider <install|update|uninstall> <package|id> [--skip-skill]
 - **交互、无 TTY 与退出码**：
   - 交互终端保留确认与选择提示；无交互终端下 `install` 自动采用默认项，无需传 `--yes`。
   - 无交互终端执行 `uninstall` 或 `extension`（不含 `--extract`）时必须显式传 `--yes` / `--non-interactive`，否则不做任何改动直接退出。
-  - 退出码：`0` 操作完成（可包含独立 Skill 安装警告），`1` 执行未完成，`2` 参数或交互模式不适用，`3` Preset 仍有待完成项（如待扩展授权）。
+  - 退出码 `0` 表示操作完成，`1` 表示执行失败，`2` 表示参数或交互模式不适用，`3` 表示 Preset 仍有待完成项。安装和更新按本机组件判断就绪，独立 Skill 安装警告或浏览器同步警告可与 `0` 同时出现。用 `preset status` 查看 `browsers` 中各扩展的状态，处理提示后用 `preset apply` 重试同步。
 - **完整卸载（`uninstall --full`）**：除卸载全部环境外，还会逐项卸载所有已注册 CLI 插件与浏览器 Provider；全部成功后停止本地服务并**永久删除整个 `~/.mearl`**（包含本地 Preset、配置、笔记、扩展解压文件与缓存）。单项失败或仍有进程占用时会保留 `~/.mearl`。
 
 ## 浏览器扩展

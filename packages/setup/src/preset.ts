@@ -52,6 +52,8 @@ export { PresetBrowserTransfer } from './presetBrowserTransfer.js';
 export interface PresetHostTarget {
   id: string;
   socketPath?: string;
+  browserName?: string;
+  extensionVersion?: string;
 }
 
 export class PresetUninstallBlockedError extends Error {
@@ -68,7 +70,13 @@ export interface PresetHostStatus {
   error?: string;
 }
 export interface PresetBrowserHostStatus extends PresetHostStatus {
+  browserName?: string;
+  extensionVersion?: string;
   settingsReady: boolean;
+}
+
+export function browserRejectionWarning(browser: PresetBrowserHostStatus): string {
+  return `Browser preset activation rejected by ${browser.id}: ${browser.error}`;
 }
 export interface PresetComponentStatus {
   kind: 'skills' | 'providers';
@@ -95,6 +103,8 @@ export interface PresetInstallStatus {
   localComponentCount?: number;
   hosts: PresetHostStatus[];
   browsers: PresetBrowserHostStatus[];
+  /** Sync attempts can fail even when a subsequent status read has no error. */
+  browserRejections?: PresetBrowserHostStatus[];
   pending: Array<{
     kind: 'preset' | 'packages' | 'skills' | 'providers';
     id: string;
@@ -123,6 +133,7 @@ export interface PresetApplyOptions {
   confirm?: () => Promise<void>;
 }
 export interface StagedPresetInstallation {
+  id?: string;
   revision: string;
   activate: () => Promise<PresetInstallStatus>;
 }
@@ -274,13 +285,23 @@ export class PresetInstaller {
     browserRevision: string,
     installationRevision: string,
   ): Promise<PresetBrowserHostStatus[]> {
-    const targets = this.options.connectedExtensionsOnly
+    const targets: PresetHostTarget[] = this.options.connectedExtensionsOnly
       ? connectedPresetExtensions(listLiveBrowsers(), process.env.MEARL_SOCKET_PATH?.trim()).map(
-          browser => ({ id: browser.browserId, socketPath: browser.socketPath }),
+          browser => ({
+            id: browser.browserId,
+            socketPath: browser.socketPath,
+            browserName: browser.browserName,
+            extensionVersion: browser.extensionVersion,
+          }),
         )
       : (this.options.hosts?.() ?? localHosts(reload));
     return Promise.all(
       targets.map(async target => {
+        const identity = {
+          id: target.id,
+          browserName: target.browserName,
+          extensionVersion: target.extensionVersion,
+        };
         try {
           const result = await this.invokeHost(
             reload ? 'preset_browser_sync' : 'preset_browser_status',
@@ -291,7 +312,7 @@ export class PresetInstaller {
           );
           if (result?.accepted === false)
             return {
-              id: target.id,
+              ...identity,
               state: 'rejected' as const,
               settingsReady: false,
               error:
@@ -299,26 +320,31 @@ export class PresetInstaller {
                   ? result.error
                   : 'Browser preset activation rejected',
             };
-          const error =
-            Array.isArray(result?.permissionPending) && result.permissionPending.length
-              ? 'PRESET_DOMAIN_PERMISSION_REQUIRED: Authorize preset domains in the Mearl permission window or under Extension Settings → Domain Permissions'
-              : typeof result?.error === 'string'
-                ? result.error
-                : undefined;
+          // A rejected sync leaves the previous selection and its permission requests intact.
+          const matches =
+            result?.browserRevision === browserRevision &&
+            result?.installationRevision === installationRevision;
+          const permissionsPending =
+            matches &&
+            Array.isArray(result.permissionPending) &&
+            result.permissionPending.length > 0;
+          const error = permissionsPending
+            ? 'PRESET_DOMAIN_PERMISSION_REQUIRED: Authorize preset domains in the Mearl permission window or under Extension Settings → Domain Permissions'
+            : typeof result?.error === 'string'
+              ? result.error
+              : undefined;
           return {
-            id: target.id,
+            ...identity,
             state:
-              result?.ready === true &&
-              result?.browserRevision === browserRevision &&
-              result?.installationRevision === installationRevision
+              matches && result.ready === true && !permissionsPending
                 ? ('active' as const)
                 : ('pending' as const),
-            settingsReady: result?.settingsReady === true,
+            settingsReady: matches && result.settingsReady === true,
             ...(error ? { error } : {}),
           };
         } catch {
           return {
-            id: target.id,
+            ...identity,
             state: 'pending' as const,
             settingsReady: false,
             error: 'BROWSER_UNAVAILABLE',
@@ -518,10 +544,10 @@ export class PresetInstaller {
     const browsers = receipt.browserSyncRequired
       ? await this.browserStatus(true, receipt.browserRevision, receipt.revision)
       : [];
-    const rejected = browsers.find(host => host.state === 'rejected');
-    if (rejected && !this.options.connectedExtensionsOnly)
+    const rejected = browsers.filter(host => host.state === 'rejected');
+    if (rejected.length && !this.options.connectedExtensionsOnly)
       throw new Error(
-        `Browser activation rejected; installed selection retained for retry: ${rejected.error}`,
+        `Browser activation rejected; installed selection retained for retry: ${rejected.map(host => host.error).join('; ')}`,
       );
     const installed = await this.store.current({ verifyResources: false });
     if (installed.receipt?.revision !== receipt.revision || !installed.preset)
@@ -538,10 +564,10 @@ export class PresetInstaller {
         ? await this.componentStatus(true, receipt, replaceSkills)
         : {};
     const status = await this.status();
-    if (rejected)
-      status.warnings.push(
-        `Browser preset activation rejected by ${rejected.id}: ${rejected.error}`,
-      );
+    if (rejected.length) {
+      status.browserRejections = rejected;
+      status.warnings.push(...rejected.map(browserRejectionWarning));
+    }
     if (components.error)
       status.warnings.push(
         `Component installation failed; completed assets retained for retry: ${components.error}`,
@@ -583,6 +609,7 @@ export class PresetInstaller {
         throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed during update');
       if (current.receipt && current.prepared?.snapshot.revision === prepared.snapshot.revision) {
         return {
+          id: prepared.preset.id,
           revision: current.receipt.revision,
           activate: async () => {
             const status = await this.status();
@@ -599,6 +626,7 @@ export class PresetInstaller {
     const receipt = await this.store.apply(prepared, { ...options, expectedRevision });
     let activated = false;
     return {
+      id: prepared.preset.id,
       revision: receipt.revision,
       activate: async () => {
         if (activated)
