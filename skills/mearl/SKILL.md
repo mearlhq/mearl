@@ -1,6 +1,6 @@
 ---
 name: mearl
-description: Use Mearl to automate or debug web pages while reusing an existing logged-in browser session (including mobile browsers and debuggable App WebViews), inspect network/console logs and live-mock responses, control native desktop and mobile apps or CDP-enabled Electron pages, cooperate with agent-browser or Playwright, emulate devices, time zones, or App client environments (including JSBridge and container stacks), send HTTP/Protocol requests, manage local/remote browsers and external Providers, turn site workflows or browser platforms into Mearl Skills/Providers, install/update/uninstall Mearl, and troubleshoot browser connection and control issues. Trigger even if Mearl is not named when these goals match; enable App client or container emulation only when explicitly requested.
+description: Automate or debug sites, mobile browsers and debuggable WebViews with existing logins. Inspect network/console logs, mock responses, send HTTP/Protocol requests or control native desktop/mobile apps and Electron (CDP). Works with Playwright and agent-browser. Manage or troubleshoot local/remote browsers and Providers, build Skills/Providers or install/update/remove Mearl. Emulate devices/time zones; App clients, JSBridge or containers only on explicit request. Use even if Mearl is not named.
 version: "3.7.0"
 ---
 
