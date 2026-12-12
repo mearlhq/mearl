@@ -4,12 +4,17 @@ export {
   validateInstalledProviderManifest,
   registerProviderPackage,
   resolveProviderCliEntry,
+  resolveProviderSkill,
   stopProvider,
   readLiveProvider,
   readProviderStart,
   uninstallProvider,
 } from './registry.js';
-export type { InstalledProviderManifest, ProviderPackageMetadata } from './types.js';
+export type {
+  InstalledProviderManifest,
+  ProviderPackageMetadata,
+  ProviderSkillMetadata,
+} from './types.js';
 export {
   checkProviderPackageUpdate,
   installedProviderPackageVersion,

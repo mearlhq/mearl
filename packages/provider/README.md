@@ -88,9 +88,10 @@ server.updateBrowsers([
 - **表单与配置 Schema**：支持 `string` / `number` / `boolean` / `array` / 递归 `object`、顶层 `oneOf` / `not`、`component`（`"cookie-sync"` / `"switch"`）、`formHidden`、`formWidth`、`formDefault`、`formHideOptional`、`formVisibleWhen`；Provider 私有配置通过 `configuration.inputSchema` 传给 `configure`（不存页面本地存储）。外部 Provider 参数通过 `browser_manage` 的 `providerOptions` 传入。
 - **动态表单**：需查询设备池或已有会话时，声明 `browserType.dynamicLaunchForm: true` 并实现只读 `getLaunchForm({ variant?, values }, context)`（返回 `inputSchema`、`variants`、`variant`、`values`、`options`、`refreshOn`、`message`、`blocked`）。可配 `browserType.launchForm` 与 `dynamicFields` 立即渲染静态骨架；查询不得创建/租用资源或返回凭据，最终 `launch` 仍按 `browserType.inputSchema` 严格校验。
 
-### 贡献 CLI 命令
+### 贡献 CLI 命令与配套 Skill
 
-在 `mearl.provider` 中声明 `"cli": { "entry": "./dist/cli.js" }`（包内 `.js`/`.mjs`/`.cjs`，使用与 Skill 插件相同的 `register(app)` 接口），安装 Provider 后即可运行 `mearl <providerId> <command>` 并在 `mearl <providerId> --help` 中自动列出。入口随 Provider 更新和卸载，在 CLI 宿主执行；已有手动注册的同名有效插件优先。
+- **CLI 命令**：在 `mearl.provider` 中声明 `"cli": { "entry": "./dist/cli.js" }`（包内 `.js`/`.mjs`/`.cjs`，使用与 Skill 插件相同的 `register(app)` 接口），安装 Provider 后即可运行 `mearl <providerId> <command>` 并在 `mearl <providerId> --help` 中自动列出。入口随 Provider 更新和卸载，在 CLI 宿主执行；已有手动注册的同名有效插件优先。
+- **配套 Skill**：在 `mearl.provider` 中声明 `"skill": { "name": "<skill-name>", "path": "./skills/<skill-name>" }`（包内含有效 `SKILL.md` 且 frontmatter `name` 匹配的目录），通过 `@mearl/setup provider` 安装、更新与卸载 Provider 时会自动同步该全局 Skill（冲突时保留用户已有 Skill，安装/更新可用 `--skip-skill` 跳过）。
 
 ## 内置运行时与 Socket 协议
 

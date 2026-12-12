@@ -88,9 +88,10 @@ server.updateBrowsers([
 - **Schemas and configuration**: Supports `string`, `number`, `boolean`, `array`, recursive `object`, top-level `oneOf` / `not`, `component` (`"cookie-sync"` / `"switch"`), `formHidden`, `formWidth`, `formDefault`, `formHideOptional`, and `formVisibleWhen`. Provider configuration uses `configuration.inputSchema` and is sent only to `configure` (never stored in browser page storage). External launch arguments always go under `providerOptions`.
 - **Dynamic launch forms**: To query device pools or active sessions, set `browserType.dynamicLaunchForm: true` and implement read-only `getLaunchForm({ variant?, values }, context)` (returning `inputSchema`, `variants`, `variant`, `values`, `options`, `refreshOn`, `message`, `blocked`). Supply `browserType.launchForm` and `dynamicFields` for instant skeleton rendering. Queries must never allocate resources or return credentials; final `launch` still validates strictly against `browserType.inputSchema`.
 
-### Contributing CLI commands
+### Contributing CLI commands and companion Skills
 
-Declare `"cli": { "entry": "./dist/cli.js" }` in `mearl.provider` (`.js`/`.mjs`/`.cjs` using the standard plugin `register(app)` contract) to expose `mearl <providerId> <command>` and append command summaries to `mearl <providerId> --help`. The entry updates and uninstalls with the Provider and runs on the CLI host; an existing valid manually registered plugin of the same name takes precedence.
+- **CLI commands**: Declare `"cli": { "entry": "./dist/cli.js" }` in `mearl.provider` (`.js`/`.mjs`/`.cjs` using the standard plugin `register(app)` contract) to expose `mearl <providerId> <command>` and append command summaries to `mearl <providerId> --help`. The entry updates and uninstalls with the Provider and runs on the CLI host; an existing valid manually registered plugin of the same name takes precedence.
+- **Companion Skill**: Declare `"skill": { "name": "<skill-name>", "path": "./skills/<skill-name>" }` in `mearl.provider` (a package-relative directory containing `SKILL.md` whose frontmatter `name` matches). Installing, updating, or uninstalling the Provider via `@mearl/setup provider` synchronizes this global Skill (preserving conflicting user Skills; pass `--skip-skill` on install/update to skip).
 
 ## Built-in runtime and Socket protocol
 

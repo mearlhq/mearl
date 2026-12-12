@@ -81,6 +81,21 @@ it('uses the public tool when the installed manager explicitly selects the core 
     expect.objectContaining({ capture: true }),
   );
 });
+it('uses the policy skillBackend when no active Preset binds skills.manager', async () => {
+  const runCommand = vi.fn(async () => ({ code: 0, stdout: '[]', stderr: '' }));
+  const cli = await captureSkillsCli({
+    runCommand,
+    skillBackend: ({ runCommand: run }) => ({
+      id: 'policy-backend',
+      cli: (args, opts) => run('policy-cli', args, opts),
+    }),
+  });
+  expect(cli?.id).toBe('policy-backend');
+  await cli?.run(['list', '--global', '--json'], { capture: true });
+  expect(runCommand).toHaveBeenCalledWith('policy-cli', ['list', '--global', '--json'], {
+    capture: true,
+  });
+});
 it('rejects corrupt or outdated configured managers before invoking another tool', async () => {
   const { folder, snapshot } = await select(backend('custom'));
   const runCommand = vi.fn();

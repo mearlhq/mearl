@@ -33,6 +33,12 @@ import {
 } from '@mearl/daemon-core';
 import { PresetInstallationStore } from './presetStore.js';
 import { claimPresetInstallation } from './presetInstallationLease.js';
+import {
+  removeProviderCompanionSkill,
+  syncProviderCompanionSkill,
+  type ProviderSkillSyncResult,
+} from './providerSkill.js';
+import type { SetupSkillPolicy } from './skills.js';
 
 interface ProviderPackageSpec {
   packageName: string;
@@ -55,6 +61,10 @@ export interface ProviderSetupDependencies {
     cwd?: string,
   ) => Promise<string>;
   runCommand?: CommandRunner;
+  skillPolicy?: SetupSkillPolicy;
+  skipSkill?: boolean;
+  syncProviderSkill?: typeof syncProviderCompanionSkill;
+  removeProviderSkill?: typeof removeProviderCompanionSkill;
   stopProvider?: (providerId: string) => void | boolean | Promise<void | boolean>;
   unregisterProvider?: typeof uninstallProvider;
 }
@@ -62,6 +72,7 @@ export interface ProviderSetupDependencies {
 export interface ProviderSetupResult {
   manifest: InstalledProviderManifest;
   manager: PackageManagerInstallation['manager'];
+  skill?: ProviderSkillSyncResult;
 }
 
 /** A registry record alone does not prove that the package still exists. */
@@ -270,7 +281,23 @@ async function installProviderPackageLocked(
     );
   }
   const manifest = (dependencies.registerPackage ?? registerProviderPackage)(packageRoot);
-  return { manifest, manager: installation.manager };
+  const previousManifest =
+    previous.find(entry => entry.providerId === manifest.providerId) ?? previous[0];
+  const skill = await (dependencies.syncProviderSkill ?? syncProviderCompanionSkill)(
+    {
+      providerId: manifest.providerId,
+      packageName: manifest.packageName,
+      nextSkill: manifest.skill,
+      previousSkill: previousManifest?.skill,
+    },
+    {
+      env,
+      runCommand: runner,
+      skillPolicy: dependencies.skillPolicy,
+      skipSkill: dependencies.skipSkill,
+    },
+  );
+  return { manifest, manager: installation.manager, ...(skill ? { skill } : {}) };
 }
 
 export async function updateProviderPackage(
@@ -326,7 +353,21 @@ async function updateRegisteredProvider(
     providerPackageCommandDirectory(current, installation),
   );
   const manifest = (dependencies.registerPackage ?? registerProviderPackage)(current.packageRoot);
-  return { manifest, manager: installation.manager };
+  const skill = await (dependencies.syncProviderSkill ?? syncProviderCompanionSkill)(
+    {
+      providerId: manifest.providerId,
+      packageName: manifest.packageName,
+      nextSkill: manifest.skill,
+      previousSkill: current.skill,
+    },
+    {
+      env: originalEnv,
+      runCommand: runner,
+      skillPolicy: dependencies.skillPolicy,
+      skipSkill: dependencies.skipSkill,
+    },
+  );
+  return { manifest, manager: installation.manager, ...(skill ? { skill } : {}) };
 }
 
 /** Preset components retain their own version policy. Bulk setup updates standalone global packages. */
@@ -447,8 +488,32 @@ export async function updateInstalledProviderPackages(
         };
         const current = readCurrent();
         if (!target) {
-          (dependencies.registerPackage ?? registerProviderPackage)(current.packageRoot);
+          const refreshed = (dependencies.registerPackage ?? registerProviderPackage)(
+            current.packageRoot,
+          );
+          const skill = await (dependencies.syncProviderSkill ?? syncProviderCompanionSkill)(
+            {
+              providerId: refreshed.providerId,
+              packageName: refreshed.packageName,
+              nextSkill: refreshed.skill,
+              previousSkill: current.skill,
+            },
+            {
+              env,
+              runCommand: runner,
+              skillPolicy: dependencies.skillPolicy,
+              skipSkill: dependencies.skipSkill,
+            },
+          );
           writeLine(`${label}: refreshed registration for ${update.installed}.`);
+          if (skill?.status === 'warning' && skill.message) {
+            writeLine(
+              `${label}: Skill ${skill.name ?? ''}: ${skill.message}`.replace(
+                ': Skill : ',
+                ': Skill: ',
+              ),
+            );
+          }
           if (unavailable) writeLine(`${label}: ${unavailable}.`);
           return;
         }
@@ -465,6 +530,14 @@ export async function updateInstalledProviderPackages(
         )
           throw new Error(`expected ${provider.packageName}@${target}`);
         writeLine(`${label}: ${update.installed} → ${result.manifest.version}.`);
+        if (result.skill?.status === 'warning' && result.skill.message) {
+          writeLine(
+            `${label}: Skill ${result.skill.name ?? ''}: ${result.skill.message}`.replace(
+              ': Skill : ',
+              ': Skill: ',
+            ),
+          );
+        }
       });
     } catch (error) {
       ok = false;
@@ -489,21 +562,21 @@ async function uninstallProviderPackageLocked(
   manifest: InstalledProviderManifest,
   dependencies: ProviderSetupDependencies,
 ): Promise<ProviderSetupResult> {
-  const env = process.env;
+  const env = dependencies.env ?? process.env;
+  const runner = dependencies.runCommand ?? runCommand;
   const installation =
     (dependencies.resolvePackageManager ?? resolvePackageManagerInstallation)(
       manifest.packageRoot,
       manifest.packageName,
+      { env },
     ) ?? providerManager(env, dependencies);
   await (dependencies.stopProvider ?? stopProviderBeforePackageChange)(manifest.providerId);
-  await runPackageCommand(
-    installation,
-    'uninstall',
-    manifest.packageName,
-    'latest',
-    dependencies.runCommand ?? runCommand,
-    env,
-  );
+  await runPackageCommand(installation, 'uninstall', manifest.packageName, 'latest', runner, env);
   (dependencies.unregisterProvider ?? uninstallProvider)(manifest.providerId);
-  return { manifest, manager: installation.manager };
+  const skill = await (dependencies.removeProviderSkill ?? removeProviderCompanionSkill)(manifest, {
+    env,
+    runCommand: runner,
+    skillPolicy: dependencies.skillPolicy,
+  });
+  return { manifest, manager: installation.manager, ...(skill ? { skill } : {}) };
 }

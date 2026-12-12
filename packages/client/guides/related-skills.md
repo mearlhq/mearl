@@ -30,7 +30,7 @@
 
 ## 开发与协作指引
 
-EgoLite 使用独立 `@mearl/provider-ego`，具体流程见工具协作（`mearl guide cooperation`），不需要额外协作 Skill。
+EgoLite 使用独立 `@mearl/provider-ego`，具体流程见工具协作（`mearl guide cooperation`），无需单独安装额外协作 Skill。
 
 `mearl-profile-creator`、`mearl-provider-creator` 和 `mearl-skill-creator` 是指引型 Skill。用标准 Skills 工具安装所需的 Skill。
 

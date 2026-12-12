@@ -16,7 +16,7 @@ npx @mearl/setup profile install <来源> [--browser <标识或名称>]
 npx @mearl/setup plugin [name] <path>
 npx @mearl/setup plugin install <skills add 参数...>
 npx @mearl/setup plugin uninstall <name>
-npx @mearl/setup provider <install|update|uninstall> <package|id>
+npx @mearl/setup provider <install|update|uninstall> <package|id> [--skip-skill]
 ```
 
 ## 接入方式
@@ -89,7 +89,7 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
-- setup 通过当前 npm 包管理器管理全局 Provider 包，并读取 `package.json#mearl.provider` 校验登记入口与参数（安装后运行 `mearl <providerId> --help` 查看该版本说明）。
+- setup 通过当前 npm 包管理器管理全局 Provider 包，并读取 `package.json#mearl.provider` 校验登记入口与参数（安装后运行 `mearl <providerId> --help` 查看该版本说明）。若 Provider 声明了配套 `skill`，会在安装、更新和卸载时同步对应全局 Skill（冲突时保留用户已有 Skill，安装/更新可加 `--skip-skill` 跳过）。
 - 手动执行 `npx @mearl/setup update` 时也会批量更新已独立登记的 Provider（跳过开发链接与 Preset 锁定项），更新会停止相应 Provider 进程。
 
 ## 常用示例

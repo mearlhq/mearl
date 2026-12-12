@@ -26,6 +26,7 @@ import {
   listInstalledProviders,
   registerProviderPackage,
   resolveProviderCliEntry,
+  resolveProviderSkill,
   uninstallProvider,
   validateInstalledProviderManifest,
 } from '../host.js';
@@ -852,6 +853,104 @@ describe('@mearl/provider', () => {
       expect(() => resolveProviderCliEntry({ packageRoot, cliEntryPath: entryPath })).toThrow(
         'cliEntryPath must resolve to a JavaScript file inside packageRoot',
       );
+    },
+  );
+
+  it('registers, validates, updates, and clears an optional companion Skill directory', () => {
+    const providerId = uniqueId('skill');
+    const packageRoot = mkdtempSync(join(tmpdir(), 'mearl-provider-skill-'));
+    temporaryDirectories.push(packageRoot);
+    installedIds.push(providerId);
+    writeFileSync(join(packageRoot, 'runtime.js'), 'export default {};');
+    const skillDir = join(packageRoot, 'skills', 'demo-router');
+    mkdirSync(skillDir, { recursive: true });
+    writeFileSync(
+      join(skillDir, 'SKILL.md'),
+      '---\nname: demo-router\ndescription: Demo router\n---\n# Demo\n',
+    );
+    const writePackage = (skill?: unknown) =>
+      writeFileSync(
+        join(packageRoot, 'package.json'),
+        JSON.stringify({
+          name: `@example/${providerId}`,
+          version: '1.0.0',
+          mearl: {
+            provider: {
+              providerId,
+              name: 'Skill Provider',
+              protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+              entry: './runtime.js',
+              ...(skill !== undefined ? { skill } : {}),
+              browserType: {
+                name: 'Skill Browser',
+                inputSchema: { type: 'object', properties: {} },
+              },
+            },
+          },
+        }),
+      );
+
+    writePackage({ name: 'demo-router', path: './skills/demo-router' });
+    expect(registerProviderPackage(packageRoot).skill).toEqual({
+      name: 'demo-router',
+      path: skillDir,
+    });
+    const registered = () =>
+      listInstalledProviders().find(provider => provider.providerId === providerId);
+    expect(resolveProviderSkill(registered()!)).toEqual({
+      name: 'demo-router',
+      path: realpathSync(skillDir),
+    });
+
+    for (const invalid of [
+      { name: 'Invalid Name', path: './skills/demo-router' },
+      { name: '../escape', path: './skills/demo-router' },
+      { name: 'demo-router', path: skillDir },
+      { name: 'demo-router', path: '../outside' },
+      { name: 'demo-router', path: './skills/missing' },
+      { name: 'other-name', path: './skills/demo-router' },
+    ]) {
+      writePackage(invalid);
+      expect(() => registerProviderPackage(packageRoot)).toThrow(/skill|SKILL\.md/);
+      expect(registered()?.skill).toEqual({ name: 'demo-router', path: skillDir });
+    }
+
+    writePackage();
+    expect(registerProviderPackage(packageRoot).skill).toBeUndefined();
+    expect(registered()?.skill).toBeUndefined();
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'rejects a companion Skill directory or SKILL.md symlink that leaves the Provider package',
+    () => {
+      const directory = mkdtempSync(join(tmpdir(), 'mearl-provider-skill-link-'));
+      temporaryDirectories.push(directory);
+      const packageRoot = join(directory, 'package');
+      const outsideDir = join(directory, 'outside-skill');
+      mkdirSync(join(packageRoot, 'skills'), { recursive: true });
+      mkdirSync(outsideDir, { recursive: true });
+      writeFileSync(
+        join(outsideDir, 'SKILL.md'),
+        '---\nname: escaped-skill\ndescription: Escaped\n---\n',
+      );
+      const linkedDir = join(packageRoot, 'skills', 'escaped-skill');
+      symlinkSync(outsideDir, linkedDir);
+      expect(() =>
+        resolveProviderSkill({
+          packageRoot,
+          skill: { name: 'escaped-skill', path: linkedDir },
+        }),
+      ).toThrow('skill.path must resolve to a directory inside packageRoot');
+
+      const innerDir = join(packageRoot, 'skills', 'inner-skill');
+      mkdirSync(innerDir, { recursive: true });
+      symlinkSync(join(outsideDir, 'SKILL.md'), join(innerDir, 'SKILL.md'));
+      expect(() =>
+        resolveProviderSkill({
+          packageRoot,
+          skill: { name: 'escaped-skill', path: innerDir },
+        }),
+      ).toThrow('SKILL.md must resolve inside skill.path');
     },
   );
 

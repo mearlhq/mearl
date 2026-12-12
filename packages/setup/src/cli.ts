@@ -196,17 +196,28 @@ export function parseSetupArgs(argv: string[]): ParsedArgs {
   }
   if (argv[0] === 'provider') {
     const command = argv[1];
-    if (
-      (command === 'install' || command === 'update' || command === 'uninstall') &&
-      argv.length === 3 &&
-      argv[2]
-    ) {
-      return {
-        ...baseParsedArgs(),
-        operation: 'provider',
-        providerCommand: command,
-        providerTarget: argv[2],
-      };
+    if (command === 'install' || command === 'update' || command === 'uninstall') {
+      let skipSkill = false;
+      const targets: string[] = [];
+      for (const arg of argv.slice(2)) {
+        if (arg === '--skip-skill' && command !== 'uninstall') {
+          skipSkill = true;
+          continue;
+        }
+        if (arg.startsWith('-')) {
+          throw new Error(`Unknown option: ${arg}`);
+        }
+        targets.push(arg);
+      }
+      if (targets.length === 1 && targets[0]) {
+        return {
+          ...baseParsedArgs(),
+          operation: 'provider',
+          providerCommand: command,
+          providerTarget: targets[0],
+          skipSkill,
+        };
+      }
     }
     throw new Error('provider requires install <package>, update <id>, or uninstall <id>');
   }
@@ -378,8 +389,10 @@ Integration commands:
                                   Use --skill <name> to install without prompts
   plugin uninstall <name>        Uninstall one CLI plugin
   plugin [name] <path>            Register an existing plugin; name overrides metadata
-  provider install <package>      Install and register a Provider package
-  provider update <id|package>    Update a registered Provider package
+  provider install <package> [--skip-skill]
+                                  Install and register a Provider package
+  provider update <id|package> [--skip-skill]
+                                  Update a registered Provider package
   provider uninstall <id|package> Uninstall a Provider package and registration
 
 Browser extension:
@@ -652,10 +665,19 @@ export async function main(
             : (dependencies.uninstallProvider ?? uninstallProviderPackage);
       const distribution = dependencies.distribution;
       const registry = explicitRegistry(distribution);
-      const result =
-        parsed.providerCommand !== 'uninstall' && (distribution || registry)
-          ? await operation(target, { env: distribution?.env, registry })
-          : await operation(target);
+      const hasOptions =
+        parsed.providerCommand !== 'uninstall'
+          ? Boolean(distribution || registry || parsed.skipSkill)
+          : Boolean(distribution);
+      const result = hasOptions
+        ? await operation(target, {
+            ...(distribution ? { env: distribution.env, skillPolicy: distribution } : {}),
+            ...(parsed.providerCommand !== 'uninstall' && registry ? { registry } : {}),
+            ...(parsed.providerCommand !== 'uninstall' && parsed.skipSkill
+              ? { skipSkill: true }
+              : {}),
+          })
+        : await operation(target);
       const verb =
         parsed.providerCommand === 'uninstall'
           ? 'uninstalled'
@@ -665,6 +687,16 @@ export async function main(
       console.error(
         `Provider ${result.manifest.providerId} ${verb}: ${result.manifest.packageName}@${result.manifest.version} (${result.manager})`,
       );
+      if (
+        result.skill?.status === 'installed' ||
+        result.skill?.status === 'updated' ||
+        result.skill?.status === 'removed'
+      ) {
+        console.error(`Provider Skill ${result.skill.name} ${result.skill.status}.`);
+      } else if (result.skill?.status === 'warning' && result.skill.message) {
+        const label = result.skill.name ? ` (${result.skill.name})` : '';
+        console.error(`Provider Skill warning${label}: ${result.skill.message}`);
+      }
       return 0;
     } catch (error) {
       console.error(error instanceof Error ? error.message : String(error));

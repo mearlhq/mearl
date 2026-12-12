@@ -16,7 +16,7 @@ npx @mearl/setup profile install <source> [--browser <id-or-name>]
 npx @mearl/setup plugin [name] <path>
 npx @mearl/setup plugin install <skills add args...>
 npx @mearl/setup plugin uninstall <name>
-npx @mearl/setup provider <install|update|uninstall> <package|id>
+npx @mearl/setup provider <install|update|uninstall> <package|id> [--skip-skill]
 ```
 
 ## Integration paths
@@ -89,7 +89,7 @@ npx @mearl/setup provider update example-device
 npx @mearl/setup provider uninstall example-device
 ```
 
-- setup manages global Provider packages with the active npm package manager and registers validated entry points and schemas from `package.json#mearl.provider` (run `mearl <providerId> --help` after install for version-specific usage).
+- setup manages global Provider packages with the active npm package manager and registers validated entry points and schemas from `package.json#mearl.provider` (run `mearl <providerId> --help` after install for version-specific usage). When a Provider declares a companion `skill`, install, update, and uninstall synchronize that global Skill (preserving conflicting user Skills; pass `--skip-skill` on install/update to skip).
 - Manual `npx @mearl/setup update` also upgrades standalone registered Providers to newer releases (skipping dev links and Preset-pinned Providers) and stops running Provider processes during upgrade.
 
 ## Examples

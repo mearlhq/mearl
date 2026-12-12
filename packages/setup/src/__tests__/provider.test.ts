@@ -460,4 +460,90 @@ describe('Provider package setup', () => {
     expect(runCommand).not.toHaveBeenCalled();
     expect(unregisterProvider).not.toHaveBeenCalled();
   });
+
+  it('synchronizes and removes companion Skills across Provider install, update, and uninstall', async () => {
+    const skill = {
+      name: 'example-router',
+      path: '/global/node_modules/@example/mearl-provider-device/skills/example-router',
+    };
+    const manifestWithSkill = { ...manifest, skill };
+    const runCommand = vi.fn().mockResolvedValue({ code: 0, stdout: '', stderr: '' });
+    const syncProviderSkill = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 'installed', name: skill.name })
+      .mockResolvedValueOnce({ status: 'updated', name: skill.name });
+    const removeProviderSkill = vi.fn().mockResolvedValue({
+      status: 'removed',
+      name: skill.name,
+    });
+
+    await expect(
+      installProviderPackage('@example/mearl-provider-device', {
+        existsSync: () => true,
+        registerPackage: () => manifestWithSkill,
+        resolveInvokingManager: () => ({ manager: 'npm', command: '/tools/npm' }),
+        resolvePackageRoot: async () => manifest.packageRoot,
+        runCommand,
+        skipSkill: true,
+        syncProviderSkill,
+      }),
+    ).resolves.toEqual({
+      manifest: manifestWithSkill,
+      manager: 'npm',
+      skill: { status: 'installed', name: skill.name },
+    });
+    expect(syncProviderSkill).toHaveBeenCalledWith(
+      {
+        providerId: manifest.providerId,
+        packageName: manifest.packageName,
+        nextSkill: skill,
+        previousSkill: undefined,
+      },
+      expect.objectContaining({ skipSkill: true }),
+    );
+
+    const updatedManifest = { ...manifestWithSkill, version: '0.3.0' };
+    await expect(
+      updateProviderPackage('example-device', {
+        listProviders: () => [manifestWithSkill],
+        registerPackage: () => updatedManifest,
+        resolvePackageManager: () => ({ manager: 'npm', command: '/tools/npm' }),
+        runCommand,
+        stopProvider: vi.fn(),
+        syncProviderSkill,
+      }),
+    ).resolves.toEqual({
+      manifest: updatedManifest,
+      manager: 'npm',
+      skill: { status: 'updated', name: skill.name },
+    });
+    expect(syncProviderSkill).toHaveBeenLastCalledWith(
+      {
+        providerId: manifest.providerId,
+        packageName: manifest.packageName,
+        nextSkill: skill,
+        previousSkill: skill,
+      },
+      expect.objectContaining({ skipSkill: undefined }),
+    );
+
+    await expect(
+      uninstallProviderPackage('example-device', {
+        listProviders: () => [updatedManifest],
+        resolvePackageManager: () => ({ manager: 'npm', command: '/tools/npm' }),
+        runCommand,
+        stopProvider: vi.fn(),
+        unregisterProvider: vi.fn(),
+        removeProviderSkill,
+      }),
+    ).resolves.toEqual({
+      manifest: updatedManifest,
+      manager: 'npm',
+      skill: { status: 'removed', name: skill.name },
+    });
+    expect(removeProviderSkill).toHaveBeenCalledWith(
+      updatedManifest,
+      expect.objectContaining({ runCommand }),
+    );
+  });
 });

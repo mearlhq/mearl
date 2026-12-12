@@ -2,7 +2,11 @@ import path from 'node:path';
 import { SETUP_VERSION } from './setupVersion.js';
 import { homedir } from 'node:os';
 import { NodeCapabilityRegistry } from '@mearl/daemon-core/capabilities';
-import { inspectGlobalSkill, readTrackedSkillSources } from './skillSources.js';
+import {
+  inspectGlobalSkill,
+  readTrackedSkillSources,
+  type TrackedSkillSource,
+} from './skillSources.js';
 import type { PluginCatalogSelection } from '@mearl/client/plugin';
 import type { ResolvedComponent } from '@mearl/preset';
 import { PresetInstallationStore } from './presetStore.js';
@@ -107,6 +111,7 @@ export interface SkillsCli {
   managedSkills: Readonly<Record<string, ResolvedComponent>>;
   selection?: PluginCatalogSelection;
   inspectGlobal: typeof inspectGlobalSkill;
+  readGlobalSources: () => TrackedSkillSource[];
   run(
     args: string[],
     options?: Pick<RunCommandOptions, 'capture' | 'tee' | 'cwd' | 'timeoutMs'>,
@@ -149,7 +154,7 @@ export async function captureSkillsCli(
   const selection = current.rawHash
     ? { path: path.resolve(directory, 'active-node.json'), sha256: current.rawHash }
     : undefined;
-  const backend = registry.get<
+  const managerFactory = registry.get<
     () =>
       | {
           id: string;
@@ -158,7 +163,10 @@ export async function captureSkillsCli(
           readSources?: typeof readTrackedSkillSources;
         }
       | undefined
-  >('skills.manager')?.();
+  >('skills.manager');
+  const backend = managerFactory
+    ? managerFactory()
+    : options.skillBackend?.({ env, runCommand: runner });
   if (backend !== undefined) {
     if (backend?.readSources !== undefined && typeof backend.readSources !== 'function')
       throw new Error('Invalid Skill source reader');
@@ -180,6 +188,7 @@ export async function captureSkillsCli(
           normalizeSource: backend.normalizeSource,
           readSources: backend.readSources ?? readSources,
         }),
+      readGlobalSources: () => (backend.readSources ?? readSources)('global'),
       run: async (args, settings) => {
         const result = await backend.cli!([...args], settings);
         if (
@@ -204,6 +213,7 @@ export async function captureSkillsCli(
         migrateFrom: inspection?.migrateFrom,
         readSources,
       }),
+    readGlobalSources: () => readSources('global'),
     run: (args, settings) =>
       runner(invocation.command, [...invocation.argsPrefix, ...args], {
         ...settings,
@@ -232,6 +242,7 @@ function entrySkillsCli(
         normalizeSource: backend?.normalizeSource,
         readSources: backend?.readSources ?? readSources,
       }),
+    readGlobalSources: () => (backend?.readSources ?? readSources)('global'),
     run: backend
       ? (args, settings) => backend.cli(args, settings)
       : (args, settings) =>

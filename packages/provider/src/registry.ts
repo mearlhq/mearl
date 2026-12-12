@@ -37,6 +37,7 @@ import {
   type ProviderBrowser,
   type ProviderDescriptor,
   type ProviderPackageMetadata,
+  type ProviderSkillMetadata,
 } from './types.js';
 import {
   isOptionalProviderLocales,
@@ -237,6 +238,20 @@ export function validateInstalledProviderManifest(
     return 'entryPath must be a file inside packageRoot';
   }
   if (!isFile(manifest.entryPath)) return 'entryPath does not exist or is not a file';
+  if (manifest.skill !== undefined) {
+    if (
+      !manifest.skill ||
+      typeof manifest.skill !== 'object' ||
+      !isValidProviderSkillName(manifest.skill.name) ||
+      typeof manifest.skill.path !== 'string' ||
+      !isAbsolute(manifest.skill.path)
+    ) {
+      return 'skill must declare a valid name and an absolute path';
+    }
+    if (!isInsidePackage(manifest.packageRoot, manifest.skill.path)) {
+      return 'skill.path must be inside packageRoot';
+    }
+  }
   return null;
 }
 
@@ -247,6 +262,69 @@ function isInsidePackage(root: string, entry: string): boolean {
 
 function isJavaScriptEntry(entry: string): boolean {
   return ['.js', '.mjs', '.cjs'].includes(extname(entry));
+}
+
+function isValidProviderSkillName(value: unknown): value is string {
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9_-]{0,63}$/.test(value);
+}
+
+function isDirectory(dirPath: string): boolean {
+  try {
+    return statSync(dirPath).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function readSkillFrontmatterName(filePath: string): string | undefined {
+  const stat = statSync(filePath);
+  if (!stat.isFile() || stat.size > 1024 * 1024) return undefined;
+  const text = readFileSync(filePath, 'utf8');
+  return text
+    .match(/^---\r?\n([\s\S]*?)\r?\n---/)?.[1]
+    .match(/^name:\s*["']?([^"'\r\n]+?)["']?\s*$/m)?.[1]
+    ?.trim();
+}
+
+export function resolveProviderSkill(
+  manifest: Pick<InstalledProviderManifest, 'packageRoot' | 'skill'>,
+): ProviderSkillMetadata | undefined {
+  const { packageRoot, skill } = manifest;
+  if (skill === undefined) return undefined;
+  if (
+    !skill ||
+    typeof skill !== 'object' ||
+    !isValidProviderSkillName(skill.name) ||
+    typeof skill.path !== 'string' ||
+    !isAbsolute(skill.path)
+  ) {
+    throw new Error('skill must declare a valid name and an absolute path');
+  }
+  if (
+    typeof packageRoot !== 'string' ||
+    !isAbsolute(packageRoot) ||
+    !isInsidePackage(packageRoot, skill.path) ||
+    !isDirectory(skill.path)
+  ) {
+    throw new Error('skill.path must be an existing directory inside packageRoot');
+  }
+  const realRoot = realpathSync(packageRoot);
+  const realSkillDir = realpathSync(skill.path);
+  if (!isInsidePackage(realRoot, realSkillDir)) {
+    throw new Error('skill.path must resolve to a directory inside packageRoot');
+  }
+  const skillFile = join(realSkillDir, 'SKILL.md');
+  if (!isFile(skillFile)) {
+    throw new Error('skill.path must contain SKILL.md');
+  }
+  const realSkillFile = realpathSync(skillFile);
+  if (!isInsidePackage(realSkillDir, realSkillFile)) {
+    throw new Error('SKILL.md must resolve inside skill.path');
+  }
+  if (readSkillFrontmatterName(realSkillFile) !== skill.name) {
+    throw new Error(`SKILL.md frontmatter name must match ${skill.name}`);
+  }
+  return { name: skill.name, path: realSkillDir };
 }
 
 export function resolveProviderCliEntry(
@@ -280,6 +358,7 @@ export function installProvider(manifest: InstalledProviderManifest): void {
   const invalid = validateInstalledProviderManifest(manifest);
   if (invalid) throw new Error(`Invalid provider manifest: ${invalid}`);
   resolveProviderCliEntry(manifest);
+  resolveProviderSkill(manifest);
   writeManifest(installedProviderFile(manifest.providerId), manifest);
 }
 
@@ -401,6 +480,19 @@ export function registerProviderPackage(packageRoot: string): InstalledProviderM
   ) {
     throw new Error(`Provider cli.entry must be relative to ${packageFile(packageRoot)}`);
   }
+  if (
+    metadata.skill !== undefined &&
+    (!metadata.skill ||
+      typeof metadata.skill !== 'object' ||
+      !isValidProviderSkillName(metadata.skill.name) ||
+      typeof metadata.skill.path !== 'string' ||
+      !metadata.skill.path.trim() ||
+      isAbsolute(metadata.skill.path))
+  ) {
+    throw new Error(
+      `Provider skill must declare a valid name and a path relative to ${packageFile(packageRoot)}`,
+    );
+  }
   const normalizedRoot = resolve(packageRoot);
   const entryPath = resolve(normalizedRoot, metadata.entry);
   if (!isInsidePackage(normalizedRoot, entryPath) || !isFile(entryPath)) {
@@ -440,6 +532,12 @@ export function registerProviderPackage(packageRoot: string): InstalledProviderM
     packageRoot: normalizedRoot,
     entryPath,
     ...(metadata.cli && { cliEntryPath: resolve(normalizedRoot, metadata.cli.entry) }),
+    ...(metadata.skill && {
+      skill: {
+        name: metadata.skill.name,
+        path: resolve(normalizedRoot, metadata.skill.path),
+      },
+    }),
   };
   installProvider(manifest);
   return manifest;

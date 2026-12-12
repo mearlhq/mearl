@@ -200,6 +200,44 @@ describe('parseSetupArgs', () => {
     expect(error).toHaveBeenCalledWith(
       'Provider example-device installed: @example/mearl-provider-device@0.2.0 (npm)',
     );
+
+    expect(
+      parseSetupArgs(['provider', 'install', '@example/mearl-provider-device', '--skip-skill']),
+    ).toMatchObject({
+      operation: 'provider',
+      providerCommand: 'install',
+      providerTarget: '@example/mearl-provider-device',
+      skipSkill: true,
+    });
+    expect(parseSetupArgs(['provider', 'update', 'example-device', '--skip-skill'])).toMatchObject({
+      operation: 'provider',
+      providerCommand: 'update',
+      providerTarget: 'example-device',
+      skipSkill: true,
+    });
+    expect(() =>
+      parseSetupArgs(['provider', 'uninstall', 'example-device', '--skip-skill']),
+    ).toThrow('Unknown option: --skip-skill');
+
+    const installWithSkill = vi.fn().mockResolvedValue({
+      manager: 'npm',
+      manifest: {
+        providerId: 'example-device',
+        packageName: '@example/mearl-provider-device',
+        version: '0.2.0',
+      },
+      skill: { status: 'installed', name: 'example-router' },
+    });
+    await expect(
+      main(['provider', 'install', '@example/mearl-provider-device', '--skip-skill'], false, {
+        installProvider: installWithSkill,
+        runLifecycle,
+      }),
+    ).resolves.toBe(0);
+    expect(installWithSkill).toHaveBeenCalledExactlyOnceWith('@example/mearl-provider-device', {
+      skipSkill: true,
+    });
+    expect(error).toHaveBeenCalledWith('Provider Skill example-router installed.');
   });
 
   it('passes plugin install arguments through, including flags owned by skills', async () => {

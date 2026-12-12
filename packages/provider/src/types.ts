@@ -218,6 +218,11 @@ export interface ProviderBrowser {
   details?: ProviderBrowserDetails;
 }
 
+export interface ProviderSkillMetadata {
+  name: string;
+  path: string;
+}
+
 export interface InstalledProviderManifest extends ProviderDescriptor {
   /** Default extension Agent access off in these natively identified browser apps. */
   extensionAgentDefault?: { macBundleIds: string[] };
@@ -227,6 +232,8 @@ export interface InstalledProviderManifest extends ProviderDescriptor {
   packageRoot: string;
   entryPath: string;
   cliEntryPath?: string;
+  /** Resolved companion Skill directory inside packageRoot. */
+  skill?: ProviderSkillMetadata;
 }
 
 export interface ProviderPackageMetadata {
@@ -237,6 +244,8 @@ export interface ProviderPackageMetadata {
   entry: string;
   /** Package-relative JavaScript plugin entry for commands under the Provider's CLI name. */
   cli?: { entry: string };
+  /** Package-relative companion Skill directory installed alongside this Provider. */
+  skill?: ProviderSkillMetadata;
   browserType: ProviderBrowserType;
 }
 

@@ -823,7 +823,14 @@ async function executeLifecycle(
     const removeProvider = dependencies.uninstallProvider ?? uninstallProviderPackage;
     for (const provider of fullProviders) {
       try {
-        await removeProvider(provider.providerId);
+        if (options.skillPolicy?.skillBackend) {
+          await removeProvider(provider.providerId, {
+            env,
+            skillPolicy: options.skillPolicy,
+          });
+        } else {
+          await removeProvider(provider.providerId);
+        }
         writeLine(`Provider ${provider.providerId}: uninstalled.`);
       } catch (error) {
         fullOk = false;
@@ -976,6 +983,8 @@ async function executeLifecycle(
       providersOk = await (dependencies.updateProviders ?? updateInstalledProviderPackages)({
         env: options.env ?? process.env,
         registry: options.registry,
+        skipSkill: options.skipSkill,
+        ...(options.skillPolicy ? { skillPolicy: options.skillPolicy } : {}),
         listProviders: dependencies.listProviders,
         runCommand: runner,
         writeLine,
