@@ -21,9 +21,11 @@ function mockCloudRequests(client: UnifiedClient, lookup: () => unknown) {
         : request.action === '__control_session_resolve'
           ? { session: lookup() }
           : {};
-    queueMicrotask(() => (client as any).handleResponse({ id: request.id, success: true, data }));
+    queueMicrotask(() =>
+      (client as any).cloud.handleResponse({ id: request.id, success: true, data }),
+    );
   });
-  (client as any).ws = { readyState: 1, send, close: vi.fn() };
+  (client as any).cloud.ws = { readyState: 1, send, close: vi.fn() };
   return send;
 }
 
@@ -135,14 +137,14 @@ describe('control session routing', () => {
     const send = vi.fn((line: string) => {
       const request = JSON.parse(line);
       queueMicrotask(() =>
-        (client as any).handleResponse({
+        (client as any).cloud.handleResponse({
           id: request.id,
           success: true,
           data: { session },
         }),
       );
     });
-    (client as any).ws = { readyState: 1, send, close: vi.fn() };
+    (client as any).cloud.ws = { readyState: 1, send, close: vi.fn() };
     const created = await client.invoke(
       'page_snapshot',
       { tabId: 1 },

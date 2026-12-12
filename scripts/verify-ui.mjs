@@ -247,6 +247,13 @@ try {
       success: true,
       data: true,
     });
+    const tabId = await evaluate('chrome.tabs.getCurrent().then(tab => tab.id)');
+    assert.equal((await message('quickDeviceEmulationGet', { tabId })).success, true);
+    assert.deepEqual(await message('appBridgeUpdateResponses'), {
+      success: false,
+      error: 'Invalid App response update',
+    });
+    assert.equal((await message('tabPageOverridesGet', { tabId })).success, true);
     assert.equal((await message('getTranslationCache')).success, true);
     assert.deepEqual(await message('translateJson', { data: { count: 3 }, targetLang: 'en' }), {
       success: false,

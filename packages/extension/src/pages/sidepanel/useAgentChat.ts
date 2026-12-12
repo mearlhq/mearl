@@ -1,9 +1,5 @@
-import { getExtensionVersion } from '../../shared/extensionVersion';
-import { extensionRpcErrorCode } from '@mearl/browser-core';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AGENT_CHAT_MAX_PAGE_TITLE_CHARS,
-  AGENT_CHAT_MAX_PAGE_URL_CHARS,
   isAgentProviderMissingSessionError,
   readAgentChatEventParams,
   sanitizeBrowserAgentPageUrl,
@@ -18,74 +14,62 @@ import type {
 } from '@mearl/browser-core';
 import { t } from '../panel/utils/i18n';
 import type { NativeHostUpdateInfo } from '../panel/components/NativeHostUpdateGuide';
-import {
-  appendConversationEvent,
-  conversationEventsForStorage,
-  rebuildConversationEvents,
-} from './conversationEvents';
+import { rebuildConversationEvents } from './conversationEvents';
 import {
   requestAgentChatEvents,
   requestAgentChatRefresh,
   requestNativeHost,
 } from './nativeHostRequest';
 import type {
-  AgentChatTabDetachmentResult,
   AgentChatTabBinding,
   AgentChatTabBindingSnapshot,
   AgentChatTabRegistrationResult,
   DetachedAgentChatTabBinding,
   RemovedAgentChatTabBinding,
 } from '../../shared/agentChatTabBindings';
+import {
+  AgentChatBindingConflictError,
+  initialPageBinding,
+  currentExtensionVersion,
+  isUnsupportedAgentChatError,
+  agentProviderName,
+  getAgentBridgeRuntimeStatus,
+  requestAgentChatTabBindings,
+  registerAgentChatTab,
+  detachAgentChatTab,
+  prepareAgentProvider,
+  nativeHostUpdateInfo,
+} from './agentChatBridge';
+import {
+  AGENT_CHAT_MAX_RAW_EVENTS,
+  EMPTY_EVENTS,
+  type TabChatState,
+  type TabChatGroup,
+  agentRequestIdKey,
+  mergeEvents,
+  createEmptyChat,
+  createEmptyChatGroup,
+  localEvent,
+  localTabEvent,
+  applyEventToChat,
+  remapEvents,
+  removeChatEvents,
+} from './agentChatState';
+import {
+  STORAGE_KEY,
+  LEGACY_STORAGE_KEY,
+  TOOLBOX_SCOPE_STORAGE_KEY_PREFIX,
+  LAST_USED_PROVIDER_STORAGE_KEY,
+  type PersistedTabChatState,
+  type PersistedTabChatGroup,
+  tabStorageKey,
+  legacyTabStorageKey,
+  persistedChatGroup,
+  readStoredConversations,
+} from './agentChatStorage';
+import { selectChatSessions, restoreChatGroups } from './agentChatRecovery';
 
-const STORAGE_KEY = 'agentChatSidepanelStateV2';
-const LEGACY_STORAGE_KEY = 'agentChatSidepanelStateV1';
-const TAB_STORAGE_KEY_PREFIX = 'agentChatSidepanelTabStateV4:';
-const LEGACY_TAB_STORAGE_KEY_PREFIX = 'agentChatSidepanelTabStateV3:';
-const TOOLBOX_SCOPE_STORAGE_KEY_PREFIX = 'agentChatToolboxScopeStateV1:';
-const LAST_USED_PROVIDER_STORAGE_KEY = 'agentChatSidepanelLastUsedProviderV1';
-export const AGENT_CHAT_MAX_RAW_EVENTS = 200;
-const MAX_PERSISTED_CHARS = 1_500_000;
-const EMPTY_EVENTS: AgentChatEvent[] = [];
-
-interface TabChatState {
-  providerId: string;
-  providerSessionId?: string;
-  ephemeral?: boolean;
-  cwd?: string;
-  session: AgentChatSession | null;
-  events: AgentChatEvent[];
-  conversationEvents: AgentChatEvent[];
-  submitting: boolean;
-  error: string | null;
-  replyRequest: AgentChatEvent | null;
-  updatedAt: number;
-}
-
-interface TabChatGroup {
-  activeProviderId: string;
-  chats: Record<string, TabChatState>;
-}
-
-interface PersistedTabChatState {
-  providerId: string;
-  providerSessionId?: string;
-  ephemeral?: boolean;
-  cwd?: string;
-  events?: AgentChatEvent[];
-  conversationEvents?: AgentChatEvent[];
-  updatedAt?: number;
-}
-
-interface PersistedTabChatGroup {
-  version: 1;
-  activeProviderId: string;
-  chats: Record<string, PersistedTabChatState>;
-}
-
-interface PersistedChatStore {
-  version: 2;
-  chats: Record<string, PersistedTabChatState>;
-}
+export { AGENT_CHAT_MAX_RAW_EVENTS, agentRequestIdKey } from './agentChatState';
 
 interface AgentChatSendSettings {
   ephemeral?: boolean;
@@ -103,401 +87,7 @@ interface AgentChatNewConversationSettings {
   cwd?: string;
 }
 
-interface AgentBridgeRuntimeStatus {
-  connected?: boolean;
-  nativeHostVersion?: string | null;
-  extensionVersion?: string;
-}
-
-type LegacyPersistedChatState = PersistedTabChatState;
-
 class SessionResetError extends Error {}
-
-class AgentChatBindingConflictError extends Error {
-  constructor(readonly binding: AgentChatTabBinding) {
-    super('The active tab is already owned by another Agent Chat conversation');
-  }
-}
-
-async function initialPageBinding(tabId: number): Promise<{
-  initialPageUrl?: string;
-  initialPageTitle?: string;
-}> {
-  try {
-    const tab = await chrome.tabs.get(tabId);
-    return {
-      ...(tab.url ? { initialPageUrl: tab.url.slice(0, AGENT_CHAT_MAX_PAGE_URL_CHARS) } : {}),
-      ...(tab.title
-        ? { initialPageTitle: tab.title.slice(0, AGENT_CHAT_MAX_PAGE_TITLE_CHARS) }
-        : {}),
-    };
-  } catch {
-    return {};
-  }
-}
-
-function currentExtensionVersion(): string {
-  try {
-    return getExtensionVersion();
-  } catch {
-    return 'unknown';
-  }
-}
-
-function isUnsupportedAgentChatError(cause: unknown): boolean {
-  return (
-    extensionRpcErrorCode(cause) === 'PROTOCOL_MISMATCH' ||
-    extensionRpcErrorCode(cause) === 'UNSUPPORTED_ACTION'
-  );
-}
-
-function agentProviderName(providerId: string): string {
-  if (providerId === 'codex') return 'Codex';
-  return providerId;
-}
-
-async function getAgentBridgeRuntimeStatus(): Promise<AgentBridgeRuntimeStatus | null> {
-  try {
-    const response = await chrome.runtime.sendMessage({ action: 'getAgentStatus' });
-    return response?.success && response.status ? response.status : null;
-  } catch {
-    return null;
-  }
-}
-
-async function requestAgentChatTabBindings(): Promise<AgentChatTabBindingSnapshot> {
-  const response = await chrome.runtime.sendMessage({ action: 'getAgentChatTabBindings' });
-  if (!response?.success) {
-    throw new Error(response?.error || 'Failed to read Agent Chat tab bindings');
-  }
-  return {
-    bindings:
-      response.data?.bindings && typeof response.data.bindings === 'object'
-        ? response.data.bindings
-        : {},
-  };
-}
-
-async function registerAgentChatTab(
-  ownerTabId: number,
-  tabId: number,
-  sessionId: string,
-): Promise<AgentChatTabRegistrationResult> {
-  const response = await chrome.runtime.sendMessage({
-    action: 'registerAgentChatTab',
-    data: { ownerTabId, tabId, sessionId },
-  });
-  if (!response?.success) {
-    throw new Error(response?.error || 'Failed to register Agent Chat tab');
-  }
-  return {
-    bindings:
-      response.data?.bindings && typeof response.data.bindings === 'object'
-        ? response.data.bindings
-        : {},
-    ...(response.data?.conflict ? { conflict: response.data.conflict } : {}),
-  };
-}
-
-async function detachAgentChatTab(tabId: number): Promise<AgentChatTabDetachmentResult> {
-  const response = await chrome.runtime.sendMessage({
-    action: 'detachAgentChatTab',
-    data: { tabId },
-  });
-  if (!response?.success) {
-    throw new Error(response?.error || 'Failed to detach Agent Chat tab');
-  }
-  return {
-    bindings:
-      response.data?.bindings && typeof response.data.bindings === 'object'
-        ? response.data.bindings
-        : {},
-    ...(response.data?.detached ? { detached: response.data.detached } : {}),
-  };
-}
-
-function prepareAgentProvider(providerId: string, warmups: Set<string>): void {
-  if (warmups.has(providerId)) return;
-  warmups.add(providerId);
-  void requestNativeHost('agent_chat_prepare', { providerId }).catch(error => {
-    warmups.delete(providerId);
-    console.warn('[Agent Chat] Provider warm-up failed:', error);
-  });
-}
-
-function nativeHostUpdateInfo(
-  status: AgentBridgeRuntimeStatus | null,
-): NativeHostUpdateInfo | null {
-  const extensionVersion = status?.extensionVersion || currentExtensionVersion();
-  // 版本号不同不代表能力不兼容；只有 Native Host 未连接时才提前展示安装引导。
-  return status?.connected === false
-    ? { extensionVersion, nativeHostVersion: null, reason: 'not-connected' }
-    : null;
-}
-
-export function agentRequestIdKey(requestId: string | number): string {
-  return `${typeof requestId}:${String(requestId)}`;
-}
-
-function tabStorageKey(tabId: number): string {
-  return `${TAB_STORAGE_KEY_PREFIX}${tabId}`;
-}
-
-function legacyTabStorageKey(tabId: number): string {
-  return `${LEGACY_TAB_STORAGE_KEY_PREFIX}${tabId}`;
-}
-
-function persistedChatState(chat: TabChatState): PersistedTabChatState {
-  return {
-    providerId: chat.providerId,
-    ...(chat.session?.providerSessionId || chat.providerSessionId
-      ? { providerSessionId: chat.session?.providerSessionId || chat.providerSessionId }
-      : {}),
-    ...(chat.session?.ephemeral !== undefined || chat.ephemeral !== undefined
-      ? { ephemeral: chat.session?.ephemeral ?? chat.ephemeral }
-      : {}),
-    ...(chat.session?.cwd || chat.cwd ? { cwd: chat.session?.cwd || chat.cwd } : {}),
-    events: rawEventsForStorage(chat.events),
-    conversationEvents: conversationEventsForStorage(chat.conversationEvents),
-    updatedAt: chat.updatedAt,
-  };
-}
-
-function persistedChatGroup(group: TabChatGroup): PersistedTabChatGroup {
-  return {
-    version: 1,
-    activeProviderId: group.activeProviderId,
-    chats: Object.fromEntries(
-      Object.entries(group.chats).map(([providerId, chat]) => [
-        providerId,
-        persistedChatState(chat),
-      ]),
-    ),
-  };
-}
-
-function mergeEvents(...groups: AgentChatEvent[][]): AgentChatEvent[] {
-  const byId = new Map<string, AgentChatEvent>();
-  for (const event of groups.flat()) {
-    const existing = byId.get(event.id);
-    byId.set(
-      event.id,
-      existing ? { ...event, timestamp: Math.min(existing.timestamp, event.timestamp) } : event,
-    );
-  }
-  return [...byId.values()].sort((left, right) => left.timestamp - right.timestamp);
-}
-
-function createEmptyChat(providerId: string): TabChatState {
-  return {
-    providerId,
-    session: null,
-    events: [],
-    conversationEvents: [],
-    submitting: false,
-    error: null,
-    replyRequest: null,
-    updatedAt: Date.now(),
-  };
-}
-
-function createEmptyChatGroup(providerId: string): TabChatGroup {
-  return {
-    activeProviderId: providerId,
-    chats: { [providerId]: createEmptyChat(providerId) },
-  };
-}
-
-function rawEventsForStorage(events: AgentChatEvent[]): AgentChatEvent[] {
-  const selected: AgentChatEvent[] = [];
-  let totalChars = 0;
-  for (let index = events.length - 1; index >= 0; index -= 1) {
-    const event = events[index]!;
-    const serialized = JSON.stringify(event);
-    if (serialized.length > MAX_PERSISTED_CHARS && selected.length === 0) {
-      selected.push({
-        ...event,
-        params: { truncated: true, originalChars: serialized.length },
-      });
-      break;
-    }
-    if (totalChars + serialized.length > MAX_PERSISTED_CHARS) break;
-    selected.push(event);
-    totalChars += serialized.length;
-  }
-  return selected.reverse();
-}
-
-function localEvent(
-  session: AgentChatSession,
-  method: string,
-  params: unknown,
-  kind: AgentChatEvent['kind'] = 'lifecycle',
-  id?: string,
-): AgentChatEvent {
-  return {
-    id: id || `ui_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-    sessionId: session.id,
-    providerId: session.providerId,
-    kind,
-    method,
-    params,
-    timestamp: Date.now(),
-  };
-}
-
-function localTabEvent(
-  tabId: number,
-  providerId: string,
-  method: string,
-  params: unknown,
-  kind: AgentChatEvent['kind'] = 'lifecycle',
-  id?: string,
-): AgentChatEvent {
-  return {
-    id: id || `ui_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`,
-    sessionId: `pending_tab_${tabId}`,
-    providerId,
-    kind,
-    method,
-    params,
-    timestamp: Date.now(),
-  };
-}
-
-function eventErrorMessage(event: AgentChatEvent): string | null {
-  if (!event.params || typeof event.params !== 'object' || Array.isArray(event.params)) return null;
-  const params = event.params as Record<string, unknown>;
-  const nestedError =
-    params.error && typeof params.error === 'object' && !Array.isArray(params.error)
-      ? (params.error as Record<string, unknown>)
-      : null;
-  const value = params.message || nestedError?.message || params.error;
-  if (!value) return null;
-  return typeof value === 'string' ? value : JSON.stringify(value);
-}
-
-function applyEventToChat(chat: TabChatState, event: AgentChatEvent): TabChatState {
-  let session = chat.session;
-  let submitting = chat.submitting;
-  let replyRequest = chat.replyRequest;
-  let error = chat.error;
-  let providerSessionId = chat.providerSessionId;
-
-  if (event.method === 'session/reconnected') {
-    const threadId = readAgentChatEventParams(event, 'session/reconnected')?.providerSessionId;
-    if (session && threadId) {
-      providerSessionId = threadId;
-      session = { ...session, providerSessionId };
-    }
-  } else if (event.method === 'turn/started') {
-    const turnId = readAgentChatEventParams(event, 'turn/started')?.turn.id;
-    if (session) {
-      session = {
-        ...session,
-        status: 'running',
-        activeModel: undefined,
-        ...(typeof turnId === 'string' ? { activeTurnId: turnId } : {}),
-      };
-    }
-  } else if (event.method === 'turn/completed') {
-    if (session) {
-      session = {
-        ...session,
-        status: session.status === 'error' ? 'error' : 'idle',
-        activeTurnId: undefined,
-        activeModel: undefined,
-      };
-    }
-    submitting = false;
-    replyRequest = null;
-  } else if (event.kind === 'request') {
-    if (session) session = { ...session, status: 'waiting' };
-  } else if (event.method === 'provider/exited') {
-    if (session) {
-      session = {
-        ...session,
-        status: 'error',
-        activeTurnId: undefined,
-        activeModel: undefined,
-      };
-    }
-    submitting = false;
-    replyRequest = null;
-  } else if (event.method === 'session/model/updated') {
-    const model = readAgentChatEventParams(event, 'session/model/updated')?.model;
-    if (session) session = { ...session, model };
-  } else if (event.method === 'session/activeModel/updated') {
-    const activeModel = readAgentChatEventParams(event, 'session/activeModel/updated')?.model;
-    if (session) session = { ...session, activeModel };
-  }
-
-  if (event.kind === 'error' || event.method === 'chat/error') {
-    error = eventErrorMessage(event) || error;
-  }
-
-  const existingEventIndex = chat.events.findIndex(existing => existing.id === event.id);
-  const rawEvent =
-    existingEventIndex >= 0
-      ? {
-          ...event,
-          timestamp: Math.min(chat.events[existingEventIndex]!.timestamp, event.timestamp),
-        }
-      : event;
-  const events =
-    existingEventIndex >= 0
-      ? chat.events.map((existing, index) => (index === existingEventIndex ? rawEvent : existing))
-      : [...chat.events, rawEvent].slice(-AGENT_CHAT_MAX_RAW_EVENTS);
-  const existingConversationIndex = chat.conversationEvents.findIndex(
-    existing => existing.id === event.id,
-  );
-  const conversationEvent =
-    existingConversationIndex >= 0
-      ? {
-          ...event,
-          timestamp: Math.min(
-            chat.conversationEvents[existingConversationIndex]!.timestamp,
-            event.timestamp,
-          ),
-        }
-      : event;
-  const conversationEvents =
-    existingConversationIndex >= 0
-      ? rebuildConversationEvents(
-          chat.conversationEvents.map((existing, index) =>
-            index === existingConversationIndex ? conversationEvent : existing,
-          ),
-        )
-      : appendConversationEvent(chat.conversationEvents, conversationEvent);
-
-  return {
-    ...chat,
-    session,
-    providerSessionId,
-    events,
-    conversationEvents,
-    submitting,
-    replyRequest,
-    error,
-    updatedAt: Date.now(),
-  };
-}
-
-function remapEvents(events: AgentChatEvent[], sessionId: string): AgentChatEvent[] {
-  return events.map(event => ({ ...event, sessionId }));
-}
-
-function removeChatEvents(chat: TabChatState, eventIds: Set<string>): TabChatState {
-  return {
-    ...chat,
-    events: chat.events.filter(event => !eventIds.has(event.id)),
-    conversationEvents: rebuildConversationEvents(
-      chat.conversationEvents.filter(event => !eventIds.has(event.id)),
-    ),
-    submitting: false,
-    updatedAt: Date.now(),
-  };
-}
 
 interface AgentChatContextOptions {
   toolboxToolId?: string;
@@ -1024,89 +614,25 @@ export function useAgentChat(
           return;
         }
 
-        const savedStore = stored[STORAGE_KEY] as PersistedChatStore | undefined;
-        const legacy = stored[LEGACY_STORAGE_KEY] as LegacyPersistedChatState | undefined;
-        const openTabIds = new Set(
-          openTabs.flatMap(tab => (typeof tab.id === 'number' ? [tab.id] : [])),
-        );
         const contextWindowId =
           windowId ??
           openTabs.find(tab => tab.id === activeTabId)?.windowId ??
           contextWindowIdRef.current;
-        const ownedTabIds = new Set(
-          openTabs.flatMap(tab =>
-            typeof tab.id === 'number' && tab.windowId === contextWindowId ? [tab.id] : [],
-          ),
+        const conversations = readStoredConversations(
+          stored,
+          openTabs,
+          bindingSnapshot,
+          activeTabId,
+          contextWindowId,
         );
-        const openBindingEntries = Object.entries(bindingSnapshot.bindings).filter(([tabKey]) =>
-          openTabIds.has(Number(tabKey)),
-        );
-        const allBoundOwnerTabIds = new Set(
-          openBindingEntries.map(([, binding]) => binding.ownerTabId),
-        );
-        const ownedConversationTabIds = new Set(
-          [...ownedTabIds].map(
-            tabId => bindingSnapshot.bindings[String(tabId)]?.ownerTabId ?? tabId,
-          ),
-        );
-        const allLegacyChats =
-          savedStore?.version === 2
-            ? savedStore.chats
-            : legacy?.providerId
-              ? { [String(activeTabId)]: legacy }
-              : {};
-        const persistedGroups: Record<string, PersistedTabChatGroup> = Object.fromEntries(
-          Object.entries(allLegacyChats)
-            .filter(([tabKey]) => ownedConversationTabIds.has(Number(tabKey)))
-            .map(([tabKey, saved]) => [
-              tabKey,
-              {
-                version: 1 as const,
-                activeProviderId: saved.providerId,
-                chats: { [saved.providerId]: saved },
-              },
-            ]),
-        );
-        const obsoleteStorageKeys: string[] = [];
-
-        for (const [key, value] of Object.entries(stored)) {
-          const isCurrentGroup = key.startsWith(TAB_STORAGE_KEY_PREFIX);
-          const isLegacyTabChat = key.startsWith(LEGACY_TAB_STORAGE_KEY_PREFIX);
-          if (!isCurrentGroup && !isLegacyTabChat) continue;
-          const prefix = isCurrentGroup ? TAB_STORAGE_KEY_PREFIX : LEGACY_TAB_STORAGE_KEY_PREFIX;
-          const tabId = Number(key.slice(prefix.length));
-          if (
-            !Number.isInteger(tabId) ||
-            (!openTabIds.has(tabId) && !allBoundOwnerTabIds.has(tabId))
-          ) {
-            obsoleteStorageKeys.push(key);
-            continue;
-          }
-          if (!ownedConversationTabIds.has(tabId)) continue;
-          if (isCurrentGroup) {
-            const saved = value as PersistedTabChatGroup | undefined;
-            if (saved?.version === 1 && saved.activeProviderId && saved.chats) {
-              persistedGroups[String(tabId)] = saved;
-            }
-          } else {
-            const saved = value as PersistedTabChatState | undefined;
-            if (saved?.providerId && !persistedGroups[String(tabId)]) {
-              persistedGroups[String(tabId)] = {
-                version: 1,
-                activeProviderId: saved.providerId,
-                chats: { [saved.providerId]: saved },
-              };
-            }
-            obsoleteStorageKeys.push(key);
-          }
-        }
-
-        for (const tabKey of Object.keys(persistedGroups)) {
-          const tabId = Number(tabKey);
-          if (!Number.isInteger(tabId) || !ownedConversationTabIds.has(tabId)) {
-            delete persistedGroups[tabKey];
-          }
-        }
+        const {
+          openTabIds,
+          ownedTabIds,
+          openBindingEntries,
+          persistedGroups,
+          obsoleteStorageKeys,
+          allLegacyChats,
+        } = conversations;
 
         if (!restoredProviderId) {
           const knownProviderIds = new Set(status.providers.map(provider => provider.id));
@@ -1123,46 +649,8 @@ export function useAgentChat(
           }
         }
 
-        const sessionKey = (tabId: number, providerId: string) => `${tabId}:${providerId}`;
-        const selectedSessions = new Map<string, { tabId: number; session: AgentChatSession }>();
-        const boundSessions = new Map<number, AgentChatSession>();
-        for (const [tabKey, group] of Object.entries(persistedGroups)) {
-          const tabId = Number(tabKey);
-          for (const saved of Object.values(group.chats)) {
-            if (!saved.providerSessionId) continue;
-            const runtimeSession = status.sessions
-              .filter(
-                session =>
-                  session.providerId === saved.providerId &&
-                  session.providerSessionId === saved.providerSessionId,
-              )
-              .at(-1);
-            if (runtimeSession) {
-              selectedSessions.set(sessionKey(tabId, saved.providerId), {
-                tabId,
-                session: runtimeSession,
-              });
-            }
-          }
-        }
-
-        for (const runtimeSession of status.sessions) {
-          const relatedBinding = openBindingEntries.find(
-            ([, binding]) => binding.sessionId === runtimeSession.id,
-          )?.[1];
-          const ownerTabId = relatedBinding?.ownerTabId ?? runtimeSession.tabId;
-          if (ownerTabId === undefined || !ownedConversationTabIds.has(ownerTabId)) continue;
-          const key = sessionKey(ownerTabId, runtimeSession.providerId);
-          const saved = persistedGroups[String(ownerTabId)]?.chats[runtimeSession.providerId];
-          if (relatedBinding) boundSessions.set(ownerTabId, runtimeSession);
-          if (relatedBinding || (!saved && !selectedSessions.has(key))) {
-            selectedSessions.set(key, { tabId: ownerTabId, session: runtimeSession });
-          }
-        }
-
-        const selectedSessionIds = new Set(
-          [...selectedSessions.values()].map(({ session }) => session.id),
-        );
+        const selection = selectChatSessions(status.sessions, conversations);
+        const { selectedSessions, selectedSessionIds } = selection;
         const replayEntries = await Promise.all(
           [...selectedSessions.values()].map(async ({ session }) => {
             try {
@@ -1192,109 +680,14 @@ export function useAgentChat(
             .map(session => requestNativeHost('agent_chat_close', { sessionId: session.id })),
         );
 
-        const restoredChats: Record<string, TabChatGroup> = {};
-
-        for (const [tabKey, savedGroup] of Object.entries(persistedGroups)) {
-          const tabId = Number(tabKey);
-          if (!Number.isInteger(tabId) || !ownedConversationTabIds.has(tabId)) continue;
-          const restoredProviderChats: Record<string, TabChatState> = {};
-          for (const [providerId, saved] of Object.entries(savedGroup.chats)) {
-            const runtimeSession = selectedSessions.get(sessionKey(tabId, providerId))?.session;
-            const sameHistory =
-              !runtimeSession || runtimeSession.providerSessionId === saved.providerSessionId;
-            const savedRawEvents = sameHistory ? (saved.events ?? EMPTY_EVENTS) : EMPTY_EVENTS;
-            const savedConversationEvents = sameHistory
-              ? (saved.conversationEvents ?? rebuildConversationEvents(savedRawEvents))
-              : EMPTY_EVENTS;
-            const replayEvents = runtimeSession
-              ? replayBySession.get(runtimeSession.id) || []
-              : EMPTY_EVENTS;
-            const cwd = runtimeSession?.cwd ?? (sameHistory ? saved.cwd : undefined);
-            const ephemeral =
-              runtimeSession?.ephemeral ?? (sameHistory ? saved.ephemeral : undefined);
-            if (runtimeSession) sessionToTabRef.current.set(runtimeSession.id, tabId);
-            const restoredRawEvents = runtimeSession
-              ? mergeEvents(remapEvents(savedRawEvents, runtimeSession.id), replayEvents).slice(
-                  -AGENT_CHAT_MAX_RAW_EVENTS,
-                )
-              : savedRawEvents;
-            const restoredConversationEvents = runtimeSession
-              ? rebuildConversationEvents(
-                  mergeEvents(
-                    remapEvents(savedConversationEvents, runtimeSession.id),
-                    replayEvents,
-                  ),
-                )
-              : savedConversationEvents;
-            restoredProviderChats[providerId] = {
-              providerId,
-              ...(runtimeSession || (saved.providerSessionId && !saved.ephemeral)
-                ? {
-                    providerSessionId: runtimeSession?.providerSessionId ?? saved.providerSessionId,
-                  }
-                : {}),
-              ...(ephemeral !== undefined ? { ephemeral } : {}),
-              ...(cwd ? { cwd } : {}),
-              session: runtimeSession || null,
-              events: restoredRawEvents,
-              conversationEvents: restoredConversationEvents,
-              submitting: runtimeSession?.status === 'running',
-              error: runtimeSession?.status === 'error' ? t('agentChatSessionUnavailable') : null,
-              replyRequest: null,
-              updatedAt: saved.updatedAt || Date.now(),
-            };
-          }
-          const boundSession = boundSessions.get(tabId);
-          const preferredProviderId =
-            boundSession &&
-            (boundSession.id === externalSessionId ||
-              restoredProviderChats[savedGroup.activeProviderId]?.session)
-              ? boundSession.providerId
-              : savedGroup.activeProviderId;
-          const activeProviderId = restoredProviderChats[preferredProviderId]
-            ? preferredProviderId
-            : Object.keys(restoredProviderChats)[0] || defaultProviderIdRef.current;
-          restoredChats[tabKey] = {
-            activeProviderId,
-            chats: restoredProviderChats[activeProviderId]
-              ? restoredProviderChats
-              : {
-                  ...restoredProviderChats,
-                  [activeProviderId]: createEmptyChat(activeProviderId),
-                },
-          };
-        }
-
-        for (const { tabId, session: runtimeSession } of selectedSessions.values()) {
-          const tabKey = String(tabId);
-          const group = restoredChats[tabKey];
-          if (group?.chats[runtimeSession.providerId]) continue;
-          const replayEvents = replayBySession.get(runtimeSession.id) || [];
-          sessionToTabRef.current.set(runtimeSession.id, tabId);
-          const runtimeChat: TabChatState = {
-            ...createEmptyChat(runtimeSession.providerId),
-            providerSessionId: runtimeSession.providerSessionId,
-            ...(runtimeSession.ephemeral !== undefined
-              ? { ephemeral: runtimeSession.ephemeral }
-              : {}),
-            ...(runtimeSession.cwd ? { cwd: runtimeSession.cwd } : {}),
-            session: runtimeSession,
-            events: replayEvents.slice(-AGENT_CHAT_MAX_RAW_EVENTS),
-            conversationEvents: rebuildConversationEvents(replayEvents),
-            submitting: runtimeSession.status === 'running',
-            error: runtimeSession.status === 'error' ? t('agentChatSessionUnavailable') : null,
-          };
-          const binding = openBindingEntries.find(
-            ([, candidate]) =>
-              candidate.ownerTabId === tabId && candidate.sessionId === runtimeSession.id,
-          );
-          restoredChats[tabKey] = {
-            activeProviderId: binding
-              ? runtimeSession.providerId
-              : (group?.activeProviderId ?? runtimeSession.providerId),
-            chats: { ...group?.chats, [runtimeSession.providerId]: runtimeChat },
-          };
-        }
+        const restoredChats = restoreChatGroups(
+          conversations,
+          selection,
+          replayBySession,
+          sessionToTabRef.current,
+          externalSessionId,
+          defaultProviderIdRef.current,
+        );
 
         let refreshedBindings = bindingSnapshot.bindings;
         for (const [tabKey, group] of Object.entries(restoredChats)) {

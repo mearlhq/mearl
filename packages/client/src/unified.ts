@@ -1,32 +1,23 @@
 import { invokePageEvalWithArgs } from './pageEvalArguments.js';
 import { stageFile, exportArtifact } from './artifacts.js';
 import type { BrowserArtifact } from '@mearl/browser-core';
-import WebSocket, { WebSocket as WebSocketType } from 'ws';
 import {
   DEFAULT_CONNECT_TIMEOUT,
   DEFAULT_HEARTBEAT_INTERVAL,
   DEFAULT_REQUEST_TIMEOUT,
-  MAX_BUFFER_SIZE,
-  isHeartbeatMessage,
   resolveCloudConnectorSelector,
-  type AgentHelloMessage,
   type CloudConnectorInfo,
   type CloudConnectorListResult,
   type CloudMessage,
-  type CloudResponse,
-  type HeartbeatMessage,
 } from '@mearl/cloud-types';
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
 import {
-  browserActionResponseError,
   validateRequiredActionTabId,
   parseBrowserListParams,
   parseBrowserManageParams,
   parseSessionManageParams,
   resolveSessionManageId,
-  type BrowserListResult as BrowserListProtocolResult,
   type ControlSessionInfo,
-  type BrowserSource,
 } from '@mearl/browser-core';
 import type { PluginInvocation, PluginInvokeOptions } from './plugins/sdk/plugin.js';
 import { invoke as invokeLocalBrowser, resolveLocalActionTarget } from './socket.js';
@@ -37,11 +28,16 @@ import {
   isShortBrowserId,
   type BrowserSelectorCandidate,
 } from './browserRoutes.js';
-import { decodeBrowserTarget, encodeBrowserTarget, type BrowserTarget } from './browserTarget.js';
+import { decodeBrowserTarget, encodeBrowserTarget } from './browserTarget.js';
+import { CloudConnection } from './cloudConnection.js';
+import {
+  type BrowserRecord,
+  type BrowserListResult,
+  type ControlSessionTarget,
+  BrowserResults,
+} from './browserResults.js';
 
 export { decodeBrowserTarget } from './browserTarget.js';
-
-const RESPONSE_GRACE_MS = 1_000;
 
 export interface UnifiedInvokeOptions {
   /** Use new on the first tab_open/page_snapshot, then reuse the returned id. */
@@ -72,15 +68,6 @@ interface PinnedPageEvalOptions extends UnifiedInvokeOptions {
   socketPath?: string;
 }
 
-interface BrowserRecord extends BrowserSelectorCandidate {
-  source: BrowserSource;
-  [key: string]: any;
-}
-
-interface BrowserListResult extends Omit<BrowserListProtocolResult, 'browsers'> {
-  browsers: BrowserRecord[];
-}
-
 interface RemoteBrowserListing {
   connector: CloudConnectorInfo;
   listing: any;
@@ -92,39 +79,6 @@ function cloudConnectorSelector(
   return connector.pinnedBrowserTargets ? { id: connector.connectorId } : connector.connectorId;
 }
 
-function omitTransientBrowserSecrets(browser: Record<string, any>): Record<string, any> {
-  const { originalBrowserId: _rawId, originalName: _rawName, ...safeBrowser } = browser;
-  for (const key of Object.keys(safeBrowser)) {
-    if (/accessUrl$/i.test(key)) delete safeBrowser[key];
-  }
-  return safeBrowser;
-}
-
-interface ControlSessionTarget {
-  browser: string;
-  id: string;
-  transport: 'extension' | 'cdp' | 'provider';
-}
-
-function browserTarget(browser: string, source: BrowserSource): BrowserTarget {
-  return { browser, ...(source.connectorId ? { connector: source.connectorId } : {}) };
-}
-
-function decorateBrowser(
-  browser: Record<string, any>,
-  source: BrowserSource,
-  routes: BrowserRoutes,
-): BrowserRecord {
-  const safeBrowser = omitTransientBrowserSecrets(browser);
-  return {
-    ...safeBrowser,
-    browserId: routes.remember(browserTarget(String(browser.browserId), source)),
-    name: String(browser.name),
-    status: typeof browser.status === 'string' ? browser.status : 'disconnected',
-    source,
-  };
-}
-
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -133,54 +87,32 @@ export class UnifiedClient {
   private readonly requestDeadline?: number;
   private readonly routes: BrowserRoutes;
   private readonly controlSessions = new Map<string, ControlSessionTarget>();
-  private readonly options: {
-    serverUrl?: string;
-    connectTimeoutSec: number;
-    requestTimeoutSec: number;
-    heartbeatInterval: number;
-  };
+  private readonly cloud: CloudConnection;
+  private readonly results: BrowserResults;
+  private readonly serverUrl?: string;
+  private readonly requestTimeoutSec: number;
   private defaultBrowser: string | undefined;
   private defaultConnector: string | undefined;
-  private ws: WebSocketType | null = null;
-  private connectPromise: Promise<WebSocketType> | null = null;
-  private messageBuffer = '';
-  private pendingRequests = new Map<
-    string,
-    {
-      resolve: (value: any) => void;
-      reject: (error: Error) => void;
-      timer: ReturnType<typeof setTimeout>;
-    }
-  >();
-  private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(options: UnifiedClientOptions = {}) {
     this.requestDeadline = options.requestDeadline;
     this.routes = new BrowserRoutes(options.serverUrl);
-    this.options = {
-      ...(options.serverUrl ? { serverUrl: options.serverUrl } : {}),
+    this.results = new BrowserResults(this.routes, this.controlSessions);
+    this.serverUrl = options.serverUrl || undefined;
+    this.requestTimeoutSec = options.requestTimeoutSec ?? DEFAULT_REQUEST_TIMEOUT;
+    this.cloud = new CloudConnection({
+      serverUrl: this.serverUrl,
+      requestDeadline: this.requestDeadline,
       connectTimeoutSec: options.connectTimeoutSec ?? DEFAULT_CONNECT_TIMEOUT,
-      requestTimeoutSec: options.requestTimeoutSec ?? DEFAULT_REQUEST_TIMEOUT,
       heartbeatInterval: options.heartbeatInterval ?? DEFAULT_HEARTBEAT_INTERVAL,
-    };
+    });
     this.defaultBrowser =
       options.defaultBrowser ?? (process.env.MEARL_BROWSER?.trim() || undefined);
     this.defaultConnector = options.defaultConnector;
   }
 
   disconnect(): void {
-    const ws = this.ws;
-    this.clearConnection(new Error('Connection closed by user'));
-    ws?.close();
-  }
-
-  private clearConnection(error: Error): void {
-    this.ws = null;
-    this.connectPromise = null;
-    this.messageBuffer = '';
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = null;
-    this.rejectAllPending(error);
+    this.cloud.disconnect();
   }
 
   async invokePlugin(
@@ -275,7 +207,7 @@ export class UnifiedClient {
         if (
           isShortBrowserId(pinned.browser) &&
           this.routes.get(pinned.browser)?.connector &&
-          resolveServer().serverUrl !== this.options.serverUrl
+          resolveServer().serverUrl !== this.serverUrl
         )
           throw new Error(
             'Configure the same Cloud Server for the plugin page service and the caller.',
@@ -297,8 +229,7 @@ export class UnifiedClient {
         throw new Error('Use either --local or --connector for browser launch or attach');
       if (opensBrowser && !options.browser && (options.local || options.connector)) {
         const timeoutSec =
-          options.timeoutSec ??
-          resolveActionTimeoutSec(action, data, this.options.requestTimeoutSec);
+          options.timeoutSec ?? resolveActionTimeoutSec(action, data, this.requestTimeoutSec);
         if (options.local) return this.invokeLocal(action, data, timeoutSec, undefined);
         const connector = await this.resolveConnector(options.connector!, timeoutSec);
         return this.invokeRemote(action, data, timeoutSec, undefined, connector);
@@ -480,7 +411,7 @@ export class UnifiedClient {
     if (!isShortBrowserId(selector)) return options;
     const cached = this.routes.get(selector);
     if (cached) return { ...options, browser: encodeBrowserTarget(cached) };
-    const timeoutSec = options.timeoutSec ?? this.options.requestTimeoutSec;
+    const timeoutSec = options.timeoutSec ?? this.requestTimeoutSec;
     const listing = options.local
       ? await this.listLocalBrowsers(timeoutSec)
       : options.connector
@@ -502,7 +433,7 @@ export class UnifiedClient {
   ): Promise<PinnedPageEvalOptions> {
     const target = decodeBrowserTarget(options.browser);
     if (target && !options.connector) return options;
-    const local = options.local || (!this.options.serverUrl && !options.connector);
+    const local = options.local || (!this.serverUrl && !options.connector);
     if (local) {
       const resolved = resolveLocalActionTarget('page_eval', data, {
         browser: options.browser,
@@ -512,9 +443,9 @@ export class UnifiedClient {
         return { ...options, browser: encodeBrowserTarget({ browser: resolved.browser }) };
     }
     if (options.connector && !options.browser) {
-      const timeoutSec = options.timeoutSec ?? this.options.requestTimeoutSec;
+      const timeoutSec = options.timeoutSec ?? this.requestTimeoutSec;
       const connector = await this.resolveConnector(options.connector, timeoutSec);
-      const resolved = await this.requestRemote(
+      const resolved = await this.cloud.request(
         '__resolve_action_target',
         { action: 'page_eval', data },
         timeoutSec,
@@ -539,7 +470,7 @@ export class UnifiedClient {
     const connected = listing.browsers.filter(
       browser => browser.status === 'connected' && (!local || browser.transport !== 'provider'),
     );
-    const implicitHost = options.local || options.connector || !this.options.serverUrl;
+    const implicitHost = options.local || options.connector || !this.serverUrl;
     const automatic =
       connected.find(browser => browser.browserId === listing.defaultBrowserId) ??
       (implicitHost || connected.length === 1 ? connected[0] : undefined);
@@ -565,7 +496,7 @@ export class UnifiedClient {
   ): Promise<any> {
     validateRequiredActionTabId(action, data);
     const timeoutSec =
-      options.timeoutSec ?? resolveActionTimeoutSec(action, data, this.options.requestTimeoutSec);
+      options.timeoutSec ?? resolveActionTimeoutSec(action, data, this.requestTimeoutSec);
 
     if (options.socketPath)
       return this.invokeLocal(
@@ -584,7 +515,7 @@ export class UnifiedClient {
         const listing = options.connector
           ? await this.listConnectorBrowsers(options.connector, timeoutSec, data)
           : this.applyConfiguredDefault(
-              this.decorateListing(
+              this.results.decorateListing(
                 await invokeLocalBrowser('browser_list', data, {
                   timeoutSec,
                   controlSource: 'local',
@@ -644,7 +575,7 @@ export class UnifiedClient {
         options.controlSessionId,
       );
     }
-    if (!this.options.serverUrl) {
+    if (!this.serverUrl) {
       return this.invokeLocal(
         action,
         data,
@@ -796,11 +727,9 @@ export class UnifiedClient {
     return undefined;
   }
 
-  async listConnectors(
-    timeoutSec = this.options.requestTimeoutSec,
-  ): Promise<CloudConnectorListResult> {
-    if (!this.options.serverUrl) return { count: 0, connectors: [] };
-    return this.requestRemote(
+  async listConnectors(timeoutSec = this.requestTimeoutSec): Promise<CloudConnectorListResult> {
+    if (!this.serverUrl) return { count: 0, connectors: [] };
+    return this.cloud.request(
       'connector_list',
       {},
       timeoutSec,
@@ -835,7 +764,7 @@ export class UnifiedClient {
       {},
       { timeoutSec, controlSource: 'local' },
     );
-    return this.applyConfiguredDefault(this.decorateListing(result, { kind: 'local' }));
+    return this.applyConfiguredDefault(this.results.decorateListing(result, { kind: 'local' }));
   }
 
   private async tryLocalBrowserList(timeoutSec: number): Promise<any | null> {
@@ -844,33 +773,6 @@ export class UnifiedClient {
     } catch {
       return null;
     }
-  }
-
-  private decorateListing(result: any, source: BrowserSource): BrowserListResult {
-    const rawBrowsers: Record<string, any>[] = Array.isArray(result?.browsers)
-      ? result.browsers
-      : [];
-    const browsers = rawBrowsers.map(browser => decorateBrowser(browser, source, this.routes));
-    // Cloud connectors can upgrade independently of the client.
-    const listedProviders: BrowserListResult['providers'] =
-      result?.providers ?? result?.installedProviders;
-    const providers = Array.isArray(listedProviders)
-      ? listedProviders.map(provider => ({ ...provider, source }))
-      : [];
-    const resultWarnings = Array.isArray(result?.warnings)
-      ? result.warnings.filter((warning: unknown): warning is string => typeof warning === 'string')
-      : [];
-    return {
-      defaultBrowserId:
-        typeof result?.defaultBrowserId === 'string'
-          ? this.routes.remember(browserTarget(result.defaultBrowserId, source))
-          : null,
-      browsers,
-      ...(providers.length ? { providers } : {}),
-      ...(result?.providerDefinition ? { providerDefinition: result.providerDefinition } : {}),
-      ...(result?.discovery ? { discovery: result.discovery } : {}),
-      ...(resultWarnings.length > 0 ? { warnings: resultWarnings } : {}),
-    };
   }
 
   private applyConfiguredDefault(listing: BrowserListResult): BrowserListResult {
@@ -888,35 +790,21 @@ export class UnifiedClient {
     data: Record<string, any> = {},
   ): Promise<BrowserListResult> {
     const connector = await this.resolveConnector(selector, timeoutSec);
-    const result = await this.requestRemote(
+    const result = await this.cloud.request(
       'browser_list',
       data,
       timeoutSec,
       undefined,
       cloudConnectorSelector(connector),
     );
-    return this.applyConfiguredDefault(this.decorateConnectorListing(result, connector));
-  }
-
-  private decorateConnectorListing(listing: any, connector: CloudConnectorInfo): BrowserListResult {
-    const result = this.decorateListing(listing, {
-      kind: 'remote',
-      connectorId: connector.connectorId,
-      connectorName: connector.name,
-    });
-    if (result.browsers.length && !connector.pinnedBrowserTargets)
-      result.warnings = [
-        ...(result.warnings ?? []),
-        `${connector.name}: Update Cloud Server and Cloud Connector to use short browser IDs.`,
-      ];
-    return result;
+    return this.applyConfiguredDefault(this.results.decorateConnectorListing(result, connector));
   }
 
   private async listSessions(options: UnifiedInvokeOptions): Promise<{
     sessions: ControlSessionInfo[];
     warnings?: string[];
   }> {
-    const timeoutSec = options.timeoutSec ?? this.options.requestTimeoutSec;
+    const timeoutSec = options.timeoutSec ?? this.requestTimeoutSec;
     const target = decodeBrowserTarget(options.browser);
     if (options.local && (target?.connector || options.connector))
       throw new Error('Use either --local or a remote connector');
@@ -933,7 +821,7 @@ export class UnifiedClient {
         throw new Error('The selected browser belongs to a different cloud connector.');
       return this.invokeRemote('session_list', {}, timeoutSec, browser, selected);
     }
-    if (options.local || target || !this.options.serverUrl)
+    if (options.local || target || !this.serverUrl)
       return this.invokeLocal('session_list', {}, timeoutSec, browser);
     if (options.browser) {
       const browser = await this.resolveUnifiedBrowser(options.browser, timeoutSec, true);
@@ -975,7 +863,7 @@ export class UnifiedClient {
     const warnings: string[] = [];
     const localPromise = this.tryLocalBrowserList(timeoutSec);
     let connectors: CloudConnectorInfo[] = [];
-    if (this.options.serverUrl) {
+    if (this.serverUrl) {
       try {
         connectors = (await this.listConnectors(timeoutSec)).connectors;
       } catch (error) {
@@ -992,7 +880,7 @@ export class UnifiedClient {
     const settled = await Promise.allSettled(
       remoteConnectors.map(async connector => ({
         connector,
-        listing: await this.requestRemote(
+        listing: await this.cloud.request(
           'browser_list',
           {},
           timeoutSec,
@@ -1010,9 +898,9 @@ export class UnifiedClient {
     }
 
     const listings: BrowserListResult[] = [];
-    if (localResult) listings.push(this.decorateListing(localResult, { kind: 'local' }));
+    if (localResult) listings.push(this.results.decorateListing(localResult, { kind: 'local' }));
     for (const { connector, listing } of remoteListings) {
-      listings.push(this.decorateConnectorListing(listing, connector));
+      listings.push(this.results.decorateConnectorListing(listing, connector));
     }
     for (const listing of listings) warnings.push(...(listing.warnings ?? []));
     const browsers = listings.flatMap(listing => listing.browsers);
@@ -1053,7 +941,7 @@ export class UnifiedClient {
       controlSource: 'local',
       ...(controlSessionId ? { controlSessionId } : {}),
     });
-    return this.decorateActionResult(action, result, { kind: 'local' });
+    return this.results.decorateActionResult(action, result, { kind: 'local' });
   }
 
   private async invokeRemote(
@@ -1064,7 +952,7 @@ export class UnifiedClient {
     connector: Pick<CloudConnectorInfo, 'connectorId' | 'name' | 'pinnedBrowserTargets'>,
     controlSessionId?: string,
   ): Promise<any> {
-    const result = await this.requestRemote(
+    const result = await this.cloud.request(
       action,
       data,
       timeoutSec,
@@ -1072,67 +960,11 @@ export class UnifiedClient {
       cloudConnectorSelector(connector),
       controlSessionId,
     );
-    return this.decorateActionResult(action, result, {
+    return this.results.decorateActionResult(action, result, {
       kind: 'remote',
       connectorId: connector.connectorId,
       connectorName: connector.name,
     });
-  }
-
-  private decorateActionResult(action: string, result: any, source: BrowserSource): any {
-    if (result?.session?.sessionId) {
-      const target = browserTarget(result.session.browserId, source);
-      const route = encodeBrowserTarget(target);
-      if (action !== '__control_session_resolve') {
-        this.controlSessions.set(result.session.sessionId, {
-          browser: route,
-          id: result.session.sessionId,
-          transport: result.session.transport,
-        });
-      }
-      result = {
-        ...result,
-        session: {
-          ...result.session,
-          browserId: action === '__control_session_resolve' ? route : this.routes.remember(target),
-        },
-      };
-    }
-    if (
-      typeof result?.browserId === 'string' &&
-      (action.startsWith('__artifact_') || action === 'page_record')
-    ) {
-      result = {
-        ...result,
-        browserId: this.routes.remember(browserTarget(result.browserId, source)),
-      };
-    }
-    const artifactKey = action === 'page_record' ? 'recording' : 'download';
-    const artifact = result?.[artifactKey];
-    if (artifact?.browserId)
-      result = {
-        ...result,
-        [artifactKey]: {
-          ...artifact,
-          browserId: this.routes.remember(browserTarget(artifact.browserId, source)),
-        },
-      };
-    if (action === 'session_list' && Array.isArray(result?.sessions)) {
-      return {
-        ...result,
-        sessions: result.sessions.map((session: ControlSessionInfo) => ({
-          ...session,
-          browserId: this.routes.remember(browserTarget(session.browserId, source)),
-        })),
-      };
-    }
-    if (action !== 'browser_manage' || typeof result?.browserId !== 'string') return result;
-    return typeof result.name === 'string'
-      ? decorateBrowser(result, source, this.routes)
-      : {
-          ...result,
-          browserId: this.routes.remember(browserTarget(result.browserId, source)),
-        };
   }
 
   private async resolveControlSession(
@@ -1183,7 +1015,7 @@ export class UnifiedClient {
         ),
       );
     };
-    const queryRemote = this.options.serverUrl && !options.local && (!target || connector);
+    const queryRemote = this.serverUrl && !options.local && (!target || connector);
     const [local, remote] = await Promise.allSettled([
       localLookup,
       queryRemote ? discover() : Promise.resolve([]),
@@ -1232,165 +1064,6 @@ export class UnifiedClient {
     const resolved = { browser: session.browserId, id, transport: session.transport };
     this.controlSessions.set(id, resolved);
     return resolved;
-  }
-
-  private async ensureConnected(): Promise<WebSocketType> {
-    if (this.ws?.readyState === WebSocket.OPEN) return this.ws;
-    if (this.connectPromise) return this.connectPromise;
-    if (this.ws) this.clearConnection(new Error('Connection closed'));
-    const connecting = this.connect();
-    this.connectPromise = connecting;
-    try {
-      return await connecting;
-    } finally {
-      if (this.connectPromise === connecting) this.connectPromise = null;
-    }
-  }
-
-  private connect(): Promise<WebSocketType> {
-    return new Promise((resolve, reject) => {
-      if (!this.options.serverUrl) {
-        reject(
-          new Error(
-            'Cloud server URL is required. Run mearl-cloud-server status on the Agent machine. ' +
-              'Resolution order: --server > MEARL_SERVER_URL > ~/.mearl/cloud-server.json.',
-          ),
-        );
-        return;
-      }
-      const ws = new WebSocket(this.options.serverUrl);
-      this.ws = ws;
-      let settled = false;
-      const timer = setTimeout(() => {
-        ws.close();
-        if (!settled)
-          reject(new Error(`Connection timeout after ${this.options.connectTimeoutSec}s`));
-      }, this.options.connectTimeoutSec * 1_000);
-      ws.on('open', () => {
-        settled = true;
-        clearTimeout(timer);
-        if (this.ws !== ws) {
-          reject(new Error('Connection closed by user'));
-          return;
-        }
-        ws.send(JSON.stringify({ type: 'agent_hello' } satisfies AgentHelloMessage) + '\n');
-        this.startHeartbeat();
-        resolve(ws);
-      });
-      ws.on('message', data => {
-        if (this.ws === ws) this.handleMessage(data as Buffer);
-      });
-      ws.on('close', (code, reason) => {
-        clearTimeout(timer);
-        const error = new Error(`Connection closed (${code}: ${reason.toString()})`);
-        if (!settled) reject(error);
-        // A previous socket can finish closing after its replacement has opened.
-        if (this.ws === ws) this.clearConnection(error);
-      });
-      ws.on('error', error => {
-        clearTimeout(timer);
-        if (!settled) reject(error);
-      });
-    });
-  }
-
-  private startHeartbeat(): void {
-    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
-    this.heartbeatTimer = setInterval(() => {
-      if (this.ws?.readyState === WebSocket.OPEN) {
-        this.ws.send(
-          JSON.stringify({ type: 'ping', timestamp: Date.now() } satisfies HeartbeatMessage) + '\n',
-        );
-      }
-    }, this.options.heartbeatInterval * 1_000);
-  }
-
-  private handleMessage(data: Buffer): void {
-    this.messageBuffer += data.toString('utf8');
-    if (this.messageBuffer.length > MAX_BUFFER_SIZE) {
-      this.disconnect();
-      return;
-    }
-    let newlineIndex: number;
-    while ((newlineIndex = this.messageBuffer.indexOf('\n')) !== -1) {
-      const line = this.messageBuffer.slice(0, newlineIndex);
-      this.messageBuffer = this.messageBuffer.slice(newlineIndex + 1);
-      if (!line.trim()) continue;
-      try {
-        const message = JSON.parse(line);
-        if (!isHeartbeatMessage(message)) this.handleResponse(message as CloudResponse);
-      } catch {
-        // Ignore malformed or unrelated frames; pending requests retain their timeout.
-      }
-    }
-  }
-
-  private handleResponse(response: CloudResponse): void {
-    const pending = this.pendingRequests.get(response.id);
-    if (!pending) return;
-    this.pendingRequests.delete(response.id);
-    clearTimeout(pending.timer);
-    if (response.versionWarning) console.warn(response.versionWarning);
-    if (response.success) pending.resolve(response.data);
-    else pending.reject(browserActionResponseError(response, 'Unknown error from cloud-server'));
-  }
-
-  private async requestRemote(
-    action: string,
-    data: Record<string, any>,
-    timeoutSec: number,
-    browser: string | undefined,
-    connector: CloudMessage['connector'],
-    controlSessionId?: string,
-  ): Promise<any> {
-    const ws = await this.ensureConnected();
-    if (this.ws !== ws || ws.readyState !== WebSocket.OPEN)
-      throw new Error('Connection is not open');
-    if (this.requestDeadline !== undefined) {
-      const remainingSec = (this.requestDeadline - Date.now()) / 1000;
-      if (remainingSec <= 0) throw new Error('Browser request deadline exceeded before dispatch');
-      timeoutSec = Math.min(timeoutSec, remainingSec);
-    }
-    const id = `${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
-    const message: CloudMessage = { id, action, data, timeoutSec };
-    if (browser) message.browser = browser;
-    const pinned =
-      decodeBrowserTarget(browser)?.connector ??
-      (typeof connector === 'object'
-        ? connector.id
-        : action === 'browser_manage'
-          ? connector
-          : undefined);
-    if (pinned) message.connector = { id: pinned };
-    else if (connector) message.connector = connector;
-    if (controlSessionId) message.controlSessionId = controlSessionId;
-    const serialized = `${JSON.stringify(message)}\n`;
-    const bytes = Buffer.byteLength(serialized, 'utf8');
-    if (bytes > MAX_BUFFER_SIZE) {
-      throw new Error(
-        `Cloud request exceeds ${MAX_BUFFER_SIZE} byte message limit (${bytes} bytes)`,
-      );
-    }
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(
-        () => {
-          this.pendingRequests.delete(id);
-          const help = pinned ? '. Check the Cloud Server and Cloud Connector versions.' : '';
-          reject(new Error(`Request timeout after ${timeoutSec}s${help}`));
-        },
-        timeoutSec * 1_000 + RESPONSE_GRACE_MS,
-      );
-      this.pendingRequests.set(id, { resolve, reject, timer });
-      ws.send(serialized);
-    });
-  }
-
-  private rejectAllPending(error: Error): void {
-    for (const pending of this.pendingRequests.values()) {
-      clearTimeout(pending.timer);
-      pending.reject(error);
-    }
-    this.pendingRequests.clear();
   }
 }
 

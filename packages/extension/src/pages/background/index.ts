@@ -1,4 +1,4 @@
-import { handleRequestInspection, inspectBrowserRequest } from './requestInspection';
+import { handleRequestInspection } from './requestInspection';
 import { AGENT_ACCESS_PREFERENCE, readAgentAccess } from '../../shared/agentAccess';
 import { BROWSER_DOCUMENT_PROBE } from '../../shared/browserCapabilityMessages';
 import { cleanupBrowserEnhancements } from './browserEnhancements';
@@ -11,7 +11,6 @@ import { createNativeInstallationClient } from './nativeInstallationClient';
 import { openInstallPage } from './installPage';
 import { INSTALLATION_ACTION } from '../../shared/installation';
 import { handleBrowserTracking } from './browserTracking';
-import { getTranslationCache, translateJson } from '../panel/utils/translate';
 import { initializeBrowserPureCapabilities } from './browserPureCapabilities';
 import { handleBrowserUiService, initializeBrowserUiOperations } from './browserUiService';
 import { handleExtensionServiceRequest } from './extensionServiceHandler';
@@ -19,25 +18,12 @@ import { createToolboxInstallQueue } from './toolboxInstallQueue';
 import { initializeToolboxContextMenu } from './toolboxContextMenu';
 import { TOOLBOX_INSTALL_QUEUE_PORT } from '../../shared/toolboxInstallQueue';
 import {
-  getAppProfileVariants,
-  selectAppProfileVariant,
-  setAppProfileSetting,
-  setAppProfileRuntimeResponses,
-} from './appProfileSettings';
-import {
   refreshAppProfileForNavigation,
   removeUnavailableBasicAppProfiles,
 } from './appProfileLifecycle';
-import { getAppProfileCatalog } from './appProfileCatalog';
-import {
-  initializeQuickSimulationContextMenu,
-  updateQuickSimulationContextMenu,
-} from './quickSimulationContextMenu';
+import { initializeQuickSimulationContextMenu } from './quickSimulationContextMenu';
 import { handleQuickDeviceToolbar } from './quickDeviceToolbar';
 import { BROWSER_BUNDLE_ACTION, handleBrowserBundleRequest } from './browserBundleService';
-// Background Service Worker for Mearl
-// 处理 debugger API 和请求/响应拦截，以及 content-script 的实时消息转发
-
 import { initializePluginPageHost } from './pluginPageHost';
 import {
   refreshExternalServiceDefaults,
@@ -53,7 +39,6 @@ import {
   accountAutoLoginAvailability,
   startAccountAutoLogin,
 } from './accountAutoLogin';
-import { fetchApiSchema } from './api/requestMetadata';
 import { handleBrowserView } from './browserViewService';
 import { handleHeaderWidgetBadge, initializeHeaderWidgetCookieWatch } from './headerWidgets';
 import { handleBrowserController, initializeBrowserControllers } from './browserControllers';
@@ -84,19 +69,13 @@ import {
   resolveSimulationSitePermission,
 } from './simulationSitePermission';
 import { clearPageOverlayForTab, reconcilePageOverlays } from './pageOverlay';
-import {
-  getTabFrameIds,
-  sendTabMessageToFrameIdsSafe,
-  sendTabMessageToFramesSafe,
-} from './frameMessaging';
-import { ensureFrameVisualRuntime, ensureFrameVisualRuntimeForFrames } from './frameVisualRuntime';
+import { sendTabMessageToFramesSafe } from './frameMessaging';
+import { ensureFrameVisualRuntimeForFrames } from './frameVisualRuntime';
 import {
   clearSpmOverlayState,
   isSpmOverlayEnabled,
   restoreSpmOverlayForFrame,
-  setSpmOverlayEnabled,
 } from './spmOverlayState';
-import { enqueueSpmOverlayToggle } from './spmOverlayToggleQueue';
 import { scanQrCodeFromImage, scanQrCodeFromElement } from './qrCodeHandler';
 import {
   activateContentScriptsForOrigins,
@@ -105,18 +84,11 @@ import {
 } from './contentScriptRegistrar';
 import {
   clearActiveElementPickerSession,
-  ensureElementPickerRuntime,
   ensureElementPickerRuntimeForFrames,
-  ensureElementPickerMainRuntime,
-  ensureElementPickerMainRuntimeForFrames,
   getActiveElementPickerSession,
-  getElementPickerPreviewFrameIds,
   isCurrentElementPickerSessionMessage,
   shouldKeepElementPickerSessionActive,
   restoreElementPickerSessionForFrame,
-  selectElementPickerStartupFrames,
-  selectInitialElementPickerFrame,
-  setActiveElementPickerSession,
 } from './elementPickerRuntime';
 import { CONTENT_SCRIPT_FRAME_READY } from '../../shared/contentScriptRuntimes';
 import { resolveToolboxPageFrame } from './toolboxPageFrame';
@@ -128,36 +100,14 @@ import {
   cleanupDnrTab,
   resetDnrTabOnNavigation,
 } from './dnrTracker';
+import { initRedirectRules, updateConfigRule } from './resourceRedirectRules';
 import {
-  initRedirectRules,
-  setResourceRedirect,
-  removeResourceRedirect,
-  updateConfigRule,
-} from './resourceRedirectRules';
-import {
-  addEnvSwitchCorsRule,
   getSettingsContextTabId,
   initEnvSwitchRules,
   cleanupNetworkControlForTab,
   setSettingsContextTabId,
 } from './envSwitchRules';
-
 import {
-  BROWSER_CONTROL_GET_ACTION,
-  BROWSER_CONTROL_SET_ACTION,
-  BROWSER_CONTROL_CLEAR_ACTION,
-} from '../../shared/browserControl';
-import { handleBrowserControl } from './browserControlService';
-
-import {
-  enableModificationForTab,
-  disableModificationForTab,
-  refreshFetchPatterns,
-  setResponseOverride,
-  selectAppBridgeResponseOverride,
-  removeResponseOverride,
-  updateOverrideConditions,
-  getOverrides,
   getDebuggerStatus,
   handleAppProfileChildTargetEvent,
   forgetChildDeviceSession,
@@ -167,82 +117,39 @@ import {
   handleDebuggerDetach,
   setGlobalTranslation,
   initDebuggerDevtoolsPorts,
-  enableAppProfileDocumentBootstrapForTab,
   setAppProfileNavigationRefresh,
   updateAppProfileMainFrame,
-  prepareDeviceShellWebViewEnvironmentForTab,
   restorePhoneFrameSafeAreaForTab,
   resetResponseOverrideCallCounts,
 } from './debuggerManager';
-import { cleanupTimeForTab, getTimeOverrideForTab } from './pageTimeOverride';
-import {
-  cleanupTabPageOverrides,
-  disableTabPageOverride,
-  ensureTabPageOverridesApplied,
-  getPageTimezoneOverride,
-  getTabPageOverrides,
-  grantTabTimezoneSiteAccess,
-  PageTimezoneSiteAccessError,
-  updateTabPageOverrides,
-} from './tabPageOverrides';
-
-import { notifyContentScriptUnreachable, resendProtocolRequest, sendTabMessageSafe } from './utils';
-import {
-  handleSendProtocolRequest,
-  handleSendProtocolStreamRequest,
-} from './agentHandlers/httpHandlers';
+import { cleanupTimeForTab } from './pageTimeOverride';
+import { cleanupTabPageOverrides, disableTabPageOverride } from './tabPageOverrides';
 import {
   cleanupClosedTabAppProfile,
-  getAppProfileForTab,
   refreshAppProfileActionIconForTab,
 } from './utils/appProfileRules';
-import { handleSetAppProfile } from './agentHandlers/appProfileHandlers';
-import { getAppProfileUserInfo } from './utils/appProfileUserInfo';
-import { getPanelIdentity } from './utils/userInfo';
 import {
-  getQuickDeviceEmulationState,
-  getQuickDeviceEmulationStateWithGlobalDefault,
   refreshQuickDeviceFitToWindowForWindow,
-  restoreQuickDeviceEmulationForTab,
   setQuickAppSimulation,
-  setQuickDevicePhoneFrame,
 } from './quickDeviceEmulation';
 import {
   applyQuickSimulationAutoRuleForTab,
   cleanupQuickSimulationAutoRuleTab,
-  getQuickSimulationAutoRuleForTab,
-  runQuickSimulationUpdateWithAutoRuleSync,
-  setQuickAppSimulationWithAutoRuleSync,
-  setQuickDeviceSimulationWithAutoRuleSync,
-  setQuickSimulationAutoRuleForTab,
 } from './quickSimulationAutoRules';
 import { runSerializedQuickSimulationUpdate } from './quickSimulationUpdateQueue';
-import { getRememberedQuickAppProfileForTab } from './quickDeviceSimulationState';
 import { handleDebuggerSessionEvent } from './debuggerSessionManager';
 import { AgentBridge, disconnectedAgentBridgeStatus } from './agentBridge';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
 import { requestNativeHostOnce } from './nativeHostRequest';
-import { startAppAuthorization, finishAppAuthorization } from './appAuthorization';
 import {
   BROWSER_EXTENSION_UPDATE_VERSION_KEY,
   UPDATE_SETUP_EXTENSION_ACTION,
 } from '../../shared/extensionUpdate';
-import { initOverrideNotifier, notifyPanelOverrideChanged } from './overrideNotifier';
+import { initOverrideNotifier } from './overrideNotifier';
 import { saveDevRules, disableDevRule, autoApplyDevRules } from './devRulesService';
-import {
-  TAB_PAGE_OVERRIDES_GET_ACTION,
-  TAB_PAGE_OVERRIDES_SET_ACTION,
-} from '../../shared/tabPageOverrides';
 import {
   cleanupCollector,
   forgetRequestCollectionWebView,
-  flushRequestCollection,
-  getCollectorSnapshot,
-  recordBackgroundCapturedRequest,
-  recordBackgroundProtocolStreamChunk,
-  recordBackgroundProtocolStreamEnd,
-  recordBackgroundProtocolStreamResponse,
-  recordBackgroundProtocolStreamStart,
   setCollectorUpdateListener,
 } from './backgroundRequestCollector';
 import {
@@ -253,7 +160,6 @@ import {
 import {
   closeDevicePreviewPanel,
   connectDevicePreviewPanel,
-  getDevicePreviewPanelPort,
   getDevicePreviewPanelToken,
   isDevicePreviewDevtoolsVisible,
   setDevicePreviewDevtoolsVisible,
@@ -279,37 +185,28 @@ import {
   clearAgentChatComposerPageContext,
   removeAgentChatComposerDraft,
 } from '../../shared/agentChatComposerDraftStorage';
-import type { ElementPickerPage } from '../content-script/elementCommentTypes';
-import {
-  QUICK_APP_PROFILE_GET_ACTION,
-  QUICK_APP_PROFILE_SET_ACTION,
-  QUICK_APP_PROFILE_SET_VERSION_ACTION,
-  QUICK_DEVICE_CHROME_GET_ACTION,
-  QUICK_DEVICE_EMULATION_CLEAR_ACTION,
-  QUICK_DEVICE_EMULATION_GET_ACTION,
-  QUICK_DEVICE_EMULATION_SET_ACTION,
-  QUICK_DEVICE_PHONE_FRAME_SET_ACTION,
-  QUICK_DEVICE_SHELL_SET_ACTION,
-  QUICK_DEVICE_SPLIT_SCREEN_SET_ACTION,
-  QUICK_SIMULATION_AUTO_RULE_GET_ACTION,
-  QUICK_SIMULATION_AUTO_RULE_SET_ACTION,
-  getQuickDevicePresetModel,
-  getQuickDevicePresetOs,
-  isQuickAppProfileName,
-  isQuickDeviceOrientation,
-  isQuickDevicePresetName,
-  isQuickDeviceSelection,
-  normalizeQuickDeviceSplitScreen,
-} from '../../shared/quickAppProfile';
 import {
   detachAgentChatTab,
   getAgentChatTabBindings,
   installAgentChatTabBindingObservers,
   registerAgentChatTab,
 } from './agentChatTabBindings';
-import { captureAppSimulatorScreenshot } from './appSimulatorScreenshot';
 import { deleteQuickDeviceSimulationState } from './quickDeviceSimulationState';
 import { cleanupClosedTabDeviceShell, getDeviceShellForTab } from './deviceShellRules';
+import { handleSimulationMessage } from './simulationMessages';
+import { handleAppBridgeMessage } from './appBridgeMessages';
+import { handleBrowserSettingsMessage } from './browserSettingsMessages';
+import {
+  devtoolsPorts,
+  devtoolsPagePorts,
+  elementPickerStartGenerations,
+  sourceTraceOwners,
+  postToPanel,
+  postToSourceTraceOwner,
+  nextElementPickerStartGeneration,
+  stopTabElementPicker,
+} from './panelConnections';
+import { activatePanelDebuggerCapture, handlePanelMessage } from './panelMessages';
 
 // ==================== Agent 初始化 ====================
 
@@ -604,37 +501,6 @@ chrome.commands.onCommand.addListener((command, tab) => {
 
 setAppProfileNavigationRefresh(refreshAppProfileForNavigation);
 
-// 存储 devtools panel 的连接端口（用于转发实时消息）
-const devtoolsPorts = new Map<number, chrome.runtime.Port>();
-// 存储 devtools_page 的连接端口（用于 page_inspect 读取 Elements 当前选区）
-const devtoolsPagePorts = new Map<number, chrome.runtime.Port>();
-const elementPickerStartGenerations = new Map<number, number>();
-const sourceTraceOwners = new Map<
-  number,
-  { generation: number; previewPort?: chrome.runtime.Port }
->();
-
-// ── Panel 实时采集通知 ────────────────────────────────────────────────────────
-
-function postToPanel(tabId: number, message: Record<string, unknown>): void {
-  const port = devtoolsPorts.get(tabId);
-  if (!port) return;
-  try {
-    port.postMessage(message);
-  } catch {
-    // panel 已关闭
-  }
-}
-
-function postToSourceTraceOwner(
-  tabId: number,
-  previewPort: chrome.runtime.Port | undefined,
-  message: Record<string, unknown>,
-): void {
-  if (previewPort) notifyDevicePreviewPanel(tabId, message);
-  else postToPanel(tabId, message);
-}
-
 // 面板按业务文档的跨文档导航分段。设备壳内的根 WebView 由 CDP 上报。
 function notifyPanelDocumentCommit(tabId: number, url: string, timestampMs: number): void {
   if (sourceTraceOwners.has(tabId) || getActiveElementPickerSession(tabId)) {
@@ -680,45 +546,6 @@ setCollectorUpdateListener((tabId, update) => {
   updateDevicePreviewPanel(tabId, update);
   postToPanel(tabId, { action: 'collectorUpdate', update });
 });
-
-async function activatePanelDebuggerCapture(tabId: number, since: number): Promise<void> {
-  postToPanel(tabId, { action: 'requestCaptureSourceChanged', source: 'debugger', since });
-  await flushRequestCollection(tabId, { allowDecodeFailure: true });
-  if (!getDebuggerStatus(tabId)) return;
-  postToPanel(tabId, {
-    action: 'collectorSnapshot',
-    snapshot: getCollectorSnapshot(tabId),
-  });
-}
-
-async function enablePanelModification(tabId: number): Promise<void> {
-  const since = Date.now();
-  await enableModificationForTab(tabId);
-  await activatePanelDebuggerCapture(tabId, since);
-}
-
-async function setPanelResponseOverride(tabId: number, data: any): Promise<void> {
-  const wasActive = getDebuggerStatus(tabId);
-  const since = Date.now();
-  await setResponseOverride(tabId, data);
-  if (!wasActive) await activatePanelDebuggerCapture(tabId, since);
-}
-
-function nextElementPickerStartGeneration(tabId: number): number {
-  sourceTraceOwners.delete(tabId);
-  const generation = (elementPickerStartGenerations.get(tabId) ?? 0) + 1;
-  elementPickerStartGenerations.set(tabId, generation);
-  return generation;
-}
-
-function stopTabElementPicker(tabId: number, cancelled = false) {
-  nextElementPickerStartGeneration(tabId);
-  clearActiveElementPickerSession(tabId);
-  return sendTabMessageToFramesSafe(tabId, {
-    action: 'stopElementPicker',
-    ...(cancelled ? { cancelled: true } : {}),
-  });
-}
 
 // 初始化 Override Notifier（避免循环依赖）
 initOverrideNotifier(devtoolsPorts);
@@ -795,23 +622,6 @@ chrome.storage.onChanged.addListener((changes, area) => {
 });
 
 // ==================== 消息监听 ====================
-
-// 监听来自 content-script 的实时消息
-const getQuickActiveDeviceContext = (tabId: number) => {
-  const state = getQuickDeviceEmulationState(tabId);
-  if (!state.active || !state.preset || !isQuickDevicePresetName(state.preset)) return null;
-  return {
-    preset: state.preset,
-    orientation: state.orientation ?? 'portrait',
-    os: getQuickDevicePresetOs(state.preset),
-    deviceModel: getQuickDevicePresetModel(state.preset),
-  };
-};
-
-const runWithRestoredQuickDevice = <T>(tabId: number, task: () => Promise<T>): Promise<T> =>
-  restoreQuickDeviceEmulationForTab(tabId).then(() =>
-    runSerializedQuickSimulationUpdate(tabId, task),
-  );
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.action === SIMULATION_PERMISSION_ACTION) {
@@ -1055,364 +865,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.action === QUICK_DEVICE_EMULATION_GET_ACTION) {
-    const tabId = message.tabId;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, error: 'No browser tab found' });
-      return true;
-    }
-    void restoreQuickDeviceEmulationForTab(tabId)
-      .then(() => getQuickDeviceEmulationStateWithGlobalDefault(tabId))
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_SIMULATION_AUTO_RULE_GET_ACTION) {
-    const tabId = message.tabId;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, error: 'No browser tab found' });
-      return true;
-    }
-    void getQuickSimulationAutoRuleForTab(tabId)
-      .then(({ domain, rule }) =>
-        sendResponse({ success: true, enabled: Boolean(rule), domain, ...(rule ? { rule } : {}) }),
-      )
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_SIMULATION_AUTO_RULE_SET_ACTION) {
-    const tabId = message.tabId;
-    const enabled = message.enabled;
-    const validInput =
-      enabled === false ||
-      (enabled === true &&
-        isQuickAppProfileName(message.profile) &&
-        (message.appVersion === undefined || typeof message.appVersion === 'string') &&
-        isQuickDeviceSelection(message.deviceSelection));
-    if (
-      typeof tabId !== 'number' ||
-      !validInput ||
-      (message.applyToTab !== undefined && typeof message.applyToTab !== 'boolean')
-    ) {
-      sendResponse({ success: false, error: 'Invalid automatic simulation request' });
-      return true;
-    }
-    const input = enabled
-      ? {
-          profile: message.profile,
-          ...(message.appVersion ? { appVersion: message.appVersion } : {}),
-          deviceSelection: message.deviceSelection,
-        }
-      : null;
-    void setQuickSimulationAutoRuleForTab(tabId, input)
-      .then(async rule => {
-        if (rule && message.applyToTab === true) {
-          await applyQuickSimulationAutoRuleForTab(tabId);
-        }
-        const current = await getQuickSimulationAutoRuleForTab(tabId);
-        sendResponse({
-          success: true,
-          enabled: Boolean(current.rule),
-          domain: current.domain,
-          ...(current.rule ? { rule: current.rule } : {}),
-        });
-      })
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_DEVICE_CHROME_GET_ACTION) {
-    const tabId = typeof message.tabId === 'number' ? message.tabId : sender.tab?.id;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, config: null });
-      return true;
-    }
-    void Promise.all([getDeviceShellForTab(tabId), getAppProfileForTab(tabId)])
-      .then(([deviceShell, profile]) =>
-        sendResponse({
-          success: true,
-          config: deviceShell?.config ?? null,
-          profileSettings: Boolean(profile?.settingsGroup),
-        }),
-      )
-      .catch(() => sendResponse({ success: false, config: null }));
-    return true;
-  }
-
-  if (message.action === QUICK_DEVICE_EMULATION_SET_ACTION) {
-    const tabId = message.tabId;
-    const preset = message.preset;
-    const orientation = message.orientation ?? 'portrait';
-    const fitToWindow = message.fitToWindow ?? true;
-    const deviceShell = message.deviceShell ?? true;
-    const splitScreen = isQuickDevicePresetName(preset)
-      ? normalizeQuickDeviceSplitScreen(message.splitScreen)
-      : message.splitScreen;
-    if (
-      typeof tabId !== 'number' ||
-      !isQuickDevicePresetName(preset) ||
-      !isQuickDeviceOrientation(orientation) ||
-      typeof fitToWindow !== 'boolean' ||
-      typeof deviceShell !== 'boolean' ||
-      typeof splitScreen !== 'boolean'
-    ) {
-      sendResponse({ success: false, error: 'Invalid device emulation request' });
-      return true;
-    }
-    const deviceSelection = { preset, orientation, fitToWindow, deviceShell, splitScreen };
-    void setQuickDeviceSimulationWithAutoRuleSync({ tabId, deviceSelection })
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_DEVICE_PHONE_FRAME_SET_ACTION) {
-    const { tabId, enabled } = message;
-    if (typeof tabId !== 'number' || typeof enabled !== 'boolean') {
-      sendResponse({ success: false, error: 'Invalid phone frame request' });
-      return true;
-    }
-    void restoreQuickDeviceEmulationForTab(tabId)
-      .then(() => setQuickDevicePhoneFrame(tabId, enabled))
-      .then(sendResponse, error => sendResponse({ success: false, error: String(error) }));
-    return true;
-  }
-
-  if (message.action === QUICK_DEVICE_SHELL_SET_ACTION) {
-    const tabId = message.tabId;
-    const deviceShell = message.deviceShell;
-    if (typeof tabId !== 'number' || typeof deviceShell !== 'boolean') {
-      sendResponse({ success: false, error: 'Invalid device shell request' });
-      return true;
-    }
-    void restoreQuickDeviceEmulationForTab(tabId)
-      .then(() => getQuickDeviceEmulationStateWithGlobalDefault(tabId))
-      .then(state => {
-        if (!state.active || !state.preset) throw new Error('No active device emulation');
-        return setQuickDeviceSimulationWithAutoRuleSync({
-          tabId,
-          deviceSelection: {
-            preset: state.preset,
-            orientation: state.orientation ?? 'portrait',
-            fitToWindow: state.fitToWindow ?? true,
-            deviceShell,
-            splitScreen: normalizeQuickDeviceSplitScreen(state.splitScreen),
-          },
-        });
-      })
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_DEVICE_SPLIT_SCREEN_SET_ACTION) {
-    const tabId = message.tabId;
-    const splitScreen = message.splitScreen;
-    if (typeof tabId !== 'number' || typeof splitScreen !== 'boolean') {
-      sendResponse({ success: false, error: 'Invalid device split screen request' });
-      return true;
-    }
-    void restoreQuickDeviceEmulationForTab(tabId)
-      .then(() => getQuickDeviceEmulationStateWithGlobalDefault(tabId))
-      .then(state => {
-        if (!state.active || !state.preset) throw new Error('No active device emulation');
-        return setQuickDeviceSimulationWithAutoRuleSync({
-          tabId,
-          deviceSelection: {
-            preset: state.preset,
-            orientation: state.orientation ?? 'portrait',
-            fitToWindow: state.fitToWindow ?? true,
-            deviceShell: state.deviceShell ?? true,
-            splitScreen,
-          },
-        });
-      })
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_DEVICE_EMULATION_CLEAR_ACTION) {
-    const tabId = message.tabId;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, error: 'No browser tab found' });
-      return true;
-    }
-    void setQuickDeviceSimulationWithAutoRuleSync({ tabId, deviceSelection: null })
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === 'appProfileCatalogGet') {
-    void getAppProfileCatalog().then(
-      result => {
-        updateQuickSimulationContextMenu(
-          result.profiles.some(profile => profile.available !== false),
-        );
-        sendResponse({ success: true, ...result });
-      },
-      error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-    );
-    return true;
-  }
-
-  if (message.action === QUICK_APP_PROFILE_GET_ACTION) {
-    const tabId = message.tabId;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, error: 'No browser tab found' });
-      return true;
-    }
-    void (async () => {
-      await restoreQuickDeviceEmulationForTab(tabId);
-      const config = await getAppProfileForTab(tabId);
-      const profile = config?.profile;
-      const lastProfile = isQuickAppProfileName(profile)
-        ? profile
-        : await getRememberedQuickAppProfileForTab(tabId);
-      const appVersion =
-        config?.binding?.options.appVersion ?? config?.globals?.['__APP_VERSION__'] ?? null;
-      const device = getQuickActiveDeviceContext(tabId);
-      return {
-        success: true,
-        profile: isQuickAppProfileName(profile) ? profile : null,
-        ...(lastProfile ? { lastProfile } : {}),
-        appVersion,
-        os: config ? (config.platform === 'Android' ? 'android' : 'ios') : device?.os,
-      };
-    })()
-      .then(sendResponse)
-      .catch(error => {
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      });
-    return true;
-  }
-
-  if (message.action === QUICK_APP_PROFILE_SET_ACTION) {
-    const tabId = message.tabId;
-    const profile = message.profile;
-    const deviceSelection = message.deviceSelection;
-    const validDeviceSelection =
-      deviceSelection === undefined || isQuickDeviceSelection(deviceSelection);
-    if (
-      typeof tabId !== 'number' ||
-      (profile !== null && !isQuickAppProfileName(profile)) ||
-      !validDeviceSelection
-    ) {
-      sendResponse({ success: false, error: 'Invalid App profile request' });
-      return true;
-    }
-    void setQuickAppSimulationWithAutoRuleSync({
-      tabId,
-      profile,
-      ...(message.appVersion ? { appVersion: message.appVersion } : {}),
-      ...(deviceSelection ? { deviceSelection } : {}),
-    })
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === QUICK_APP_PROFILE_SET_VERSION_ACTION) {
-    const tabId = message.tabId;
-    const appVersion = message.appVersion;
-    if (typeof tabId !== 'number' || typeof appVersion !== 'string') {
-      sendResponse({ success: false, error: 'Invalid version request' });
-      return true;
-    }
-    void runWithRestoredQuickDevice(tabId, async () => {
-      const config = await getAppProfileForTab(tabId);
-      const profile = config?.profile;
-      if (!profile || !isQuickAppProfileName(profile)) {
-        return { success: false, error: 'No active app profile' };
-      }
-      return runQuickSimulationUpdateWithAutoRuleSync(
-        tabId,
-        current => ({
-          profile: current.profile,
-          appVersion,
-          deviceSelection: current.deviceSelection,
-        }),
-        async () => {
-          await handleSetAppProfile(
-            {
-              tabId,
-              enabled: true,
-              profile,
-              appVersion,
-              os: config.platform === 'Android' ? 'android' : 'ios',
-              deviceModel: config.binding?.options.deviceModel ?? config.globals.__DEVICE_MODEL__,
-            },
-            () => null,
-            { current: config },
-          );
-          return {
-            success: true,
-            profile,
-            appVersion,
-            os: config.platform === 'Android' ? 'android' : 'ios',
-          };
-        },
-      );
-    })
-      .then(sendResponse)
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
+  if (handleSimulationMessage(message, sender, sendResponse)) return true;
 
   if (message.action === 'getAgentChatTabBindings') {
     void getAgentChatTabBindings()
@@ -1494,442 +947,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  if (message.action === 'appBridgePrepareWebView') {
-    const senderTabId = sender.tab?.id;
-    if (senderTabId === undefined || sender.frameId !== 0) {
-      sendResponse({ success: false, error: 'app profile is not active for this tab' });
-      return true;
-    }
-    void Promise.all([getAppProfileForTab(senderTabId), getDeviceShellForTab(senderTabId)])
-      .then(([config, deviceShell]) => {
-        if (!config) throw new Error('app profile is not active for this tab');
-        if (!deviceShell) throw new Error('device shell is not active for this tab');
-        return enableAppProfileDocumentBootstrapForTab(senderTabId, config).then(() =>
-          prepareDeviceShellWebViewEnvironmentForTab(senderTabId, deviceShell.emulation, config, {
-            splitScreen: deviceShell.splitScreen,
-          }),
-        );
-      })
-      .then(() => sendResponse({ success: true }))
-      .catch(error => sendResponse({ success: false, error: String(error) }));
-    return true;
-  }
+  if (handleAppBridgeMessage(message, sender, sendResponse)) return true;
 
-  if (message.action === 'appBridgeScreenshot') {
-    const senderTabId = sender.tab?.id;
-    if (senderTabId === undefined || sender.frameId !== 0) {
-      sendResponse({ success: false, error: 'app profile is not active for this tab' });
-      return true;
-    }
-    void captureAppSimulatorScreenshot(senderTabId)
-      .then(result => sendResponse({ success: true, ...result }))
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  if (
-    message.action === 'appBridgeAuthCodeStart' ||
-    message.action === 'appBridgeAuthCodeWait' ||
-    message.action === 'appBridgeAuthCodeClose'
-  ) {
-    const senderTabId = sender.tab?.id;
-    if (senderTabId === undefined) {
-      sendResponse({ success: false, error: 'app profile is not active for this tab' });
-      return true;
-    }
-    void (async () => {
-      const operation =
-        message.action === 'appBridgeAuthCodeStart'
-          ? 'start'
-          : message.action === 'appBridgeAuthCodeWait'
-            ? 'wait'
-            : 'close';
-      const owner = { tabId: senderTabId, frameId: sender.frameId, documentId: sender.documentId };
-      const progress =
-        operation === 'close'
-          ? undefined
-          : (value: unknown) => {
-              const phase = (value as { phase?: unknown } | null)?.phase;
-              if (!['installing', 'connected', 'authorizing'].includes(String(phase))) return;
-              void sendTabMessageSafe(
-                senderTabId,
-                { action: 'appBridgeAuthCodeProgress', requestId: message.requestId, phase },
-                { frameId: sender.frameId, documentId: sender.documentId },
-              );
-            };
-      let result;
-      if (operation === 'start') {
-        const config = await getAppProfileForTab(senderTabId);
-        const authorization = config?.binding?.definition.authorization;
-        if (!authorization || config!.actions.behaviors?.[authorization.method] !== 'authCode')
-          throw new Error('Authorization is not enabled for this App profile');
-        result = await startAppAuthorization(owner, authorization.hook, message.params, progress);
-      } else
-        result = await finishAppAuthorization(
-          operation,
-          owner,
-          String(message.browserId ?? ''),
-          message.params,
-          progress,
-        );
-      sendResponse({
-        success: true,
-        ...(result as Record<string, unknown>),
-        ...(operation === 'wait' ? { response: result } : {}),
-      });
-    })().catch(error =>
-      sendResponse({
-        success: false,
-        error: error instanceof Error ? error.message : String(error),
-      }),
-    );
-    return true;
-  }
-
-  if (message.action === 'appBridgeProfileVariants') {
-    const tabId = sender.tab?.id;
-    if (tabId === undefined || sender.id !== chrome.runtime.id || sender.frameId !== 0) {
-      sendResponse({ success: false });
-      return true;
-    }
-    void (async () => {
-      if (message.profile !== undefined || message.next !== undefined) {
-        if (typeof message.profile !== 'string' || typeof message.next !== 'string') {
-          throw new Error('Invalid app profile variant');
-        }
-        await selectAppProfileVariant(tabId, message.profile, message.next);
-        return { success: true };
-      }
-      const profile = await getAppProfileForTab(tabId);
-      const variants = profile ? await getAppProfileVariants(tabId, profile.profile) : [];
-      return {
-        success: true,
-        profile: profile?.profile,
-        variants,
-        actions: profile?.actions,
-        language: profile?.language,
-        settings: profile?.settings,
-      };
-    })().then(sendResponse, () => sendResponse({ success: false }));
-    return true;
-  }
-
-  if (message.action === 'appBridgeSetSetting') {
-    const tabId = sender.tab?.id;
-    if (
-      tabId === undefined ||
-      sender.frameId !== 0 ||
-      typeof message.profile !== 'string' ||
-      typeof message.settingId !== 'string'
-    ) {
-      sendResponse({ success: false, error: 'Invalid app profile setting update' });
-      return true;
-    }
-    void setAppProfileSetting(tabId, message.profile, message.settingId, message.value)
-      .then(sendResponse)
-      .catch(error => sendResponse({ success: false, error: String(error) }));
-    return true;
-  }
-
-  if (message.action === 'appBridgeUpdateResponses') {
-    const tabId = sender.tab?.id;
-    if (tabId === undefined || sender.frameId !== 0 || typeof message.profile !== 'string') {
-      sendResponse({ success: false, error: 'Invalid App response update' });
-      return true;
-    }
-    void setAppProfileRuntimeResponses(tabId, message.profile, message.responses)
-      .then(sendResponse)
-      .catch(error => sendResponse({ success: false, error: String(error) }));
-    return true;
-  }
-
-  // App 容器模拟：页面内需要扩展权限的桥调用由 content-script 中转到后台。
-  // 这些能力会使用用户 Cookie，只受理「当前确实处于容器模拟态」的 tab：
-  // DNR 登记表是容器模拟的权威开关，未登记的页面（含普通页面里的第三方 iframe）一律拒绝。
-  if (message.action === 'appBridgeProtocol') {
-    const senderTabId = sender.tab?.id;
-    if (senderTabId === undefined) {
-      sendResponse({ success: false, error: 'app profile is not active for this tab' });
-      return true;
-    }
-    const payload = message.payload || {};
-    const startTime = Date.now();
-    const api = typeof payload.api === 'string' && payload.api ? payload.api : 'unknown';
-    let requestMetadata: { namespace?: string; environment?: string } | undefined;
-    void getAppProfileForTab(senderTabId)
-      .then(config => {
-        if (!config) throw new Error('app profile is not active for this tab');
-        return handleSendProtocolRequest(
-          payload,
-          config.hostCapabilities,
-          prepared => {
-            requestMetadata = prepared.metadata;
-          },
-          request => selectAppBridgeResponseOverride(senderTabId, api, request),
-        );
-      })
-      .then(result => {
-        recordBackgroundCapturedRequest(senderTabId, {
-          namespace: requestMetadata?.namespace,
-          environment: requestMetadata?.environment,
-          api,
-          requestData: result.requestData ?? payload.data,
-          response: result.response,
-          success: result.success,
-          duration: Date.now() - startTime,
-          timestampMs: startTime,
-        });
-        sendResponse(result);
-      })
-      .catch(err => {
-        const error = String(err);
-        recordBackgroundCapturedRequest(senderTabId, {
-          namespace: requestMetadata?.namespace,
-          environment: requestMetadata?.environment,
-          api,
-          requestData: payload.data,
-          success: false,
-          duration: Date.now() - startTime,
-          timestampMs: startTime,
-          error,
-        });
-        sendResponse({ success: false, error });
-      });
-    return true;
-  }
-
-  if (message.action === 'appBridgeUserInfo') {
-    const senderTabId = sender.tab?.id;
-    if (senderTabId === undefined) {
-      sendResponse({ success: false, error: 'app profile is not active for this tab' });
-      return true;
-    }
-    void getAppProfileForTab(senderTabId)
-      .then(config => {
-        if (config?.actions.behaviors?.user_info !== 'userInfo') {
-          throw new Error('user_info is not enabled for this app profile');
-        }
-        return getAppProfileUserInfo(sender.url || sender.tab?.url || '', config.hostCapabilities);
-      })
-      .then(response => sendResponse({ success: true, response }))
-      .catch(error => sendResponse({ success: false, error: String(error) }));
-    return true;
-  }
-
-  if (message.action === 'appBridgeProtocolStream') {
-    const senderTabId = sender.tab?.id;
-    if (senderTabId === undefined) {
-      sendResponse({ success: false, error: 'app profile is not active for this tab' });
-      return true;
-    }
-    const streamPayload = message.payload || {};
-    const frameId = sender.frameId;
-    const sendStreamEvent = (eventType: 'onReceive' | 'onFinish' | 'onError', data: unknown) =>
-      sendTabMessageSafe(
-        senderTabId,
-        {
-          action: 'appBridgeProtocolStreamEvent',
-          requestId: message.requestId,
-          eventType,
-          data,
-        },
-        { frameId, documentId: sender.documentId },
-      );
-    let streamEventQueue: Promise<unknown> = Promise.resolve();
-    const enqueueStreamEvent = (eventType: 'onReceive' | 'onFinish' | 'onError', data: unknown) => {
-      streamEventQueue = streamEventQueue.then(() => sendStreamEvent(eventType, data));
-      return streamEventQueue;
-    };
-    const panelRequestId = `proxy-stream-${Date.now()}-${message.requestId}`;
-    const streamStartTime = Date.now();
-    let panelRequestStarted = false;
-    let panelRequestMethod = ((streamPayload.method as string) || 'POST').toUpperCase();
-    const recordStreamStart = (
-      requestHeaders?: Array<{ name: string; value: string }>,
-      method?: string,
-      url?: string,
-      metadata?: { namespace?: string; environment?: string },
-    ) => {
-      if (panelRequestStarted) return;
-      panelRequestStarted = true;
-      panelRequestMethod = method ?? panelRequestMethod;
-      recordBackgroundProtocolStreamStart(senderTabId, {
-        namespace: metadata?.namespace,
-        environment: metadata?.environment,
-        streamId: panelRequestId,
-        api:
-          typeof streamPayload.api === 'string' && streamPayload.api
-            ? streamPayload.api
-            : 'unknown',
-        url,
-        method: panelRequestMethod,
-        requestHeaders: requestHeaders ?? [],
-        requestData: streamPayload.data,
-        timestampMs: streamStartTime,
-      });
-    };
-    const recordStreamResponse = (response: {
-      status: number;
-      statusText: string;
-      responseHeaders: Array<{ name: string; value: string }>;
-    }) => {
-      recordStreamStart();
-      recordBackgroundProtocolStreamResponse(senderTabId, panelRequestId, response);
-    };
-    void (async () => {
-      try {
-        const config = await getAppProfileForTab(senderTabId);
-        if (!config) throw new Error('app profile is not active for this tab');
-        const result = await handleSendProtocolStreamRequest(
-          streamPayload,
-          data => {
-            void enqueueStreamEvent('onReceive', data);
-            recordBackgroundProtocolStreamChunk(senderTabId, panelRequestId, data);
-          },
-          metadata =>
-            recordStreamStart(
-              metadata.requestHeaders,
-              metadata.method,
-              metadata.url,
-              metadata.metadata,
-            ),
-          recordStreamResponse,
-          config.hostCapabilities,
-        );
-        await enqueueStreamEvent('onFinish', result.response);
-        recordBackgroundProtocolStreamEnd(senderTabId, panelRequestId);
-        sendResponse({ success: true });
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        recordStreamStart();
-        await enqueueStreamEvent('onError', {
-          error: reason,
-        });
-        recordBackgroundProtocolStreamEnd(senderTabId, panelRequestId, { error: reason });
-        sendResponse({ success: false, error: reason });
-      }
-    })();
-    return true;
-  }
-
-  if (
-    [BROWSER_CONTROL_GET_ACTION, BROWSER_CONTROL_SET_ACTION, BROWSER_CONTROL_CLEAR_ACTION].includes(
-      message.action,
-    )
-  ) {
-    void handleBrowserControl(message, sender).then(result => {
-      if (result.success && message.action !== BROWSER_CONTROL_GET_ACTION)
-        scheduleDnrNotify(message.tabId);
-      sendResponse(result);
-    });
-    return true;
-  }
-
-  // origin 与 tabId 均取自发送方，跨域 iframe 不能为其他 tab 建立规则。
-  if (
-    message.action === 'networkControlReportOrigin' ||
-    message.action === 'envSwitchReportOrigin'
-  ) {
-    const tabId = sender.tab?.id;
-    if (typeof tabId === 'number' && sender.url) {
-      void addEnvSwitchCorsRule(tabId, sender.url).catch(() => {});
-    }
-    sendResponse({ ok: true });
-    return true;
-  }
-
-  if (message.action === 'getPageTimeOverride') {
-    const tabId = sender.tab?.id;
-    if (typeof tabId !== 'number') {
-      sendResponse({ offsetMs: null });
-      return true;
-    }
-    Promise.all([getTimeOverrideForTab(tabId), getPageTimezoneOverride(tabId)])
-      .then(([time, timezone]) =>
-        sendResponse({ ...(time ?? { offsetMs: null, revision: 0 }), timezone }),
-      )
-      .catch(() => sendResponse({ offsetMs: null, revision: 0 }));
-    return true;
-  }
-
-  // 设置页上报当前页面，恢复该 tab 的页面覆盖。
-  if (message.action === 'settingsSetContextTab') {
-    if (!isExtensionUiSender(sender, chrome.runtime.id)) {
-      sendResponse({ ok: false, error: 'Extension UI required' });
-      return true;
-    }
-    void (async () => {
-      try {
-        const previousTabId = await getSettingsContextTabId();
-        const nextTabId = typeof message.tabId === 'number' ? message.tabId : null;
-        await setSettingsContextTabId(nextTabId);
-        if (nextTabId !== null) await ensureTabPageOverridesApplied(nextTabId);
-        if (previousTabId !== null && previousTabId !== nextTabId) scheduleDnrNotify(previousTabId);
-        if (nextTabId !== null) scheduleDnrNotify(nextTabId);
-        sendResponse({ ok: true });
-      } catch (error) {
-        const reason = error instanceof Error ? error.message : String(error);
-        console.warn('[Background] Failed to select settings context tab:', error);
-        sendResponse({ ok: false, error: reason });
-      }
-    })();
-    return true;
-  }
-
-  if (message.action === TAB_PAGE_OVERRIDES_GET_ACTION) {
-    const tabId = message.tabId;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, error: 'No browser tab found' });
-      return true;
-    }
-    getTabPageOverrides(tabId)
-      .then(overrides => sendResponse({ success: true, overrides }))
-      .catch(error => sendResponse({ success: false, error: String(error) }));
-    return true;
-  }
-
-  if (message.action === TAB_PAGE_OVERRIDES_SET_ACTION) {
-    if (!isExtensionUiSender(sender, chrome.runtime.id)) {
-      sendResponse({ success: false, error: 'Extension UI required' });
-      return true;
-    }
-    const tabId = message.tabId;
-    if (typeof tabId !== 'number') {
-      sendResponse({ success: false, error: 'No browser tab found' });
-      return true;
-    }
-    const update =
-      typeof message.siteAccessOrigin === 'string'
-        ? grantTabTimezoneSiteAccess(tabId, message.patch, message.siteAccessOrigin)
-        : updateTabPageOverrides(tabId, message.patch);
-    update
-      .then(overrides => {
-        scheduleDnrNotify(tabId);
-        sendResponse({ success: true, overrides });
-      })
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: String(error),
-          ...(error instanceof PageTimezoneSiteAccessError
-            ? { siteAccessOrigin: error.origin }
-            : {}),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === 'panel_user_info_get') {
-    getPanelIdentity()
-      .then(userId => sendResponse({ userId }))
-      .catch(err => sendResponse({ error: String(err) }));
-    return true;
-  }
+  if (handleBrowserSettingsMessage(message, sender, sendResponse)) return true;
 
   if (message.action === 'saveDevRules') {
     if (!isExtensionUiSender(sender, chrome.runtime.id)) {
@@ -2164,457 +1184,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // 处理来自 devtools panel 的消息（tabId 已在上方声明）
-
-  if (message.action === 'enableModification') {
-    enablePanelModification(tabId)
-      .then(() => sendResponse({ success: true }))
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'disableModification') {
-    disableModificationForTab(tabId)
-      .then(() => sendResponse({ success: true }))
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'refreshFetchPatterns') {
-    refreshFetchPatterns(tabId, Boolean(message.includeGeneric))
-      .then(() => sendResponse({ success: true }))
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'setResponseOverride') {
-    setPanelResponseOverride(tabId, message.data)
-      .then(() => {
-        notifyPanelOverrideChanged(tabId);
-        sendResponse({ success: true, id: message.data.id });
-      })
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'removeResponseOverride') {
-    removeResponseOverride(tabId, message.apiName, message.id);
-    notifyPanelOverrideChanged(tabId);
-    sendResponse({ success: true });
-    return true;
-  }
-
-  if (message.action === 'updateOverrideConditions') {
-    updateOverrideConditions(
-      tabId,
-      message.apiName,
-      message.id,
-      message.conditions,
-      message.responseData,
-    );
-    notifyPanelOverrideChanged(tabId);
-    sendResponse({ success: true });
-    return true;
-  }
-
-  if (message.action === 'getOverrides') {
-    const overrides = getOverrides(tabId);
-    if (typeof message.url === 'string') {
-      void inspectBrowserRequest({ url: message.url, body: message.requestBody })
-        .then(metadata => {
-          sendResponse({ overrides, apiName: metadata?.apiName ?? null });
-        })
-        .catch(error =>
-          sendResponse({ error: error instanceof Error ? error.message : String(error) }),
-        );
-    } else sendResponse({ overrides });
-    return true;
-  }
-
-  if (message.action === 'getDebuggerStatus') {
-    const debuggerAttached = getDebuggerStatus(tabId);
-    sendResponse({ debuggerAttached });
-    return true;
-  }
-
-  if (message.action === 'setResourceRedirect') {
-    setResourceRedirect(message.sourceUrl, message.redirectUrl)
-      .then(() => sendResponse({ success: true }))
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'removeResourceRedirect') {
-    removeResourceRedirect(message.sourceUrl)
-      .then(() => sendResponse({ success: true }))
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'resendProtocolRequest') {
-    resendProtocolRequest(tabId, message.data)
-      .then(result => sendResponse(result))
-      .catch(error => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
-
-  if (message.action === 'startElementPicker') {
-    if (previewSuppressed) {
-      sendResponse({ success: false, cancelled: true });
-      return;
-    }
-    const previousTrace = sourceTraceOwners.get(tabId);
-    const generation = nextElementPickerStartGeneration(tabId);
-    const previewPort = message.traceMode
-      ? getDevicePreviewPanelPort(tabId, sender.documentId)
-      : undefined;
-    if (previousTrace && (!message.traceMode || previousTrace.previewPort !== previewPort)) {
-      postToSourceTraceOwner(tabId, previousTrace.previewPort, {
-        source: 'mearl-content-script',
-        type: 'ELEMENT_PICK_CANCELLED',
-      });
-    }
-    if (message.traceMode) sourceTraceOwners.set(tabId, { generation, previewPort });
-    clearActiveElementPickerSession(tabId);
-    void (async () => {
-      if (previousTrace) await sendTabMessageToFramesSafe(tabId, { action: 'stopElementPicker' });
-      if (elementPickerStartGenerations.get(tabId) !== generation) {
-        sendResponse({ success: false, cancelled: true });
-        return;
-      }
-      type PickerPing = {
-        success?: boolean;
-        frameToken?: string;
-        page?: ElementPickerPage;
-      };
-      const inPreview = (await getDeviceShellForTab(tabId))?.config.phoneFrame !== undefined;
-      const previewRootFrameId = inPreview ? await resolveToolboxPageFrame(tabId) : undefined;
-      if (inPreview && !previewRootFrameId) throw new Error('Business WebView is not ready');
-      const candidateFrameIds = previewRootFrameId
-        ? await getElementPickerPreviewFrameIds(tabId, previewRootFrameId)
-        : await getTabFrameIds(tabId);
-      const readyFrameIds = await ensureElementPickerRuntimeForFrames(
-        tabId,
-        candidateFrameIds.length > 0 ? candidateFrameIds : [0],
-      );
-      const pickerFrames = await sendTabMessageToFrameIdsSafe<PickerPing>(
-        tabId,
-        readyFrameIds,
-        { action: 'pingElementPickerRuntime' },
-        { notifyOnUnreachable: true },
-      );
-      if (elementPickerStartGenerations.get(tabId) !== generation) {
-        sendResponse({ success: false, cancelled: true });
-        return;
-      }
-      const pickerFrameIds = pickerFrames
-        .filter(result => result.response.success === true)
-        .map(result => result.frameId);
-      if (pickerFrameIds.length === 0) {
-        notifyContentScriptUnreachable(tabId);
-        sendResponse({ success: false });
-        return;
-      }
-      const topFramePage = pickerFrames.find(result => result.frameId === (previewRootFrameId ?? 0))
-        ?.response.page;
-      const tabPage = await chrome.tabs
-        .get(tabId)
-        .then(tab =>
-          tab.url
-            ? ({
-                url: tab.url,
-                title: tab.title ?? '',
-              } satisfies ElementPickerPage)
-            : undefined,
-        )
-        .catch(() => undefined);
-      const session = {
-        traceMode: !!message.traceMode,
-        spmMode: !!message.spmMode,
-        continuousSpmMode: !!message.continuousSpmMode,
-        ...(typeof message.pickerSessionId === 'string'
-          ? { pickerSessionId: message.pickerSessionId }
-          : {}),
-        commentMode: !!message.commentMode,
-        ...(message.continuousCommentMode !== undefined
-          ? { continuousCommentMode: !!message.continuousCommentMode }
-          : {}),
-        commentLabels: message.commentLabels,
-        topPage: topFramePage ?? tabPage,
-        previewRootFrameId,
-      };
-      if (elementPickerStartGenerations.get(tabId) !== generation) {
-        sendResponse({ success: false, cancelled: true });
-        return;
-      }
-      setActiveElementPickerSession(tabId, session);
-      const appProfileActive = Boolean(await getAppProfileForTab(tabId));
-      const startupFrameIds = previewRootFrameId
-        ? pickerFrameIds
-        : selectElementPickerStartupFrames(pickerFrameIds, !!message.traceMode, appProfileActive);
-      const targetFrameIds = message.traceMode
-        ? await ensureElementPickerMainRuntimeForFrames(tabId, startupFrameIds)
-        : startupFrameIds;
-      if (targetFrameIds.length === 0) {
-        if (elementPickerStartGenerations.get(tabId) === generation) {
-          clearActiveElementPickerSession(tabId);
-          notifyContentScriptUnreachable(tabId);
-          sendResponse({ success: false });
-        } else {
-          sendResponse({ success: false, cancelled: true });
-        }
-        return;
-      }
-      if (elementPickerStartGenerations.get(tabId) !== generation) {
-        sendResponse({ success: false, cancelled: true });
-        return;
-      }
-      const frameResponses = await sendTabMessageToFrameIdsSafe<{ success?: boolean }>(
-        tabId,
-        targetFrameIds,
-        {
-          action: 'startElementPicker',
-          ...session,
-        },
-        { notifyOnUnreachable: true },
-      );
-      if (elementPickerStartGenerations.get(tabId) !== generation) {
-        sendResponse({ success: false, cancelled: true });
-        return;
-      }
-      const startedFrameIds = frameResponses
-        .filter(result => result.response.success === true)
-        .map(result => result.frameId);
-      if (startedFrameIds.length === 0) {
-        clearActiveElementPickerSession(tabId);
-        sendResponse({ success: false });
-        return;
-      }
-      const initialActiveFrameId = startedFrameIds.includes(previewRootFrameId ?? -1)
-        ? previewRootFrameId
-        : selectInitialElementPickerFrame(startedFrameIds, appProfileActive);
-      const initialFrameToken = pickerFrames.find(result => result.frameId === initialActiveFrameId)
-        ?.response.frameToken;
-      if (initialFrameToken) {
-        await sendTabMessageToFrameIdsSafe(tabId, startedFrameIds, {
-          action: 'setElementPickerFrameActive',
-          frameToken: initialFrameToken,
-        });
-      }
-      sendResponse({ success: true, frameIds: startedFrameIds });
-    })()
-      .catch(error => {
-        if (elementPickerStartGenerations.get(tabId) === generation)
-          clearActiveElementPickerSession(tabId);
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      })
-      .finally(() => {
-        if (
-          sourceTraceOwners.get(tabId)?.generation === generation &&
-          !getActiveElementPickerSession(tabId)
-        ) {
-          sourceTraceOwners.delete(tabId);
-        }
-      });
-    return true;
-  }
-
-  if (message.action === 'cancelElementPicker') {
-    if (message.traceMode) {
-      const owner = sourceTraceOwners.get(tabId);
-      if (!owner || owner.previewPort !== getDevicePreviewPanelPort(tabId, sender.documentId)) {
-        sendResponse({ success: true, frameIds: [] });
-        return true;
-      }
-    }
-    stopTabElementPicker(tabId).then(responses =>
-      sendResponse({ success: true, frameIds: responses.map(result => result.frameId) }),
-    );
-    return true;
-  }
-
-  if (message.action === 'editElementComment') {
-    sendTabMessageToFramesSafe(tabId, {
-      action: 'editElementComment',
-      commentId: message.commentId,
-    }).then(responses =>
-      sendResponse({ success: true, frameIds: responses.map(result => result.frameId) }),
-    );
-    return true;
-  }
-
-  if (message.action === 'removeElementCommentMarker') {
-    sendTabMessageToFramesSafe(tabId, {
-      action: 'removeElementCommentMarker',
-      commentId: message.commentId,
-    }).then(responses =>
-      sendResponse({ success: true, frameIds: responses.map(result => result.frameId) }),
-    );
-    return true;
-  }
-
-  if (message.action === 'clearElementCommentMarkers') {
-    sendTabMessageToFramesSafe(tabId, { action: 'clearElementCommentMarkers' }).then(responses =>
-      sendResponse({ success: true, frameIds: responses.map(result => result.frameId) }),
-    );
-    return true;
-  }
-
-  if (message.action === 'traceHighlightField') {
-    void (async () => {
-      const frameId = typeof message.frameId === 'number' ? message.frameId : undefined;
-      const isolatedFrames =
-        frameId === undefined
-          ? await ensureElementPickerRuntime(tabId)
-          : await ensureElementPickerRuntimeForFrames(tabId, [frameId]);
-      const mainReady =
-        frameId === undefined
-          ? await ensureElementPickerMainRuntime(tabId)
-          : (await ensureElementPickerMainRuntimeForFrames(tabId, [frameId])).length > 0;
-      if (isolatedFrames.length === 0 || !mainReady) {
-        notifyContentScriptUnreachable(tabId);
-        sendResponse({ count: 0 });
-        return;
-      }
-      const response = await sendTabMessageSafe(
-        tabId,
-        { action: 'traceHighlightField', value: message.value },
-        {
-          notifyOnUnreachable: true,
-          ...(frameId !== undefined ? { frameId } : {}),
-        },
-      );
-      sendResponse(response ?? { count: 0 });
-    })();
-    return true;
-  }
-
-  if (message.action === 'traceHighlightClear') {
-    sendTabMessageSafe(tabId, { action: 'traceHighlightClear' }).then(() =>
-      sendResponse({ ok: true }),
-    );
-    return true;
-  }
-
-  if (message.action === 'highlightSpm') {
-    if (previewSuppressed) {
-      sendResponse({ found: 0 });
-      return;
-    }
-    void ensureFrameVisualRuntime(tabId)
-      .then(frameIds =>
-        sendTabMessageToFrameIdsSafe<{ found?: number }>(
-          tabId,
-          frameIds,
-          { action: 'highlightSpm', spm: message.spm },
-          { notifyOnUnreachable: true },
-        ),
-      )
-      .then(results =>
-        sendResponse({
-          found: results.reduce((total, result) => total + (result.response.found ?? 0), 0),
-        }),
-      );
-    return true;
-  }
-
-  if (message.action === 'inspectSpm') {
-    void ensureFrameVisualRuntime(tabId)
-      .then(frameIds =>
-        sendTabMessageToFrameIdsSafe<{ found?: number }>(
-          tabId,
-          frameIds,
-          { action: 'inspectSpm', spm: message.spm },
-          { notifyOnUnreachable: true },
-        ),
-      )
-      .then(results => {
-        const matched = results.find(result => (result.response.found ?? 0) > 0);
-        sendResponse({ ok: true, ...(matched ? { frameId: matched.frameId } : {}) });
-      });
-    return true;
-  }
-
-  if (message.action === 'clearSpmHighlight') {
-    sendTabMessageToFramesSafe(tabId, { action: 'clearSpmHighlight' }).then(() =>
-      sendResponse({ success: true }),
-    );
-    return true;
-  }
-
-  if (message.action === 'getSpmOverlayState') {
-    sendResponse({ enabled: isSpmOverlayEnabled(tabId) });
-    return true;
-  }
-
-  if (message.action === 'toggleSpmOverlay') {
-    if (previewSuppressed) {
-      sendResponse({ success: false });
-      return;
-    }
-    const enabled = Boolean(message.enabled);
-    setSpmOverlayEnabled(tabId, enabled);
-    void enqueueSpmOverlayToggle(tabId, async () => {
-      if (!enabled) {
-        const results = await sendTabMessageToFramesSafe(tabId, {
-          action: 'toggleSpmOverlay',
-          enabled: false,
-        });
-        return { success: results.length > 0 };
-      }
-      const frameIds = await ensureFrameVisualRuntime(tabId);
-      const results = await sendTabMessageToFrameIdsSafe(
-        tabId,
-        frameIds,
-        { action: 'toggleSpmOverlay', enabled: true },
-        { notifyOnUnreachable: true },
-      );
-      return { success: results.length > 0 };
-    }).then(sendResponse, () => sendResponse({ success: false }));
-    return true;
-  }
-
-  if (message.action === 'setGlobalTranslation') {
-    setGlobalTranslation(message.target);
-    sendResponse({ success: true });
-    return true;
-  }
-
-  if (message.action === 'getTranslationCache') {
-    sendResponse({ success: true, cache: getTranslationCache() });
-    return;
-  }
-
-  if (message.action === 'translateJson') {
-    void translateJson(message.data, message.targetLang, progress => {
-      chrome.runtime
-        .sendMessage({
-          action: 'translateProgress',
-          requestId: message.requestId,
-          progress,
-        })
-        .catch(() => {});
-    })
-      .then(result => sendResponse(result))
-      .catch(error =>
-        sendResponse({
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        }),
-      );
-    return true;
-  }
-
-  // Request metadata uses the accepted UI provider.
-  if (message.action === 'getApiSchema') {
-    fetchApiSchema(message.data)
-      .then(result => sendResponse({ success: true, data: result }))
-      .catch((error: Error) => sendResponse({ success: false, error: error.message }));
-    return true;
-  }
+  return handlePanelMessage(message, sender, sendResponse, tabId, previewSuppressed);
 });
 
 // ==================== Debugger 事件监听 ====================

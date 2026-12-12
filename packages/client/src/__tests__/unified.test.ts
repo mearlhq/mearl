@@ -48,7 +48,7 @@ const CONNECTOR = {
 function createConnectedClient() {
   const client = new UnifiedClient({ serverUrl: 'ws://127.0.0.1:8081/ws' });
   const send = vi.fn();
-  (client as any).ws = { readyState: 1, send, close: vi.fn() };
+  (client as any).cloud.ws = { readyState: 1, send, close: vi.fn() };
   return { client, send };
 }
 
@@ -64,7 +64,7 @@ function respond(
   success = true,
 ): void {
   const message = messageAt(send, index);
-  (client as any).handleResponse({
+  (client as any).cloud.handleResponse({
     id: message.id,
     success,
     ...(success ? { data } : { error: String(data) }),
@@ -202,7 +202,7 @@ describe('UnifiedClient browser routing', () => {
     });
     try {
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
-      (client as any).handleResponse({
+      (client as any).cloud.handleResponse({
         id: messageAt(send, 0).id,
         success: false,
         error: 'Permission required',
@@ -895,7 +895,9 @@ it('pins the connector action-aware target before sending any argument chunks', 
       });
       data = { result: new Function('window', `return ${message.data.expression}`)(pageWindow) };
     }
-    queueMicrotask(() => (client as any).handleResponse({ id: message.id, success: true, data }));
+    queueMicrotask(() =>
+      (client as any).cloud.handleResponse({ id: message.id, success: true, data }),
+    );
   });
   await expect(
     client.invoke(
