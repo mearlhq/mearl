@@ -1,0 +1,33 @@
+---
+import { siteBase } from '../lib/site';
+
+const sizes = {
+  'browser-window': [1536, 1024],
+  ferry: [1200, 400],
+  devices: [1200, 400],
+  laptop: [1000, 400],
+  'paper-boat': [1536, 1024],
+} as const;
+
+interface Props {
+  name: keyof typeof sizes;
+  class?: string;
+}
+const { name, class: className } = Astro.props;
+const [width, height] = sizes[name];
+---
+
+<!-- Lazy loading keeps the hidden drawing off the network until its theme is selected. -->
+{(['light', 'dark'] as const).map(theme => (
+  <img
+    class:list={['ink-art', className]}
+    data-ink-theme={theme}
+    src={`${siteBase}art/${name}${theme === 'dark' ? '-night' : ''}.webp`}
+    {width}
+    {height}
+    alt=""
+    loading="lazy"
+    fetchpriority={name === 'browser-window' ? 'high' : 'auto'}
+    decoding="async"
+  />
+))}

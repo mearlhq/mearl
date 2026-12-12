@@ -1,8 +1,9 @@
 ---
 import { ArrowRight, Check, Copy, Terminal } from '@lucide/astro';
+import InkDrawing from './InkDrawing.astro';
 import { homeCopy } from '../lib/home-copy';
 import { siteCopy } from '../lib/site-copy';
-import { siteBase, sitePath, type Locale } from '../lib/site';
+import { sitePath, type Locale } from '../lib/site';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
@@ -18,7 +19,7 @@ const common = siteCopy[locale];
       <p class="chapter-sub">{copy.surfacesLead}</p>
     </div>
 
-    <img class="ink-art" src={`${siteBase}art/devices.webp`} alt="" width="1200" height="400" loading="lazy" decoding="async" />
+    <InkDrawing name="devices" />
 
     <div class="home-tabs surface-tabs" role="tablist" aria-label={copy.surfacesTitle}>
       {copy.surfaces.map((item, idx) => {

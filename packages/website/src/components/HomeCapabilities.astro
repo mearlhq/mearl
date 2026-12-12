@@ -1,8 +1,9 @@
 ---
 import { ArrowRight, Check, MousePointer2, RotateCcw } from '@lucide/astro';
+import InkDrawing from './InkDrawing.astro';
 import { homeCopy } from '../lib/home-copy';
 import { siteCopy } from '../lib/site-copy';
-import { siteBase, sitePath, type Locale } from '../lib/site';
+import { sitePath, type Locale } from '../lib/site';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
@@ -44,7 +45,7 @@ const trace = {
       <span aria-hidden="true"><i></i><i></i><i></i></span>
       ferry.example.com
     </div>
-    <img class="ink-art" src={`${siteBase}art/ferry.webp`} alt="" width="1200" height="400" loading="lazy" decoding="async" />
+    <InkDrawing name="ferry" />
     <h3>{demo.route}</h3>
     {demo.steps.map(({ id, detail }, index) => (
       <div role="tabpanel" id={`demo-panel-${id}`} aria-labelledby={`demo-tab-${id}`} data-tab-panel={id} hidden={index !== 0}>

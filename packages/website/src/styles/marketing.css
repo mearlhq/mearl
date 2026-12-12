@@ -204,7 +204,7 @@ code, pre { font-family: var(--mono); }
   letter-spacing: -0.025em;
   text-decoration: none;
 }
-.brand img { width: 24px; height: 24px; border-radius: 6px; display: block; }
+.brand img { width: 28px; height: 28px; display: block; }
 
 .theme-toggle {
   width: 34px;
@@ -238,7 +238,6 @@ code, pre { font-family: var(--mono); }
 }
 .nav-toggle svg { display: block; margin: auto; }
 
-.brand img { width: 28px; height: 28px; }
 @media (max-width: 600px) {
   .brand { font-size: 16px; }
   .brand img { width: 24px; height: 24px; }
@@ -295,11 +294,16 @@ code, pre { font-family: var(--mono); }
 }
 .button:active { transform: translateY(1px); }
 
-/* The drawings use white paper and two inks. Blend the paper into the page in both themes. */
+/* The day drawings use white paper and the night drawings use black paper. */
+:root[data-theme="dark"] [data-ink-theme="light"],
+:root:not([data-theme="dark"]) [data-ink-theme="dark"] { display: none; }
 .ink-art { filter: contrast(1.06); mix-blend-mode: multiply; }
 :root[data-theme="dark"] .ink-art {
-  filter: contrast(1.06) invert(1) hue-rotate(184deg) saturate(2.4) brightness(0.94);
+  filter: contrast(1.06) brightness(0.95);
   mix-blend-mode: screen;
+}
+:root[data-theme="dark"] :is(.guide-icon, .skill-icon) {
+  filter: contrast(1.06) invert(1) hue-rotate(188deg) saturate(2.4) brightness(0.89);
 }
 .guide-icon {
   display: block;

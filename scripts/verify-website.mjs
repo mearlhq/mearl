@@ -230,6 +230,7 @@ try {
     );
 
     if (screenshot) {
+      await evaluate(`Array.from(document.querySelectorAll('.hero-visual')).find(img => img.offsetWidth)?.decode()`);
       const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
       await report.saveArtifact(screenshot, Buffer.from(shot.data, 'base64'));
     }
@@ -248,11 +249,41 @@ try {
       screenshot: 'screenshots/zh-mobile.png',
     }),
   );
+  await report.step('theme-drawings', async () => {
+    const initial = await evaluate('document.documentElement.dataset.theme');
+    const other = initial === 'dark' ? 'light' : 'dark';
+    const drawings = () => evaluate(`Promise.all(Array.from(document.querySelectorAll('img.ink-art'))
+      .filter(image => image.offsetWidth)
+      .map(async image => {
+        image.loading = 'eager';
+        await image.decode();
+        return { src: image.currentSrc, width: image.width, height: image.height };
+      }))`);
+    const original = await drawings();
+    assert.ok(original.length > 0, 'Missing homepage drawings');
+    for (const theme of [other, initial]) {
+      const ready = await evaluate(`new Promise(resolve => {
+        const observer = new MutationObserver(() => {
+          observer.disconnect();
+          const hero = Array.from(document.querySelectorAll('.hero-visual')).find(img => img.offsetWidth);
+          resolve(Boolean(hero?.naturalWidth));
+        });
+        observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });
+        document.querySelector('.theme-toggle').click();
+        setTimeout(() => resolve(false), 5000);
+      })`);
+      assert.ok(ready, 'Hero must already be loaded when the theme changes');
+      await until(() => evaluate(`document.documentElement.dataset.theme === '${theme}' &&
+        !document.documentElement.classList.contains('theme-transition')`), `Switch to ${theme}`, 5000);
+      const visible = await drawings();
+      const expected = original.map(({ src, width, height }) => ({
+        src: src.replace(/(?:-night)?\.webp$/, theme === 'dark' ? '-night.webp' : '.webp'),
+        width, height,
+      }));
+      assert.deepEqual(visible, expected, `Unexpected artwork or layout shift in ${theme} mode`);
+    }
+  });
   await report.step('interactive-walkthrough', async () => {
-    await evaluate(`Promise.all(Array.from(document.querySelectorAll('img.ink-art'), image => {
-      image.loading = 'eager';
-      return image.decode();
-    }))`);
     await evaluate('document.querySelector("#capabilities").scrollIntoView({ behavior: "instant" })');
     for (const step of ['check', 'mock', 'restore', 'find']) {
       const state = await evaluate(`(() => {

@@ -1,8 +1,9 @@
 ---
 import { ArrowRight, Copy, Terminal } from '@lucide/astro';
+import InkDrawing from './InkDrawing.astro';
 import { homeCopy } from '../lib/home-copy';
 import { siteCopy } from '../lib/site-copy';
-import { siteBase, sitePath, type Locale } from '../lib/site';
+import { sitePath, type Locale } from '../lib/site';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
@@ -16,7 +17,7 @@ const common = siteCopy[locale];
       <p class="mono-eyebrow">{copy.codeEyebrow}</p>
       <h2 id="code-title">{copy.codeTitle}</h2>
       <p class="chapter-sub">{copy.codeLead}</p>
-      <img class="ink-art" src={`${siteBase}art/laptop.webp`} width="1000" height="400" loading="lazy" decoding="async" alt="" />
+      <InkDrawing name="laptop" />
     </div>
 
     <div class="code-stage" data-tab-group="code-tabs">

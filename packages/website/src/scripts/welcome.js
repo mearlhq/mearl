@@ -29,32 +29,35 @@ function applyTheme(theme) {
   const label = dark ? labels.themeLightLabel : labels.themeDarkLabel;
   document.documentElement.dataset.theme = theme;
   document.documentElement.style.colorScheme = theme;
-  document.querySelectorAll('[data-theme-image]').forEach(image => {
-    if (!(image instanceof HTMLImageElement)) return;
-    const source = dark ? image.dataset.darkSrc : image.dataset.lightSrc;
-    if (source && image.getAttribute('src') !== source) image.src = source;
-  });
   themeToggle?.setAttribute('aria-label', label);
   themeToggle?.setAttribute('title', label);
 }
 
 applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 
-themeToggle?.addEventListener('click', event => {
-  const theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
-  const updateTheme = () => {
-    themePreference = getPreferenceForTheme(theme, getSystemTheme());
-    document.documentElement.dataset.themePreference = themePreference;
-    try {
-      localStorage.setItem(themeStorageKey, themePreference);
-    } catch {
-      // The active page still switches theme when persistent storage is unavailable.
-    }
-    applyTheme(theme);
-  };
+let themeChange = 0;
+async function switchTheme(event) {
+  const change = ++themeChange;
+  const theme = resolveThemePreference(themePreference, getSystemTheme());
+  if (document.documentElement.dataset.theme === theme) return;
 
-  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    updateTheme();
+  // Keep the current artwork visible while the new ink loads. Offscreen art stays lazy.
+  const pending = [];
+  for (const image of document.querySelectorAll(`img[data-ink-theme="${theme}"]`)) {
+    if (image.naturalWidth) continue;
+    const current = image.parentElement.querySelector(`img[data-ink-theme]:not([data-ink-theme="${theme}"])`);
+    const rect = current?.getBoundingClientRect();
+    if (!rect || rect.bottom <= 0 || rect.top >= innerHeight) continue;
+    image.loading = 'eager';
+    pending.push(image.decode());
+  }
+  if (pending.length) {
+    await Promise.race([Promise.allSettled(pending), new Promise(resolve => setTimeout(resolve, 1000))]);
+    if (change !== themeChange) return;
+  }
+
+  if (!event || !document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    applyTheme(theme);
     return;
   }
 
@@ -71,7 +74,9 @@ themeToggle?.addEventListener('click', event => {
     : [`circle(0 at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`];
 
   root.classList.add('theme-transition', directionClass);
-  const transition = document.startViewTransition(updateTheme);
+  const transition = document.startViewTransition(() => {
+    if (change === themeChange) applyTheme(theme);
+  });
   let maskAnimation;
   transition.ready
     .then(() => {
@@ -92,18 +97,30 @@ themeToggle?.addEventListener('click', event => {
     maskAnimation?.cancel();
     root.classList.remove('theme-transition', directionClass);
   });
+}
+
+themeToggle?.addEventListener('click', event => {
+  const theme = resolveThemePreference(themePreference, getSystemTheme()) === 'dark' ? 'light' : 'dark';
+  themePreference = getPreferenceForTheme(theme, getSystemTheme());
+  document.documentElement.dataset.themePreference = themePreference;
+  try {
+    localStorage.setItem(themeStorageKey, themePreference);
+  } catch {
+    // The active page still switches theme when persistent storage is unavailable.
+  }
+  switchTheme(event);
 });
 
-themeMedia.addEventListener?.('change', event => {
+themeMedia.addEventListener?.('change', () => {
   if (themePreference !== 'system') return;
-  applyTheme(event.matches ? 'dark' : 'light');
+  switchTheme();
 });
 
 window.addEventListener('storage', event => {
   if (event.key === themeStorageKey) {
     themePreference = normalizeThemePreference(event.newValue);
     document.documentElement.dataset.themePreference = themePreference;
-    applyTheme(resolveThemePreference(themePreference, getSystemTheme()));
+    switchTheme();
   }
 });
 

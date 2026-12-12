@@ -5,8 +5,9 @@ import HomeCapabilities from './HomeCapabilities.astro';
 import HomeCodeTabs from './HomeCodeTabs.astro';
 import HomeComparison from './HomeComparison.astro';
 import HomeSurfaces from './HomeSurfaces.astro';
+import InkDrawing from './InkDrawing.astro';
 import { homeCopy } from '../lib/home-copy';
-import { repositoryUrl, setupCommand, siteBase, sitePath, type Locale } from '../lib/site';
+import { repositoryUrl, setupCommand, sitePath, type Locale } from '../lib/site';
 import { siteCopy } from '../lib/site-copy';
 import '../styles/home.css';
 
@@ -56,7 +57,7 @@ const t = siteCopy[locale];
         </div>
       </div>
 
-      <img class="hero-visual ink-art" src={`${siteBase}art/browser-window.webp`} alt="" width="1536" height="1024" fetchpriority="high" />
+      <InkDrawing name="browser-window" class="hero-visual" />
     </section>
 
     <ul class="home-shortcuts" role="list">
@@ -152,7 +153,7 @@ const t = siteCopy[locale];
           </div>
         </div>
 
-        <img class="finale-visual ink-art" src={`${siteBase}art/paper-boat.webp`} alt="" width="1536" height="1024" loading="lazy" decoding="async" />
+        <InkDrawing name="paper-boat" class="finale-visual" />
       </div>
     </section>
   </div>

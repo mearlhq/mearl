@@ -38,6 +38,7 @@ const isDocsActive =
     <meta name="description" content={description} />
     <title>{title}</title>
     <link rel="icon" href={`${siteBase}favicon.ico`} />
+    <link rel="icon" type="image/svg+xml" href={`${siteBase}icons/wordmark-m.svg`} />
     {Astro.site && canonicalUrl && ogImageUrl && (
       <>
         <link rel="canonical" href={canonicalUrl} />
@@ -69,7 +70,7 @@ const isDocsActive =
     <header class="site-header">
       <div class="docs-header">
         <a class="brand" href={home}>
-          <img src={`${siteBase}icons/icon.svg`} alt="" width="24" height="24" />
+          <img src={`${siteBase}icons/wordmark-m.svg`} alt="" width="28" height="28" />
           <span>Mearl</span>
         </a>
         <a class="docs-version" href={`${repositoryUrl}/releases`} aria-label={`${t.releases} v${releaseLine}`}>v{releaseLine}</a>
@@ -129,7 +130,7 @@ const isDocsActive =
       <div class="docs-footer">
         <div class="footer-brand-col">
           <a class="brand" href={home}>
-            <img src={`${siteBase}icons/icon.svg`} alt="" width="22" height="22" />
+            <img src={`${siteBase}icons/wordmark-m.svg`} alt="" width="28" height="28" />
             <span>Mearl</span>
           </a>
           <p>{t.footerLead}</p>
