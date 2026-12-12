@@ -13,6 +13,10 @@ pnpm build:website
 
 静态产物为 `website/dist/`。Astro 使用配置站点 URL 的路径作为 base。默认 `installation.json` 为 `{"schemaVersion":1}`；没有引导配置时，欢迎页显示本地说明。
 
+官网插图、图标和分享图由 TPS 托管。`dev` 和 `build` 会按 [assets.json](assets.json) 下载缺失或校验不符的图片，校验 SHA-256 后缓存到 `public/` 和 `src/assets/`。发布后，访客从官网加载图片。安装 Skill 时无需下载这些文件。
+
+替换图片时，先上传原图，确认公网地址返回的格式和内容符合预期，再更新清单中的 URL 和 SHA-256。更新设备插图时，同步修改仓库根目录两份 README 中的深浅色图片地址。
+
 普通构建直接读取 GitHub Pages 的 `config.json`，获取离线 ZIP 版本和下载地址，无需 GitHub API 或 CLI 认证。stable 和 patch 发布流程通过 `MEARL_EXTENSION_RELEASE_VERSION` 传入刚发布的版本，刷新 Pages 配置。预览无法获取配置时仍提供 Chrome 应用商店入口；完整构建会失败，避免发布空的更新配置。
 
 参考页面在构建时直接编译 `src/lib/reference-docs.mjs` 列出的仓库 Markdown。更新站内内容时，直接修改中英文原稿。编译会将已纳入站点的文档链接指向对应页面，其余仓库相对链接指向 GitHub 源文件。

@@ -1,0 +1,66 @@
+{
+  "public/art/browser-window-night.webp": {
+    "url": "https://img.alicdn.com/imgextra/i4/O1CN01tNV3OWveuxB37MB6_!!6000000000037-49-tps-1536-1024.webp",
+    "sha256": "7666d8bb897beeb005bc5f303f7933a5f59b2d2c7da8df97316a3fddf89fd662"
+  },
+  "public/art/browser-window.webp": {
+    "url": "https://img.alicdn.com/imgextra/i2/O1CN01ivThGfkmcCI37MB6_!!6000000007785-49-tps-1536-1024.webp",
+    "sha256": "15451ae005b54614f2337ed0e62ae1072dfd41a0f3bbc956373bfd3bbaf14ebf"
+  },
+  "public/art/devices-night.webp": {
+    "url": "https://img.alicdn.com/imgextra/i4/O1CN01jabKYTuwdSB2R3ey_!!6000000006036-49-tps-1200-400.webp",
+    "sha256": "cd408bf33a7400a530c24a9384df8d0dadbe15553261bd19033dec0f7216eb31"
+  },
+  "public/art/devices.webp": {
+    "url": "https://img.alicdn.com/imgextra/i1/O1CN01qzTLXP7N8CC2R3ey_!!6000000006850-49-tps-1200-400.webp",
+    "sha256": "5de11ae427741e06ce0f9ae0a8ea0b74f3b391cfc759221916ad09547bf6cc98"
+  },
+  "public/art/ferry-night.webp": {
+    "url": "https://img.alicdn.com/imgextra/i4/O1CN01XUcp1ftchDI2R3ey_!!6000000006680-49-tps-1200-400.webp",
+    "sha256": "2c6c365f7e369338e322906aa3b6796cbb392da1bfb4c47a12d7701a661355f9"
+  },
+  "public/art/ferry.webp": {
+    "url": "https://img.alicdn.com/imgextra/i3/O1CN017EnpHY90CaI2R3ey_!!6000000003396-49-tps-1200-400.webp",
+    "sha256": "f14cf505ba3d2341f78bb53bc1deba5070f5c7a1d538cf30305c7ccebfe2c86e"
+  },
+  "public/art/laptop-night.webp": {
+    "url": "https://img.alicdn.com/imgextra/i4/O1CN01NZpv3NGEphJ21sjY_!!6000000006192-49-tps-1000-400.webp",
+    "sha256": "5ba37d9787231b378bfc7d100c840e6ed2ab3aba2d158de7498fcec151240569"
+  },
+  "public/art/laptop.webp": {
+    "url": "https://img.alicdn.com/imgextra/i3/O1CN01helYJxNJFnE21sjY_!!6000000008018-49-tps-1000-400.webp",
+    "sha256": "fd02ba0d37b1f0fa358e153bceab7262cae9a1ddf1c0ab2a6db0df7f53ce3e63"
+  },
+  "public/art/paper-boat-night.webp": {
+    "url": "https://img.alicdn.com/imgextra/i3/O1CN01pmXuDrjzB5K37MB6_!!6000000005860-49-tps-1536-1024.webp",
+    "sha256": "581a4ed6e6a715554e4d221827933932b5baac571cb01a508d94da6c0ba86398"
+  },
+  "public/art/paper-boat.webp": {
+    "url": "https://img.alicdn.com/imgextra/i3/O1CN01OEqIJtA0jPK37MB6_!!6000000005500-49-tps-1536-1024.webp",
+    "sha256": "7af69c5a071e0d186430286893d141d51de5a4ad3fda4e9146d9a4d46880469e"
+  },
+  "public/favicon.png": {
+    "url": "https://img.alicdn.com/imgextra/i3/O1CN015GO7S5yfb8G083Vo_!!6000000000246-2-tps-64-64.png",
+    "sha256": "74e222a2da2c5a40b6ee4b1bea471436b3ee6cd8531ef9ce3d248330aa8cfaf3"
+  },
+  "public/icons/icon.svg": {
+    "url": "https://img.alicdn.com/imgextra/i4/O1CN0136jgtI1IOvJD6zUM7_!!6000000000884-55-tps-128-128.svg",
+    "sha256": "92326140969dc6a06b5ab7b0ef1bf8aee8a1dea88bb1c5c2a922cd8bc5d9e18d"
+  },
+  "public/icons/wordmark-m.svg": {
+    "url": "https://img.alicdn.com/imgextra/i3/O1CN01dTcCut1o0Fg7EP79w_!!6000000005162-55-tps-48-48.svg",
+    "sha256": "a828fb1455ad66d7fe7b69b129ccf073659af1100ca27d1a37981810b347bbfe"
+  },
+  "public/og-image.png": {
+    "url": "https://img.alicdn.com/imgextra/i1/O1CN01TC6ydzbbmCI2R3ig_!!6000000007010-2-tps-1200-630.png",
+    "sha256": "b100ff24287555b7dfa11d5bc0d3305b29f7c59c941c7f1d144fb15ccd3e3c3a"
+  },
+  "src/assets/guide-icons.webp": {
+    "url": "https://img.alicdn.com/imgextra/i2/O1CN01NGTpgpvhI3L0yQLY_!!6000000004853-49-tps-480-480.webp",
+    "sha256": "07c0938fe10c31764f968d570b2dabf7a01b3e0da59d54f5935c04869bb33108"
+  },
+  "src/assets/skill-icons.webp": {
+    "url": "https://img.alicdn.com/imgextra/i2/O1CN015A7VIPpDppK1DWsi_!!6000000006008-49-tps-600-400.webp",
+    "sha256": "1c40ac526cf9df20b75a65a599a539cf0e3b36dbf68aecd57aa52e984e978477"
+  }
+}

@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'astro/config';
 import { satteri } from '@astrojs/markdown-satteri';
 import { INSTALLATION_CONFIG_MAX_BYTES } from '@mearl/preset/installation';
+import { prepareSiteAssets } from './src/lib/site-assets.mjs';
 import { parseInstallationConfig } from './src/lib/installation.mjs';
 import { localizedDocFile, referenceDocs } from './src/lib/reference-docs.mjs';
 import { referenceLinksPlugin } from './src/lib/reference-links.mjs';
@@ -28,6 +29,15 @@ export default defineConfig({
   },
   build: { format: 'file', inlineStylesheets: 'always' },
   integrations: [{
+    name: 'mearl-site-assets',
+    hooks: {
+      'astro:config:setup': async ({ command, config }) => {
+        if (command !== 'dev' && command !== 'build') return;
+        const assets = JSON.parse(readFileSync(new URL('./assets.json', import.meta.url), 'utf8'));
+        await prepareSiteAssets(fileURLToPath(config.root), assets);
+      },
+    },
+  }, {
     name: 'mearl-reference-watch',
     hooks: {
       'astro:server:setup': ({ server }) => {

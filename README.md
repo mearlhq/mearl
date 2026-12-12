@@ -1,11 +1,11 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="website/public/art/devices-night.webp" />
-  <img src="website/public/art/devices.webp" width="480" alt="" />
+  <source media="(prefers-color-scheme: dark)" srcset="https://img.alicdn.com/imgextra/i4/O1CN01jabKYTuwdSB2R3ey_!!6000000006036-49-tps-1200-400.webp" />
+  <img src="https://img.alicdn.com/imgextra/i1/O1CN01qzTLXP7N8CC2R3ey_!!6000000006850-49-tps-1200-400.webp" width="480" alt="" />
 </picture>
 
-<h1><img src="website/public/icons/wordmark-m.svg" width="28" height="28" alt="" /> Mearl</h1>
+<h1>Mearl</h1>
 
 <p><strong>用 AI Agent 操作网页、桌面与手机。</strong></p>
 

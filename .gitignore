@@ -14,3 +14,11 @@ packages/extension/build/
 
 # Astro generated declarations
 website/.astro/
+
+# Images fetched from website/assets.json by Astro
+/website/public/art/*.webp
+/website/public/favicon.png
+/website/public/icons/icon.svg
+/website/public/icons/wordmark-m.svg
+/website/public/og-image.png
+/website/src/assets/*.webp
