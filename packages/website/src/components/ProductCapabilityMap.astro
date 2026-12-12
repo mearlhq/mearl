@@ -1,5 +1,5 @@
 ---
-import { sitePath, type Locale, type Page } from '../lib/site';
+import { siteBase, sitePath, type Locale, type Page } from '../lib/site';
 
 interface Props { locale: Locale }
 interface Entry { title: string; text: string; page: Page; anchor?: string }
@@ -90,7 +90,7 @@ const { inputTitle, inputs, hubText, actions, connectionTitle, connections, note
     </div>
     <span class="map-arrow" aria-hidden="true"></span>
     <div class="map-hub">
-      <h3>Mearl</h3>
+      <h3><img src={`${siteBase}icons/icon.svg`} alt="" width="24" height="24" /> Mearl</h3>
       <p>{hubText}</p>
       <ul class="map-actions" role="list">
         {actions.map(({ title, page }) => <li><a href={sitePath(locale, page)}>{title}</a></li>)}
@@ -146,7 +146,7 @@ const { inputTitle, inputs, hubText, actions, connectionTitle, connections, note
     border-radius: 8px;
     background: var(--docs-accent-surface);
   }
-  .map-hub h3 { margin: 0; color: var(--docs-title); font-size: 22px; line-height: 1.3; }
+  .map-hub h3 { display: flex; align-items: center; gap: 8px; margin: 0; color: var(--docs-title); font-size: 22px; line-height: 1.3; }
   .map-hub p { margin: 6px 0 12px; }
   .map-actions { display: flex; flex-wrap: wrap; }
   .map-actions a { display: inline-block; padding: 3px 7px; border: 1px solid var(--docs-border); border-radius: 4px; background: var(--docs-canvas); font-size: 12px; }
@@ -159,7 +159,7 @@ const { inputTitle, inputs, hubText, actions, connectionTitle, connections, note
   .map-notes > div { padding-top: 8px; }
   .map-notes > div:nth-child(n+3) { border-top: 1px solid var(--docs-border); }
   .map-notes dd { margin: 2px 0 0; }
-  @container (max-width: 630px) {
+  @container (max-width: 680px) {
     .map-path { grid-template-columns: minmax(0, 1fr); padding: 12px; }
     .map-arrow { width: 16px; margin: 11px auto; transform: rotate(90deg); }
     .map-hub { padding: 12px; }

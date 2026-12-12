@@ -19,6 +19,7 @@ const t = siteCopy[locale];
 const otherLocale = locale === 'en' ? 'zh-CN' : 'en';
 const localeLink = sitePath(otherLocale, page);
 const home = sitePath(locale);
+const demoLabel = locale === 'zh-CN' ? '功能演示' : 'Demo';
 const canonicalUrl = Astro.site ? new URL(sitePath(locale, page), Astro.site).href : undefined;
 const ogImageUrl = Astro.site ? new URL(`${siteBase}og-image.png`, Astro.site).href : undefined;
 const ogLocale = locale === 'en' ? 'en_US' : 'zh_CN';
@@ -74,6 +75,7 @@ const isDocsActive =
         <a class="docs-version" href={`${repositoryUrl}/releases`} aria-label={`${t.releases} v${releaseLine}`}>v{releaseLine}</a>
 
         <div class="docs-tools">
+          {page === 'home' && <a class="docs-nav-link" href="#capabilities">{demoLabel}</a>}
           <a class="docs-nav-link" href={sitePath(locale, 'introduction')} aria-current={isDocsActive ? 'page' : undefined}>
             <span>{t.documentation}</span>
           </a>
@@ -100,6 +102,7 @@ const isDocsActive =
 
         <nav class="nav-links" id="site-navigation" aria-label={t.docsNav}>
           <div class="docs-mobile-nav">
+            {page === 'home' && <a href="#capabilities">{demoLabel}</a>}
             {docsNavigation(locale).map(group => (
               <div>
                 <p>{group.label}</p>

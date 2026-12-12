@@ -1,5 +1,6 @@
 ---
-import type { Locale } from '../lib/site';
+import { Expand, X } from '@lucide/astro';
+import { siteBase, type Locale } from '../lib/site';
 import { screenshots, type Screenshot } from '../lib/screenshots';
 
 interface Props {
@@ -9,12 +10,50 @@ interface Props {
 }
 const { screenshot, locale, eager } = Astro.props;
 const image = screenshots[screenshot];
-const src = image.url;
+const src = `${siteBase}screenshots/${image.file}`;
 const caption = image[locale];
+const zh = locale === 'zh-CN';
+const expand = zh ? '放大查看' : 'Enlarge';
+const close = zh ? '关闭' : 'Close';
+const zoom = zh ? '原始大小' : 'Actual size';
 ---
 <figure class:list={['docs-figure', { 'docs-figure-portrait': image.width < image.height }]}>
-  <a href={src} aria-label={locale === 'zh-CN' ? `查看大图：${caption}` : `Open full-size screenshot. ${caption}`}>
+  <a class="screenshot-link" href={src} aria-label={`${expand} · ${caption}`} aria-haspopup="dialog">
     <img {src} alt="" width={image.width} height={image.height} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+    <span><Expand size={14} aria-hidden="true" />{expand}</span>
   </a>
   <figcaption>{caption}</figcaption>
+  <dialog aria-label={caption} class="screenshot-dialog">
+    <form method="dialog">
+      <button type="button" aria-pressed="false">{zoom}</button>
+      <button type="submit" aria-label={close} autofocus><X size={18} aria-hidden="true" /></button>
+    </form>
+    <div class="screenshot-view" tabindex="0">
+      <img {src} alt={caption} loading="lazy" decoding="async" />
+    </div>
+  </dialog>
 </figure>
+
+<script>
+  document.querySelectorAll('.docs-figure').forEach(figure => {
+    const link = figure.querySelector<HTMLAnchorElement>('.screenshot-link');
+    const dialog = figure.querySelector('dialog');
+    const zoom = dialog?.querySelector<HTMLButtonElement>('[aria-pressed]');
+    const view = dialog?.querySelector<HTMLElement>('.screenshot-view');
+    if (!link || !dialog || !zoom || !view) return;
+
+    link.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || !dialog.showModal) return;
+      event.preventDefault();
+      zoom.setAttribute('aria-pressed', 'false');
+      dialog.showModal();
+      view.scrollTo(0, 0);
+    });
+    zoom.addEventListener('click', () => {
+      zoom.setAttribute('aria-pressed', String(zoom.getAttribute('aria-pressed') !== 'true'));
+    });
+    dialog.addEventListener('click', event => {
+      if (event.target === dialog) dialog.close();
+    });
+  });
+</script>

@@ -1,20 +1,9 @@
 import type { Locale, Page } from './site';
 
-export interface StackLayerItem {
-  id: 'act' | 'debug' | 'emulate' | 'request';
-  num: string;
-  label: string;
-  summary: string;
-  cta: string;
-  page: Page;
-  anchor?: string;
-}
-
 export interface SurfaceItem {
   id: 'chrome' | 'desktop' | 'mobile' | 'cdp' | 'external';
   label: string;
   shortLabel: string;
-  badge: string;
   headline: string;
   description: string;
   command: string;
@@ -46,7 +35,6 @@ export interface CodeTab {
 export interface SkillHighlight {
   id: string;
   name: string;
-  tag: string;
   summary: string;
 }
 
@@ -82,46 +70,22 @@ export interface ComparisonCopy {
   note: string;
 }
 
-export type SessionPhase = 'act' | 'observe' | 'verify' | 'reuse';
-
-export interface HeroSession {
+export interface Walkthrough {
+  eyebrow: string;
   title: string;
-  badge: string;
   prompt: string;
-  phases: Array<{ id: SessionPhase; label: string }>;
+  route: string;
+  today: string;
+  search: string;
+  empty: string;
+  retry: string;
+  next: string;
+  again: string;
   steps: Array<{
-    phase: SessionPhase;
-    tool: string;
+    id: 'find' | 'check' | 'mock' | 'restore';
+    label: string;
     detail: string;
-    tone?: 'ok' | 'mock';
-    durationMs: number;
-    gapMs?: number;
   }>;
-  reply: string;
-  replay: string;
-}
-
-export interface StackDemo {
-  snapshotCaption: string;
-  snapshotLines: Array<{ role: string; name: string; ref: string; hit?: boolean }>;
-  clickResult: string;
-  handoff: string;
-  networkCaption: string;
-  consoleOk: string;
-  responseLabel: string;
-  phoneTitle: string;
-  phoneTabs: string[];
-  phoneDevice: string;
-  phoneOrders: Array<{
-    icon: 'headphones' | 'keyboard' | 'usb';
-    name: string;
-    spec: string;
-    status: string;
-    tone: 'blue' | 'amber' | 'green';
-    price: string;
-  }>;
-  phoneChips: string[];
-  emulateCaption: string;
 }
 
 export interface HomeCopy {
@@ -133,16 +97,14 @@ export interface HomeCopy {
   heroTitleLine2: string;
   heroLead: string;
   ctaPrimary: string;
-  heroSession: HeroSession;
-  heroFacts: Array<{ value: string; label: string }>;
-
-  stackEyebrow: string;
-  stackTitle: string;
-  stackLead: string;
-  stackLayers: StackLayerItem[];
-  stackMockToggle: [string, string];
-  stackRequestCaption: string;
-  stackDemo: StackDemo;
+  demo: Walkthrough;
+  shortcuts: Array<{
+    icon: 'terminal' | 'key' | 'devices' | 'puzzle';
+    title: string;
+    label: string;
+    page: Page;
+    anchor?: string;
+  }>;
 
   surfacesEyebrow: string;
   surfacesTitle: string;
@@ -171,208 +133,93 @@ export interface HomeCopy {
   finalePrimaryCta: string;
   finaleSecondaryCta: string;
   finaleExtensionCta: string;
-  finaleIslands: Record<'web' | 'desktop' | 'mobile', string>;
 }
 
 export const homeCopy: Record<Locale, HomeCopy> = {
   'zh-CN': {
     metaTitle: 'Mearl · 面向 AI Agent 的浏览器工作环境',
     metaDescription:
-      '让 AI Agent 直接进入你日常已登录的浏览器，统一完成页面操作、网络抓包、Mock 验证与设备模拟；按需安装官方 Provider，更可用同一套语言延伸至桌面原生 App 与手机。',
+      '用 Mearl 让 AI Agent 操作已登录的浏览器，查看请求和日志，用 Mock 和设备模拟验证页面。安装 Provider 后还可以操作桌面应用和手机。',
     eyebrowLicense: 'Apache-2.0 开源',
     eyebrowScope: '网页 · 桌面 · 手机',
     heroTitleLine1: '让 AI Agent',
-    heroTitleLine2: '进入你的工作现场',
+    heroTitleLine2: '操作你的浏览器',
     heroLead:
-      '直接复用日常 Chrome 登录态，将页面操控、网络诊断、实时 Mock 与设备模拟融为一体；安装官方 Provider，更可用同一套语言延伸至桌面原生 App 与手机。',
+      'Mearl 让 Agent 在你已登录的 Chrome 里操作网页、查看请求、验证结果。装上对应的 Provider，还能操作桌面应用和手机。',
     ctaPrimary: '开始安装',
-    heroSession: {
-      title: 'Agent 会话',
-      badge: '示意',
-      prompt: '打开订单页确认接口正常，再用 Mock 验证空订单状态。',
-      phases: [
-        { id: 'act', label: '执行' },
-        { id: 'observe', label: '观察' },
-        { id: 'verify', label: '验证' },
-        { id: 'reuse', label: '沉淀' },
-      ],
-      steps: [
-        {
-          phase: 'act',
-          tool: 'tab_open',
-          detail: 'shop.example.com/orders · 复用登录态',
-          durationMs: 780,
-          gapMs: 150,
-        },
-        {
-          phase: 'act',
-          tool: 'page_snapshot',
-          detail: 'button「刷新订单」→ @e14',
-          durationMs: 300,
-          gapMs: 140,
-        },
-        {
-          phase: 'observe',
-          tool: 'page_click',
-          detail: '@e14 · diagnostics: GET /api/orders 200（3 条）· 0 error',
-          tone: 'ok',
-          durationMs: 880,
-          gapMs: 260,
-        },
-        {
-          phase: 'verify',
-          tool: 'set_mock',
-          detail: '/api/orders → {"orders":[],"total":0}',
-          tone: 'mock',
-          durationMs: 200,
-          gapMs: 110,
-        },
-        {
-          phase: 'verify',
-          tool: 'page_navigate',
-          detail: 'refresh · ready',
-          durationMs: 560,
-          gapMs: 130,
-        },
-        {
-          phase: 'verify',
-          tool: 'page_snapshot',
-          detail: '空态「暂无订单」已渲染',
-          tone: 'ok',
-          durationMs: 280,
-          gapMs: 120,
-        },
-        {
-          phase: 'verify',
-          tool: 'set_mock',
-          detail: 'enabled: false · 恢复真实接口',
-          durationMs: 180,
-          gapMs: 220,
-        },
-      ],
-      reply: '接口正常、无报错；Mock 空列表后空态显示正确，Mock 已关闭。可封装成 Skill 下次复用。',
-      replay: '重播',
-    },
-    heroFacts: [
-      { value: '1 条命令', label: '安装 CLI 与 Agent Skill' },
-      { value: '0 次复制', label: '直接复用浏览器登录态' },
-      { value: '3 类终端', label: '网页 · 桌面 · 手机' },
-      { value: '4 种接口', label: 'Skill · CLI · SDK · MCP' },
-    ],
-
-    stackEyebrow: '核心能力',
-    stackTitle: '每一步动作，都留下证据',
-    stackLead:
-      '操作、网络请求、控制台日志与模拟条件绑定在同一个检查点上，Agent 说「完成了」时，你能看到依据。以下为示意。',
-    stackMockToggle: ['真实响应', 'Mock 空列表'],
-    stackDemo: {
-      snapshotCaption:
-        '紧凑快照只保留可交互元素与引用，Agent 按引用操作，不必猜选择器；需要登录或确认时，通过控制会话交给你。',
-      snapshotLines: [
-        { role: 'heading', name: '我的订单', ref: '@e3' },
-        { role: 'searchbox', name: '搜索订单号', ref: '@e9' },
-        { role: 'button', name: '刷新订单', ref: '@e14', hit: true },
-        { role: 'list', name: '订单列表 · 3 项', ref: '@e20' },
-        { role: 'link', name: '下一页', ref: '@e31' },
-      ],
-      clickResult: 'page_click @e14 → settled · 触发 1 个请求',
-      handoff: '遇到登录验证 → 控制会话交给你 → 完成后 Agent 继续',
-      networkCaption:
-        '检查点之后的请求、响应体和控制台报错一并可查；切到 Mock，无需改后端即可验证空态。',
-      consoleOk: 'Console · 0 errors',
-      responseLabel: 'Response',
-      phoneTitle: '我的订单',
-      phoneTabs: ['全部', '待收货', '已完成'],
-      phoneDevice: 'iPhone 17 Pro · 402 × 874 · 3x',
-      phoneOrders: [
-        {
-          icon: 'headphones',
-          name: '无线降噪耳机',
-          spec: '曜石黑 · ×1',
-          status: '已发货',
-          tone: 'blue',
-          price: '¥899',
-        },
-        {
-          icon: 'keyboard',
-          name: '机械键盘 87 键',
-          spec: '茶轴 · ×1',
-          status: '待收货',
-          tone: 'amber',
-          price: '¥469',
-        },
-        {
-          icon: 'usb',
-          name: 'USB-C 扩展坞',
-          spec: '7 合 1 · ×1',
-          status: '已完成',
-          tone: 'green',
-          price: '¥239',
-        },
-      ],
-      phoneChips: [
-        'set_device_emulation · iPhone 17 Pro',
-        'set_timezone · America/New_York',
-        'set_app_profile · JSBridge',
-      ],
-      emulateCaption:
-        '在桌面浏览器里切换机型视口、触摸、User-Agent 与时区，加载 App Profile 提前验证端内页面。',
-    },
-    stackRequestCaption:
-      '复用浏览器中匹配目标域名的登录态调用已知接口，无需手动复制 Cookie 或 Token。',
-    stackLayers: [
+    shortcuts: [
       {
-        id: 'act',
-        num: '01',
-        label: '精准交互与人机接力',
-        summary:
-          '生成面向 Agent 优化的紧凑交互快照，完成点击、填表、上传下载与 WebMCP 调用；遇到登录或确认时，通过控制会话平滑交给人处理。',
-        cta: '网页自动化指南',
-        page: 'browser-automation',
+        icon: 'terminal',
+        title: '一条命令安装',
+        label: '配置 CLI 和 Agent Skill',
+        page: 'installation',
       },
       {
-        id: 'debug',
-        num: '02',
-        label: '网络抓包、日志与 Mock',
-        summary:
-          '用检查点锚定每次操作产生的 HTTP 请求、响应体与控制台报错；无需改后端代码，直接用 Mock 响应验收空态与异常分支。',
-        cta: '网页调试指南',
-        page: 'web-debugging',
-      },
-      {
-        id: 'emulate',
-        num: '03',
-        label: '机型、时区与 App 端模拟',
-        summary:
-          '按需切换移动视口、触摸输入、User-Agent 与目标时区；加载 App Profile 注入身份与 JSBridge，在桌面浏览器提前验证端内页面。',
-        cta: '设备与端模拟',
-        page: 'emulation',
-        anchor: '#device',
-      },
-      {
-        id: 'request',
-        num: '04',
-        label: '带登录态直发 HTTP 请求',
-        summary:
-          '直接复用浏览器中匹配目标域名的登录态调用已知 HTTP 接口，或重放已捕获请求，告别手工复制凭证与繁琐鉴权。',
-        cta: '带登录态请求',
+        icon: 'key',
+        title: '复用登录态',
+        label: '用浏览器身份发送请求',
         page: 'authenticated-requests',
       },
+      {
+        icon: 'devices',
+        title: '连接设备',
+        label: '网页、桌面应用和手机',
+        page: 'home',
+        anchor: '#surfaces',
+      },
+      {
+        icon: 'puzzle',
+        title: '选择接入方式',
+        label: 'Skill、CLI、SDK 和 MCP',
+        page: 'home',
+        anchor: '#interfaces',
+      },
     ],
+    demo: {
+      eyebrow: '交互示例',
+      title: '今天有船去灯塔岛吗？',
+      prompt: '“帮我查一下今天的渡轮，再看看没有班次时，页面会怎么提示。”',
+      route: '青港 → 灯塔岛',
+      today: '今日班次',
+      search: '查询班次',
+      empty: '今天没有班次',
+      retry: '请换个日期再试',
+      next: '下一步',
+      again: '再看一次',
+      steps: [
+        {
+          id: 'find',
+          label: '查班次',
+          detail: 'Agent 读取页面快照，找到「查询班次」按钮，用引用 @e14 点击。',
+        },
+        {
+          id: 'check',
+          label: '核对请求',
+          detail: '接口返回了 3 班渡轮，和页面上的时间表一致。控制台没有报错。',
+        },
+        {
+          id: 'mock',
+          label: '模拟空列表',
+          detail: '用 Mock 让接口返回空列表。刷新后，页面提示今天没有班次。',
+        },
+        {
+          id: 'restore',
+          label: '恢复并复查',
+          detail: '关闭 Mock，再次查询，3 个班次都回来了。这组检查可以保存为 Skill。',
+        },
+      ],
+    },
 
-    surfacesEyebrow: '统一多端运行时',
-    surfacesTitle: '一套语言，横跨全端',
-    surfacesLead:
-      '按需组合扩展、CDP 与官方 Provider，用同一套命令掌控浏览器、桌面原生 App 与手机。',
-    surfacesNote:
-      '扩展是接入日常 Chrome 的可选方案；可用动作范围随所选连接方式与已安装的 Provider 自动适配。',
+    surfacesEyebrow: '连接方式',
+    surfacesTitle: '选择要操作的浏览器或设备',
+    surfacesLead: '用扩展接入已登录的 Chrome，或通过 CDP 和 Provider 连接其他环境。',
+    surfacesNote: '可用操作取决于连接方式、浏览器和已安装的 Provider。',
     surfaces: [
       {
         id: 'chrome',
         label: 'Chrome 扩展',
         shortLabel: 'Chrome',
-        badge: '可选 · 复用登录态',
-        headline: '零配置接入每天在用的 Chrome',
+        headline: '连接日常使用的 Chrome',
         description:
           '沿用当前配置下的标签页与登录态，同时在浏览器内获得工具箱、Agent 对话与 DevTools 调试面板。',
         command: `npx @mearl/setup\nmearl check && mearl browser_list`,
@@ -389,7 +236,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'desktop',
         label: '桌面 App',
         shortLabel: '桌面',
-        badge: '官方 Provider',
         headline: '控制 macOS、Windows 与 Linux 原生应用',
         description:
           '安装 @mearl/provider-desktop，用同一套快照与交互命令读取原生窗口树、点击按钮与输入文本。',
@@ -407,7 +253,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'mobile',
         label: '手机与模拟器',
         shortLabel: '手机',
-        badge: '官方 Provider',
         headline: '调试手机浏览器、WebView 与原生界面',
         description:
           '安装 @mearl/provider-mobile，发现真机与 iOS 模拟器，调试 Android Chrome、iOS Safari、App WebView 或操作原生控件。',
@@ -425,7 +270,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'cdp',
         label: 'CDP',
         shortLabel: 'CDP',
-        badge: '内置 · 免扩展',
         headline: '直连 Chromium 与 Electron 渲染页面',
         description:
           '无需扩展即可启动独立托管 Chrome，或接入本地与远端（wss://）开放远程调试端口的浏览器服务。',
@@ -444,7 +288,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'external',
         label: '更多生态',
         shortLabel: '生态',
-        badge: '开放 Provider 协议',
         headline: '按开放协议接入 Firefox、EgoLite 或自有平台',
         description:
           '官方提供 Firefox（WebDriver BiDi）与 EgoLite Provider；任何外部浏览器或设备平台均可按统一合同接入。',
@@ -461,9 +304,8 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     ],
 
     codeEyebrow: '开发与集成',
-    codeTitle: '对话即用，\n代码也能接入',
-    codeLead:
-      '一套底层运行时，同时提供自然语言 Skill、脚本化 CLI、TypeScript SDK 与标准 MCP 服务。',
+    codeTitle: '用对话或代码调用 Mearl',
+    codeLead: '可以直接把任务交给 Agent，也可以用 CLI、TypeScript SDK 或 MCP 接入自己的程序。',
     codeTabs: [
       {
         id: 'skill',
@@ -710,55 +552,48 @@ mearl browser_list`,
       },
     ],
 
-    skillsEyebrow: '沉淀与复用',
-    skillsTitle: '把跑通的流程封装为 Skill',
-    skillsLead:
-      '一个 Skill 可以同时承载 Agent 操作指引、CLI 命令与浏览器工具箱界面。先装官方开源 Skill 体验，也可以为团队定制。',
+    skillsEyebrow: 'Skills',
+    skillsTitle: '把常用流程做成 Skill',
+    skillsLead: '同一个 Skill 可以提供 Agent 操作指南、CLI 命令和浏览器工具箱界面。',
     skillsAllCta: '浏览全部 Skills',
     skillsBuildCta: '开发自定义 Skill',
     skillsList: [
       {
         id: 'web-terminal',
         name: 'Web 终端',
-        tag: 'CLI + Agent',
         summary: '读取浏览器内的终端面板、发送控制键并捕获脚本退出码。',
       },
       {
         id: 'design-overlay',
         name: '设计稿对比',
-        tag: 'Toolbox',
         summary: '在工具箱叠放设计稿与线上页面对齐，一键截图比对像素差异。',
       },
       {
         id: 'immersive-translate',
         name: '沉浸式翻译',
-        tag: '本机模型',
         summary: '通过本机模型或浏览器翻译网页，边浏览边看双语对照。',
       },
       {
         id: 'notes-memory',
         name: '记事本',
-        tag: '跨会话记忆',
         summary: '随时记录笔记与图片附件，让 Agent 跨会话复用上下文。',
       },
       {
         id: 'browser-tab-manager',
         name: '标签管理',
-        tag: '效率工具',
         summary: '汇总并分组打开的标签页，一键清理 Mearl 控制的任务标签。',
       },
       {
         id: 'format-converter',
         name: '格式转换',
-        tag: '本地离线',
         summary: '本地快速转换时间戳，以及对 Base64、图片与 URL 编解码。',
       },
     ],
 
     comparison: {
       eyebrow: '方案对比',
-      title: '与常见浏览器 Agent 工具的区别',
-      lead: '几类工具面向的研发阶段各不相同。下表按接入形态、调试闭环与跨端能力列出主要差异，方便按场景选用。',
+      title: '和其他浏览器工具有什么区别？',
+      lead: '按浏览器接入、网络调试、设备支持和流程复用等维度比较。',
       dimensionLabel: '能力维度',
       legend: {
         yes: '内置支持',
@@ -806,7 +641,7 @@ mearl browser_list`,
             mearl: { level: 'yes', text: 'CLI、Skill、mearl run 脚本、TS SDK、MCP 可选' },
             playwright: { level: 'partial', text: 'MCP 为主，CLI / SDK 需单独集成' },
             agentBrowser: { level: 'yes', text: '轻量 Rust CLI 与 @eN 快照，可选 MCP' },
-            opencli: { level: 'yes', text: 'CLI、Skill 与 170+ 预置站点适配器' },
+            opencli: { level: 'yes', text: 'CLI、Skill 与 预置站点适配器' },
           },
         },
         {
@@ -866,224 +701,111 @@ mearl browser_list`,
           },
         },
       ],
-      note: '按场景选用：跨浏览器 E2E 测试选 Playwright MCP，极致轻量 CLI 选 agent-browser，现成站点适配器选 OpenCLI；Chrome 深度性能追踪可选 Chrome DevTools MCP，Python 自主网页循环可选 Browser Use。使用 Ego Lite 时可通过 @mearl/provider-ego 直接协作；需要一套工作流同时覆盖已登录 Chrome、实时 Mock、桌面原生 App 与手机调试时，Mearl 更契合。',
+      note: '具体能力取决于工具版本和连接方式。Mearl 的桌面和手机操作需要安装对应的 Provider。',
     },
 
-    finaleEyebrow: '两分钟即可开始',
-    finaleTitle: '把真正顺手的工作台，交给你的 AI Agent',
-    finaleLead:
-      '遵循「安装环境 → 选择接入方式 → 验证首个任务」。使用 CDP 或桌面/手机 Provider 时，无需安装浏览器扩展。',
+    finaleEyebrow: '快速上手',
+    finaleTitle: '运行第一个任务',
+    finaleLead: '想用当前的 Chrome，就安装扩展。直连 CDP 或使用独立的 Provider 时，可以跳过扩展。',
     finaleSteps: [
       { num: '01', label: '运行 npx @mearl/setup' },
       { num: '02', label: '接入扩展、CDP 或 Provider' },
-      { num: '03', label: 'mearl check 验证并开跑' },
+      { num: '03', label: '运行 mearl check 检查连接' },
     ],
     finalePrimaryCta: '完整安装指南',
-    finaleSecondaryCta: '运行首个任务',
+    finaleSecondaryCta: '查看任务示例',
     finaleExtensionCta: '了解 Chrome 扩展',
-    finaleIslands: { web: '网页', desktop: '桌面', mobile: '手机' },
   },
 
   en: {
     metaTitle: 'Mearl · The browser work environment for AI agents',
     metaDescription:
-      'Bring AI agents into your signed-in Chrome for page actions, live network diagnostics, mocks, and device emulation — and extend to native desktop apps and phones via official Providers.',
-    eyebrowLicense: 'Open Source · Apache-2.0',
+      'Let AI agents use your signed-in Chrome for page actions, live network diagnostics, mocks, and device emulation — and extend to native desktop apps and phones via official Providers.',
+    eyebrowLicense: 'Apache-2.0 licensed',
     eyebrowScope: 'Web · Desktop · Mobile',
-    heroTitleLine1: 'Bring AI agents into',
-    heroTitleLine2: 'your real workspace',
+    heroTitleLine1: 'Let AI agents use',
+    heroTitleLine2: 'your browser',
     heroLead:
-      'Reuse your signed-in Chrome to unify page actions, network inspection, instant mocks, and device emulation — and install official Providers to control native desktop apps and phones with the same commands.',
+      'With Mearl, agents can use your signed-in Chrome, inspect requests, and verify results. Install a Provider to work with desktop apps and phones too.',
     ctaPrimary: 'Get started',
-    heroSession: {
-      title: 'Agent session',
-      badge: 'Illustrative',
-      prompt:
-        'Open the orders page, check the API, then mock an empty list to verify the empty state.',
-      phases: [
-        { id: 'act', label: 'Act' },
-        { id: 'observe', label: 'Observe' },
-        { id: 'verify', label: 'Verify' },
-        { id: 'reuse', label: 'Reuse' },
-      ],
-      steps: [
-        {
-          phase: 'act',
-          tool: 'tab_open',
-          detail: 'shop.example.com/orders · signed-in',
-          durationMs: 780,
-          gapMs: 150,
-        },
-        {
-          phase: 'act',
-          tool: 'page_snapshot',
-          detail: 'button "Refresh orders" → @e14',
-          durationMs: 300,
-          gapMs: 140,
-        },
-        {
-          phase: 'observe',
-          tool: 'page_click',
-          detail: '@e14 · diagnostics: GET /api/orders 200 (3) · 0 errors',
-          tone: 'ok',
-          durationMs: 880,
-          gapMs: 260,
-        },
-        {
-          phase: 'verify',
-          tool: 'set_mock',
-          detail: '/api/orders → {"orders":[],"total":0}',
-          tone: 'mock',
-          durationMs: 200,
-          gapMs: 110,
-        },
-        {
-          phase: 'verify',
-          tool: 'page_navigate',
-          detail: 'refresh · ready',
-          durationMs: 560,
-          gapMs: 130,
-        },
-        {
-          phase: 'verify',
-          tool: 'page_snapshot',
-          detail: 'Empty state "No orders yet" rendered',
-          tone: 'ok',
-          durationMs: 280,
-          gapMs: 120,
-        },
-        {
-          phase: 'verify',
-          tool: 'set_mock',
-          detail: 'enabled: false · real API restored',
-          durationMs: 180,
-          gapMs: 220,
-        },
-      ],
-      reply:
-        'API healthy, no errors; the empty state renders under the mock, which is now off. Package it as a Skill to rerun.',
-      replay: 'Replay',
-    },
-    heroFacts: [
-      { value: '1 command', label: 'Installs the CLI and agent Skill' },
-      { value: '0 copied tokens', label: 'Reuses your signed-in browser' },
-      { value: '3 surfaces', label: 'Web · Desktop · Mobile' },
-      { value: '4 interfaces', label: 'Skill · CLI · SDK · MCP' },
-    ],
-
-    stackEyebrow: 'Core capabilities',
-    stackTitle: 'Every action leaves evidence.',
-    stackLead:
-      'Actions, network requests, console logs, and emulated conditions share one checkpoint — so when an agent says "done", you can see why. Illustrative examples below.',
-    stackMockToggle: ['Live response', 'Mocked empty list'],
-    stackDemo: {
-      snapshotCaption:
-        'Compact snapshots keep only interactive elements and refs, so agents act by ref instead of guessing selectors — and hand control to you for sign-in or approval.',
-      snapshotLines: [
-        { role: 'heading', name: 'My orders', ref: '@e3' },
-        { role: 'searchbox', name: 'Search order ID', ref: '@e9' },
-        { role: 'button', name: 'Refresh orders', ref: '@e14', hit: true },
-        { role: 'list', name: 'Order list · 3 items', ref: '@e20' },
-        { role: 'link', name: 'Next page', ref: '@e31' },
-      ],
-      clickResult: 'page_click @e14 → settled · 1 request fired',
-      handoff: 'Sign-in required → control session to you → agent resumes',
-      networkCaption:
-        'Requests, response bodies, and console errors after a checkpoint are all inspectable. Switch to a mock to verify the empty state without touching the backend.',
-      consoleOk: 'Console · 0 errors',
-      responseLabel: 'Response',
-      phoneTitle: 'My orders',
-      phoneTabs: ['All', 'In transit', 'Delivered'],
-      phoneDevice: 'iPhone 17 Pro · 402 × 874 · 3x',
-      phoneOrders: [
-        {
-          icon: 'headphones',
-          name: 'Wireless earbuds',
-          spec: 'Black · ×1',
-          status: 'Shipped',
-          tone: 'blue',
-          price: '$129',
-        },
-        {
-          icon: 'keyboard',
-          name: 'Mechanical keyboard',
-          spec: 'Brown switch · ×1',
-          status: 'In transit',
-          tone: 'amber',
-          price: '$89',
-        },
-        {
-          icon: 'usb',
-          name: 'USB-C hub',
-          spec: '7-in-1 · ×1',
-          status: 'Delivered',
-          tone: 'green',
-          price: '$45',
-        },
-      ],
-      phoneChips: [
-        'set_device_emulation · iPhone 17 Pro',
-        'set_timezone · America/New_York',
-        'set_app_profile · JSBridge',
-      ],
-      emulateCaption:
-        'Switch device viewports, touch, user agent, and time zone in a desktop browser, and load App Profiles to verify in-app pages early.',
-    },
-    stackRequestCaption:
-      'Call known endpoints with the signed-in session that matches the target domain — no copying cookies or tokens by hand.',
-    stackLayers: [
+    shortcuts: [
       {
-        id: 'act',
-        num: '01',
-        label: 'Structured actions & handoff',
-        summary:
-          'Generate compact interactive snapshots for clicks, forms, file transfers, and WebMCP tools — and smoothly hand control to a person for sign-in or approval anytime.',
-        cta: 'Page automation guide',
-        page: 'browser-automation',
+        icon: 'terminal',
+        title: 'Install in one step',
+        label: 'Set up the CLI and Skill',
+        page: 'installation',
       },
       {
-        id: 'debug',
-        num: '02',
-        label: 'Network, console & mocks',
-        summary:
-          'Anchor every action with a checkpoint to inspect HTTP requests, responses, and console errors — then inject mocks to verify empty states and failures live.',
-        cta: 'Web debugging guide',
-        page: 'web-debugging',
-      },
-      {
-        id: 'emulate',
-        num: '03',
-        label: 'Devices, time zones & App Profiles',
-        summary:
-          'Switch mobile viewports, touch input, user agents, and time zones on demand — or load App Profiles to emulate JSBridge and WebView containers on desktop.',
-        cta: 'Device emulation guide',
-        page: 'emulation',
-        anchor: '#device',
-      },
-      {
-        id: 'request',
-        num: '04',
-        label: 'Authenticated HTTP requests',
-        summary:
-          'Call known HTTP endpoints directly using matching cookies from your browser, or replay captured traffic without copying tokens by hand.',
-        cta: 'Authenticated requests',
+        icon: 'key',
+        title: 'Reuse your sign-in',
+        label: 'Send authenticated requests',
         page: 'authenticated-requests',
       },
+      {
+        icon: 'devices',
+        title: 'Connect a device',
+        label: 'Web, desktop, and mobile',
+        page: 'home',
+        anchor: '#surfaces',
+      },
+      {
+        icon: 'puzzle',
+        title: 'Integrate Mearl',
+        label: 'Skill, CLI, SDK, and MCP',
+        page: 'home',
+        anchor: '#interfaces',
+      },
     ],
+    demo: {
+      eyebrow: 'Interactive example',
+      title: 'Any ferries to Beacon Island?',
+      prompt: '“Check today’s ferry schedule. What will passengers see if there are no sailings?”',
+      route: 'Blueport → Beacon Island',
+      today: 'Today’s sailings',
+      search: 'Find sailings',
+      empty: 'No sailings today',
+      retry: 'Try another date',
+      next: 'Next step',
+      again: 'Start over',
+      steps: [
+        {
+          id: 'find',
+          label: 'Search',
+          detail:
+            'The agent finds “Find sailings” in the page snapshot and clicks it using its reference, @e14.',
+        },
+        {
+          id: 'check',
+          label: 'Check',
+          detail:
+            'The API returned three sailings, matching the timetable. There were no console errors.',
+        },
+        {
+          id: 'mock',
+          label: 'Mock',
+          detail:
+            'The agent mocks an empty list and refreshes the page. Passengers see “No sailings today”.',
+        },
+        {
+          id: 'restore',
+          label: 'Restore',
+          detail:
+            'With the mock off, all three sailings are back. You can save these checks as a Skill.',
+        },
+      ],
+    },
 
-    surfacesEyebrow: 'Unified runtime',
-    surfacesTitle: 'One runtime. Every surface.',
+    surfacesEyebrow: 'Connections',
+    surfacesTitle: 'Choose a browser or device',
     surfacesLead:
       'Combine the optional Chrome extension, built-in CDP, and official Providers to span web, desktop apps, and phones.',
-    surfacesNote:
-      'The Chrome extension is optional for reusing your daily Chrome profile. Supported actions depend on your chosen connection and installed Provider.',
+    surfacesNote: 'Available actions depend on the connection, browser, and installed Providers.',
     surfaces: [
       {
         id: 'chrome',
         label: 'Chrome',
         shortLabel: 'Chrome',
-        badge: 'Optional · Signed-in profile',
-        headline: 'Zero-friction connection to your daily Chrome',
+        headline: 'Connect the Chrome profile you use every day',
         description:
           'Keep open tabs and signed-in sessions while unlocking the browser Toolbox, Agent Chat, and Mearl DevTools panel.',
         command: `npx @mearl/setup\nmearl check && mearl browser_list`,
@@ -1100,7 +822,6 @@ mearl browser_list`,
         id: 'desktop',
         label: 'Desktop',
         shortLabel: 'Desktop',
-        badge: 'Official Provider',
         headline: 'Control native macOS, Windows, and Linux apps',
         description:
           'Install @mearl/provider-desktop to inspect native window trees and operate controls with the same Mearl commands.',
@@ -1118,7 +839,6 @@ mearl browser_list`,
         id: 'mobile',
         label: 'Mobile',
         shortLabel: 'Mobile',
-        badge: 'Official Provider',
         headline: 'Debug phone browsers, WebViews, and native UI',
         description:
           'Install @mearl/provider-mobile to discover physical phones and iOS simulators for Android Chrome, iOS Safari, App WebViews, and native controls.',
@@ -1136,7 +856,6 @@ mearl browser_list`,
         id: 'cdp',
         label: 'CDP',
         shortLabel: 'CDP',
-        badge: 'Built-in · Extensionless',
         headline: 'Attach directly to Chromium or Electron',
         description:
           'Launch an isolated Chrome instance or connect to local and remote wss:// CDP endpoints with zero extension required.',
@@ -1154,8 +873,7 @@ mearl browser_list`,
       {
         id: 'external',
         label: 'Ecosystem',
-        shortLabel: 'Ecosystem',
-        badge: 'Open Provider contract',
+        shortLabel: 'More',
         headline: 'Extend to Firefox, EgoLite, or custom fleets',
         description:
           'Install official Firefox (WebDriver BiDi) and EgoLite Providers, or implement the open Provider contract for any external platform.',
@@ -1171,10 +889,10 @@ mearl browser_list`,
       },
     ],
 
-    codeEyebrow: 'Developer ergonomics',
-    codeTitle: 'Built for agents. First-class for engineers.',
+    codeEyebrow: 'Developer tools',
+    codeTitle: 'Use a prompt or write code',
     codeLead:
-      'One underlying runtime exposed as a natural-language Skill, scriptable CLI, typed TypeScript SDK, and standard MCP server.',
+      'Ask an agent to run a task, or use the CLI, TypeScript SDK, or MCP server in your own tools.',
     codeTabs: [
       {
         id: 'skill',
@@ -1439,46 +1157,40 @@ mearl browser_list`,
       {
         id: 'web-terminal',
         name: 'Web Terminal',
-        tag: 'CLI + Agent',
         summary: 'Read browser-hosted terminals, send control keys, and capture exit codes.',
       },
       {
         id: 'design-overlay',
         name: 'Design Overlay',
-        tag: 'Toolbox',
         summary: 'Overlay mockups onto live pages and diff viewport pixels with one click.',
       },
       {
         id: 'immersive-translate',
         name: 'Immersive Translate',
-        tag: 'Local model',
         summary:
           'Translate web pages with local models or browser engines for side-by-side reading.',
       },
       {
         id: 'notes-memory',
         name: 'Notes Memory',
-        tag: 'Cross-session',
         summary: 'Capture notes and image attachments that agents can recall across sessions.',
       },
       {
         id: 'browser-tab-manager',
         name: 'Tab Manager',
-        tag: 'Productivity',
         summary: 'Group open tabs and clean up Mearl-controlled task tabs in one step.',
       },
       {
         id: 'format-converter',
         name: 'Format Converter',
-        tag: 'Offline',
         summary: 'Convert timestamps and encode/decode Base64, images, and URLs locally.',
       },
     ],
 
     comparison: {
       eyebrow: 'How Mearl compares',
-      title: 'How Mearl fits alongside other browser agent tools',
-      lead: 'Each tool is built for a different job. Here is how Mearl compares across integration style, debugging loop, and targets beyond desktop Chrome.',
+      title: 'How does Mearl compare with other browser tools?',
+      lead: 'Compare connections, debugging tools, device support, and reusable workflows.',
       dimensionLabel: 'Capability',
       legend: {
         yes: 'Built-in',
@@ -1526,7 +1238,7 @@ mearl browser_list`,
             mearl: { level: 'yes', text: 'CLI, Skill, mearl run scripts, TS SDK, optional MCP' },
             playwright: { level: 'partial', text: 'MCP-first; Playwright CLI / SDK separate' },
             agentBrowser: { level: 'yes', text: 'Lean Rust CLI with @eN snapshots; optional MCP' },
-            opencli: { level: 'yes', text: 'CLI, Skills, and 170+ built-in site adapters' },
+            opencli: { level: 'yes', text: 'CLI, Skills, and built-in site adapters' },
           },
         },
         {
@@ -1601,21 +1313,20 @@ mearl browser_list`,
           },
         },
       ],
-      note: 'Pick Playwright MCP for cross-browser E2E suites, agent-browser for an ultra-light Rust CLI, or OpenCLI for ready-made site adapters (Chrome DevTools MCP for Chrome performance traces; Browser Use for a Python web-agent loop). Ego Lite pairs with Mearl via @mearl/provider-ego. Choose Mearl for one workflow across signed-in Chrome, live mocks, native desktop apps, and phones.',
+      note: 'Support varies by version and connection. Mearl requires the corresponding Provider for desktop and mobile actions.',
     },
 
-    finaleEyebrow: 'Ready in two minutes',
-    finaleTitle: 'Give your AI agent a real workspace today',
+    finaleEyebrow: 'Quick start',
+    finaleTitle: 'Run your first task',
     finaleLead:
-      'Run setup, choose your connection or Provider, and verify your first task. Skip the Chrome extension when using CDP or standalone Providers.',
+      'Use the extension for your everyday Chrome profile. You can skip it for direct CDP or standalone Providers.',
     finaleSteps: [
       { num: '01', label: 'Run npx @mearl/setup' },
       { num: '02', label: 'Connect extension, CDP, or Provider' },
       { num: '03', label: 'Verify with mearl check' },
     ],
     finalePrimaryCta: 'Full installation guide',
-    finaleSecondaryCta: 'Run your first task',
+    finaleSecondaryCta: 'See an example',
     finaleExtensionCta: 'Explore Chrome extension',
-    finaleIslands: { web: 'Web', desktop: 'Desktop', mobile: 'Mobile' },
   },
 };

@@ -2,7 +2,7 @@
 import { ArrowRight, Copy, Terminal } from '@lucide/astro';
 import { homeCopy } from '../lib/home-copy';
 import { siteCopy } from '../lib/site-copy';
-import { sitePath, type Locale } from '../lib/site';
+import { siteBase, sitePath, type Locale } from '../lib/site';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
@@ -10,17 +10,17 @@ const copy = homeCopy[locale];
 const common = siteCopy[locale];
 ---
 
-<section class="chapter-band code-section" id="interfaces" aria-labelledby="code-title" data-reveal>
+<section class="chapter-band code-section" id="interfaces" aria-labelledby="code-title">
   <div class="code-split-grid">
     <div class="code-narrative">
       <p class="mono-eyebrow">{copy.codeEyebrow}</p>
       <h2 id="code-title">{copy.codeTitle}</h2>
       <p class="chapter-sub">{copy.codeLead}</p>
+      <img class="ink-art" src={`${siteBase}art/laptop.webp`} width="1000" height="400" loading="lazy" decoding="async" alt="" />
     </div>
 
     <div class="code-stage" data-tab-group="code-tabs">
-      <div class="sliding-tablist code-sliding-bar" role="tablist" aria-label={copy.codeTitle} data-sliding-tabs>
-        <span class="sliding-pill" data-sliding-pill aria-hidden="true"></span>
+      <div class="home-tabs" role="tablist" aria-label={copy.codeTitle}>
         {copy.codeTabs.map((tab, index) => {
           const active = index === 0;
           return (
@@ -28,13 +28,14 @@ const common = siteCopy[locale];
               type="button"
               role="tab"
               id={`code-tab-${tab.id}`}
-              class:list={['sliding-tab-btn', { 'is-active': active }]}
+              class="home-tab"
               aria-selected={active ? 'true' : 'false'}
               aria-controls={`code-panel-${tab.id}`}
               tabindex={active ? 0 : -1}
               data-tab-trigger={tab.id}
             >
-              <span>{tab.label}</span>
+              <span class="tab-full">{tab.label}</span>
+              <span class="tab-short">{tab.id === 'skill' ? 'Agent' : tab.id.toUpperCase()}</span>
             </button>
           );
         })}
@@ -47,7 +48,7 @@ const common = siteCopy[locale];
             id={`code-panel-${tab.id}`}
             role="tabpanel"
             aria-labelledby={`code-tab-${tab.id}`}
-            class:list={['code-tab-view', { 'is-active': active }]}
+            class="code-tab-view"
             data-tab-panel={tab.id}
             hidden={!active}
           >

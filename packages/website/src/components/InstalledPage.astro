@@ -1,6 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { CircleCheck, ArrowUpRight } from '@lucide/astro';
+import { CircleCheck, ArrowUpRight, MousePointer2, Puzzle, Ellipsis, PanelRight } from '@lucide/astro';
 import PinIcon from './PinIcon.astro';
 import { setupCommand, siteBase, sitePath, type Locale } from '../lib/site';
 import { siteCopy } from '../lib/site-copy';
@@ -33,8 +33,8 @@ const common = siteCopy[locale];
           <h2>{t.pin}</h2>
           <p class="installed-step-description">{t.pinLead}</p>
           <div class="installed-browser" aria-hidden="true">
-            <div class="installed-browser-bar">{t.extensions}</div>
-            <div class="installed-extension-row"><img src={`${siteBase}icons/icon.svg`} alt="" width="24" height="24" /><b>Mearl</b><span class="installed-pin"><PinIcon /></span></div>
+            <div class="installed-browser-bar"><Puzzle size={15} />{t.extensions}</div>
+            <div class="installed-extension-row"><img src={`${siteBase}icons/icon.svg`} alt="" width="24" height="24" /><b>Mearl</b><span class="installed-pin"><PinIcon /><MousePointer2 class="pin-pointer" size={17} /></span><Ellipsis size={16} /></div>
           </div>
           <small class="installed-step-note">{t.pinNote}</small>
         </article>
@@ -42,7 +42,10 @@ const common = siteCopy[locale];
           <span>DEVTOOLS</span>
           <h2>{t.devtools}</h2>
           <p class="installed-step-description">{t.devtoolsLead}</p>
-          <div class="installed-shortcut" aria-hidden="true"><kbd>F12</kbd></div>
+          <div class="installed-browser" aria-hidden="true">
+            <div class="installed-browser-bar"><PanelRight size={15} />DevTools</div>
+            <div class="installed-extension-row"><kbd>F12</kbd><span class="devtools-tab">Mearl</span><Ellipsis size={16} /></div>
+          </div>
           <small class="installed-step-note">{t.devtoolsNote}</small>
         </article>
         <article class="start-primary" role="listitem">
@@ -77,12 +80,13 @@ const common = siteCopy[locale];
   .installed-steps .installed-step-description { min-height: 76px; margin-bottom: 0; line-height: 1.8; }
   .installed-step-note { display: block; margin-top: 18px; color: var(--muted); font-size: var(--text-small); line-height: 1.8; }
   .installed-browser { width: 100%; margin-top: 24px; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
-  .installed-browser-bar { padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--muted); font-size: var(--text-small); }
+  .installed-browser-bar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--surface-soft); color: var(--muted); font-size: var(--text-small); }
   .installed-extension-row { display: flex; align-items: center; gap: 10px; padding: 16px 14px; font-size: var(--text-small); }
   .installed-extension-row b { font-weight: 600; }
-  .installed-pin { display: grid; place-items: center; margin-left: auto; width: 30px; height: 30px; border-radius: 4px; background: var(--blue-soft); color: var(--blue); }
-  .installed-shortcut { width: 100%; min-height: 104px; display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 24px; border: 1px solid var(--line); border-radius: 6px; background: var(--surface-soft); color: var(--muted); }
-  .installed-shortcut kbd { padding: 7px 9px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; color: var(--ink); background: var(--surface); font-family: var(--mono); font-size: var(--text-small); }
+  .installed-pin { position: relative; display: grid; place-items: center; margin-left: auto; width: 30px; height: 30px; border-radius: 4px; background: var(--blue-soft); color: var(--blue); }
+  .pin-pointer { position: absolute; right: -5px; bottom: -5px; color: var(--ink); fill: var(--surface); }
+  .devtools-tab { margin-inline: auto; padding: 4px 14px; border-bottom: 2px solid var(--blue); color: var(--blue); }
+  .installed-extension-row kbd { padding: 7px 9px; border: 1px solid var(--line-strong); border-bottom-width: 2px; border-radius: 4px; color: var(--ink); background: var(--surface); font-family: var(--mono); font-size: var(--text-small); }
   .installed-commands { width: 100%; grid-template-columns: minmax(0, 1fr); }
   .installed-commands .command-box code { white-space: normal; overflow-wrap: anywhere; }
   @media (min-width: 981px) {
@@ -92,7 +96,7 @@ const common = siteCopy[locale];
     .installed-heading { align-items: flex-start; flex-direction: column; gap: 24px; }
     .installed-steps { grid-template-columns: 1fr; }
     .installed-steps .installed-step-description { min-height: 0; }
-    .installed-browser, .installed-shortcut, .installed-commands { max-width: 420px; }
+    .installed-browser, .installed-commands { max-width: 420px; }
   }
   @media (max-width: 720px) {
     .installed-page, .installed-start { min-height: 0; }
@@ -104,8 +108,7 @@ const common = siteCopy[locale];
     .installed-steps { gap: 12px; overflow: visible; border: 0; }
     .installed-steps article, .installed-steps article:last-child { padding: 20px; border: 1px solid var(--line); border-radius: 8px; }
     .installed-steps h2 { margin-top: 16px; font-size: 18px; }
-    .installed-browser, .installed-shortcut { margin-top: 18px; }
-    .installed-shortcut { min-height: 84px; }
+    .installed-browser { margin-top: 18px; }
     .installed-step-note { margin-top: 14px; }
     .installed-commands { padding-top: 18px; }
     .installed-commands .command-box { min-height: 48px; gap: 6px; padding-left: 10px; }

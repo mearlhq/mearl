@@ -248,6 +248,42 @@ try {
       screenshot: 'screenshots/zh-mobile.png',
     }),
   );
+  await report.step('interactive-walkthrough', async () => {
+    await evaluate(`Promise.all(Array.from(document.querySelectorAll('img.ink-art'), image => {
+      image.loading = 'eager';
+      return image.decode();
+    }))`);
+    await evaluate('document.querySelector("#capabilities").scrollIntoView({ behavior: "instant" })');
+    for (const step of ['check', 'mock', 'restore', 'find']) {
+      const state = await evaluate(`(() => {
+        const demo = document.querySelector('#capabilities');
+        demo.querySelector('[role="tabpanel"]:not([hidden]) [data-tab-next]').click();
+        const selected = demo.querySelector('[aria-selected="true"]');
+        const visible = demo.querySelectorAll('[role="tabpanel"]:not([hidden])');
+        return {
+          selected: selected.dataset.tabTrigger,
+          linked: visible.length === 1 && visible[0].id === selected.getAttribute('aria-controls'),
+          focused: visible[0].contains(document.activeElement),
+          times: visible[0].querySelectorAll('time').length,
+        };
+      })()`);
+      assert.equal(state.selected, step);
+      assert.ok(state.linked && state.focused, `Lost active panel or focus on ${step}`);
+      assert.equal(state.times > 0, step === 'check' || step === 'restore');
+    }
+    await evaluate(`document.querySelector('#capabilities [aria-selected="true"]').focus()`);
+    for (const [key, step] of [['ArrowRight', 'check'], ['End', 'restore'], ['Home', 'find']]) {
+      await chrome.cdp.call('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key }, sessionId);
+      await chrome.cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key }, sessionId);
+      assert.equal(await evaluate('document.activeElement.dataset.tabTrigger'), step);
+      const activePanel = 'document.querySelector("#capabilities [role=tabpanel]:not([hidden])")';
+      assert.equal(await evaluate(`${activePanel}.dataset.tabPanel`), step);
+    }
+  });
+  await report.step('comparison-link', async () => {
+    await verifyRoute({ label: 'comparison', path: '/en.html#comparison', expectedPath: '/en.html' });
+    await until(() => evaluate('document.querySelector(".comparison-table").offsetHeight > 0'), 'comparison table visible', 5000);
+  });
   await report.step('en-trailing-slash-redirect', () =>
     verifyRoute({
       label: 'en-redirect',
@@ -262,7 +298,25 @@ try {
   await report.step('quick-start-page', () =>
     verifyRoute({ label: 'quick-start', path: '/quick-start.html', expectedPath: '/quick-start.html' }),
   );
+  await report.step('screenshot-viewer', async () => {
+    const path = '/en/web-debugging.html';
+    await verifyRoute({ label: 'debugging', path, expectedPath: path, viewport: { width: 390, height: 844 } });
+    await evaluate(`(async () => {
+      const link = document.querySelector('.screenshot-link');
+      link.focus();
+      link.click();
+      await document.querySelector('dialog[open] img').decode();
+    })()`);
+    const fits = 'document.querySelector("dialog[open] img").clientWidth <= innerWidth';
+    assert.ok(await evaluate(fits));
+    await evaluate('document.querySelector("dialog[open] [aria-pressed]").click()');
+    assert.equal(await evaluate(fits), false, 'Actual size should allow panning');
+    await evaluate('document.querySelector("dialog[open] [type=submit]").click()');
+    assert.ok(await evaluate('!document.querySelector("dialog[open]") && document.activeElement.matches(".screenshot-link")'));
+  });
 
+  assert.deepEqual(failedRequests, []);
+  assert.deepEqual(exceptions, []);
   passed = true;
 } catch (error) {
   failure = error;

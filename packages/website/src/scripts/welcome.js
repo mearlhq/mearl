@@ -171,6 +171,8 @@ document.querySelectorAll('[data-copy-target]').forEach(button => {
     if (!target) return;
 
     window.clearTimeout(resetTimer);
+    button.classList.remove('is-copied', 'copy-error');
+    labelNode.textContent = original;
     try {
       const text =
         target instanceof HTMLTemplateElement
@@ -181,13 +183,15 @@ document.querySelectorAll('[data-copy-target]').forEach(button => {
       button.setAttribute('aria-label', labels.copied ?? '');
       button.classList.add('is-copied');
     } catch {
+      button.classList.add('copy-error');
+      button.setAttribute('aria-label', labels.copyFailed ?? '');
       labelNode.textContent = labels.copyFailed;
     }
     resetTimer = window.setTimeout(() => {
       labelNode.textContent = original;
       if (originalAriaLabel === null) button.removeAttribute('aria-label');
       else button.setAttribute('aria-label', originalAriaLabel);
-      button.classList.remove('is-copied');
+      button.classList.remove('is-copied', 'copy-error');
     }, 1600);
   });
 });
@@ -204,7 +208,6 @@ document.querySelectorAll('[data-tab-group]').forEach(group => {
   function activate(id, focusTrigger = false) {
     triggers.forEach(trigger => {
       const selected = trigger.getAttribute('data-tab-trigger') === id;
-      trigger.classList.toggle('is-active', selected);
       trigger.setAttribute('aria-selected', String(selected));
       trigger.setAttribute('tabindex', selected ? '0' : '-1');
       if (selected && focusTrigger && trigger instanceof HTMLElement) {
@@ -213,14 +216,21 @@ document.querySelectorAll('[data-tab-group]').forEach(group => {
     });
     panels.forEach(panel => {
       const selected = panel.getAttribute('data-tab-panel') === id;
-      panel.classList.toggle('is-active', selected);
-      if (selected) {
-        panel.removeAttribute('hidden');
-      } else {
-        panel.setAttribute('hidden', '');
-      }
+      panel.toggleAttribute('hidden', !selected);
     });
   }
+
+  panels.forEach(panel => {
+    const nextButton = panel.querySelector('[data-tab-next]');
+    if (!nextButton || nextButton.closest('[data-tab-group]') !== group) return;
+    nextButton.addEventListener('click', () => {
+      const index = triggers.findIndex(trigger => trigger.getAttribute('aria-selected') === 'true');
+      const next = triggers[(index + 1) % triggers.length];
+      activate(next.getAttribute('data-tab-trigger'));
+      const nextPanel = document.getElementById(next.getAttribute('aria-controls'));
+      nextPanel?.querySelector('[data-tab-next]')?.focus();
+    });
+  });
 
   triggers.forEach((trigger, index) => {
     trigger.addEventListener('click', () => {
@@ -243,45 +253,3 @@ document.querySelectorAll('[data-tab-group]').forEach(group => {
     });
   });
 });
-
-if (
-  'IntersectionObserver' in window &&
-  !window.matchMedia('(prefers-reduced-motion: reduce)').matches
-) {
-  const revealNodes = document.querySelectorAll('[data-reveal]');
-  if (revealNodes.length > 0) {
-    const observer = new IntersectionObserver(
-      entries => {
-        entries.forEach(entry => {
-          if (!entry.isIntersecting) return;
-          entry.target.classList.add('is-revealed');
-          observer.unobserve(entry.target);
-        });
-      },
-      { rootMargin: '0px 0px 12% 0px', threshold: 0 },
-    );
-
-    revealNodes.forEach(node => {
-      const rect = node.getBoundingClientRect();
-      if (rect.top < window.innerHeight * 0.94) {
-        node.classList.add('is-revealed');
-      } else {
-        node.classList.add('will-reveal');
-        observer.observe(node);
-      }
-    });
-
-    // Jumping past a section (anchor links, End key) never makes it intersect; reveal anything above the fold.
-    const revealPassed = () => {
-      document.querySelectorAll('.will-reveal:not(.is-revealed)').forEach(node => {
-        if (node.getBoundingClientRect().top < window.innerHeight) {
-          node.classList.add('is-revealed');
-          observer.unobserve(node);
-        }
-      });
-    };
-    window.addEventListener('scroll', revealPassed, { passive: true });
-    window.addEventListener('hashchange', revealPassed);
-  }
-}
-

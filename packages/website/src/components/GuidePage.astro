@@ -14,6 +14,21 @@ import { siteCopy } from '../lib/site-copy';
 interface Props { locale: Locale; page: Guide }
 const { locale, page } = Astro.props;
 const t = siteCopy[locale];
+const illustrations: Record<Guide, string> = {
+  introduction: 'devices',
+  'browser-automation': 'terminal',
+  'web-debugging': 'terminal',
+  'ego-lite': 'puzzle',
+  'bb-browser': 'puzzle',
+  installation: 'terminal',
+  'quick-start': 'terminal',
+  'authenticated-requests': 'key',
+  'desktop-and-mobile': 'devices',
+  browsers: 'devices',
+  emulation: 'devices',
+  'skill-plugins': 'puzzle',
+};
+const icon = illustrations[page];
 const install = page === 'installation';
 const quick = page === 'quick-start';
 const category = install || quick || page === 'introduction' ? t.gettingStarted
@@ -35,6 +50,7 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
 ---
 <DocsLayout title={`${title} · Mearl`} {description} {locale} {page} {topics}>
   <header class="docs-detail">
+    <span class={`ink-art guide-icon icon-${icon}`} aria-hidden="true"></span>
     <p class="docs-eyebrow"><span></span>{category}</p>
     <h1>{title}</h1>
     <p class="docs-lead">{description}</p>

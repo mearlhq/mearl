@@ -1,5 +1,5 @@
 ---
-import { Check, CircleDot, Minus } from '@lucide/astro';
+import { Check, ChevronDown, CircleDot, Minus } from '@lucide/astro';
 import { homeCopy, type ComparisonSupport } from '../lib/home-copy';
 import type { Locale } from '../lib/site';
 
@@ -9,14 +9,13 @@ const { comparison } = homeCopy[locale];
 const levels: ComparisonSupport[] = ['yes', 'partial', 'no'];
 ---
 
-<section class="chapter-band comparison-section" id="comparison" aria-labelledby="comparison-title" data-reveal>
-  <div class="comparison-head">
-    <div>
-      <p class="mono-eyebrow">{comparison.eyebrow}</p>
-      <h2 id="comparison-title">{comparison.title}</h2>
-      <p class="chapter-sub">{comparison.lead}</p>
-    </div>
-
+<details class="comparison-section">
+  <summary>
+    <span>{comparison.title}</span>
+    <ChevronDown size={20} aria-hidden="true" />
+  </summary>
+  <div class="comparison-head" id="comparison">
+    <p class="chapter-sub">{comparison.lead}</p>
     <ul class="comparison-legend" role="list" aria-label={comparison.eyebrow}>
       {levels.map(level => (
         <li>
@@ -75,4 +74,4 @@ const levels: ComparisonSupport[] = ['yes', 'partial', 'no'];
     </div>
     <p class="comparison-note">{comparison.note}</p>
   </div>
-</section>
+</details>

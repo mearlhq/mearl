@@ -2,7 +2,7 @@
 import { ArrowRight, Check, Copy, Terminal } from '@lucide/astro';
 import { homeCopy } from '../lib/home-copy';
 import { siteCopy } from '../lib/site-copy';
-import { sitePath, type Locale } from '../lib/site';
+import { siteBase, sitePath, type Locale } from '../lib/site';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
@@ -10,7 +10,7 @@ const copy = homeCopy[locale];
 const common = siteCopy[locale];
 ---
 
-<section class="chapter-band surfaces-section" id="surfaces" aria-labelledby="surfaces-title" data-tab-group="surfaces-stage" data-reveal>
+<section class="chapter-band surfaces-section" id="surfaces" aria-labelledby="surfaces-title" data-tab-group="surfaces-stage">
   <div class="surfaces-editorial-head">
     <div>
       <p class="mono-eyebrow">{copy.surfacesEyebrow}</p>
@@ -18,8 +18,9 @@ const common = siteCopy[locale];
       <p class="chapter-sub">{copy.surfacesLead}</p>
     </div>
 
-    <div class="sliding-tablist" role="tablist" aria-label={copy.surfacesTitle} data-sliding-tabs>
-      <span class="sliding-pill" data-sliding-pill aria-hidden="true"></span>
+    <img class="ink-art" src={`${siteBase}art/devices.webp`} alt="" width="1200" height="400" loading="lazy" decoding="async" />
+
+    <div class="home-tabs surface-tabs" role="tablist" aria-label={copy.surfacesTitle}>
       {copy.surfaces.map((item, idx) => {
         const active = idx === 0;
         return (
@@ -27,14 +28,14 @@ const common = siteCopy[locale];
             type="button"
             role="tab"
             id={`surface-tab-${item.id}`}
-            class:list={['sliding-tab-btn', { 'is-active': active }]}
+            class="home-tab"
             aria-selected={active ? 'true' : 'false'}
             aria-controls={`surface-panel-${item.id}`}
             tabindex={active ? 0 : -1}
             data-tab-trigger={item.id}
           >
-            <span class="surf-full">{item.label}</span>
-            <span class="surf-short">{item.shortLabel}</span>
+            <span class="tab-full">{item.label}</span>
+            <span class="tab-short">{item.shortLabel}</span>
           </button>
         );
       })}
@@ -48,15 +49,12 @@ const common = siteCopy[locale];
         id={`surface-panel-${item.id}`}
         role="tabpanel"
         aria-labelledby={`surface-tab-${item.id}`}
-        class:list={['surface-showcase', { 'is-active': active }]}
+        class="surface-showcase"
         data-tab-panel={item.id}
-        data-surface-id={item.id}
         hidden={!active}
       >
-        <div class="surface-depth-grid" aria-hidden="true"></div>
         <div class="surface-copy-col">
           <div class="surface-badges">
-            <span class="quiet-accent-pill">{item.badge}</span>
             <code class="quiet-host-code">{item.targetHost}</code>
           </div>
           <h3>{item.headline}</h3>

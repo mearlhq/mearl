@@ -1,13 +1,12 @@
 ---
-import { ArrowRight, ArrowUpRight, Copy } from '@lucide/astro';
+import { ArrowRight, ArrowUpRight, Copy, GitFork } from '@lucide/astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import HomeCapabilities from './HomeCapabilities.astro';
 import HomeCodeTabs from './HomeCodeTabs.astro';
 import HomeComparison from './HomeComparison.astro';
-import HomeHeroSession from './HomeHeroSession.astro';
 import HomeSurfaces from './HomeSurfaces.astro';
 import { homeCopy } from '../lib/home-copy';
-import { setupCommand, sitePath, type Locale } from '../lib/site';
+import { repositoryUrl, setupCommand, siteBase, sitePath, type Locale } from '../lib/site';
 import { siteCopy } from '../lib/site-copy';
 import '../styles/home.css';
 
@@ -20,11 +19,9 @@ const t = siteCopy[locale];
 <BaseLayout title={copy.metaTitle} description={copy.metaDescription} {locale} page="home">
   <div class="product-home">
     <section class="monumental-hero" aria-labelledby="hero-title">
-      <div class="hero-grid-bg" aria-hidden="true">
-        <div class="hero-grid-plane"></div>
-      </div>
       <div class="hero-content">
-        <div class="hero-meta-pill">
+        <div class="hero-meta">
+          <GitFork size={15} aria-hidden="true" />
           <span>{copy.eyebrowLicense}</span>
           <span class="hero-dot" aria-hidden="true"></span>
           <span class="hero-scope">{copy.eyebrowScope}</span>
@@ -32,18 +29,23 @@ const t = siteCopy[locale];
 
         <h1 id="hero-title">
           <span>{copy.heroTitleLine1}</span>
-          <span class="hero-line-accent">{copy.heroTitleLine2}</span>
+          <span class="hero-line-accent">
+            {copy.heroTitleLine2}
+            <svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M3 13 Q154 -3 397 7 Q264 6 198 13" />
+            </svg>
+          </span>
         </h1>
 
         <p class="hero-lead-copy">{copy.heroLead}</p>
 
         <div class="hero-action-bar">
-          <a class="button button-primary button-lg hero-btn-pill" href={sitePath(locale, 'installation')}>
+          <a class="button button-primary button-lg home-button" href={sitePath(locale, 'installation')}>
             {copy.ctaPrimary}
             <ArrowRight size={16} aria-hidden="true" />
           </a>
 
-          <div class="hero-cmd-pill">
+          <div class="setup-command">
             <span class="cmd-dollar" aria-hidden="true">$</span>
             <code id="hero-setup-cmd">{setupCommand}</code>
             <button type="button" class="ws-copy-btn" data-copy-target="#hero-setup-cmd" aria-label={t.copy}>
@@ -54,15 +56,20 @@ const t = siteCopy[locale];
         </div>
       </div>
 
-      <div class="hero-visual">
-        <div class="hero-halo" aria-hidden="true"></div>
-        <HomeHeroSession {locale} />
-      </div>
+      <img class="hero-visual ink-art" src={`${siteBase}art/browser-window.webp`} alt="" width="1536" height="1024" fetchpriority="high" />
     </section>
 
-    <ul class="hero-facts" role="list">
-      {copy.heroFacts.map(fact => (
-        <li><strong>{fact.value}</strong><span>{fact.label}</span></li>
+    <ul class="home-shortcuts" role="list">
+      {copy.shortcuts.map(({ icon, page, anchor, title, label }) => (
+        <li>
+          <a href={sitePath(locale, page) + (anchor ?? '')}>
+            <span class={`ink-art guide-icon icon-${icon}`} aria-hidden="true"></span>
+            <span>
+              <strong>{title}<ArrowRight size={14} aria-hidden="true" /></strong>
+              <span>{label}</span>
+            </span>
+          </a>
+        </li>
       ))}
     </ul>
 
@@ -72,7 +79,7 @@ const t = siteCopy[locale];
 
     <HomeCodeTabs {locale} />
 
-    <section class="chapter-band skills-index-section" id="skills-ecosystem" aria-labelledby="skills-title" data-reveal>
+    <section class="chapter-band skills-index-section" id="skills-ecosystem" aria-labelledby="skills-title">
       <div class="skills-index-head">
         <div>
           <p class="mono-eyebrow">{copy.skillsEyebrow}</p>
@@ -89,18 +96,14 @@ const t = siteCopy[locale];
         </div>
       </div>
 
-      <ul class="swiss-skills-list" role="list" data-spotlight-grid>
+      <ul class="skill-list" role="list">
         {copy.skillsList.map(skill => (
           <li>
-            <a class="swiss-skill-row" href={sitePath(locale, 'reference/skills')}>
-              <div class="swiss-skill-name">
-                <strong>{skill.name}</strong>
-                <span>{skill.tag}</span>
-              </div>
-              <p>{skill.summary}</p>
-              <div class="swiss-skill-tail">
-                <code>{skill.id}</code>
-                <ArrowUpRight size={15} aria-hidden="true" />
+            <a href={`${repositoryUrl}/blob/main/skills/${skill.id}/SKILL.md`}>
+              <span class={`ink-art skill-icon skill-${skill.id}`} aria-hidden="true"></span>
+              <div>
+                <strong>{skill.name}<ArrowUpRight size={15} aria-hidden="true" /></strong>
+                <p>{skill.summary}</p>
               </div>
             </a>
           </li>
@@ -110,7 +113,7 @@ const t = siteCopy[locale];
 
     <HomeComparison {locale} />
 
-    <section class="chapter-band finale-horizon" id="get-started" aria-labelledby="finale-title" data-reveal>
+    <section class="chapter-band finale-horizon" id="get-started" aria-labelledby="finale-title">
       <div class="finale-card">
         <div class="finale-inner">
           <p class="mono-eyebrow">{copy.finaleEyebrow}</p>
@@ -126,7 +129,7 @@ const t = siteCopy[locale];
             ))}
           </ol>
 
-          <div class="hero-cmd-pill finale-cmd">
+          <div class="setup-command finale-cmd">
             <span class="cmd-dollar" aria-hidden="true">$</span>
             <code id="finale-setup-cmd">{setupCommand}</code>
             <button type="button" class="ws-copy-btn" data-copy-target="#finale-setup-cmd" aria-label={t.copy}>
@@ -136,11 +139,11 @@ const t = siteCopy[locale];
           </div>
 
           <div class="finale-cta-row">
-            <a class="button button-primary button-lg hero-btn-pill" href={sitePath(locale, 'installation')}>
+            <a class="button button-primary button-lg home-button" href={sitePath(locale, 'installation')}>
               {copy.finalePrimaryCta}
               <ArrowRight size={16} aria-hidden="true" />
             </a>
-            <a class="button button-secondary button-lg hero-btn-pill" href={sitePath(locale, 'quick-start')}>
+            <a class="button button-secondary button-lg home-button" href={sitePath(locale, 'quick-start')}>
               {copy.finaleSecondaryCta}
             </a>
             <a class="hero-quiet-link" href={sitePath(locale, 'extension')}>
@@ -149,13 +152,8 @@ const t = siteCopy[locale];
           </div>
         </div>
 
-        <div class="finale-visual" data-lighthouse-scene aria-hidden="true">
-          {(['web', 'desktop', 'mobile'] as const).map(id => (
-            <span class="scene-label" data-island={id}>{copy.finaleIslands[id]}</span>
-          ))}
-        </div>
+        <img class="finale-visual ink-art" src={`${siteBase}art/paper-boat.webp`} alt="" width="1536" height="1024" loading="lazy" decoding="async" />
       </div>
     </section>
   </div>
-  <script>import '../scripts/home-motion';</script>
 </BaseLayout>
