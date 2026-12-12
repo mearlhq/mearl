@@ -25,7 +25,7 @@ const preset = await resolvePreset('https://example.com/presets/team.json', {
 const effectiveSettings = mergePresetDefaults(preset.defaults, userSettings);
 ```
 
-加载器负责检查来源、响应大小、重定向、认证和取消请求；上例仅演示合同。浏览器加载器应根据产品来源策略限制 URL，解析器不会把 HTTP(S)/file 形式的 URL 自动视为可信。
+上例仅演示如何实现加载器接口。实际使用时，加载器还需检查来源和响应大小，并处理重定向、认证和请求取消。浏览器加载器应根据产品来源策略限制 URL，解析器不会把 HTTP(S)/file 形式的 URL 自动视为可信。
 
 ## 清单
 

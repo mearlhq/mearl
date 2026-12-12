@@ -21,18 +21,18 @@ const copy: Record<Locale, Overview> = {
       { title: 'Agent', text: '按 Mearl Skill 的指引调用 CLI，或使用 MCP 工具。', page: 'quick-start' },
       { title: '终端或应用', text: '通过 CLI 或 TypeScript SDK 直接调用。', page: 'reference/cli-sdk' },
     ],
-    hubText: '把操作交给选定的浏览器、桌面 App 或手机。多步任务可使用控制会话保持目标一致，需要时交给人操作。',
+    hubText: 'Mearl 在你选定的浏览器、桌面应用或手机上执行操作。多步任务可以通过控制会话锁定目标，必要时由你接手。',
     actions: [
       { title: '网页操作', page: 'browser-automation' },
       { title: '请求与日志', page: 'web-debugging' },
       { title: '设备与 App 模拟', page: 'emulation' },
       { title: '桌面与手机', page: 'desktop-and-mobile' },
     ],
-    connectionTitle: '接入目标',
+    connectionTitle: '连接方式',
     connections: [
-      { title: '通过 Chrome 扩展接入', text: '使用当前 Chrome 配置中的标签页和登录态。', page: 'installation', anchor: '#installation' },
-      { title: '直连 CDP', text: '接入已开放远程调试的浏览器或 Electron 页面，也可启动独立 Chrome。', page: 'browsers', anchor: '#connections' },
-      { title: '由 Provider 接入', text: '连接桌面原生 App、手机浏览器与原生界面、Firefox 或其他外部环境。', page: 'desktop-and-mobile' },
+      { title: 'Chrome 扩展', text: '继续使用已打开的标签页和已有的登录状态。', page: 'installation', anchor: '#installation' },
+      { title: 'CDP', text: '启动独立的 Chrome 实例，或连接已开启远程调试的浏览器或 Electron 应用。', page: 'browsers', anchor: '#connections' },
+      { title: 'Provider', text: '操作桌面应用、手机浏览器和原生应用，也能连接 Firefox 等浏览器。', page: 'desktop-and-mobile' },
     ],
     notes: {
       title: '接入与扩展',

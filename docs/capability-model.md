@@ -2,7 +2,7 @@
 
 [简体中文](capability-model.md) | [English](capability-model.en.md)
 
-能力包包含可安装实现、功能声明和包默认配置；Preset 选择这些包及其启用端，并提供默认配置覆盖；用户覆盖独立保存。源码中的协议、清单校验和纯计算模块是合同来源。
+能力包包含可安装的实现、功能声明和默认配置。Preset 指定要使用哪些包、在哪些环境中启用，也可以覆盖包的默认配置。用户自定义的配置单独保存。具体规则以源码中的协议定义、清单校验逻辑和纯计算模块为准。
 
 ```mermaid
 flowchart LR
@@ -30,7 +30,7 @@ bundle.defaults
 
 ## 贡献
 
-| 字段 | 合同 |
+| 字段 | 说明 |
 | --- | --- |
 | `appProfiles` | 端模拟 JSON 配置资源路径列表 |
 | `pageRuntimes` | 受控页面安装器；导出 `install(config)` |
@@ -72,7 +72,7 @@ Preset 的 `packages[id].targets` 可选，用于启用支持位置的子集。�
 
 一次配置驱动的操作固定同一份快照，服务默认值与处理器选择均从该快照读取；用户开关、域名授权与 Chrome 权限仍在相应执行边界检查。
 
-`NativeCapabilityHooks` 集中定义核心 Node hook 的输入、结果和工厂类型。调用方通过 hook 名取得类型；扩展的动态合同通过显式 `requireCustom` 接入。跨浏览器消息边界执行运行时结构校验。
+`NativeCapabilityHooks` 集中定义核心 Node hook 的输入、结果和工厂类型。调用方通过 hook 名获取类型。使用扩展动态定义的接口时，需显式调用 `requireCustom`。通过浏览器消息传递的数据会在运行时校验结构。
 
 通用资源选择使用 `CapabilitySelection/CapabilitySnapshot/CapabilityActivation`，由 Browser 与 Node 共用；实际执行器按各自运行环境实现。Node 更新先验证全部目标资源，再复用代码和有效配置均未变化的模块，最后原子切换绑定表。旧调用保留已接受处理器。
 
@@ -96,10 +96,10 @@ Preset 的 `packages[id].targets` 可选，用于启用支持位置的子集。�
 浏览器使用当前清单与对象存储格式保存已接受资源；Preset 配置按 `bundle.defaults → preset.defaults.capabilities → userOverrides.capabilities` 合并。安装器与 Node 宿主使用相同的 `MEARL_CAPABILITY_DIR`。
 
 
-视图普通偏好使用包和 slot 命名空间；共享编辑器设置使用有限的 `shared` 合同：`editor.highlight`（session）、`json.viewMode`、`json.shortcuts`、`code.shortcuts`（local）。宿主校验 slot、作用域和已声明名称，视图不能选择任意宿主存储键。
+视图的普通偏好设置按包和 slot 划分命名空间。编辑器通过 `shared` 共享的设置仅限于 `editor.highlight`（session）以及 `json.viewMode`、`json.shortcuts` 和 `code.shortcuts`（local）。宿主校验 slot、作用域和已声明名称，视图不能选择任意宿主存储键。
 
 ## 验证
 
 重点回归包括：包/Preset/用户三级配置、用户覆盖清除与停用后恢复；功能声明的归属与冲突；自动位置推导、依赖和离线图；对象去重、损坏隔离、并发冲突及最后引用回收；Node 无关更新的处理器身份、失败回滚和活动会话。
 
-构建和检查按根目录 [AGENTS.md](../AGENTS.md) 执行；浏览器与 Node 的纯合同继续通过无 Node 全局的检查。更多宿主细节见 [浏览器能力](browser-services.md)、[安装协调](preset-installation.md) 和 [Node 能力](node-capabilities.md)。
+请按根目录的 [AGENTS.md](../AGENTS.md) 进行构建和检查。浏览器和 Node 共用的协议定义必须在没有 Node 全局变量的环境下通过检查。更多宿主细节见 [浏览器能力](browser-services.md)、[安装协调](preset-installation.md) 和 [Node 能力](node-capabilities.md)。

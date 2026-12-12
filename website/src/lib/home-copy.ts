@@ -157,7 +157,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       {
         icon: 'key',
         title: '复用登录态',
-        label: '用浏览器身份发送请求',
+        label: '用浏览器 Cookie 发送请求',
         page: 'authenticated-requests',
       },
       {
@@ -190,12 +190,12 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         {
           id: 'find',
           label: '查班次',
-          detail: 'Agent 读取页面快照，找到「查询班次」按钮，用引用 @e14 点击。',
+          detail: 'Agent 在页面快照中找到「查询班次」按钮（@e14），然后点击它。',
         },
         {
           id: 'check',
           label: '核对请求',
-          detail: '接口返回了 3 班渡轮，和页面上的时间表一致。控制台没有报错。',
+          detail: '接口返回的 3 个班次和页面上的时刻表一致。控制台没有报错。',
         },
         {
           id: 'mock',
@@ -205,14 +205,14 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         {
           id: 'restore',
           label: '恢复并复查',
-          detail: '关闭 Mock，再次查询，3 个班次都回来了。这组检查可以保存为 Skill。',
+          detail: '关闭 Mock 后再次查询，页面重新显示 3 个班次。可以把这套检查步骤保存为 Skill。',
         },
       ],
     },
 
     surfacesEyebrow: '连接方式',
     surfacesTitle: '选择要操作的浏览器或设备',
-    surfacesLead: '用扩展接入已登录的 Chrome，或通过 CDP 和 Provider 连接其他环境。',
+    surfacesLead: '连接日常使用的 Chrome、独立的测试浏览器、桌面应用或手机。',
     surfacesNote: '可用操作取决于连接方式、浏览器和已安装的 Provider。',
     surfaces: [
       {
@@ -221,13 +221,13 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         shortLabel: 'Chrome',
         headline: '连接日常使用的 Chrome',
         description:
-          '沿用当前配置下的标签页与登录态，同时在浏览器内获得工具箱、Agent 对话与 DevTools 调试面板。',
+          '扩展连上 Mearl 本机服务后，Agent 就能操作你已登录的网页。你也可以在 Chrome 里使用工具箱、与 Agent 对话或调试网页。',
         command: `npx @mearl/setup\nmearl check && mearl browser_list`,
         capabilities: [
           '复用标签页与 Cookie',
           'DevTools 抓包与 Mock',
-          'Popup 工具箱与对话',
-          '设备与 App Profile',
+          '扩展工具箱与 Agent 对话',
+          '设备模拟与 App Profile',
         ],
         targetHost: 'Chrome ≥ 120 · Native Messaging',
         page: 'extension',
@@ -236,13 +236,13 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'desktop',
         label: '桌面 App',
         shortLabel: '桌面',
-        headline: '控制 macOS、Windows 与 Linux 原生应用',
+        headline: '操作 macOS、Windows 和 Linux 桌面应用',
         description:
-          '安装 @mearl/provider-desktop，用同一套快照与交互命令读取原生窗口树、点击按钮与输入文本。',
+          '安装 @mearl/provider-desktop 后，就能用同一套 Mearl 命令查看窗口里的控件、点击按钮和输入文字。',
         command: `npx @mearl/setup provider install @mearl/provider-desktop\nmearl desktop --help`,
         capabilities: [
           'macOS / Windows / Linux',
-          '原生窗口结构快照',
+          '窗口和控件快照',
           '点击、输入与快捷键',
           '无需浏览器扩展',
         ],
@@ -253,13 +253,13 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'mobile',
         label: '手机与模拟器',
         shortLabel: '手机',
-        headline: '调试手机浏览器、WebView 与原生界面',
+        headline: '调试手机网页，操作原生应用',
         description:
-          '安装 @mearl/provider-mobile，发现真机与 iOS 模拟器，调试 Android Chrome、iOS Safari、App WebView 或操作原生控件。',
+          '安装 @mearl/provider-mobile 后，连接真机或 iOS 模拟器，就能调试浏览器和 App 内的网页，也能操作原生控件。',
         command: `npx @mearl/setup provider install @mearl/provider-mobile\nmearl mobile --help`,
         capabilities: [
           'Android Chrome & iOS Safari',
-          '可调试 App WebView',
+          '已开启调试的 WebView',
           'Android / iOS 原生界面',
           '支持 iOS 模拟器',
         ],
@@ -270,15 +270,15 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'cdp',
         label: 'CDP',
         shortLabel: 'CDP',
-        headline: '直连 Chromium 与 Electron 渲染页面',
+        headline: '调试 Chromium 和 Electron 中的网页',
         description:
-          '无需扩展即可启动独立托管 Chrome，或接入本地与远端（wss://）开放远程调试端口的浏览器服务。',
+          '无需安装扩展。你可以启动独立的 Chrome 实例，也可以通过 CDP 连接已开启远程调试的浏览器或 Electron 应用。',
         command: `mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"endpointFile":"/path/to/cdp-url"}}'`,
         capabilities: [
-          '独立隔离 Chrome',
-          'Electron 渲染调试',
-          '支持 wss:// 远端 CDP',
-          '支持 Cloud Connector',
+          '独立的 Chrome 实例',
+          'Electron 应用内的网页',
+          '远程 CDP 连接（wss://）',
+          '通过 Cloud Connector 转发',
         ],
         targetHost: 'Built-in CDP Provider',
         page: 'browsers',
@@ -286,17 +286,17 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       },
       {
         id: 'external',
-        label: '更多生态',
-        shortLabel: '生态',
-        headline: '按开放协议接入 Firefox、EgoLite 或自有平台',
+        label: '其他平台',
+        shortLabel: '更多',
+        headline: '接入更多浏览器和设备',
         description:
-          '官方提供 Firefox（WebDriver BiDi）与 EgoLite Provider；任何外部浏览器或设备平台均可按统一合同接入。',
+          'Firefox 和 EgoLite 都有官方 Provider。你也可以按照 Mearl 的接口规范开发自己的 Provider，接入其他浏览器或设备。',
         command: `npx @mearl/setup provider install @mearl/provider-firefox\nmearl get_capabilities --browser '<browserId>'`,
         capabilities: [
           'Firefox WebDriver BiDi',
           'EgoLite Agent Space',
-          '自定义设备与云浏览器',
-          '统一能力与生命周期',
+          '自有设备和云浏览器',
+          '查看支持的操作',
         ],
         targetHost: '@mearl/provider',
         page: 'reference/providers',
@@ -311,7 +311,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'skill',
         label: 'Agent 对话',
         badge: 'Skill / MCP',
-        summary: '运行 setup 接入 Skill 或 MCP 后，直接用自然语言让 Agent 驱动浏览器并核对结果。',
+        summary: '用 setup 配好 Skill 或 MCP 后，直接告诉 Agent 要在浏览器里做什么、检查什么。',
         lang: 'Prompt',
         rawCode:
           '用 Mearl 在我的浏览器里打开 https://example.com，检查页面加载后的主标题和网络请求；如果接口没有报错，截一张图发给我。',
@@ -327,7 +327,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'cli',
         label: 'CLI 脚本',
         badge: 'mearl run',
-        summary: '在终端把多步页面操作、快照与日志检查串成一段脚本执行。',
+        summary: '用 mearl run 打开网页，在终端打印页面快照。',
         lang: 'Shell',
         rawCode: `mearl browser_list
 mearl run <<'JS'
@@ -419,7 +419,7 @@ JS`,
         id: 'sdk',
         label: 'TypeScript SDK',
         badge: '@mearl/client',
-        summary: '在 Node.js 或自动化验证工程中直接引入强类型客户端，与 CLI 共享同一套协议。',
+        summary: '在 Node.js 项目或自动化测试中使用带类型提示的 SDK，调用与 CLI 相同的接口。',
         lang: 'TypeScript',
         rawCode: `import * as mearl from '@mearl/client';
 
@@ -566,7 +566,7 @@ mearl browser_list`,
       {
         id: 'design-overlay',
         name: '设计稿对比',
-        summary: '在工具箱叠放设计稿与线上页面对齐，一键截图比对像素差异。',
+        summary: '把设计稿叠在网页上，对齐后截图，逐像素比较差异。',
       },
       {
         id: 'immersive-translate',
@@ -576,7 +576,7 @@ mearl browser_list`,
       {
         id: 'notes-memory',
         name: '记事本',
-        summary: '随时记录笔记与图片附件，让 Agent 跨会话复用上下文。',
+        summary: '保存笔记和图片，方便 Agent 在下次对话时查阅。',
       },
       {
         id: 'browser-tab-manager',
@@ -586,19 +586,19 @@ mearl browser_list`,
       {
         id: 'format-converter',
         name: '格式转换',
-        summary: '本地快速转换时间戳，以及对 Base64、图片与 URL 编解码。',
+        summary: '在本地转换时间戳，支持 Base64、图片和 URL 编解码。',
       },
     ],
 
     comparison: {
       eyebrow: '方案对比',
       title: '和其他浏览器工具有什么区别？',
-      lead: '按浏览器接入、网络调试、设备支持和流程复用等维度比较。',
-      dimensionLabel: '能力维度',
+      lead: '对比各工具的连接方式、网络调试功能、设备支持和流程复用方式。',
+      dimensionLabel: '功能',
       legend: {
         yes: '内置支持',
         partial: '部分支持 / 侧重不同',
-        no: '非目标范围',
+        no: '非主要用途',
       },
       columns: [
         {
@@ -626,39 +626,39 @@ mearl browser_list`,
       rows: [
         {
           id: 'signed-in',
-          capability: '复用已登录浏览器',
+          capability: '使用已登录的浏览器',
           cells: {
-            mearl: { level: 'yes', text: 'Chrome 扩展直连当前配置，或直连 CDP' },
+            mearl: { level: 'yes', text: '通过 Chrome 扩展或 CDP 连接' },
             playwright: { level: 'yes', text: '配套扩展或 --cdp-endpoint 接入' },
-            agentBrowser: { level: 'yes', text: '--cdp / --auto-connect 接现有浏览器' },
+            agentBrowser: { level: 'yes', text: '用 --cdp 或 --auto-connect 连接现有浏览器' },
             opencli: { level: 'yes', text: 'Browser Bridge 扩展复用当前 Chrome' },
           },
         },
         {
           id: 'interfaces',
-          capability: 'Agent 接入与上下文成本',
+          capability: 'Agent 接入方式',
           cells: {
-            mearl: { level: 'yes', text: 'CLI、Skill、mearl run 脚本、TS SDK、MCP 可选' },
+            mearl: { level: 'yes', text: 'CLI、Skill、mearl run 脚本、TS SDK，也可选用 MCP' },
             playwright: { level: 'partial', text: 'MCP 为主，CLI / SDK 需单独集成' },
             agentBrowser: { level: 'yes', text: '轻量 Rust CLI 与 @eN 快照，可选 MCP' },
-            opencli: { level: 'yes', text: 'CLI、Skill 与 预置站点适配器' },
+            opencli: { level: 'yes', text: 'CLI、Skill 和内置站点适配器' },
           },
         },
         {
           id: 'debug-mock',
           capability: '网络诊断与实时 Mock',
           cells: {
-            mearl: { level: 'yes', text: 'DevTools 面板、检查点抓包与实时响应 Mock' },
+            mearl: { level: 'yes', text: 'DevTools 调试、按检查点抓包、实时模拟响应' },
             playwright: { level: 'partial', text: '可看日志与请求，Mock 需写路由脚本' },
-            agentBrowser: { level: 'partial', text: '轻量网络追踪，偏页面交互执行' },
-            opencli: { level: 'no', text: '偏站点数据抓取与命令化执行，非调试面板' },
+            agentBrowser: { level: 'partial', text: '提供基础的网络跟踪，主要用于操作页面' },
+            opencli: { level: 'no', text: '主要通过命令行操作网站、提取数据' },
           },
         },
         {
           id: 'http-request',
-          capability: '免标签页带 Cookie 请求',
+          capability: '无需打开网页即可发送带 Cookie 的请求',
           cells: {
-            mearl: { level: 'yes', text: 'send_request 复用浏览器 Cookie 直发 HTTP' },
+            mearl: { level: 'yes', text: '用 send_request 发送带浏览器 Cookie 的 HTTP 请求' },
             playwright: { level: 'no', text: '需在测试脚本中自行构造请求上下文' },
             agentBrowser: { level: 'no', text: '以页面会话操作为主' },
             opencli: { level: 'partial', text: '站点适配器可封装接口，无通用抓包重放' },
@@ -672,7 +672,7 @@ mearl browser_list`,
               level: 'yes',
               text: 'macOS / Windows / Linux 原生控件树（支持 macOS 后台按键）',
             },
-            playwright: { level: 'no', text: '仅浏览器与 Electron 渲染页' },
+            playwright: { level: 'no', text: '仅限浏览器和 Electron 中的网页' },
             agentBrowser: { level: 'no', text: '仅浏览器' },
             opencli: { level: 'partial', text: '支持浏览器与 Electron 桌面应用' },
           },
@@ -683,20 +683,23 @@ mearl browser_list`,
           cells: {
             mearl: {
               level: 'yes',
-              text: '真机 iPhone / Android 浏览器、WebView、iOS 模拟器、原生界面与 App Profile',
+              text: 'iPhone 和 Android 真机上的浏览器、WebView 和原生界面，也支持 iOS 模拟器和 App Profile',
             },
-            playwright: { level: 'partial', text: '视口模拟为主，Android WebView 实验性' },
+            playwright: { level: 'partial', text: '以视口模拟为主，实验性支持 Android WebView' },
             agentBrowser: { level: 'partial', text: '视口模拟与 iOS Simulator Safari' },
             opencli: { level: 'no', text: '以桌面端浏览器为主' },
           },
         },
         {
           id: 'reuse',
-          capability: '人工接管与流程沉淀',
+          capability: '人工接管与流程复用',
           cells: {
-            mearl: { level: 'yes', text: '控制会话暂停交接；可封装 Skill、CLI 与工具箱' },
+            mearl: {
+              level: 'yes',
+              text: '支持人工接管，可将流程封装成 Skill、CLI 命令或工具箱插件',
+            },
             playwright: { level: 'no', text: '侧重生成可复现的 Playwright 测试代码' },
-            agentBrowser: { level: 'partial', text: '以命令行脚本组合复用流程' },
+            agentBrowser: { level: 'partial', text: '用命令行脚本复用流程' },
             opencli: { level: 'yes', text: 'YAML / TypeScript 站点适配器生态' },
           },
         },
@@ -706,7 +709,8 @@ mearl browser_list`,
 
     finaleEyebrow: '快速上手',
     finaleTitle: '运行第一个任务',
-    finaleLead: '想用当前的 Chrome，就安装扩展。直连 CDP 或使用独立的 Provider 时，可以跳过扩展。',
+    finaleLead:
+      '想沿用 Chrome 里已有的登录状态，可以安装扩展。通过 CDP 或独立的 Provider 连接时，无需安装扩展。',
     finaleSteps: [
       { num: '01', label: '运行 npx @mearl/setup' },
       { num: '02', label: '接入扩展、CDP 或 Provider' },
@@ -807,7 +811,7 @@ mearl browser_list`,
         shortLabel: 'Chrome',
         headline: 'Connect the Chrome profile you use every day',
         description:
-          'Keep open tabs and signed-in sessions while unlocking the browser Toolbox, Agent Chat, and Mearl DevTools panel.',
+          'Connect the extension to the local Mearl service so agents can use your open tabs and signed-in sessions. You can also use the Toolbox, Agent Chat, and Mearl DevTools panel.',
         command: `npx @mearl/setup\nmearl check && mearl browser_list`,
         capabilities: [
           'Signed-in tabs & cookies',
@@ -856,9 +860,9 @@ mearl browser_list`,
         id: 'cdp',
         label: 'CDP',
         shortLabel: 'CDP',
-        headline: 'Attach directly to Chromium or Electron',
+        headline: 'Debug web pages in Chromium and Electron',
         description:
-          'Launch an isolated Chrome instance or connect to local and remote wss:// CDP endpoints with zero extension required.',
+          'Launch an isolated Chrome instance or connect over CDP to a browser or Electron app with remote debugging enabled. No extension required.',
         command: `mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"endpointFile":"/path/to/cdp-url"}}'`,
         capabilities: [
           'Isolated Chrome instances',
@@ -872,17 +876,17 @@ mearl browser_list`,
       },
       {
         id: 'external',
-        label: 'Ecosystem',
+        label: 'Other platforms',
         shortLabel: 'More',
-        headline: 'Extend to Firefox, EgoLite, or custom fleets',
+        headline: 'Connect more browsers and devices',
         description:
-          'Install official Firefox (WebDriver BiDi) and EgoLite Providers, or implement the open Provider contract for any external platform.',
+          'Install an official Provider for Firefox or EgoLite. To connect another browser or device, build your own Provider using the Mearl API.',
         command: `npx @mearl/setup provider install @mearl/provider-firefox\nmearl get_capabilities --browser '<browserId>'`,
         capabilities: [
           'Firefox WebDriver BiDi',
           'EgoLite Agent Space',
           'Custom device & cloud fleets',
-          'Unified capability schema',
+          'Check supported actions',
         ],
         targetHost: '@mearl/provider',
         page: 'reference/providers',
@@ -917,8 +921,7 @@ mearl browser_list`,
         id: 'cli',
         label: 'CLI script',
         badge: 'mearl run',
-        summary:
-          'Chain multi-step browser actions, snapshots, and assertions directly from your shell.',
+        summary: 'Use mearl run to open a web page and print a snapshot in your terminal.',
         lang: 'Shell',
         rawCode: `mearl browser_list
 mearl run <<'JS'
@@ -1233,7 +1236,7 @@ mearl browser_list`,
         },
         {
           id: 'interfaces',
-          capability: 'Agent interfaces & context footprint',
+          capability: 'Agent interfaces',
           cells: {
             mearl: { level: 'yes', text: 'CLI, Skill, mearl run scripts, TS SDK, optional MCP' },
             playwright: { level: 'partial', text: 'MCP-first; Playwright CLI / SDK separate' },

@@ -52,7 +52,7 @@ npx @mearl/setup provider <install|update|uninstall> <package|id> [--skip-skill]
 ## Preset 与 Profile
 
 - **Preset 管理**：`preset apply [来源]` 接受 URL 或本地文件路径（省略时使用已保存快照重试），准备资源、激活本机选择并同步至已连接扩展；`preset update` 重新拉取当前来源并保留用户覆盖；`preset status` 输出 JSON 诊断；`preset uninstall` 清理 Preset 管理的 Profile、集成与托管插件注册（保留用户独立安装的资源与浏览器权限）。
-- **来源与冲突替换**：主动执行 setup 时优先级为「显式 `--preset` → 本机已选 → 已连接浏览器的受信 preset → 发行默认 `MEARL_SETUP_DEFAULT_PRESET`」。目录默认读取公共站点 `installation.json`（可用 `MEARL_INSTALLATION_CONFIG_URL` 覆盖）。重试遇到来源或同名插件冲突时，可显式重复传入 `--replace-skill <名称>` 授权本次替换（不持久化到后续普通更新）。完整流程见 [Preset 安装合同](../../docs/preset-installation.md)。
+- **来源与冲突替换**：主动执行 setup 时优先级为「显式 `--preset` → 本机已选 → 已连接浏览器的受信 preset → 发行默认 `MEARL_SETUP_DEFAULT_PRESET`」。目录默认读取公共站点 `installation.json`（可用 `MEARL_INSTALLATION_CONFIG_URL` 覆盖）。重试遇到来源或同名插件冲突时，可显式重复传入 `--replace-skill <名称>` 授权本次替换（不持久化到后续普通更新）。完整流程见 [Preset 安装指南](../../docs/preset-installation.md)。
 - **安装独立 Profile**：
 
 ```bash
@@ -78,7 +78,7 @@ npx @mearl/setup plugin custom ./skills/custom/entry.mjs
 npx @mearl/setup plugin uninstall tabs
 ```
 
-- 注册名优先级为：显式 `name` → 入口 `name` 元数据 → 目录名。Python 入口要求 `python3 >= 3.9`（可用 `MEARL_PYTHON` 指定，setup 不执行 `pip install`）；JS 入口可导出 `setup({ runCommand })` 在注册前准备依赖，详见 [client 契约](../client/README.md#skill-插件) 与 [插件运行时合同](../../docs/plugin-runtime.md)。
+- 注册名优先级为：显式 `name` → 入口 `name` 元数据 → 目录名。Python 入口要求 `python3 >= 3.9`（可用 `MEARL_PYTHON` 指定，setup 不执行 `pip install`）；JS 入口可导出 `setup({ runCommand })` 在注册前准备依赖，详见 [客户端插件接口](../client/README.md#skill-插件) 与 [插件运行时规范](../../docs/plugin-runtime.md)。
 - 两种注册入口均会检查并补齐缺失或版本落后的 `@mearl/client` 与 `@mearl/native-host`，幂等初始化 Skills 模式。可用 `MEARL_SKILLS_PATH` 指定自定义 Skills CLI。
 
 ### 浏览器 Provider

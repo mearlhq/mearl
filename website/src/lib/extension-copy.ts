@@ -52,7 +52,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       {
         id: 'mearl-integration',
         title: 'Agent 集成与后台运行',
-        text: '通过 Native Messaging 开放网页快照、操作与诊断，默认后台免打扰。',
+        text: 'Agent 通过 Native Messaging 读取快照、操作和调试网页，默认不切换标签页或唤起窗口。',
       },
       {
         id: 'agent-chat',
@@ -73,14 +73,14 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     integrationTitle: 'Agent 集成与后台运行',
     integrationText:
-      '通过 Native Messaging 把当前 Chrome 配置下的标签页能力暴露给本地或云端 Agent（支持 Skills、MCP 与 CLI）。Agent 可以读取紧凑快照、执行点击与输入、截图，并查询同一次操作产生的请求与日志。',
+      '扩展通过 Native Messaging 连接本地服务，让本地或云端 Agent 操作当前 Chrome 配置下的标签页。通过 Skills、MCP 或 CLI，Agent 可以读取页面快照、点击、输入文字、截图，也可以查看同一次操作产生的请求和日志。',
     integrationSetup: '安装扩展并启动 Mearl 本机服务，在扩展的「Agent 集成」里确认已连接。',
     dndTitle: '默认免打扰',
     dndText:
       '扩展默认开启「免打扰」：Agent 请求激活页面时，保持页面在后台运行，不切换标签页也不唤起窗口。需要 Agent 将页面带到前台时，可在设置中关闭「免打扰」；该偏好只影响前台切换，不会关闭 Agent 服务。',
-    coexistTitle: '连接握手与外部 Provider 共存',
+    coexistTitle: '扩展和外部 Provider 如何配合',
     coexistText:
-      'Agent 服务先完成 Native Host 管理握手再开放页面控制，服务开关保存在当前浏览器配置的 storage.local。已安装 Provider 可通过 extensionAgentDefault.macBundleIds 声明由它接管的浏览器；macOS 宿主按直接父进程 Bundle ID 命中后，会自动将该扩展连接排除在 CLI、SDK 和 MCP 的本机发现之外，避免重复接入（扩展内的工具箱和 Agent 对话仍按当前配置独立运行）。发现规则在 Provider 安装或卸载时自动更新，升级时请同步更新扩展和 Native Host。',
+      'Agent 服务与 Native Host 完成握手后，才允许控制网页。服务开关保存在当前浏览器配置的 storage.local 中。在 macOS 上，Provider 可以通过 extensionAgentDefault.macBundleIds 指定由它接管的浏览器。如果 Native Host 的直接父进程的 Bundle ID 与之匹配，CLI、SDK 和 MCP 在查找本机浏览器时会跳过这条扩展连接，避免重复列出同一浏览器。扩展里的工具箱和 Agent 对话仍可独立使用。安装或卸载 Provider 时，规则会自动更新。升级时请同步更新扩展和 Native Host。',
 
     chatTitle: 'Agent 对话与图表预览',
     chatText:

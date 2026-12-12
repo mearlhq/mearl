@@ -22,7 +22,7 @@ export function compileInstalledApp(definition: AppProfile) {
 
 resolveAppProfileUpdate、rebuildAppProfileConfig 和 updateAppProfileSetting 保持显式选项、设备外观及方法覆盖的优先级。Preset 默认值由宿主传入，用户已有选择优先。安装 Profile 后，可按需应用其推荐配置。
 
-Profile 声明在受控页面模拟的 App 行为。资源清单关联页面运行时和宿主处理器。详见[运行时合同](../../docs/capability-model.md)。
+Profile 声明在受控页面模拟的 App 行为。资源清单关联页面运行时和宿主处理器。详见[能力包模型](../../docs/capability-model.md)。
 
 同一份资源清单中的 Profile 可以共用 `settingsGroup`，以便在设备外壳的底部手势条配置页切换。每种环境也可通过独立的 Profile ID 选用。
 

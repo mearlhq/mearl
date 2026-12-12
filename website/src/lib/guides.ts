@@ -76,14 +76,14 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           id: 'overview',
           title: 'Mearl 是什么',
           text: [
-            'Mearl 把网页操作、调试和验证放在同一套工作流程里。Agent 可以接入已经登录的浏览器，在现有标签页里读取信息、填写表单、下载报表，也可以在独立浏览器中执行测试。开发者能回看一次操作产生的网络请求、响应和控制台日志，用 Mock 测试异常分支，或在支持的环境里模拟设备与 App WebView，验证网页在不同条件下的表现。需要人工登录或确认时，可以通过控制会话把操作交给人，完成后再由 Agent 继续。',
-            'Mearl 通过 Chrome 扩展或 CDP 连接浏览器，按需安装官方 Provider 后，还能用同一套命令操作 macOS、Windows 和 Linux 原生桌面 App，以及调试手机浏览器、App WebView 和操作 Android / iOS 原生界面。这些能力可从 Agent、命令行或 TypeScript SDK 调用。验证过的流程还可以整理成带参数的 Skill，按需提供命令或工具箱界面，方便个人和团队重复使用。',
+            'Mearl 把网页操作、调试和验证放在同一套工作流程里。Agent 可以接入已经登录的浏览器，在现有标签页里读取信息、填写表单、下载报表，也可以在独立浏览器中执行测试。开发者能回看一次操作产生的网络请求、响应和控制台日志，用 Mock 测试异常分支，或在支持的环境里模拟设备与 App WebView，验证网页在不同条件下的表现。遇到登录或确认提示时，你可以暂停控制会话，亲自操作后再让 Agent 继续。',
+            'Mearl 通过 Chrome 扩展或 CDP 连接浏览器。安装对应的官方 Provider 后，你可以用同一套命令操作 macOS、Windows 和 Linux 桌面应用，调试手机浏览器和 App WebView，也能操作 Android 和 iOS 原生应用。这些能力可从 Agent、命令行或 TypeScript SDK 调用。验证过的流程还可以整理成带参数的 Skill，按需提供命令或工具箱界面，方便个人和团队重复使用。',
           ],
         },
         {
           id: 'capabilities',
           title: 'Mearl 如何工作',
-          text: '可用的操作和调试能力取决于目标的接入方式及已安装的 Provider 和配置。',
+          text: '你能执行哪些操作、使用哪些调试工具，取决于连接方式、已安装的 Provider 和相关配置。',
         },
       ],
     },
@@ -174,17 +174,17 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '浏览器连接与控制会话',
-      lead: '要沿用登录状态，就连接已登录的浏览器。要隔离测试，就启动一个独立实例。',
+      lead: '日常操作可以沿用浏览器里的登录状态。需要隔离测试环境时，可以启动独立的浏览器实例。',
       sections: [
         {
           id: 'connections',
           title: '选择连接方式',
-          text: 'Mearl 会发现已连接的浏览器，并返回各实例的 browserId 和连接状态。',
+          text: '运行 mearl browser_list，查看每个浏览器实例的 browserId 和连接状态。',
           items: [
-            'Chrome 扩展用于当前 Chrome 配置和已有登录态的页面。',
-            'CDP 可直接连接本机或远程 Chrome，也可启动独立的托管实例。',
+            '安装 Chrome 扩展后，可以继续使用当前配置下的标签页和登录状态。',
+            '通过 CDP 可以连接本机或远程的 Chrome，也可以让 Mearl 启动独立的 Chrome 实例。',
             '云端调用经 Cloud Server 和 Cloud Connector 转发到 Mearl 主机，再使用主机上配置的浏览器连接。',
-            'Browser Provider 可按需接入桌面原生 App（@mearl/provider-desktop）、手机浏览器与原生界面（@mearl/provider-mobile）、Firefox（@mearl/provider-firefox）、EgoLite（@mearl/provider-ego）或其他平台，可用动作和生命周期操作由对应 Provider 声明。',
+            '安装对应的 Provider，即可连接桌面应用（@mearl/provider-desktop）、手机浏览器和原生应用（@mearl/provider-mobile）、Firefox（@mearl/provider-firefox）或 EgoLite（@mearl/provider-ego）。各平台支持哪些页面操作和实例管理命令，由对应的 Provider 声明。',
           ],
           command: chooseBrowser,
           links: [
@@ -195,17 +195,17 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'remote-cdp',
-          title: '连接已有的远程 CDP 端点',
+          title: '通过 CDP 连接远程浏览器',
           text: [
-            '如果浏览器服务商提供浏览器级 CDP WebSocket URL（wss://），本机 Native Host 可以通过内置的 CDP Provider 直接连接。把完整 URL 保存在运行 Native Host 的机器上的私有文件中（Unix 系统上将权限设为 0600）。命令只需将文件的绝对路径传给 endpointFile，并省略 port 和 userDataDir。',
-            '--local 将这些命令发给本机 Native Host。用 attach 返回的 browserId 查看标签页，用完后执行 detach。detach 只断开 Mearl 的连接，远程浏览器的生命周期仍由服务商管理。',
+            '如果服务商提供浏览器级别的 CDP WebSocket 地址（wss://），可以用 Native Host 内置的 CDP Provider 直接连接。在运行 Native Host 的电脑上，将完整地址保存到私有文件中（Unix 系统请将文件权限设为 0600）。把文件的绝对路径传给 endpointFile，省略 port 和 userDataDir。',
+            '--local 将这些命令发给本机 Native Host。用 attach 返回的 browserId 查看标签页，用完后执行 detach。detach 只断开 Mearl 的连接，远程浏览器仍由服务商管理。',
           ],
           command: attachRemoteCdp,
         },
         {
           id: 'local-architecture',
           title: '一条命令怎样到达浏览器',
-          text: '使用扩展连接时，动作在选中的 Chrome 配置里执行。如果选的是直连 CDP，Native Host 会通过 CDP 把命令发给 Chrome。',
+          text: '使用扩展时，命令在选定的 Chrome 配置下执行。通过 CDP 连接时，Native Host 直接把命令发给 Chrome。',
           flow: {
             caption: '通过 Chrome 扩展控制本机浏览器',
             nodes: [
@@ -218,14 +218,14 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'sessions',
-          title: '保持任务目标一致',
-          text: '用返回的 browserId 选择实例，后续页面动作沿用该页的 tabId。控制会话固定路由和任务归属，继续使用浏览器配置中原有的 Cookie 和存储。',
+          title: '指定浏览器和标签页',
+          text: '用 browserId 选择浏览器实例，后续操作沿用目标页面的 tabId。控制会话会将任务绑定到选定的浏览器，继续使用该配置下的 Cookie 和本地存储。',
           command: newSession,
         },
         {
           id: 'handoff',
-          title: '交给人接手',
-          text: '遇到登录、验证或需要人工检查时，可以暂停控制会话。用户交还后先重新观察页面，再继续操作。释放会话时通常会保留结果标签页。',
+          title: '暂停任务，手动操作',
+          text: '需要登录、验证或手动检查时，可以暂停控制会话。你交还控制权后，Agent 应先查看页面的最新状态，再继续操作。释放会话时通常会保留显示结果的标签页。',
           links: [
             { label: 'CLI 会话参考', path: 'packages/client/README.md' },
             { label: '与 EgoLite 协作', page: 'ego-lite' },
@@ -295,21 +295,21 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '自动化操作网页',
-      lead: '用页面快照找到控件，操作后核对结果；也可以直接调用站点提供的 WebMCP 工具。',
+      lead: '用页面快照找到控件，操作后核对结果。也可以直接调用网站提供的 WebMCP 工具。',
       sections: [
         {
           id: 'snapshot',
           title: '先读取页面快照',
-          text: '示例中的 tabId 替换为 tab_open 或 tab_list 返回的实际值。交互快照精简输出视口内的控件，可用返回的元素引用点击、输入、悬停或选择。页面跳转或引用失效后重新取快照。',
+          text: '将示例中的 tabId 替换为 tab_open 或 tab_list 返回的值。交互快照会列出当前视口内的控件。用快照中的元素引用指定要点击、输入、悬停或选择的控件。页面跳转或引用失效后，重新获取快照。',
           command: snapshot,
         },
         {
           id: 'observe',
-          title: '用动作结果判断下一步',
-          text: '页面动作可以返回控件变化、通知、跳转和新标签页。先读这些结果，再决定是否需要补快照。用截图检查视觉布局，用页面检查定位元素遮挡或裁切。',
+          title: '根据操作结果决定下一步',
+          text: '操作后，先看哪些控件发生了变化、有没有通知、页面是否跳转或打开了新标签页，再决定是否需要重新获取快照。可以用截图查看布局，用页面检查工具找出哪些元素被遮挡或裁切。',
           steps: [
             '查订单时，先读取筛选区域的快照，再填写订单号并提交查询。',
-            '从动作结果中核对结果数量或匹配的订单。动作结果不足时，补读结果区域的快照。',
+            '核对返回的订单数量或订单信息。如果信息不全，再获取查询结果区域的快照。',
             '如果站点打开了新标签页，沿用返回的新 tabId，核对订单号后再读详情。',
           ],
           links: [
@@ -323,7 +323,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'compose',
-          title: '编排可复用的流程',
+          title: '把重复操作写成脚本',
           text: '用 mearl run 编写包含条件、循环、浏览器动作和 Skill 命令的 JavaScript。应用可直接调用 TypeScript SDK。MCP 客户端既可调用共享动作，也可通过 browser_run_code 运行一组脚本步骤。',
           links: [
             { label: '把流程封装成 Skill', page: 'skill-plugins' },
@@ -334,7 +334,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'webmcp',
           title: '发现和调用 WebMCP 工具',
-          text: 'WebMCP 让站点可以提供查订单等操作。Mearl 会发现所选 Chrome 标签页的主文档注册的工具。扩展连接和直连 CDP 都支持发现与调用，实际可用范围取决于浏览器提供的 WebMCP 能力。',
+          text: '网站可以通过 WebMCP 提供查询订单等工具。Mearl 会在当前选定的 Chrome 标签页中查找主文档注册的工具。通过扩展或 CDP 连接时都可以查找和调用工具，具体取决于浏览器对 WebMCP 的支持情况。',
           steps: [
             '查看 tab_open、page_navigate 或 page_snapshot 返回的 webmcp 数组。发现过程在后台运行。目录缺失或被截断时，把 includeWebMcp 设为 "full" 显式补查。',
             '用返回的 ref 和工具的输入 Schema 调用 page_call_tool。SDK 入口是 pageCallTool，MCP 入口是 browser_page_call_tool。页面跳转或引用失效后重新获取目录。',
@@ -387,7 +387,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
       ],
     },
     'zh-CN': {
-      title: '调试一个网页问题',
+      title: '排查网页问题',
       lead: '先复现一次问题，查看这次操作产生的请求和日志。再改变一个条件，重做同样的操作，核对页面结果。',
       sections: [
         {
@@ -406,7 +406,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'change',
           title: '改变一个条件，核对结果',
-          text: '要检查空订单状态，可以用 Mock 让订单接口返回空列表，再刷新页面，确认订单数变为 0。要测试重定向或请求头变化，则使用请求规则。可用规则取决于连接方式。',
+          text: '要检查没有订单时页面如何显示，可以用 Mock 让订单接口返回空列表，再刷新页面，确认订单数变为 0。要测试重定向或请求头变化，则使用请求规则。可用规则取决于连接方式。',
           screenshot: 'ordersMock',
           links: [
             {
@@ -467,7 +467,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '发送带登录态的请求',
-      lead: '复用已经登录的浏览器 Cookie，重放一个 HTTP 请求。',
+      lead: '用浏览器里已有的登录 Cookie 重放 HTTP 请求。',
       sections: [
         {
           id: 'replay',
@@ -477,7 +477,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'permission',
-          title: '处理域权限和登录失效',
+          title: '处理域名授权和登录过期问题',
           text: '如果宿主要求域名权限，在 Chrome 中授权后再重试。使用扩展连接时，匹配的 Cookie 在扩展内附加。如果响应和原标签页不同，检查是否返回登录页、会话已失效，或选错了浏览器。',
           links: [
             {
@@ -489,8 +489,8 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'choose',
-          title: '按请求类型选入口',
-          text: '已知 HTTP 接口时用 send_request。需要先了解页面实际发了什么时，用 DevTools 或 get_requests 查看。特定协议和托管身份走已安装能力的命令和授权流程。',
+          title: '选择发送请求的方式',
+          text: '如果已知 HTTP 接口，直接用 send_request。要先了解网页发出了哪些请求，可以用 DevTools 或 get_requests 查看。涉及特定协议或托管身份时，请使用对应能力包提供的命令，并按提示完成授权。',
           links: [
             { label: '检查与重放请求', page: 'web-debugging' },
             { label: '运行站点适配器', page: 'bb-browser' },
@@ -623,8 +623,8 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'verify',
-          title: '让环境在需要时首屏生效',
-          text: '新页面首次加载就需要环境时，在 tab_open 中传入 emulation 或 appProfile。已有页可直接应用对应设置，并以回执核对视口和端模拟环境。需要恢复标签页时，显式清除模拟配置。',
+          title: '在页面加载前设置模拟环境',
+          text: '要让模拟环境在页面首次加载时就生效，请在 tab_open 中传入 emulation 或 appProfile。对已打开的标签页，可以直接应用设置，再根据返回结果核对视口和 App Profile。要恢复原来的环境，请清除模拟配置。',
           steps: [
             '验收移动端结算页时，分别在桌面视口和目标设备预设下走同一套步骤，截图记录布局出现差异的位置。',
             '如果问题只在 App 里出现，在导航前开启对应的端模拟，检查页面用来判断环境的 User-Agent 或 JSBridge 行为。',
@@ -740,7 +740,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '控制桌面 App 与手机',
-      lead: '按需安装官方 Provider，用同一套 Mearl 命令操作桌面原生 App，以及调试手机浏览器、App WebView 和操作手机原生界面。',
+      lead: '安装对应的官方 Provider 后，就能用同一套 Mearl 命令操作桌面和手机上的原生应用，也能调试手机浏览器和 App WebView。',
       routes: [
         {
           id: 'desktop',
@@ -776,9 +776,9 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'mobile',
-          title: '调试手机网页与操作手机原生 App',
+          title: '调试手机网页，操作原生应用',
           text: [
-            '安装 @mearl/provider-mobile（需要 Mearl 3.5.0 或更新版本）后，无需浏览器扩展即可接入 Android 设备、iPhone 或 macOS 上的 iOS 模拟器。断开接入会保留原有的 App、浏览器和标签页。',
+            '安装 @mearl/provider-mobile（需要 Mearl 3.5.0 或更新版本）后，无需浏览器扩展即可接入 Android 设备、iPhone 或 macOS 上的 iOS 模拟器。断开连接后，原有的 App、浏览器和标签页都会保留。',
             '手机网页调试沿用手机原有登录态，支持页面快照、操作、截图、网络请求、控制台日志、Cookie、Mock 与请求头规则；原生模式读取设备无障碍树，支持控件引用、坐标触摸、输入、滚动和截图。',
           ],
           items: [
@@ -800,8 +800,8 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           title: '跨端复用同一套命令',
           text: '启动或接入目标后，沿用相同的 browserId 和 tabId 调用 CLI、SDK 或 MCP 动作。安装后可运行 mearl <providerId> --help 查看设备准备和参数说明，用 mearl get_capabilities 查询目标实际支持的动作。',
           items: [
-            '不同系统与连接路径的验证状态和限制以对应 Provider 仓库 README 为准。',
-            '操作 Electron 时，渲染页面可通过 CDP 接入；需要操作原生菜单或窗口控件时选择 Desktop App Provider。',
+            '要了解哪些系统和连接方式已通过验证、有哪些限制，请查阅对应 Provider 仓库的 README。',
+            '调试 Electron 应用中的网页时，通过 CDP 连接。要操作原生菜单或窗口控件，请使用桌面应用 Provider（@mearl/provider-desktop）。',
             '其他官方 Provider 同样通过 setup provider install 安装，例如 @mearl/provider-firefox 和 @mearl/provider-ego。',
           ],
           command: providerCapabilities,
@@ -1170,7 +1170,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'install',
           title: '安装适配器插件',
-          text: '注册 mearl-bbrowser Skill 插件。它通过 Mearl 扩展连接或直连 CDP 执行站点适配器。',
+          text: '注册 mearl-bbrowser Skill 插件。它通过 Mearl 扩展或 CDP 连接浏览器，运行站点适配器。',
           command: adapterSetup,
         },
         {

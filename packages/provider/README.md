@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Mearl 的统一浏览器 Provider 契约与运行时（当前协议版本 **3**）。内置 Local Chrome、CDP 与外部 Provider 使用相同的 `BrowserProviderDefinition`；区别只在于运行在 Native Host 进程内，还是通过本地 Provider Socket 接入。动作清单直接复用 `@mearl/browser-core/browserActionProtocol`。
+`@mearl/provider` 定义了 Mearl 连接浏览器和设备的接口，并提供运行时支持（当前协议版本 **3**）。内置的 Local Chrome 和 CDP Provider 在 Native Host 进程内运行，外部 Provider 通过本地 Provider Socket 接入。两者都实现 `BrowserProviderDefinition` 接口，使用 `@mearl/browser-core/browserActionProtocol` 定义的动作清单。
 
 ## 核心模型
 

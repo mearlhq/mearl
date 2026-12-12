@@ -182,8 +182,8 @@ const result = await invokePlugin(
 - **依赖准备**：JavaScript 入口可导出 `setup({ runCommand })` 在注册前准备自身依赖；首次使用时的依赖检查由 Skill 自行处理。
 - **参数约定**：CLI 支持位置参数、`--name=value` / `--name value` 字符串业务选项，或包含 `{ command, input }` 的 `--payload`（复杂类型及与宿主选项同名的业务字段通过 `--payload` 传入）。调用失败返回非零退出码与 stderr JSON `{ "error": { "code", "message" } }`。
 - **执行位置与工具箱**：Node 插件在运行 CLI/SDK/MCP 的宿主执行。可选导出 `toolbox` 元数据，注册后页面资源会内联封装为不可变页面包并运行在扩展 Popup 的 sandbox iframe 中（通过 `window.mearl.ready()` 与 `window.mearl.invoke()` 通信，可选 `page.runtime: 'preact'`，支持 `drawer` / `workspace` / `inline` Agent 面板布局和 `--mearl-*` 主题变量）。右键工具箱中的工具可单独禁用或启用对应 Skill（重命名 `SKILL.md`）。
-- **`toolbox.icon` 契约**：支持内置图标名（最多 40 字符）、SVG 源码（使用 `currentColor` 时按单色遮罩随主题变色，否则原图渲染）、HTTP(S) 图片地址（无凭据、无 referrer）或 Data URL，最长 32768 字符，不支持相对文件路径。
-- **持久任务、页面运行时、模型、状态与恢复**：SDK 导出 `PluginTaskClient`、`PluginPageClient`、`PluginModelClient`、`PluginStateClient` 与共享传输 `PluginHostConnection`。后台服务按注册目录隔离并自动启动（排查启动问题可设置 `MEARL_DEBUG=1` 输出到 `.host/service.log`）。完整运行时契约、限额与错误码见 [插件运行时合同](../../docs/plugin-runtime.md)。
+- **`toolbox.icon` 支持的格式**：支持内置图标名（最多 40 字符）、SVG 源码（使用 `currentColor` 时按单色遮罩随主题变色，否则原图渲染）、HTTP(S) 图片地址（无凭据、无 referrer）或 Data URL，最长 32768 字符，不支持相对文件路径。
+- **持久任务、页面运行时、模型、状态与恢复**：SDK 导出 `PluginTaskClient`、`PluginPageClient`、`PluginModelClient`、`PluginStateClient` 与共享传输 `PluginHostConnection`。后台服务按注册目录隔离并自动启动（排查启动问题可设置 `MEARL_DEBUG=1` 输出到 `.host/service.log`）。接口定义、限额与错误码详见[插件运行时规范](../../docs/plugin-runtime.md)。
 - **Preset Skill 目录**：`mearl guide skills` 会展示已选 Preset 的 `defaults.skillCatalog`（可配 `defaults.skillCatalogSource` 或单条目 `source`）；安装宿主通过 `client/plugin` 的 `replaceOfficialPluginCatalog` 维护受管理插件目录。
 
 ## 支持的操作
