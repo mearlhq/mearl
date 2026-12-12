@@ -688,6 +688,25 @@ export interface TabOpenParams {
   bridgeConfig?: AppBridgeConfig;
 }
 
+/** Providers only expose the metadata available for their target. */
+export interface TabInfo {
+  tabId: number;
+  url?: string;
+  title?: string;
+  active?: boolean;
+}
+
+export interface TabOpenResult extends TabInfo {
+  opened?: boolean;
+  reused?: boolean;
+  capture?: CaptureCheckpointResult;
+}
+
+export interface TabListResult {
+  tabs: TabInfo[];
+  count?: number;
+}
+
 export type TabGroupParams =
   | { tabIds: number[]; title: string; ungroup?: false }
   | { tabIds: number[]; ungroup: true; title?: never };
@@ -886,6 +905,16 @@ export interface PageSnapshotParams {
   mode?: 'full' | 'interactive' | 'viewport' | 'dom';
 }
 
+export interface PageSnapshotResult {
+  snapshot: string;
+  url?: string;
+  title?: string;
+  mode?: PageSnapshotParams['mode'];
+  elementCount?: number;
+  outputNodeCount?: number;
+  truncated?: boolean;
+}
+
 export type PageInspectFilter =
   'all' | 'overflowing' | 'horizontal-overflow' | 'vertical-overflow' | 'scrollable';
 
@@ -1060,9 +1089,9 @@ export interface BrowserActionMap {
   page_download: { request: PageDownloadParams; response: PageDownloadResult };
   page_record: { request: PageRecordParams; response: PageRecordResult };
   page_screenshot: { request: PageScreenshotParams; response: unknown };
-  tab_open: { request: TabOpenParams; response: unknown };
+  tab_open: { request: TabOpenParams; response: TabOpenResult };
   tab_close: { request: TabCloseParams; response: unknown };
-  tab_list: { request: undefined; response: unknown };
+  tab_list: { request: undefined; response: TabListResult };
   tab_group: { request: TabGroupParams; response: unknown };
   page_click: { request: PageClickParams; response: unknown };
   page_drag: { request: PageDragParams; response: unknown };
@@ -1073,7 +1102,7 @@ export interface BrowserActionMap {
   page_call_tool: { request: PageCallToolParams; response: { result: unknown } };
   page_runtime: { request: Record<string, unknown>; response: unknown };
   page_inspect: { request: PageInspectParams; response: unknown };
-  page_snapshot: { request: PageSnapshotParams; response: unknown };
+  page_snapshot: { request: PageSnapshotParams; response: PageSnapshotResult };
   page_press: { request: PagePressParams; response: unknown };
   page_wait: { request: PageWaitParams; response: unknown };
   page_navigate: { request: PageNavigateParams; response: unknown };

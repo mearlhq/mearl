@@ -374,6 +374,76 @@ describe('Provider companion Skill lifecycle', () => {
     expect(readProviderSkillReceipt(providerId)).toBeUndefined();
   });
 
+  it.each(['update', 'uninstall', 'replaced', 'missing current'])(
+    'retries failed cleanup after a rename and checks ownership again on %s',
+    async operation => {
+      const providerId = uniqueProviderId('retry');
+      const provider = { providerId, packageName: '@example/device' };
+      const old = { name: 'old-router', path: '/global/skills/old-router' };
+      const next = { name: 'new-router', path: '/global/skills/new-router' };
+      const initial = { failRemove: 'temporarily unavailable' };
+      const fake = createFakeSkillsCli(initial);
+      const options = { captureSkills: async () => fake.cli };
+      await syncProviderCompanionSkill({ ...provider, nextSkill: old }, options);
+      const renamed = await syncProviderCompanionSkill(
+        { ...provider, nextSkill: next, previousSkill: old },
+        options,
+      );
+      expect(renamed).toMatchObject({ status: 'warning', name: next.name });
+      expect(fake.installed.map(item => item.name)).toEqual([old.name, next.name]);
+      initial.failRemove = '';
+      if (operation === 'replaced') {
+        fake.tracked.find(item => item.name === old.name)!.source = '/another/source';
+      }
+      if (operation === 'missing current') {
+        fake.installed.splice(
+          fake.installed.findIndex(item => item.name === next.name),
+          1,
+        );
+      }
+      if (operation === 'update') {
+        await syncProviderCompanionSkill({ ...provider, nextSkill: next }, options);
+        expect(fake.installed.map(item => item.name)).toEqual([next.name]);
+        expect(readProviderSkillReceipt(providerId)?.name).toBe(next.name);
+      }
+      const result = await removeProviderCompanionSkill({ providerId, skill: next }, options);
+      if (operation === 'missing current') {
+        expect(result).toEqual({ status: 'removed', name: old.name });
+      }
+      if (operation === 'replaced') {
+        expect(result?.message).toContain('another source');
+        expect(fake.installed.map(item => item.name)).toEqual([old.name]);
+      } else {
+        expect(fake.installed).toEqual([]);
+      }
+      expect(readProviderSkillReceipt(providerId)).toBeUndefined();
+    },
+  );
+
+  it('keeps a reactivated Skill when several obsolete removals were interrupted', async () => {
+    const providerId = uniqueProviderId('reactivate');
+    const initial = { failRemove: 'temporarily unavailable', recordTrackedOnAdd: false };
+    const fake = createFakeSkillsCli(initial);
+    const sync = (name: string) =>
+      syncProviderCompanionSkill(
+        {
+          providerId,
+          packageName: '@example/device',
+          nextSkill: { name, path: `/global/skills/${name}` },
+        },
+        { captureSkills: async () => fake.cli },
+      );
+    await sync('first');
+    await sync('second');
+    await sync('third');
+    initial.failRemove = '';
+    fake.calls.length = 0;
+    await expect(sync('first')).resolves.toMatchObject({ status: 'updated' });
+    expect(fake.calls.some(args => args[0] === 'remove' && args[1] === 'first')).toBe(false);
+    expect(fake.installed.map(item => item.name)).toEqual(['first']);
+    expect(readProviderSkillReceipt(providerId)?.pendingCleanup).toBeUndefined();
+  });
+
   it('fails closed on corrupt lockfiles, degrades on add rejections, and honors skipSkill including obsolete cleanup', async () => {
     const providerId = uniqueProviderId('safety');
     const skill = {

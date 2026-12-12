@@ -320,6 +320,15 @@ export async function updateProviderPackage(
   });
 }
 
+function registeredPackageEnvironment(
+  manifest: InstalledProviderManifest,
+  installation: PackageManagerInstallation,
+  env: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  const prefix = installation.manager === 'npm' ? providerNpmPrefix(manifest, env) : undefined;
+  return prefix ? { ...env, npm_config_prefix: prefix, NPM_CONFIG_PREFIX: prefix } : env;
+}
+
 async function updateRegisteredProvider(
   current: InstalledProviderManifest,
   installation: PackageManagerInstallation,
@@ -328,11 +337,7 @@ async function updateRegisteredProvider(
   assertCurrent?: () => void,
 ): Promise<ProviderSetupResult> {
   const originalEnv = dependencies.env ?? process.env;
-  const prefix =
-    installation.manager === 'npm' ? providerNpmPrefix(current, originalEnv) : undefined;
-  const env = prefix
-    ? { ...originalEnv, npm_config_prefix: prefix, NPM_CONFIG_PREFIX: prefix }
-    : originalEnv;
+  const env = registeredPackageEnvironment(current, installation, originalEnv);
   const runner = dependencies.runCommand ?? runCommand;
   const registryEnv = await providerPackageRegistryEnvironment(
     current,
@@ -455,10 +460,7 @@ export async function updateInstalledProviderPackages(
       continue;
     }
     try {
-      const prefix = installation.manager === 'npm' ? providerNpmPrefix(provider, env) : undefined;
-      const packageEnv = prefix
-        ? { ...env, npm_config_prefix: prefix, NPM_CONFIG_PREFIX: prefix }
-        : env;
+      const packageEnv = registeredPackageEnvironment(provider, installation, env);
       const globalRoot = await (
         dependencies.resolvePackageRoot ?? resolveGlobalProviderPackageRoot
       )(
@@ -571,7 +573,15 @@ async function uninstallProviderPackageLocked(
       { env },
     ) ?? providerManager(env, dependencies);
   await (dependencies.stopProvider ?? stopProviderBeforePackageChange)(manifest.providerId);
-  await runPackageCommand(installation, 'uninstall', manifest.packageName, 'latest', runner, env);
+  await runPackageCommand(
+    installation,
+    'uninstall',
+    manifest.packageName,
+    'latest',
+    runner,
+    registeredPackageEnvironment(manifest, installation, env),
+    providerPackageCommandDirectory(manifest, installation),
+  );
   (dependencies.unregisterProvider ?? uninstallProvider)(manifest.providerId);
   const skill = await (dependencies.removeProviderSkill ?? removeProviderCompanionSkill)(manifest, {
     env,

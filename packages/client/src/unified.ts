@@ -142,7 +142,7 @@ export class UnifiedClient {
   private defaultBrowser: string | undefined;
   private defaultConnector: string | undefined;
   private ws: WebSocketType | null = null;
-  private connectPromise: Promise<void> | null = null;
+  private connectPromise: Promise<WebSocketType> | null = null;
   private messageBuffer = '';
   private pendingRequests = new Map<
     string,
@@ -153,7 +153,6 @@ export class UnifiedClient {
     }
   >();
   private heartbeatTimer: ReturnType<typeof setInterval> | null = null;
-  private closing = false;
 
   constructor(options: UnifiedClientOptions = {}) {
     this.requestDeadline = options.requestDeadline;
@@ -170,12 +169,18 @@ export class UnifiedClient {
   }
 
   disconnect(): void {
-    this.closing = true;
+    const ws = this.ws;
+    this.clearConnection(new Error('Connection closed by user'));
+    ws?.close();
+  }
+
+  private clearConnection(error: Error): void {
+    this.ws = null;
+    this.connectPromise = null;
+    this.messageBuffer = '';
     if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
     this.heartbeatTimer = null;
-    this.rejectAllPending(new Error('Connection closed by user'));
-    this.ws?.close();
-    this.ws = null;
+    this.rejectAllPending(error);
   }
 
   async invokePlugin(
@@ -1229,19 +1234,20 @@ export class UnifiedClient {
     return resolved;
   }
 
-  private async ensureConnected(): Promise<void> {
-    if (this.ws?.readyState === WebSocket.OPEN) return;
+  private async ensureConnected(): Promise<WebSocketType> {
+    if (this.ws?.readyState === WebSocket.OPEN) return this.ws;
     if (this.connectPromise) return this.connectPromise;
-    this.closing = false;
-    this.connectPromise = this.connect();
+    if (this.ws) this.clearConnection(new Error('Connection closed'));
+    const connecting = this.connect();
+    this.connectPromise = connecting;
     try {
-      await this.connectPromise;
+      return await connecting;
     } finally {
-      this.connectPromise = null;
+      if (this.connectPromise === connecting) this.connectPromise = null;
     }
   }
 
-  private connect(): Promise<void> {
+  private connect(): Promise<WebSocketType> {
     return new Promise((resolve, reject) => {
       if (!this.options.serverUrl) {
         reject(
@@ -1263,15 +1269,23 @@ export class UnifiedClient {
       ws.on('open', () => {
         settled = true;
         clearTimeout(timer);
+        if (this.ws !== ws) {
+          reject(new Error('Connection closed by user'));
+          return;
+        }
         ws.send(JSON.stringify({ type: 'agent_hello' } satisfies AgentHelloMessage) + '\n');
         this.startHeartbeat();
-        resolve();
+        resolve(ws);
       });
-      ws.on('message', data => this.handleMessage(data as Buffer));
+      ws.on('message', data => {
+        if (this.ws === ws) this.handleMessage(data as Buffer);
+      });
       ws.on('close', (code, reason) => {
         clearTimeout(timer);
-        this.rejectAllPending(new Error(`Connection closed (${code}: ${reason.toString()})`));
-        if (!this.closing) this.ws = null;
+        const error = new Error(`Connection closed (${code}: ${reason.toString()})`);
+        if (!settled) reject(error);
+        // A previous socket can finish closing after its replacement has opened.
+        if (this.ws === ws) this.clearConnection(error);
       });
       ws.on('error', error => {
         clearTimeout(timer);
@@ -1329,9 +1343,9 @@ export class UnifiedClient {
     connector: CloudMessage['connector'],
     controlSessionId?: string,
   ): Promise<any> {
-    await this.ensureConnected();
-    const ws = this.ws;
-    if (!ws || ws.readyState !== WebSocket.OPEN) throw new Error('Connection is not open');
+    const ws = await this.ensureConnected();
+    if (this.ws !== ws || ws.readyState !== WebSocket.OPEN)
+      throw new Error('Connection is not open');
     if (this.requestDeadline !== undefined) {
       const remainingSec = (this.requestDeadline - Date.now()) / 1000;
       if (remainingSec <= 0) throw new Error('Browser request deadline exceeded before dispatch');

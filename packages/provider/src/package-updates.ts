@@ -1,5 +1,5 @@
 import { readFileSync, realpathSync, statSync } from 'node:fs';
-import { dirname, isAbsolute, join } from 'node:path';
+import { dirname, isAbsolute, join, posix, win32 } from 'node:path';
 import {
   findExecutable,
   npmExecEnvironment,
@@ -56,21 +56,26 @@ export function installedProviderPackageVersion(
 
 export function providerNpmPrefix(
   manifest: InstalledProviderManifest,
-  env: NodeJS.ProcessEnv,
+  _env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform,
 ): string | undefined {
+  // npm operates on the registered entry, even if it is a link or has already disappeared.
+  const path = platform === 'win32' ? win32 : posix;
+  const root = path.normalize(manifest.packageRoot);
+  if (!path.isAbsolute(root) || !PACKAGE_NAME.test(manifest.packageName)) return;
+  const parts = manifest.packageName.split('/');
+  const modules = parts.length === 2 ? path.dirname(path.dirname(root)) : path.dirname(root);
+  const parent = path.dirname(modules);
+  if (platform === 'win32') {
+    const expected = path.join(parent, 'node_modules', ...parts);
+    return root.toLowerCase() === expected.toLowerCase() ? parent : undefined;
+  }
+  const prefix = path.dirname(parent);
+  if (root !== path.join(prefix, 'lib', 'node_modules', ...parts)) return;
   try {
-    const parts = manifest.packageName.split('/');
-    const root = realpathSync(manifest.packageRoot);
-    const modules = parts.length === 2 ? dirname(dirname(root)) : dirname(root);
-    const prefix = dirname(dirname(modules));
-    if (root === join(prefix, 'lib', 'node_modules', ...parts)) return prefix;
-    if (process.platform === 'win32' && env.APPDATA) {
-      const windowsPrefix = join(env.APPDATA, 'npm');
-      if (root.toLowerCase() === join(windowsPrefix, 'node_modules', ...parts).toLowerCase())
-        return windowsPrefix;
-    }
+    return realpathSync(prefix);
   } catch {
-    // An unavailable installation may still be repaired by its explicit update command.
+    return prefix;
   }
 }
 

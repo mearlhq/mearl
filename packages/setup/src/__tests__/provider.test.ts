@@ -366,6 +366,70 @@ describe('Provider package setup', () => {
     }
   });
 
+  it.each(['installed', 'linked', 'missing'])(
+    'uninstalls an %s npm Provider from its registered prefix after switching environments',
+    async layout => {
+      const directory = realpathSync(mkdtempSync(join(tmpdir(), 'mearl-provider-remove-')));
+      try {
+        const prefix = join(directory, 'original');
+        const packageRoot = join(
+          prefix,
+          process.platform === 'win32' ? '' : 'lib',
+          'node_modules',
+          manifest.packageName,
+        );
+        mkdirSync(dirname(packageRoot), { recursive: true });
+        if (layout === 'installed') mkdirSync(packageRoot);
+        if (layout === 'linked') {
+          const target = join(
+            directory,
+            'development',
+            process.platform === 'win32' ? '' : 'lib',
+            'node_modules',
+            manifest.packageName,
+          );
+          mkdirSync(target, { recursive: true });
+          symlinkSync(target, packageRoot, 'junction');
+        }
+        const other = join(directory, 'other');
+        const env = { npm_config_prefix: other, NPM_CONFIG_PREFIX: other };
+        const runCommand = vi
+          .fn<CommandRunner>()
+          .mockResolvedValue({ code: 0, stdout: '', stderr: '' });
+        const removeProviderSkill = vi.fn();
+        await uninstallProviderPackage(manifest.providerId, {
+          env,
+          listProviders: () => [{ ...manifest, packageRoot }],
+          runCommand,
+          stopProvider: vi.fn(),
+          unregisterProvider: vi.fn(),
+          removeProviderSkill,
+        });
+        expect(runCommand).toHaveBeenCalledWith(
+          expect.any(String),
+          ['uninstall', '-g', manifest.packageName],
+          expect.objectContaining({
+            env: expect.objectContaining({ npm_config_prefix: prefix, NPM_CONFIG_PREFIX: prefix }),
+          }),
+        );
+        expect(removeProviderSkill.mock.calls[0][1].env.npm_config_prefix).toBe(other);
+      } finally {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it('uses the registered Windows npm prefix independently of APPDATA and the current prefix', () => {
+    const env = { APPDATA: 'C:/Users/demo/AppData/Roaming', npm_config_prefix: 'C:/tools/other' };
+    const prefixFor = (packageRoot: string, packageName = manifest.packageName) =>
+      providerHost.providerNpmPrefix({ ...manifest, packageName, packageRoot }, env, 'win32');
+    expect(prefixFor('D:/tools/node-a/node_modules/@example/mearl-provider-device')).toBe(
+      'D:\\tools\\node-a',
+    );
+    expect(prefixFor('C:/custom/lib/node_modules/device', 'device')).toBe('C:\\custom\\lib');
+    expect(prefixFor('C:/custom/node_modules/@example/other')).toBeUndefined();
+  });
+
   it('removes registration only after the package manager succeeds', async () => {
     const unregisterProvider = vi.fn();
     const failedRunner = vi.fn().mockResolvedValue({ code: 1, stdout: '', stderr: 'failed' });

@@ -140,6 +140,7 @@ export type {
   PageScrollParams,
   PageSnapshotParams,
   PageSnapshotQuery,
+  PageSnapshotResult,
   PageTypeParams,
   PageUploadParams,
   PageWaitParams,
@@ -163,7 +164,10 @@ export type {
   SetTimezoneParams,
   SetTimezoneResult,
   TabCloseParams,
+  TabInfo,
+  TabListResult,
   TabOpenParams,
+  TabOpenResult,
 } from '@mearl/browser-core';
 
 import { invoke, type UnifiedInvokeOptions } from './unified.js';

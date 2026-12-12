@@ -16,13 +16,15 @@ import type { TrackedSkillSource } from './skillSources.js';
 const PROVIDER_SKILL_RECEIPTS_SUBDIR = 'providers/skills';
 const COMMAND_TIMEOUT_MS = 120_000;
 
-export interface ProviderSkillReceipt {
-  providerId: string;
-  packageName: string;
-  name: string;
-  path: string;
+interface OwnedSkill extends ProviderSkillMetadata {
   /** Canonical path resolved at install time so symlinked global stores match after replacement/removal. */
   realPath?: string;
+}
+
+export interface ProviderSkillReceipt extends OwnedSkill {
+  providerId: string;
+  packageName: string;
+  pendingCleanup?: OwnedSkill[];
 }
 
 export interface ProviderSkillSyncResult {
@@ -43,34 +45,47 @@ function receiptFile(providerId: string): string {
   return keyedConfigFile(PROVIDER_SKILL_RECEIPTS_SUBDIR, providerId);
 }
 
+function readOwnedSkill(skill: Partial<OwnedSkill>): OwnedSkill | undefined {
+  const { name, path, realPath } = skill;
+  if (
+    typeof name !== 'string' ||
+    !name.trim() ||
+    typeof path !== 'string' ||
+    !isAbsolute(path) ||
+    (realPath !== undefined && (typeof realPath !== 'string' || !isAbsolute(realPath)))
+  )
+    return undefined;
+  return { name, path, ...(realPath ? { realPath } : {}) };
+}
+
 export function readProviderSkillReceipt(providerId: string): ProviderSkillReceipt | undefined {
   const file = receiptFile(providerId);
   try {
     const stat = statSync(file);
     if (!stat.isFile() || stat.size > 64 * 1024) return undefined;
     const parsed = JSON.parse(readFileSync(file, 'utf8')) as Partial<ProviderSkillReceipt>;
+    const { packageName, pendingCleanup = [] } = parsed;
+    const primary = readOwnedSkill(parsed);
     if (
-      parsed &&
-      typeof parsed.providerId === 'string' &&
-      parsed.providerId === providerId &&
-      typeof parsed.packageName === 'string' &&
-      parsed.packageName.trim() &&
-      typeof parsed.name === 'string' &&
-      parsed.name.trim() &&
-      typeof parsed.path === 'string' &&
-      isAbsolute(parsed.path) &&
-      (parsed.realPath === undefined ||
-        (typeof parsed.realPath === 'string' && isAbsolute(parsed.realPath)))
-    ) {
-      return {
-        providerId: parsed.providerId,
-        packageName: parsed.packageName,
-        name: parsed.name,
-        path: parsed.path,
-        ...(parsed.realPath ? { realPath: parsed.realPath } : {}),
-      };
+      parsed.providerId !== providerId ||
+      typeof packageName !== 'string' ||
+      !packageName.trim() ||
+      !Array.isArray(pendingCleanup) ||
+      !primary
+    )
+      return undefined;
+    const pending: OwnedSkill[] = [];
+    for (const entry of pendingCleanup) {
+      const skill = readOwnedSkill(entry);
+      if (!skill) return undefined;
+      pending.push(skill);
     }
-    return undefined;
+    return {
+      providerId,
+      packageName,
+      ...primary,
+      ...(pending.length ? { pendingCleanup: pending } : {}),
+    };
   } catch {
     return undefined;
   }
@@ -161,10 +176,9 @@ async function captureProviderSkillsCli(
 
 async function removeOwnedGlobalSkill(
   cli: SkillsCli,
-  target: { providerId: string; name: string; ownedPaths: readonly string[] },
+  target: { name: string; ownedPaths: readonly string[] },
 ): Promise<ProviderSkillSyncResult> {
   if (cli.managedSkills[target.name]) {
-    deleteProviderSkillReceipt(target.providerId);
     return {
       status: 'warning',
       name: target.name,
@@ -173,12 +187,10 @@ async function removeOwnedGlobalSkill(
   }
   const installed = await listGlobalSkills(cli);
   if (!installed.some(skill => skill.name === target.name)) {
-    deleteProviderSkillReceipt(target.providerId);
     return { status: 'skipped', name: target.name };
   }
   const tracked = readTrackedGlobalSource(cli, target.name);
   if (tracked && !matchesAnyOwnedPath(target.ownedPaths, tracked.source)) {
-    deleteProviderSkillReceipt(target.providerId);
     return {
       status: 'warning',
       name: target.name,
@@ -191,14 +203,62 @@ async function removeOwnedGlobalSkill(
   });
   const detail = stripAnsi(`${result.stdout}\n${result.stderr}`).trim();
   if (result.code !== 0 || /Failed to remove\s+[1-9]\d*\s+skills?/i.test(detail)) {
-    return {
-      status: 'warning',
-      name: target.name,
-      message: detail || `failed to remove Skill ${target.name} (exit ${result.code})`,
-    };
+    throw new Error(detail || `failed to remove Skill ${target.name} (exit ${result.code})`);
   }
-  deleteProviderSkillReceipt(target.providerId);
   return { status: 'removed', name: target.name };
+}
+
+async function cleanupRecordedSkills(
+  cli: SkillsCli,
+  receipt: ProviderSkillReceipt,
+  previousSkill?: ProviderSkillMetadata,
+  keepName?: string,
+) {
+  const { providerId, packageName, pendingCleanup = [], ...primary } = receipt;
+  const recorded = [primary, ...pendingCleanup];
+  const current = recorded.find(skill => skill.name === keepName);
+  const failed: OwnedSkill[] = [];
+  let result: ProviderSkillSyncResult | undefined;
+  for (const skill of recorded) {
+    if (skill.name === keepName) continue;
+    try {
+      const removed = await removeOwnedGlobalSkill(cli, {
+        name: skill.name,
+        ownedPaths: [
+          skill.path,
+          ...(skill.realPath ? [skill.realPath] : []),
+          ...(previousSkill?.name === skill.name ? [previousSkill.path] : []),
+        ],
+      });
+      if (
+        !result ||
+        (removed.status === 'warning' && result.status !== 'warning') ||
+        (removed.status === 'removed' && result.status === 'skipped')
+      )
+        result = removed;
+    } catch (error) {
+      // A failed command is retryable. A source change or Preset takeover ends ownership.
+      failed.push(skill);
+      result = {
+        status: 'warning',
+        name: skill.name,
+        message: error instanceof Error ? error.message : String(error),
+      };
+    }
+  }
+  const remaining = current ? [current, ...failed] : failed;
+  if (remaining.length < recorded.length) {
+    const [first, ...rest] = remaining;
+    if (!first) deleteProviderSkillReceipt(providerId);
+    else
+      writeProviderSkillReceipt({
+        providerId,
+        packageName,
+        ...first,
+        ...(rest.length ? { pendingCleanup: rest } : {}),
+      });
+  }
+  return { current, failed, result };
 }
 
 export async function syncProviderCompanionSkill(
@@ -213,56 +273,34 @@ export async function syncProviderCompanionSkill(
   if (options.skipSkill) return undefined;
 
   const { providerId, packageName, nextSkill, previousSkill } = params;
-  const receipt = readProviderSkillReceipt(providerId);
-  const obsolete = receipt && (!nextSkill || receipt.name !== nextSkill.name) ? receipt : undefined;
-  if (!obsolete && !nextSkill) return undefined;
+  const recorded = readProviderSkillReceipt(providerId);
+  if (!recorded && !nextSkill) return undefined;
 
   const { cli, warning } = await captureProviderSkillsCli(options);
   if (!cli) {
-    return { status: 'warning', name: nextSkill?.name ?? obsolete?.name, message: warning };
-  }
-
-  let removedResult: ProviderSkillSyncResult | undefined;
-  if (obsolete) {
-    const ownedPaths = [
-      obsolete.path,
-      ...(obsolete.realPath ? [obsolete.realPath] : []),
-      ...(previousSkill?.name === obsolete.name ? [previousSkill.path] : []),
-    ];
-    try {
-      removedResult = await removeOwnedGlobalSkill(cli, {
-        providerId,
-        name: obsolete.name,
-        ownedPaths,
-      });
-    } catch (error) {
-      removedResult = {
-        status: 'warning',
-        name: obsolete.name,
-        message: error instanceof Error ? error.message : String(error),
-      };
-    }
-    if (!nextSkill) return removedResult;
-  }
-
-  if (!nextSkill) return removedResult;
-
-  if (cli.managedSkills[nextSkill.name]) {
-    return {
-      status: 'warning',
-      name: nextSkill.name,
-      message: `Global Skill ${nextSkill.name} is managed by the active Preset; left untouched.`,
-    };
+    return { status: 'warning', name: nextSkill?.name ?? recorded?.name, message: warning };
   }
 
   try {
+    const cleanup = recorded
+      ? await cleanupRecordedSkills(cli, recorded, previousSkill, nextSkill?.name)
+      : undefined;
+    const removedResult = cleanup?.result;
+    const receipt = cleanup?.current;
+    if (!nextSkill) return removedResult;
+    if (cli.managedSkills[nextSkill.name]) {
+      return {
+        status: 'warning',
+        name: nextSkill.name,
+        message: `Global Skill ${nextSkill.name} is managed by the active Preset; left untouched.`,
+      };
+    }
+
     const installed = await listGlobalSkills(cli);
     const alreadyInstalled = installed.some(skill => skill.name === nextSkill.name);
     const ownedPaths = [
       nextSkill.path,
-      ...(receipt?.name === nextSkill.name
-        ? [receipt.path, ...(receipt.realPath ? [receipt.realPath] : [])]
-        : []),
+      ...(receipt ? [receipt.path, ...(receipt.realPath ? [receipt.realPath] : [])] : []),
       ...(previousSkill?.name === nextSkill.name ? [previousSkill.path] : []),
     ];
     if (alreadyInstalled) {
@@ -275,7 +313,7 @@ export async function syncProviderCompanionSkill(
             message: `Global Skill ${nextSkill.name} already exists from another source; left untouched.`,
           };
         }
-      } else if (receipt?.name !== nextSkill.name) {
+      } else if (!receipt) {
         return {
           status: 'warning',
           name: nextSkill.name,
@@ -312,23 +350,24 @@ export async function syncProviderCompanionSkill(
       packageName,
       name: nextSkill.name,
       path: nextSkill.path,
+      ...(cleanup?.failed.length ? { pendingCleanup: cleanup.failed } : {}),
       ...(resolvedRealPath && resolvedRealPath !== resolve(nextSkill.path)
         ? { realPath: resolvedRealPath }
         : {}),
     });
 
-    if (obsolete && removedResult?.status === 'warning' && removedResult.message) {
+    if (removedResult?.status === 'warning' && removedResult.message) {
       return {
         status: 'warning',
         name: nextSkill.name,
-        message: `Installed Skill ${nextSkill.name}, but previous Skill ${obsolete.name} was not removed: ${removedResult.message}`,
+        message: `Installed Skill ${nextSkill.name}, but previous Skill ${removedResult.name} was not removed: ${removedResult.message}`,
       };
     }
     return { status: alreadyInstalled ? 'updated' : 'installed', name: nextSkill.name };
   } catch (error) {
     return {
       status: 'warning',
-      name: nextSkill.name,
+      name: nextSkill?.name ?? recorded?.name,
       message: error instanceof Error ? error.message : String(error),
     };
   }
@@ -339,41 +378,17 @@ export async function removeProviderCompanionSkill(
   options: ProviderSkillOperationOptions = {},
 ): Promise<ProviderSkillSyncResult | undefined> {
   const receipt = readProviderSkillReceipt(manifest.providerId);
-  const target = receipt
-    ? {
-        name: receipt.name,
-        ownedPaths: [
-          receipt.path,
-          ...(receipt.realPath ? [receipt.realPath] : []),
-          ...(manifest.skill?.name === receipt.name ? [manifest.skill.path] : []),
-        ],
-        fromReceipt: true,
-      }
-    : manifest.skill
-      ? {
-          name: manifest.skill.name,
-          ownedPaths: [manifest.skill.path],
-          fromReceipt: false,
-        }
-      : undefined;
+  const target = receipt ?? manifest.skill;
   if (!target) return undefined;
 
   const { cli, warning } = await captureProviderSkillsCli(options);
   if (!cli) return { status: 'warning', name: target.name, message: warning };
 
   try {
-    if (!target.fromReceipt) {
-      const tracked = readTrackedGlobalSource(cli, target.name);
-      if (!tracked || !matchesAnyOwnedPath(target.ownedPaths, tracked.source)) {
-        return undefined;
-      }
-    }
-
-    return await removeOwnedGlobalSkill(cli, {
-      providerId: manifest.providerId,
-      name: target.name,
-      ownedPaths: target.ownedPaths,
-    });
+    if (receipt) return (await cleanupRecordedSkills(cli, receipt, manifest.skill)).result;
+    const tracked = readTrackedGlobalSource(cli, target.name);
+    if (!tracked || !matchesLocalSkillPath(target.path, tracked.source)) return undefined;
+    return await removeOwnedGlobalSkill(cli, { name: target.name, ownedPaths: [target.path] });
   } catch (error) {
     return {
       status: 'warning',
