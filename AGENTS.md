@@ -87,11 +87,11 @@ Commands capture their source and resources when accepted and execute in isolate
 | `packages/cloud/cloud-server` | Cloud WebSocket routing |
 | `packages/cloud/cloud-connector` | Bridge between cloud routing and browser hosts |
 | `packages/cloud/cloud-types` | Shared cloud protocol types |
-| `packages/plugin-qoder` | Optional Qoder CLI/ACP and cloud connector capability |
-| `packages/plugin-tracking` | Tracking protocol parsers and capability bundles |
+| `plugins/qoder` | Optional Qoder CLI/ACP and cloud connector capability |
+| `plugins/tracking` | Tracking protocol parsers and capability bundles |
 | `packages/setup` | Installation, updates, removal and plugin registration |
 | `skills` | Installable Skills, scripts and toolbox assets |
-| `packages/website` | Product site and installation guide |
+| `website` | Product site and installation guide |
 
 ### Runtime Entry Points
 
@@ -109,7 +109,7 @@ Commands capture their source and resources when accepted and execute in isolate
 - Write current contracts and behavior directly. Do not use migration diaries, edition comparisons or historical implementation narratives as product documentation.
 - Fix defects at their source in the code or configuration that owns the behavior. Repair the faulty path and remove superseded logic. Do not add one-off filters, aliases or fallbacks that mask the cause.
 - When removing a feature entirely, delete its implementation, entry points, configuration, documentation, fixtures and dedicated tests. Keep tests focused on behavior the product still supports. Retain migration or compatibility code only when a supported workflow requires it.
-- Keep runtime packages under `packages/`, Skills under `skills/<skill>/` and Skill tests under `skills/__tests__/<skill>/`. Preserve public package exports that remain part of the supported API.
+- Keep core runtime packages under `packages/`, optional capability packages under `plugins/<name>/`, the product site under `website/`, Skills under `skills/<skill>/` and Skill tests under `skills/__tests__/<skill>/`. Preserve public package exports that remain part of the supported API.
 - A protocol's owning package is authoritative. Consumers import its public exports; do not create or manually maintain duplicate protocol definitions.
 - Preset validation and inheritance must run in browser and Node. Filesystem access, credentials, installation and permission grants belong to hosts.
 - Use published package dependencies or this repository's workspace packages. Do not depend on files in another checkout or commit credentials.

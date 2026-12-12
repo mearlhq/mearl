@@ -7,7 +7,7 @@ import tseslint from 'typescript-eslint';
 export default defineConfig([
   { ignores: ['**/dist/**', '**/dist_chrome/**', '**/build/**'] },
   {
-    files: ['packages/**/src/**/*.{ts,tsx}'],
+    files: ['{packages,plugins,website}/**/src/**/*.{ts,tsx}'],
     extends: [js.configs.recommended, ...tseslint.configs.recommended, prettierConfig],
     plugins: { 'react-hooks': reactHooks },
     rules: {

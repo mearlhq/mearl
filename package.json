@@ -15,9 +15,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "pnpm -r typecheck",
-    "lint": "eslint \"packages/**/src/**/*.{ts,tsx}\"",
-    "format": "prettier --write \"packages/**/src/**/*.{ts,tsx,json}\"",
-    "format:check": "prettier --check \"packages/**/src/**/*.{ts,tsx,json}\"",
+    "lint": "eslint \"{packages,plugins,website}/**/src/**/*.{ts,tsx}\"",
+    "format": "prettier --write \"{packages,plugins,website}/**/src/**/*.{ts,tsx,json}\"",
+    "format:check": "prettier --check \"{packages,plugins,website}/**/src/**/*.{ts,tsx,json}\"",
     "verify:node-runtime": "node scripts/verify-node-runtime.mjs",
     "verify:coordination": "node scripts/verify-extension-agent-coordination.mjs",
     "verify:page-runtime": "node scripts/verify-page-runtime.mjs",
@@ -34,11 +34,11 @@
     "bump": "node scripts/bump-version.mjs"
   },
   "lint-staged": {
-    "packages/**/src/**/*.{ts,tsx}": [
+    "{packages,plugins,website}/**/src/**/*.{ts,tsx}": [
       "eslint --fix",
       "prettier --write"
     ],
-    "packages/**/src/**/*.json": "prettier --write"
+    "{packages,plugins,website}/**/src/**/*.json": "prettier --write"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { workspacePackageManifests } from './workspace-packages.mjs';
 
 const projectRoot = fileURLToPath(new URL('../', import.meta.url));
 
@@ -14,21 +15,10 @@ function stat(file) {
   }
 }
 
-function directories(directory) {
-  return fs.readdirSync(directory, { withFileTypes: true })
-    .filter(entry => entry.isDirectory())
-    .map(entry => path.join(directory, entry.name));
-}
-
 export function createLinkPlan({ root = projectRoot, prefix }) {
   const links = [];
-  const packages = [
-    ...directories(path.join(root, 'packages')),
-    ...directories(path.join(root, 'packages/cloud')),
-  ];
-  for (const source of packages) {
-    const manifestPath = path.join(source, 'package.json');
-    if (!fs.existsSync(manifestPath)) continue;
+  for (const manifestPath of workspacePackageManifests(root)) {
+    const source = path.dirname(manifestPath);
     const pkg = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     if (!pkg.bin) continue;
     links.push({ source, destination: path.join(prefix, 'lib/node_modules', pkg.name) });

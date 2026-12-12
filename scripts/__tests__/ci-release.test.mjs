@@ -12,16 +12,18 @@ async function fixture(nativeHostScripts) {
   const directory = await mkdtemp(resolve(tmpdir(), 'mearl-ci-release-'));
   temporary.push(directory);
   const source = resolve(directory, 'source');
-  for (const folder of ['packages/client', 'packages/mcp-server', 'packages/native-host', 'packages/extension', 'packages/cloud', 'packages/website/public', 'skills/example']) await mkdir(resolve(source, folder), { recursive: true });
+  for (const folder of ['packages/client', 'packages/mcp-server', 'packages/native-host', 'packages/extension', 'packages/cloud', 'plugins/tracking', 'website', 'skills/example']) await mkdir(resolve(source, folder), { recursive: true });
   const version = '3.0.0-beta.1';
   const repository = { type: 'git', url: 'git+https://github.com/mearlhq/mearl.git' };
   await writeFile(resolve(source, 'package.json'), JSON.stringify({ name: 'release-fixture', private: true, version }));
-  for (const name of ['client', 'mcp-server', 'native-host']) {
-    await writeFile(resolve(source, `packages/${name}/package.json`), JSON.stringify({
+  await writeFile(resolve(source, 'website/package.json'), JSON.stringify({ name: '@mearl/website', private: true, version }));
+  for (const name of ['client', 'mcp-server', 'native-host', 'plugin-tracking']) {
+    const folder = name === 'plugin-tracking' ? 'plugins/tracking' : `packages/${name}`;
+    await writeFile(resolve(source, folder, 'package.json'), JSON.stringify({
       name: `@mearl/${name}`, version, repository, files: ['index.js'],
       ...(name === 'native-host' && nativeHostScripts && { scripts: nativeHostScripts }),
     }));
-    await writeFile(resolve(source, `packages/${name}/index.js`), 'export const value = true;\n');
+    await writeFile(resolve(source, folder, 'index.js'), 'export const value = true;\n');
   }
   await writeFile(resolve(source, 'packages/extension/package.json'), JSON.stringify({ name: 'extension', private: true, version }));
   await writeFile(resolve(source, 'packages/mcp-server/server.json'), JSON.stringify({ version, packages: [{ version }] }));
@@ -51,7 +53,7 @@ it.each([
   await mkdir(extension);
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ manifest_version: 3, version: chromeVersion, version_name: version }));
   const release = await packRelease(workspace, output, channel, env);
-  expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/mcp-server', '@mearl/native-host']);
+  expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/mcp-server', '@mearl/native-host', '@mearl/plugin-tracking']);
   expect(release.assets.map(value => value.file).sort()).toEqual(['LICENSE', `mearl-chrome-v${version}.zip`]);
   const checked = await verifyRelease(source, output, channel, env);
   expect(checked.args).toContain(`--publish-branch=${branch}`);

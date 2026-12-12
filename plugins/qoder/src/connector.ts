@@ -484,7 +484,11 @@ export class QoderConnector {
     );
     this.now = options.now ?? Date.now;
     this.sleep = options.sleep ?? defaultSleep;
-    this.invokeAction = options.invokeAction ?? (async () => { throw new Error('Qoder connector requires an invokeAction host'); });
+    this.invokeAction =
+      options.invokeAction ??
+      (async () => {
+        throw new Error('Qoder connector requires an invokeAction host');
+      });
     this.reconnectInterval = options.reconnectInterval ?? DEFAULT_RECONNECT_INTERVAL_MS;
     this.maxReconnectAttempts = options.maxReconnectAttempts ?? -1;
   }

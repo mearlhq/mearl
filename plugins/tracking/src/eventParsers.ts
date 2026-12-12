@@ -15,7 +15,9 @@ function trackingHostname(url: string): string {
   try {
     const parsed = new URL(url);
     return parsed.protocol === 'http:' || parsed.protocol === 'https:' ? parsed.hostname : '';
-  } catch { return ''; }
+  } catch {
+    return '';
+  }
 }
 
 function matchesTrackingHost(url: string, pattern: RegExp): boolean {

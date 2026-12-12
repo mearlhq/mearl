@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { referenceLinksPlugin } from '../reference-links.mjs';
 
-const root = new URL('../../../../../', import.meta.url);
+const root = new URL('../../../../', import.meta.url);
 const visitor = referenceLinksPlugin('/mearl/').element;
 
 describe('compiled reference links', () => {

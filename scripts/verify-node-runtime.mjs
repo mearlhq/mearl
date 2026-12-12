@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const version = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).version;
 
 function run(entry, args, input) {
-  const result = spawnSync(process.execPath, [join(root, 'packages', entry), ...args], {
+  const result = spawnSync(process.execPath, [join(root, entry), ...args], {
     cwd: root,
     input,
     encoding: 'utf8',
@@ -24,13 +24,13 @@ function run(entry, args, input) {
 }
 
 for (const [name, entry] of [
-  ['client', 'client/dist/bin.js'],
-  ['setup', 'setup/dist/bin.js'],
-  ['native-host', 'native-host/dist/index.js'],
-  ['mcp-server', 'mcp-server/dist/index.js'],
-  ['cloud-server', 'cloud/cloud-server/dist/cli.js'],
-  ['cloud-connector', 'cloud/cloud-connector/dist/cli.js'],
-  ['plugin-qoder', 'plugin-qoder/dist/cli.js'],
+  ['client', 'packages/client/dist/bin.js'],
+  ['setup', 'packages/setup/dist/bin.js'],
+  ['native-host', 'packages/native-host/dist/index.js'],
+  ['mcp-server', 'packages/mcp-server/dist/index.js'],
+  ['cloud-server', 'packages/cloud/cloud-server/dist/cli.js'],
+  ['cloud-connector', 'packages/cloud/cloud-connector/dist/cli.js'],
+  ['plugin-qoder', 'plugins/qoder/dist/cli.js'],
 ]) {
   const help = run(entry, ['--help']);
   assert.match(help.stdout + help.stderr, /(?:用法|Usage)/);
@@ -39,7 +39,7 @@ for (const [name, entry] of [
   console.log(`PASS ${name} CLI on Node ${process.versions.node}`);
 }
 
-const result = run('client/dist/bin.js', ['run'], `
+const result = run('packages/client/dist/bin.js', ['run'], `
   console.log(JSON.stringify({ node: process.versions.node, help: await mearl.help('tabList') }));
 `);
 const output = JSON.parse(result.stdout);
@@ -47,9 +47,9 @@ assert.equal(output.node, process.versions.node);
 assert.match(output.help, /tab_list/);
 console.log(`PASS script worker and injected SDK on Node ${process.versions.node}`);
 
-const guide = run('client/dist/bin.js', ['guide']);
+const guide = run('packages/client/dist/bin.js', ['guide']);
 assert.match(guide.stdout, new RegExp(`CLI ${version.replaceAll('.', '\\.')} · core`));
 assert.match(guide.stdout, /\[mearl:guide\] end core/);
-const topics = run('client/dist/bin.js', ['guide', '--list']);
+const topics = run('packages/client/dist/bin.js', ['guide', '--list']);
 assert.match(topics.stdout, /environment/);
 console.log(`PASS packaged runtime guide on Node ${process.versions.node}`);

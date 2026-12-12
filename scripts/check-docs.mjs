@@ -83,10 +83,15 @@ export function runDocsCheck(baseDir = rootDir) {
   const errors = [];
   const getAnchors = createAnchorLookup();
   const toPosixRel = file => relative(baseDir, file).replaceAll('\\', '/');
+  const packageReadmes = new Set(['packages', 'plugins', 'website']
+    .map(folder => join(baseDir, folder))
+    .filter(existsSync)
+    .flatMap(folder => walkMarkdown(folder))
+    .filter(file => /README(\.en)?\.md$/.test(file)));
   const readmeFiles = [
     join(baseDir, 'README.md'),
     join(baseDir, 'README.en.md'),
-    ...walkMarkdown(join(baseDir, 'packages')).filter(file => /README(\.en)?\.md$/.test(file)),
+    ...packageReadmes,
     join(baseDir, 'skills/README.md'),
     join(baseDir, 'skills/README.en.md'),
   ].filter(file => existsSync(file));
@@ -101,7 +106,7 @@ export function runDocsCheck(baseDir = rootDir) {
     const cleaned = stripFencedCodeBlocks(raw);
     const lineCount = raw.split(/\r?\n/).length;
 
-    if (relPath.startsWith('packages/') && lineCount > MAX_PACKAGE_README_LINES) {
+    if (packageReadmes.has(file) && lineCount > MAX_PACKAGE_README_LINES) {
       errors.push(
         `${relPath}: ${lineCount} lines exceeds the ${MAX_PACKAGE_README_LINES}-line package README budget. Move detailed contracts to docs/ or REFERENCE.md.`,
       );

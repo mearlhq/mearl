@@ -40,6 +40,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mearlhq/mearl.git",
-    "directory": "packages/plugin-tracking"
+    "directory": "plugins/tracking"
   }
 }

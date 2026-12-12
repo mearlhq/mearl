@@ -12,7 +12,7 @@
 npx @mearl/setup --cloud
 ```
 
-可选连接协议由已安装的集成提供。Qoder 配对见 [`@mearl/plugin-qoder`](../../plugin-qoder/README.md)；核心不内置其配对实现。
+可选连接协议由已安装的集成提供。Qoder 配对见 [`@mearl/plugin-qoder`](../../../plugins/qoder/README.md)；核心不内置其配对实现。
 
 在 Docker 或自定义进程托管等只需要 Server 包的场景，可单独安装 `@mearl/cloud-server`。
 

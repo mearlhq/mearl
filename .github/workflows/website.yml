@@ -5,7 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/website.yml'
-      - 'packages/website/**'
+      - 'website/**'
       - 'packages/preset/**'
       - 'packages/extension/package.json'
       - 'packages/extension/README*.md'
@@ -69,7 +69,7 @@ jobs:
           path: ${{ runner.temp }}/website-verify
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: packages/website/dist
+          path: website/dist
   deploy:
     needs: build
     runs-on: ubuntu-latest

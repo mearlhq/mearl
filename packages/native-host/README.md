@@ -89,7 +89,7 @@ Chrome Extension
 扩展侧边栏通过 Native Messaging 调用 native-host，按用户选择启动持久的 Codex app-server 或已安装 Agent 能力进程（支持流式消息、审批与中断，复用各自 CLI 登录态）。
 
 - Codex 自动探测本机安装路径与 Codex App 内置运行时并选择最新兼容版本；可用环境变量 `MEARL_CODEX_PATH=/absolute/path/to/codex` 显式覆盖。
-- 侧边栏安装页将缺失的 Codex / Qoder 组件安装到 `~/.mearl/agent-programs`。Qoder 本地适配器由 [`@mearl/plugin-qoder`](../plugin-qoder/README.md) 提供，当前 Preset 声明的适配器优先。
+- 侧边栏安装页将缺失的 Codex / Qoder 组件安装到 `~/.mearl/agent-programs`。Qoder 本地适配器由 [`@mearl/plugin-qoder`](../../plugins/qoder/README.md) 提供，当前 Preset 声明的适配器优先。
 
 ## 插件宿主与能力包
 

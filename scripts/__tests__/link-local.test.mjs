@@ -21,16 +21,19 @@ afterEach(() => {
 });
 
 describe('local development links', () => {
-  it('discovers top-level and cloud CLI packages without private non-CLI packages', () => {
+  it('discovers core, cloud and plugin CLI packages without private non-CLI packages', () => {
     const { directory, file } = fixture();
     file('repo/packages/client/package.json', JSON.stringify({ name: '@mearl/client', bin: { mearl: './dist/bin.js' } }));
     file('repo/packages/cloud/server/package.json', JSON.stringify({ name: '@mearl/server', bin: { server: './dist/cli.js' } }));
-    file('repo/packages/website/package.json', JSON.stringify({ name: '@mearl/website', private: true }));
+    file('repo/plugins/qoder/package.json', JSON.stringify({ name: '@mearl/plugin-qoder', bin: { 'mearl-qoder': 'dist/cli.js' } }));
+    file('repo/website/package.json', JSON.stringify({ name: '@mearl/website', private: true }));
     const links = createLinkPlan({ root: path.join(directory, 'repo'), prefix: path.join(directory, 'prefix') });
     expect(links.map(link => path.relative(directory, link.destination))).toEqual([
       'prefix/lib/node_modules/@mearl/client', 'prefix/bin/mearl',
       'prefix/lib/node_modules/@mearl/server', 'prefix/bin/server',
+      'prefix/lib/node_modules/@mearl/plugin-qoder', 'prefix/bin/mearl-qoder',
     ]);
+    expect(links[5].source).toBe(path.join(directory, 'repo/plugins/qoder/dist/cli.js'));
     expect(links[1].source).toBe(path.join(directory, 'repo/packages/client/dist/bin.js'));
   });
 

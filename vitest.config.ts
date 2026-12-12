@@ -9,6 +9,8 @@ export default defineConfig({
     projects: [
       'packages/*/vitest.config.ts',
       'packages/cloud/*/vitest.config.ts',
+      'plugins/*/vitest.config.ts',
+      'website/vitest.config.ts',
       { test: { name: 'skills', execArgv: vitestExecArgv, environment: 'node', include: ['skills/__tests__/**/*.test.{mjs,ts}'] } },
       { test: { name: 'scripts', environment: 'node', include: ['scripts/__tests__/**/*.test.mjs'] } },
     ],

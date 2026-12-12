@@ -3,7 +3,7 @@ import { relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { localizedDocFile, referenceDocs, referenceRoute, repositoryUrl } from './reference-docs.mjs';
 
-const repoRoot = new URL('../../../../', import.meta.url);
+const repoRoot = new URL('../../../', import.meta.url);
 const repoPath = fileURLToPath(repoRoot);
 
 function repoFile(url) {

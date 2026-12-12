@@ -7,7 +7,7 @@ import { prepareNodeBundleSnapshot } from '../../packages/preset/dist/index.js';
 import { NodeCapabilityRegistry } from '../../packages/daemon-core/dist/node-capabilities.js';
 
 it.each(['tracking', 'qoder'])('installs the actual %s npm bundle through the shared verified registry', async name => {
-  const source = new URL(`../../packages/plugin-${name}/dist/capability/preset.json`, import.meta.url);
+  const source = new URL(`../../plugins/${name}/dist/capability/preset.json`, import.meta.url);
   const prepared = await preparePreset(source.href, { mearlApiVersion: '1.0.0', load: url => readFile(new URL(url)) });
   const node = await prepareNodeBundleSnapshot(prepared.bundles, 'native-host', '1.0.0');
   const directory = await mkdtemp(join(tmpdir(), 'mearl-optional-'));

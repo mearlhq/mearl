@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-A local connector forwarding cloud Agent operations to local native-host. WebSocket is built in; installed integrations provide other protocols. Qoder credentials, pairing, and SSE are provided by the optional [`@mearl/plugin-qoder`](../../plugin-qoder/README.en.md).
+A local connector forwarding cloud Agent operations to local native-host. WebSocket is built in; installed integrations provide other protocols. Qoder credentials, pairing, and SSE are provided by the optional [`@mearl/plugin-qoder`](../../../plugins/qoder/README.en.md).
 
 ## Installation
 

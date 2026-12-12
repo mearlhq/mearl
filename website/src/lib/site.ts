@@ -1,4 +1,4 @@
-import extensionPackage from '../../../extension/package.json';
+import extensionPackage from '../../../packages/extension/package.json';
 import installationSite from '@mearl/preset/installation-site.json';
 import {
   localizedDocFile,

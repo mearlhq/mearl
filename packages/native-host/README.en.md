@@ -89,7 +89,7 @@ Chrome Extension
 The extension sidebar talks to native-host over Native Messaging to launch a persistent Codex app-server or installed Agent provider (supporting streaming, approvals, and interruption while reusing each CLI's local login state).
 
 - Codex discovery probes local install paths and Codex App's bundled runtime, picking the latest compatible version; override explicitly with `MEARL_CODEX_PATH=/absolute/path/to/codex`.
-- The sidebar install view installs missing Codex or Qoder components into `~/.mearl/agent-programs`. Qoder's local adapter is provided by [`@mearl/plugin-qoder`](../plugin-qoder/README.en.md); Preset-provided adapters take precedence.
+- The sidebar install view installs missing Codex or Qoder components into `~/.mearl/agent-programs`. Qoder's local adapter is provided by [`@mearl/plugin-qoder`](../../plugins/qoder/README.en.md); Preset-provided adapters take precedence.
 
 ## Plugin host and capability bundles
 

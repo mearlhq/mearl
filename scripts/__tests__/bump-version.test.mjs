@@ -9,8 +9,8 @@ afterEach(async () => { await Promise.all(directories.splice(0).map(path => rm(p
 async function fixture() {
   const root = await mkdtemp(join(tmpdir(), 'mearl-version-'));
   directories.push(root);
-  for (const path of ['packages/mcp-server', 'packages/cloud/server', 'skills/example']) await mkdir(join(root, path), { recursive: true });
-  for (const path of ['package.json', 'packages/mcp-server/package.json', 'packages/cloud/server/package.json']) await writeFile(join(root, path), JSON.stringify({ version: '2.22.0' }));
+  for (const path of ['packages/mcp-server', 'packages/cloud/server', 'plugins/qoder', 'plugins/tracking', 'website', 'skills/example']) await mkdir(join(root, path), { recursive: true });
+  for (const path of ['package.json', 'packages/mcp-server/package.json', 'packages/cloud/server/package.json', 'plugins/qoder/package.json', 'plugins/tracking/package.json', 'website/package.json']) await writeFile(join(root, path), JSON.stringify({ version: '2.22.0' }));
   await writeFile(join(root, 'packages/mcp-server/server.json'), JSON.stringify({ version: '2.22.0', packages: [{ version: '2.22.0' }] }));
   await writeFile(join(root, 'skills/example/SKILL.md'), '---\nname: example\nversion: "2.22.0"\n---\nBody\nversion: keep-body\n');
   return root;
@@ -18,7 +18,9 @@ async function fixture() {
 it('updates nested manifests, MCP metadata and Skill frontmatter while retaining body text', async () => {
   const root = await fixture();
   await bumpVersion('3.0.0-beta.0', root);
-  for (const path of await workspaceManifests(root)) expect(JSON.parse(await readFile(path, 'utf8')).version).toBe('3.0.0-beta.0');
+  const manifests = await workspaceManifests(root);
+  expect(manifests).toHaveLength(6);
+  for (const path of manifests) expect(JSON.parse(await readFile(path, 'utf8')).version).toBe('3.0.0-beta.0');
   expect(JSON.parse(await readFile(join(root, 'packages/mcp-server/server.json'), 'utf8'))).toEqual({ version: '3.0.0-beta.0', packages: [{ version: '3.0.0-beta.0' }] });
   expect(await readFile(join(root, 'skills/example/SKILL.md'), 'utf8')).toContain('version: "3.0.0-beta.0"\n---\nBody\nversion: keep-body');
   expect(JSON.parse(await readFile(join(root, 'skills/catalog.json'), 'utf8'))).toEqual(['example']);

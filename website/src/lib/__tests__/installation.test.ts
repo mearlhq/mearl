@@ -31,13 +31,11 @@ describe('installation deployment configuration', () => {
     expect(() => parseInstallationConfig(config, origin)).toThrow();
   });
   it('loads without credentials, redirects or cache', async () => {
-    const fetch = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(JSON.stringify({ schemaVersion: 1, guide }), {
-          headers: { 'content-type': 'application/json' },
-        }),
-      );
+    const fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ schemaVersion: 1, guide }), {
+        headers: { 'content-type': 'application/json' },
+      }),
+    );
     vi.stubGlobal('fetch', fetch);
     const signal = new AbortController().signal;
     expect(

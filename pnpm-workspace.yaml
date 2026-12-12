@@ -1,6 +1,8 @@
 packages:
   - 'packages/*'
   - 'packages/cloud/*'
+  - 'plugins/*'
+  - 'website'
 
 # The Vitest adapter needs its test host to resolve inside the shared store.
 packageExtensions:

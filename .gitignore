@@ -13,4 +13,4 @@ packages/extension/dist_firefox/
 packages/extension/build/
 
 # Astro generated declarations
-packages/website/.astro/
+website/.astro/

@@ -36,6 +36,8 @@ describe('check-docs', () => {
 
   it('catches post-License content, bilingual drift, broken links, oversized READMEs, and guide issues', async () => {
     const dir = await createFixture({
+      'plugins/example/README.md': '[Plugin](gone.md)',
+      'website/README.md': '[Website](gone.md)',
       'packages/demo/README.md': [
         '# Demo',
         '## Intro',
@@ -54,7 +56,9 @@ describe('check-docs', () => {
     expect(errors.some(e => e.includes('exceeds the 260-line'))).toBe(true);
     expect(errors.some(e => e.includes('heading after "## License"'))).toBe(true);
     expect(errors.some(e => e.includes('section count mismatch'))).toBe(true);
-    expect(errors.some(e => e.includes('broken relative link'))).toBe(true);
+    for (const file of ['packages/demo/README.md', 'plugins/example/README.md', 'website/README.md']) {
+      expect(errors.some(e => e.includes(file) && e.includes('broken relative link'))).toBe(true);
+    }
     expect(errors.some(e => e.includes('missing anchor "#missing"'))).toBe(true);
     expect(errors.some(e => e.includes('omit "## 目录"'))).toBe(true);
     expect(errors.some(e => e.includes('use the {{setup}} placeholder'))).toBe(true);

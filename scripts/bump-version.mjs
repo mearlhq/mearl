@@ -1,19 +1,12 @@
-import { readdir, readFile, writeFile, access } from 'node:fs/promises';
+import { readdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
+import { workspacePackageManifests } from './workspace-packages.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 export async function workspaceManifests(directory = root) {
-  const files = [join(directory, 'package.json')];
-  for (const group of ['packages', 'packages/cloud']) {
-    for (const entry of await readdir(join(directory, group), { withFileTypes: true })) {
-      if (!entry.isDirectory()) continue;
-      const path = join(directory, group, entry.name, 'package.json');
-      try { await access(path); files.push(path); } catch {}
-    }
-  }
-  return files;
+  return [join(directory, 'package.json'), ...workspacePackageManifests(directory)];
 }
 
 export async function bumpVersion(version, directory = root) {

@@ -27,7 +27,7 @@ const { values, positionals } = parseArgs({
 
 const chromePath = resolveChromePath(values.chrome ?? positionals[0]);
 const distDir = resolve(
-  values.dist ?? fileURLToPath(new URL('../packages/website/dist', import.meta.url)),
+  values.dist ?? fileURLToPath(new URL('../website/dist', import.meta.url)),
 );
 assert.ok(existsSync(join(distDir, 'index.html')), `Built website not found at ${distDir}. Run pnpm build:website first.`);
 const site = JSON.parse(

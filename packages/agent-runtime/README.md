@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-本机 Codex app-server、通用 Agent Provider 合同与受管理的一次性模型执行适配。Qoder ACP 由可选的 [`@mearl/plugin-qoder`](../plugin-qoder/README.md) 提供。
+本机 Codex app-server、通用 Agent Provider 合同与受管理的一次性模型执行适配。Qoder ACP 由可选的 [`@mearl/plugin-qoder`](../../plugins/qoder/README.md) 提供。
 
 此包提供可独立使用的本地 Agent 适配、模型调用和会话能力，依赖 daemon-core、browser-core 的纯协议合同和公开 Provider SDK，不依赖浏览器扩展、安装器或浏览器执行宿主。
 

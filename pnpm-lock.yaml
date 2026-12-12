@@ -225,7 +225,7 @@ importers:
     dependencies:
       '@mearl/plugin-tracking':
         specifier: workspace:*
-        version: link:../plugin-tracking
+        version: link:../../plugins/tracking
       clsx:
         specifier: 2.1.1
         version: 2.1.1
@@ -431,44 +431,6 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  packages/plugin-qoder:
-    dependencies:
-      '@agentclientprotocol/sdk':
-        specifier: ^1.2.1
-        version: 1.9.0(zod@4.6.7)
-      '@mearl/agent-runtime':
-        specifier: workspace:*
-        version: link:../agent-runtime
-      '@mearl/browser-core':
-        specifier: workspace:*
-        version: link:../browser-core
-      '@mearl/client':
-        specifier: workspace:*
-        version: link:../client
-      '@mearl/cloud-connector':
-        specifier: workspace:*
-        version: link:../cloud/cloud-connector
-    devDependencies:
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      typescript:
-        specifier: ^5.8.3
-        version: 5.9.3
-
-  packages/plugin-tracking:
-    dependencies:
-      '@mearl/browser-core':
-        specifier: workspace:*
-        version: link:../browser-core
-    devDependencies:
-      esbuild:
-        specifier: ^0.28.2
-        version: 0.28.2
-      typescript:
-        specifier: ^5.8.3
-        version: 5.9.3
-
   packages/preset:
     dependencies:
       semver:
@@ -547,11 +509,49 @@ importers:
         specifier: ^5.8.3
         version: 5.9.3
 
-  packages/website:
+  plugins/qoder:
+    dependencies:
+      '@agentclientprotocol/sdk':
+        specifier: ^1.2.1
+        version: 1.9.0(zod@4.6.7)
+      '@mearl/agent-runtime':
+        specifier: workspace:*
+        version: link:../../packages/agent-runtime
+      '@mearl/browser-core':
+        specifier: workspace:*
+        version: link:../../packages/browser-core
+      '@mearl/client':
+        specifier: workspace:*
+        version: link:../../packages/client
+      '@mearl/cloud-connector':
+        specifier: workspace:*
+        version: link:../../packages/cloud/cloud-connector
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  plugins/tracking:
+    dependencies:
+      '@mearl/browser-core':
+        specifier: workspace:*
+        version: link:../../packages/browser-core
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.2
+        version: 0.28.2
+      typescript:
+        specifier: ^5.8.3
+        version: 5.9.3
+
+  website:
     dependencies:
       '@mearl/preset':
         specifier: workspace:*
-        version: link:../preset
+        version: link:../packages/preset
     devDependencies:
       '@astrojs/check':
         specifier: ^0.9.10

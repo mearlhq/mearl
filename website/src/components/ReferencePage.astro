@@ -12,9 +12,9 @@ const t = siteCopy[locale];
 const category = reference === 'skills' || reference === 'mcp' ? t.integrations : t.reference;
 const file = localizedDocFile(referenceDocs[reference], locale);
 const sources = import.meta.glob<MarkdownInstance<Record<string, unknown>>>([
-  '../../../../packages/{client,mcp-server,provider,app-profiles,preset,setup}/README{,.en}.md',
-  '../../../../skills/README{,.en}.md',
-  '../../../../docs/capability-model{,.en}.md',
+  '../../../packages/{client,mcp-server,provider,app-profiles,preset,setup}/README{,.en}.md',
+  '../../../skills/README{,.en}.md',
+  '../../../docs/capability-model{,.en}.md',
 ], { eager: true });
 const source = Object.values(sources).find(document => document.file.replaceAll('\\', '/').endsWith(`/${file}`));
 if (!source) throw new Error(`Missing website reference document: ${file}`);

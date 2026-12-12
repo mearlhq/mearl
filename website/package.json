@@ -23,6 +23,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mearlhq/mearl.git",
-    "directory": "packages/website"
+    "directory": "website"
   }
 }

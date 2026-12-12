@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-本地连接器，用于把云端 Agent 的操作转发到本地 native-host。内置传输为 WebSocket；其他协议由已安装的集成提供。Qoder 的凭据、配对和 SSE 实现在可选的 [`@mearl/plugin-qoder`](../../plugin-qoder/README.md) 中。
+本地连接器，用于把云端 Agent 的操作转发到本地 native-host。内置传输为 WebSocket；其他协议由已安装的集成提供。Qoder 的凭据、配对和 SSE 实现在可选的 [`@mearl/plugin-qoder`](../../../plugins/qoder/README.md) 中。
 
 ## 安装
 

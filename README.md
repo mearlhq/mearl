@@ -165,7 +165,9 @@ pnpm build
 | `packages/browser-core` · `packages/app-profiles` | 浏览器动作、共享协议与环境模拟 |
 | `packages/preset` · `packages/provider` | Preset、资源清单与 Provider 合同 |
 | `packages/agent-runtime` · `packages/daemon-core` | 模型、任务和进程运行时 |
-| `packages/setup` · `packages/website` | 安装器、产品网站和安装引导 |
+| `packages/setup` | 安装器 |
+| `plugins/qoder` · `plugins/tracking` | 可选的 Qoder 集成与埋点解析插件 |
+| `website` | 产品官网和安装指南 |
 | `skills` | 可独立安装的 Skills、脚本与工具箱资源 |
 
 ## 许可证

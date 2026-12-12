@@ -165,7 +165,9 @@ The pre-commit hook checks and formats staged source files. Run `pnpm lint` and 
 | `packages/browser-core` · `packages/app-profiles` | Browser actions, shared protocols, and environment simulation |
 | `packages/preset` · `packages/provider` | Presets, resource manifests, and Provider contracts |
 | `packages/agent-runtime` · `packages/daemon-core` | Models, tasks, and process runtime |
-| `packages/setup` · `packages/website` | Installer, product website, and installation guide |
+| `packages/setup` | Installer |
+| `plugins/qoder` · `plugins/tracking` | Optional Qoder integration and tracking parsers |
+| `website` | Product website and installation guide |
 | `skills` | Independently installable Skills, scripts, and toolbox assets |
 
 ## License
