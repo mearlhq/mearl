@@ -1,5 +1,4 @@
 import type { Guide, Locale, Page } from './site';
-import type { Screenshot } from './screenshots';
 
 type Topic = Exclude<Guide, 'installation' | 'quick-start'>;
 type Reference = { label: string } & (
@@ -12,7 +11,6 @@ interface Section {
   items?: string[];
   steps?: string[];
   flow?: { caption: string; nodes: { title: string; text: string }[] };
-  screenshot?: Screenshot | Screenshot[];
   command?: string;
   links?: Reference[];
 }
@@ -368,13 +366,11 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           title: 'Trace a single reproduction',
           text: 'Record a checkpoint on the target tab. Reproduce the issue, then substitute the returned cursor to inspect only the new requests and logs. Start with request metadata and read the response body when it matters.',
           command: diagnostics,
-          screenshot: 'ordersResponse',
         },
         {
           id: 'change',
-          title: 'Change one condition and verify',
-          text: 'To test the empty state, mock an empty order list, refresh the page, and check that it shows zero orders. Use a request rule to test a redirect or header change. Available rules vary by connection.',
-          screenshot: 'ordersMock',
+          title: 'Test an empty list with a mock',
+          text: 'Toggle “Mock an empty list” below to compare the API response and the ferry timetable. The example updates instantly. When debugging your own site, refresh the target page or repeat the search after each change to the mock.',
           links: [
             {
               label: 'Request diagnostics guide',
@@ -401,13 +397,11 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           title: '只看这次复现的数据',
           text: '先在目标标签页记录一个检查点，再复现问题。把返回的 cursor 填入查询，只读取本次新增的请求和日志。先看请求元信息，定位到具体请求后再读正文。',
           command: diagnostics,
-          screenshot: 'ordersResponse',
         },
         {
           id: 'change',
-          title: '改变一个条件，核对结果',
-          text: '要检查没有订单时页面如何显示，可以用 Mock 让订单接口返回空列表，再刷新页面，确认订单数变为 0。要测试重定向或请求头变化，则使用请求规则。可用规则取决于连接方式。',
-          screenshot: 'ordersMock',
+          title: '用 Mock 测试空列表',
+          text: '切换下方的「模拟空列表」开关，接口响应和渡轮时刻表会同步变化。实际调试网站时，每次开启或关闭 Mock 后，都要刷新目标网页或重新查询，再核对页面显示的结果。',
           links: [
             {
               label: '请求诊断指南',
@@ -532,7 +526,6 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           title: 'Test a mobile viewport',
           text: 'Pick a device preset for viewport size, device pixel ratio, user agent, and touch. Replace the sample tabId with your target. Use the Device Shell when you need system bars and a framed WebView. Set a time-zone override separately with set_timezone.',
           command: emulate,
-          screenshot: 'phoneEmulation',
         },
         {
           id: 'app',
@@ -605,9 +598,8 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'device',
           title: '测试移动端视口',
-          text: '通过设备预设设置视口、DPR、User-Agent 和触摸。把示例中的 tabId 替换成目标页。需要系统栏和 WebView 外壳时启用设备外壳。时区可通过 set_timezone 单独设置。',
+          text: '选择设备预设，一次设置视口尺寸、设备像素比、User-Agent 和触摸输入。将示例中的 tabId 替换为目标标签页的 ID。要显示系统栏和 WebView 边框，请开启设备外壳。时区可以用 set_timezone 单独设置。',
           command: emulate,
-          screenshot: 'phoneEmulation',
         },
         {
           id: 'app',

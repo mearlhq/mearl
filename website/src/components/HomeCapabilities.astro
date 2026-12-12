@@ -1,7 +1,7 @@
 ---
 import { ArrowRight, Check, MousePointer2, RotateCcw } from '@lucide/astro';
 import InkDrawing from './InkDrawing.astro';
-import { homeCopy } from '../lib/home-copy';
+import { departures, homeCopy } from '../lib/home-copy';
 import { siteCopy } from '../lib/site-copy';
 import { sitePath, type Locale } from '../lib/site';
 
@@ -9,7 +9,6 @@ interface Props { locale: Locale }
 const { locale } = Astro.props;
 const { demo } = homeCopy[locale];
 const t = siteCopy[locale];
-const departures = ['08:30', '12:00', '16:30'];
 const trace = {
   find: 'page_snapshot  →  button @e14',
   check: 'GET /api/sailings  →  200 OK',

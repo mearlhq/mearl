@@ -4,8 +4,9 @@ import DocsLayout from '../layouts/DocsLayout.astro';
 import ArchitectureFlow from './ArchitectureFlow.astro';
 import CodeBlock from './CodeBlock.astro';
 import ExtensionInstallLinks from './ExtensionInstallLinks.astro';
+import InkDrawing from './InkDrawing.astro';
+import MockExample from './MockExample.astro';
 import ProductCapabilityMap from './ProductCapabilityMap.astro';
-import ProductScreenshot from './ProductScreenshot.astro';
 import QuickStart from './QuickStart.astro';
 import { guideContent } from '../lib/guides';
 import { docPath, repositoryUrl, setupCommand, sitePath, type Guide, type Locale } from '../lib/site';
@@ -94,11 +95,15 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
       {section.flow && <ArchitectureFlow flow={section.flow} />}
       {section.steps && <ol class="docs-guide-list">{section.steps.map(step => <li>{step}</li>)}</ol>}
       {section.command && <CodeBlock {locale} id={`${section.id}-command`} command={section.command} label="Shell" />}
-      {Array.isArray(section.screenshot) ? (
-        <div class="docs-figure-pair">
-          {section.screenshot.map(screenshot => <ProductScreenshot {screenshot} {locale} />)}
-        </div>
-      ) : section.screenshot && <ProductScreenshot screenshot={section.screenshot} {locale} />}
+      {page === 'web-debugging' && section.id === 'change' && <MockExample {locale} />}
+      {page === 'emulation' && section.id === 'device' && (
+        <figure class="device-preview">
+          <InkDrawing name="devices" />
+          <figcaption>{locale === 'zh-CN'
+            ? '切换到手机视口后，检查文字是否被截断、按钮是否容易点到。开启设备外壳后，再看顶部和底部的控件有没有被系统栏遮住。'
+            : 'Switch to a phone viewport and check for clipped text and hard-to-tap buttons. With the device shell on, check that system bars don’t cover controls at the top or bottom.'}</figcaption>
+        </figure>
+      )}
     </section>
   ))}
 

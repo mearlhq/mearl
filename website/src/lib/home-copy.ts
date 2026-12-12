@@ -70,6 +70,8 @@ export interface ComparisonCopy {
   note: string;
 }
 
+export const departures = ['08:30', '12:00', '16:30'];
+
 export interface Walkthrough {
   eyebrow: string;
   title: string;

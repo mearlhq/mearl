@@ -1,0 +1,102 @@
+---
+import { departures, homeCopy } from '../lib/home-copy';
+import type { Locale } from '../lib/site';
+import InkDrawing from './InkDrawing.astro';
+
+interface Props { locale: Locale }
+const { locale } = Astro.props;
+const { demo } = homeCopy[locale];
+const zh = locale === 'zh-CN';
+---
+
+<figure class="mock-example">
+  <figcaption>
+    {demo.eyebrow}
+    <label>
+      {zh ? '模拟空列表' : 'Mock an empty list'}
+      <input type="checkbox" role="switch" />
+    </label>
+  </figcaption>
+  <div class="mock-preview">
+    <div class="response">
+      <code><b>GET</b> /api/sailings</code>
+      <pre class="scheduled">{JSON.stringify({ sailings: departures }, null, 2)}</pre>
+      <pre class="empty">{JSON.stringify({ sailings: [] }, null, 2)}</pre>
+    </div>
+    <div class="timetable">
+      <InkDrawing name="ferry" />
+      <strong>{demo.route}</strong>
+      <div role="status" aria-atomic="true">
+        <div class="scheduled">
+          <span>{demo.today}</span>
+          {departures.map(time => <time>{time}</time>)}
+        </div>
+        <div class="empty">{demo.empty}<span>{demo.retry}</span></div>
+      </div>
+    </div>
+  </div>
+</figure>
+
+<p class="docs-follow-up">{zh
+  ? '要测试重定向或修改请求头，可以使用请求规则。可用的规则取决于连接方式。'
+  : 'Use a request rule to test a redirect or a header change. Available rules vary by connection.'}</p>
+
+<style>
+  .mock-example {
+    margin: 20px 0;
+    border: 1px solid var(--line-strong);
+    border-radius: 12px;
+  }
+  figcaption, label { display: flex; align-items: center; gap: 10px; }
+  figcaption {
+    justify-content: space-between;
+    flex-wrap: wrap;
+    padding: 6px 18px;
+    border-bottom: 1px solid var(--docs-border);
+    font-size: 14px;
+    font-weight: 550;
+  }
+  label { min-height: 36px; cursor: pointer; }
+  input {
+    appearance: none;
+    margin: 0;
+    width: 34px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--faint);
+    cursor: inherit;
+  }
+  input::after {
+    content: '';
+    display: block;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: white;
+  }
+  input:checked { background: var(--action-blue); }
+  input:checked::after { margin-left: auto; }
+  @media (forced-colors: active) {
+    input { appearance: auto; }
+    input::after { content: none; }
+  }
+  .mock-example:not(:has(:checked)) .empty,
+  .mock-example:has(:checked) .scheduled { display: none; }
+  .mock-preview { display: grid; grid-template-columns: 38% 1fr; }
+  .response { padding: 22px; border-right: 1px dashed var(--line-strong); }
+  code, pre { font: 13px/1.65 var(--mono); }
+  code b, time { color: var(--blue); }
+  pre { margin: 10px 0 0; min-height: 7lh; }
+  .timetable { align-self: center; min-width: 0; padding: 0 0 20px; text-align: center; }
+  .timetable :global(img) { width: 100%; height: auto; vertical-align: middle; }
+  strong { font-size: clamp(17px, 2.8cqw, 21px); }
+  [role="status"] { margin-top: 8px; line-height: 22px; font-weight: 600; }
+  .timetable span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
+  time { font-family: var(--mono); }
+  time + time { margin-left: 16px; }
+  @container (max-width: 550px) {
+    .mock-preview { grid-template-columns: 1fr; }
+    .response { padding: 14px 18px; border-right: none; border-bottom: 1px dashed var(--line-strong); }
+    pre { white-space: normal; text-wrap: balance; min-height: 2lh; }
+  }
+</style>

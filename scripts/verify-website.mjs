@@ -329,21 +329,38 @@ try {
   await report.step('quick-start-page', () =>
     verifyRoute({ label: 'quick-start', path: '/quick-start.html', expectedPath: '/quick-start.html' }),
   );
-  await report.step('screenshot-viewer', async () => {
+  await report.step('guide-mock-example', async () => {
     const path = '/en/web-debugging.html';
     await verifyRoute({ label: 'debugging', path, expectedPath: path, viewport: { width: 390, height: 844 } });
-    await evaluate(`(async () => {
-      const link = document.querySelector('.screenshot-link');
-      link.focus();
-      link.click();
-      await document.querySelector('dialog[open] img').decode();
+    const readExample = () => evaluate(`(() => {
+      const example = document.querySelector('.mock-example');
+      const response = [...example.querySelectorAll('pre')].find(node => node.offsetWidth);
+      return {
+        sailings: JSON.parse(response.textContent).sailings,
+        displayed: [...example.querySelectorAll('time')].filter(node => node.offsetWidth).map(node => node.textContent),
+        message: example.querySelector('[role="status"]').innerText.trim(),
+        checked: example.querySelector('input').checked,
+      };
     })()`);
-    const fits = 'document.querySelector("dialog[open] img").clientWidth <= innerWidth';
-    assert.ok(await evaluate(fits));
-    await evaluate('document.querySelector("dialog[open] [aria-pressed]").click()');
-    assert.equal(await evaluate(fits), false, 'Actual size should allow panning');
-    await evaluate('document.querySelector("dialog[open] [type=submit]").click()');
-    assert.ok(await evaluate('!document.querySelector("dialog[open]") && document.activeElement.matches(".screenshot-link")'));
+    const initial = await readExample();
+    assert.ok(initial.sailings.length > 0 && !initial.checked);
+    assert.deepEqual(initial.displayed, initial.sailings);
+    await evaluate('document.querySelector(".mock-example label").click()');
+    const empty = await readExample();
+    assert.ok(empty.checked && empty.message && empty.message !== initial.message);
+    assert.deepEqual(empty.sailings, []);
+    assert.deepEqual(empty.displayed, []);
+    await evaluate('document.querySelector(".mock-example input").click()');
+    assert.deepEqual(await readExample(), initial, 'Disabling the mock must restore the original timetable');
+  });
+  await report.step('guide-device-preview', async () => {
+    const path = '/emulation.html';
+    await verifyRoute({ label: 'emulation', path, expectedPath: path });
+    await evaluate(`(async () => {
+      const image = Array.from(document.querySelectorAll('.device-preview img')).find(node => node.offsetWidth);
+      image.loading = 'eager';
+      await image.decode();
+    })()`);
   });
 
   assert.deepEqual(failedRequests, []);
