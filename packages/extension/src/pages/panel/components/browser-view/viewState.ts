@@ -9,12 +9,7 @@ import { useEffect, useState } from 'react';
 import { validateBrowserViewPreferences } from '../../../../shared/browserViewPreferences';
 
 type ViewState = { loaded: boolean; selected?: SelectedBrowserView };
-const DEFAULT_SLOTS = [
-  'requestImport',
-  'requestCases',
-  'captureLauncher',
-  'captureController',
-] as const;
+const DEFAULT_SLOTS = ['requestImport', 'requestCases'] as const;
 let current: Record<string, ViewState> = {};
 const empty: ViewState = { loaded: false };
 let inFlight: Promise<void> | undefined;

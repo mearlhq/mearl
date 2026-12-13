@@ -32,9 +32,22 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'mearl-plugin-'));
   vi.stubEnv('MEARL_PLUGIN_DIR', join(directory, 'registry'));
   replaceOfficialPluginCatalog('a'.repeat(64), {
-    identity: { description: 'Identity fixture', installArgs: ['https://example.com/skills', '--skill', 'identity-request', '--yes'], skill: 'identity-request' },
-    headers: { description: 'Headers fixture', installArgs: ['https://example.com/skills', '--skill', 'headers-request', '--yes'], skill: 'headers-request' },
-    accounts: { description: 'Account fixture', installArgs: ['https://example.com/skills', '--skill', 'accounts', '--yes'], skill: 'accounts', setup: 'team' },
+    identity: {
+      description: 'Identity fixture',
+      installArgs: ['https://example.com/skills', '--skill', 'identity-request', '--yes'],
+      skill: 'identity-request',
+    },
+    headers: {
+      description: 'Headers fixture',
+      installArgs: ['https://example.com/skills', '--skill', 'headers-request', '--yes'],
+      skill: 'headers-request',
+    },
+    accounts: {
+      description: 'Account fixture',
+      installArgs: ['https://example.com/skills', '--skill', 'accounts', '--yes'],
+      skill: 'accounts',
+      setup: 'team',
+    },
   });
   entry = join(directory, 'scripts', 'main.mjs');
   mkdirSync(dirname(entry), { recursive: true });
@@ -74,29 +87,51 @@ afterEach(() => {
 
 describe('plugin registration', () => {
   it('runs an action-named plugin through its declared default command and keeps builtin names reserved', async () => {
-    writeFileSync(entry, `export const name = 'sample_request';
+    writeFileSync(
+      entry,
+      `export const name = 'sample_request';
       export const defaultCommand = 'read';
-      export default app => app.command('read <url>', input => app.invoke('send_request', input), 'Read');`);
+      export default app => app.command('read <url>', input => app.invoke('send_request', input), 'Read');`,
+    );
     registerPlugin('sample_request', entry);
     expect(listPluginNames()).toContain('sample_request');
     expect(findPluginEntry('sample_request')).toBe(entry);
     const invoke = vi.fn(async (_action, input) => input);
     const plugin = await loadPlugin(entry, { options: {}, invoke, progress: () => {} });
-    expect(await plugin.run([], { url: 'https://example.test/', method: 'POST' })).toEqual({ url: 'https://example.test/', method: 'POST' });
-    expect(await plugin.run(['https://example.test/'], undefined, { method: 'GET' })).toEqual({ url: 'https://example.test/', method: 'GET' });
-    expect(await plugin.run([], { command: 'read', input: { url: 'https://example.test/' } })).toEqual({ url: 'https://example.test/' });
+    expect(await plugin.run([], { url: 'https://example.test/', method: 'POST' })).toEqual({
+      url: 'https://example.test/',
+      method: 'POST',
+    });
+    expect(await plugin.run(['https://example.test/'], undefined, { method: 'GET' })).toEqual({
+      url: 'https://example.test/',
+      method: 'GET',
+    });
+    expect(
+      await plugin.run([], { command: 'read', input: { url: 'https://example.test/' } }),
+    ).toEqual({ url: 'https://example.test/' });
     expect(plugin.help('mearl sample_request')).toContain('mearl sample_request <url>');
     expect(plugin.commandHelp('mearl sample_request')).not.toContain('sample_request read');
     expect(() => registerPlugin('page_click', entry)).toThrow('PLUGIN_INVALID_NAME');
-    for (const name of ['plugin_state', 'plugin_model', 'plugin_page', 'plugin_invoke_child', 'plugin_task_checkpoint']) {
+    for (const name of [
+      'plugin_state',
+      'plugin_model',
+      'plugin_page',
+      'plugin_invoke_child',
+      'plugin_task_checkpoint',
+    ]) {
       expect(() => registerPlugin(name, entry)).toThrow('PLUGIN_INVALID_NAME');
     }
     unregisterPlugin('sample_request');
     expect(findPluginEntry('sample_request')).toBeUndefined();
   });
   it.each(['missing', 'private'])('rejects an unavailable default command: %s', async name => {
-    writeFileSync(entry, `export const defaultCommand = '${name}'; export const toolbox = { version: 1, title: 'Tool', page: { type: 'sandbox', entry: 'assets/toolbox/index.html', commands: ['private'] } }; export default app => { app.command('read', () => null); app.toolboxCommand('private', () => null); };`);
-    await expect(loadPlugin(entry, { options: {}, invoke: vi.fn(), progress: () => {} })).rejects.toThrow('defaultCommand');
+    writeFileSync(
+      entry,
+      `export const defaultCommand = '${name}'; export const toolbox = { version: 1, title: 'Tool', page: { type: 'sandbox', entry: 'assets/toolbox/index.html', commands: ['private'] } }; export default app => { app.command('read', () => null); app.toolboxCommand('private', () => null); };`,
+    );
+    await expect(
+      loadPlugin(entry, { options: {}, invoke: vi.fn(), progress: () => {} }),
+    ).rejects.toThrow('defaultCommand');
   });
   it('installs only whitelisted plugins on first call and initializes Accounts at setup', () => {
     expect(listOfficialPluginNames('team')).toEqual(['accounts']);
@@ -288,8 +323,7 @@ describe('plugin registration', () => {
     const bridgeScript = html.match(/<script data-mearl-bridge>([\s\S]*?)<\/script>/)?.[1];
     expect(bridgeScript).toBeDefined();
     let connectListener:
-      | ((event: { data: unknown; ports: unknown[]; source: unknown }) => void)
-      | undefined;
+      ((event: { data: unknown; ports: unknown[]; source: unknown }) => void) | undefined;
     let clickListener:
       | ((event: {
           button: number;
@@ -459,6 +493,21 @@ describe('plugin registration', () => {
               icon?: string;
             }>,
           ): Promise<void>;
+          mountComponent(
+            kind: string,
+            options: {
+              anchor: FakeElement;
+              key?: string;
+              props?: Record<string, unknown>;
+              onEvent?: (event: Record<string, unknown>) => unknown;
+            },
+          ): Promise<{
+            key: string;
+            kind: string;
+            update: (props: Record<string, unknown>) => Promise<void>;
+            dispatch: (action: Record<string, unknown>) => Promise<unknown>;
+            unmount: () => Promise<void>;
+          }>;
         };
       }
     ).mearl;
@@ -813,6 +862,184 @@ describe('plugin registration', () => {
       key: 'sample:overview',
       bounds: workspaceAnchor.rect,
     });
+
+    // Host-overlay component lifecycle over the shared anchor tracker.
+    const componentAnchor = new FakeElement();
+    componentAnchor.rect = { top: 44, left: 0, width: 900, height: 500 };
+    const componentEvents: Array<Record<string, unknown>> = [];
+    const mountedComponentPromise = mearl.mountComponent('request-inspector', {
+      anchor: componentAnchor,
+      key: 'main-inspector',
+      props: { modificationEnabled: true },
+      onEvent: event => {
+        componentEvents.push(event);
+        if (event.type === 'setResponseOverride') return { applied: true };
+        if (event.type === 'failOverride') throw new Error('Mock failed');
+        return undefined;
+      },
+    });
+    await Promise.resolve();
+    const mountRequest = port.postMessage.mock.calls.at(-1)![0];
+    expect(mountRequest).toMatchObject({
+      type: 'host-component-mount',
+      kind: 'request-inspector',
+      key: 'main-inspector',
+      bounds: componentAnchor.rect,
+      props: { modificationEnabled: true },
+    });
+    port.onmessage?.({
+      data: {
+        type: 'result',
+        requestId: mountRequest.requestId,
+        ok: true,
+        result: { key: 'main-inspector' },
+      },
+    });
+    const componentHandle = await mountedComponentPromise;
+    expect(componentHandle.key).toBe('main-inspector');
+    const componentObserver = observerCallbacks.at(-1)!;
+
+    componentAnchor.rect = { top: 48, left: 0, width: 920, height: 520 };
+    componentObserver();
+    flushAnimationFrames();
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: 'host-component-position',
+      key: 'main-inspector',
+      bounds: componentAnchor.rect,
+    });
+
+    modalDialogCount = 1;
+    syncModal();
+    modalDialogCount = 0;
+    syncModal();
+    componentAnchor.rect = { top: 52, left: 0, width: 920, height: 516 };
+    flushAnimationFrames();
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: 'page-modal',
+      open: false,
+      positions: [{ key: 'sample:overview', bounds: workspaceAnchor.rect }],
+      componentPositions: [{ key: 'main-inspector', bounds: componentAnchor.rect }],
+    });
+
+    port.onmessage?.({
+      data: {
+        type: 'host-component-event',
+        key: 'main-inspector',
+        event: { type: 'select', requestId: 7 },
+      },
+    });
+    expect(componentEvents.at(-1)).toEqual({ type: 'select', requestId: 7 });
+
+    port.onmessage?.({
+      data: {
+        type: 'host-component-event',
+        key: 'main-inspector',
+        callbackId: 'cb-1',
+        event: { type: 'setResponseOverride', requestId: 7 },
+      },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: 'host-component-event-result',
+      key: 'main-inspector',
+      callbackId: 'cb-1',
+      ok: true,
+      result: { applied: true },
+    });
+
+    port.onmessage?.({
+      data: {
+        type: 'host-component-event',
+        key: 'main-inspector',
+        callbackId: 'cb-2',
+        event: { type: 'failOverride', requestId: 7 },
+      },
+    });
+    await Promise.resolve();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: 'host-component-event-result',
+      key: 'main-inspector',
+      callbackId: 'cb-2',
+      ok: false,
+      error: 'Mock failed',
+    });
+
+    const dispatchPromise = componentHandle.dispatch({ type: 'clearRequests' });
+    await Promise.resolve();
+    const dispatchRequest = port.postMessage.mock.calls.at(-1)![0];
+    expect(dispatchRequest).toMatchObject({
+      type: 'host-component-action',
+      key: 'main-inspector',
+      action: { type: 'clearRequests' },
+    });
+    port.onmessage?.({
+      data: {
+        type: 'result',
+        requestId: dispatchRequest.requestId,
+        ok: true,
+        result: { count: 0 },
+      },
+    });
+    await expect(dispatchPromise).resolves.toEqual({ count: 0 });
+
+    // Disconnecting the anchor emits zero bounds so the host hides the overlay.
+    componentAnchor.isConnected = false;
+    componentObserver();
+    flushAnimationFrames();
+    expect(port.postMessage).toHaveBeenLastCalledWith({
+      type: 'host-component-position',
+      key: 'main-inspector',
+      bounds: { top: 0, left: 0, width: 0, height: 0 },
+    });
+    componentAnchor.isConnected = true;
+
+    // A rejected remount on the same key must keep the original handle and tracking intact.
+    const failedRemount = mearl.mountComponent('code-editor', {
+      anchor: componentAnchor,
+      key: 'main-inspector',
+    });
+    await Promise.resolve();
+    const failedMountReq = port.postMessage.mock.calls.at(-1)![0];
+    port.onmessage?.({
+      data: { type: 'result', requestId: failedMountReq.requestId, ok: false, error: 'Disallowed' },
+    });
+    await expect(failedRemount).rejects.toThrow('Disallowed');
+
+    // Remounting the same key succeeds and renders the previous handle's unmount() a no-op.
+    const remountPromise = mearl.mountComponent('request-inspector', {
+      anchor: componentAnchor,
+      key: 'main-inspector',
+    });
+    await Promise.resolve();
+    const remountReq = port.postMessage.mock.calls.at(-1)![0];
+    port.onmessage?.({
+      data: {
+        type: 'result',
+        requestId: remountReq.requestId,
+        ok: true,
+        result: { key: 'main-inspector' },
+      },
+    });
+    const remountedHandle = await remountPromise;
+    const callsBeforeStaleUnmount = port.postMessage.mock.calls.length;
+    await expect(componentHandle.unmount()).resolves.toBeUndefined();
+    expect(port.postMessage).toHaveBeenCalledTimes(callsBeforeStaleUnmount);
+
+    const unmountPromise = remountedHandle.unmount();
+    await Promise.resolve();
+    const unmountRequest = port.postMessage.mock.calls.at(-1)![0];
+    expect(unmountRequest).toMatchObject({
+      type: 'host-component-unmount',
+      key: 'main-inspector',
+    });
+    port.onmessage?.({
+      data: { type: 'result', requestId: unmountRequest.requestId, ok: true, result: null },
+    });
+    await expect(unmountPromise).resolves.toBeUndefined();
+    await expect(remountedHandle.update({ filterText: 'abc' })).rejects.toThrow('unmounted');
     for (const [command, result] of [
       ['host.clipboard.read', { type: 'text', data: '<svg />' }],
       ['host.tab.active', { tabId: 42 }],
@@ -921,7 +1148,14 @@ describe('plugin registration', () => {
   });
 
   it('rejects missing entries, path traversal, and builtin names', () => {
-    for (const name of ['../outside', 'check', 'guide', 'page_click', 'capture_checkpoint', '__internal']) {
+    for (const name of [
+      '../outside',
+      'check',
+      'guide',
+      'page_click',
+      'capture_checkpoint',
+      '__internal',
+    ]) {
       expect(() => registerPlugin(name, entry)).toThrow('PLUGIN_INVALID_NAME');
     }
     expect(() => registerPlugin('missing', join(directory, 'absent'))).toThrow(
@@ -1498,7 +1732,11 @@ def register(app):
     const invoke = vi.fn();
 
     await expect(
-      invokeRegisteredPlugin('sample-docs', { command: 'read', input: {} }, { invoke, ensurePlugin }),
+      invokeRegisteredPlugin(
+        'sample-docs',
+        { command: 'read', input: {} },
+        { invoke, ensurePlugin },
+      ),
     ).rejects.toThrow('PLUGIN_NOT_REGISTERED');
     expect(ensurePlugin).not.toHaveBeenCalled();
     expect(invoke).not.toHaveBeenCalled();
@@ -1561,19 +1799,32 @@ describe('plugin CLI', () => {
   });
 
   it('runs the actual public tab-manager entry with both syntaxes through the same browser context', async () => {
-    const tabs = fileURLToPath(new URL('../../../../../../skills/browser-tab-manager/scripts/main.mjs', import.meta.url));
+    const tabs = fileURLToPath(
+      new URL('../../../../../../skills/browser-tab-manager/scripts/main.mjs', import.meta.url),
+    );
     registerPlugin('tabs', tabs);
-    const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke').mockResolvedValue({ tabs: [
-      { id: 1, url: 'https://example.com/', controlled: true },
-      { id: 2, url: 'chrome://settings/', controlled: false },
-    ] });
+    const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke').mockResolvedValue({
+      tabs: [
+        { id: 1, url: 'https://example.com/', controlled: true },
+        { id: 2, url: 'chrome://settings/', controlled: false },
+      ],
+    });
     vi.spyOn(UnifiedClient.prototype, 'disconnect');
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     expect(await runMearlCli(['tabs', 'summary', '--browser', 'work'])).toBe(0);
-    expect(await runMearlCli(['tabs', '--payload', JSON.stringify({ command: 'summary', input: {} }), '--browser', 'work'])).toBe(0);
+    expect(
+      await runMearlCli([
+        'tabs',
+        '--payload',
+        JSON.stringify({ command: 'summary', input: {} }),
+        '--browser',
+        'work',
+      ]),
+    ).toBe(0);
     expect(write.mock.calls.map(([content]) => JSON.parse(String(content)))).toEqual([
-      { count: 2, mearlCount: 1, groups: [] }, { count: 2, mearlCount: 1, groups: [] },
+      { count: 2, mearlCount: 1, groups: [] },
+      { count: 2, mearlCount: 1, groups: [] },
     ]);
     expect(process.stderr.write).not.toHaveBeenCalled();
     expect(invoke.mock.calls[0]).toEqual(invoke.mock.calls[1]);

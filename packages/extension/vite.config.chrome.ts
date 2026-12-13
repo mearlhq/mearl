@@ -32,7 +32,6 @@ export default mergeConfig(
           panel: resolve(__dirname, 'src/pages/panel/index.html'),
           popup: resolve(__dirname, 'src/pages/popup/index.html'),
           sidepanel: resolve(__dirname, 'src/pages/sidepanel/index.html'),
-          'device-capture': resolve(__dirname, 'src/pages/device-capture/index.html'),
           'device-preview-panel': resolve(__dirname, 'src/pages/device-preview-panel/index.html'),
           plugin: resolve(__dirname, 'plugin/index.html'),
           'plugin-sandbox': resolve(__dirname, 'plugin/sandbox.html'),

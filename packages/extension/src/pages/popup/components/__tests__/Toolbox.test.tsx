@@ -87,22 +87,6 @@ vi.mock('../../../tool-host/SandboxToolPage', () => ({
     </div>
   ),
 }));
-vi.mock('../DeviceCaptureEntry', () => ({
-  DeviceCaptureEntry: ({
-    onBack,
-    headerActions,
-  }: {
-    onBack?: () => void;
-    headerActions?: ReactNode;
-  }) => (
-    <div data-testid="device-capture">
-      {headerActions}
-      <button type="button" onClick={onBack}>
-        capture-back
-      </button>
-    </div>
-  ),
-}));
 
 describe('Toolbox', () => {
   it('disables and restores Skill discovery while keeping the tool available', async () => {
@@ -205,15 +189,14 @@ describe('Toolbox', () => {
     expect(mocks.list.mock.calls.every(([action]) => action === 'toolbox_tools_list')).toBe(true);
   });
 
-  it('hides the capture row and ignores a saved capture selection when disabled', async () => {
+  it('ignores an obsolete saved capture selection', async () => {
     window.localStorage.setItem(
       'mearl.popup.toolbox.activeTool',
       JSON.stringify({ kind: 'capture' }),
     );
-    render(<Toolbox requestCasesEnabled={false} />);
+    render(<Toolbox />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
-    expect(screen.queryByTestId('device-capture')).toBeNull();
-    expect(screen.queryByText('toolboxDeviceCaptureTitle')).toBeNull();
+    expect(screen.queryByTestId('sandbox-tool')).toBeNull();
   });
   beforeEach(() => {
     vi.clearAllMocks();
@@ -309,7 +292,20 @@ describe('Toolbox', () => {
 
   it('reports the active tool when opening, switching and returning to the list', async () => {
     const onSelectionChange = vi.fn();
-    render(<Toolbox requestCasesEnabled onSelectionChange={onSelectionChange} />);
+    const original = mocks.list.getMockImplementation()!;
+    mocks.list.mockImplementation(async (action: string, input?: { id: string }) => {
+      const result = await original(action);
+      if (action === 'toolbox_tools_list') {
+        return {
+          tools: [
+            ...result.tools,
+            { id: 'plugin:other', plugin: 'other', title: 'Other Tool', order: 200 },
+          ],
+        };
+      }
+      return input?.id === 'plugin:other' ? { ...result, title: 'Other Tool' } : result;
+    });
+    render(<Toolbox onSelectionChange={onSelectionChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     expect(onSelectionChange).toHaveBeenLastCalledWith(null);
     fireEvent.click(screen.getByRole('button', { name: /Workspace Notes/ }));
@@ -318,14 +314,14 @@ describe('Toolbox', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'toolboxSwitchTool' }), {
       key: 'ArrowDown',
     });
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'toolboxDeviceCaptureTitle' }));
-    expect(onSelectionChange).toHaveBeenLastCalledWith('builtin:capture');
-    fireEvent.click(screen.getByRole('button', { name: 'capture-back' }));
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Other Tool' }));
+    await waitFor(() => expect(onSelectionChange).toHaveBeenLastCalledWith('plugin:other'));
+    fireEvent.click(screen.getByRole('button', { name: 'sandbox-back' }));
     expect(onSelectionChange).toHaveBeenLastCalledWith(null);
   });
 
   it('persists the active tool icon with its query for the next popup render', async () => {
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
     await screen.findByTestId('sandbox-tool');
     fireEvent.click(screen.getByRole('button', { name: 'sandbox-select' }));
@@ -349,7 +345,7 @@ describe('Toolbox', () => {
       }),
     );
     mocks.list.mockReturnValue(new Promise(() => {}));
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
     expect(
       JSON.parse(window.localStorage.getItem('mearl.popup.toolbox.activeTool')!),
     ).toMatchObject({
@@ -474,7 +470,7 @@ describe('Toolbox', () => {
         ? { success: true, status: { connected: false, extensionVersion: '2.20.0' } }
         : { success: true },
     );
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'toolboxRefresh' })).not.toBeDisabled(),
     );
@@ -532,12 +528,11 @@ describe('Toolbox', () => {
         ? { success: true, status: { connected: false, extensionVersion: '2.20.0' } }
         : { success: true },
     );
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'toolboxRefresh' })).not.toBeDisabled(),
     );
     expect(screen.queryByText('toolboxNativeHostInstallDescription')).toBeNull();
-    expect(screen.getByRole('button', { name: /toolboxDeviceCaptureTitle/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     expect(within(dialog).getByText('Image compression')).toBeInTheDocument();
@@ -708,16 +703,16 @@ describe('Toolbox', () => {
 
   it('lists tools from the fourth position and keeps all tools in the sort dialog', async () => {
     const onToolsChange = vi.fn();
-    render(<Toolbox requestCasesEnabled onToolsChange={onToolsChange} />);
+    render(<Toolbox chatAvailable onToolsChange={onToolsChange} />);
 
     await screen.findByRole('button', { name: /Workspace Notes/ });
     expect(onToolsChange).toHaveBeenCalledWith(
       expect.arrayContaining([expect.objectContaining({ id: 'plugin:notebook' })]),
     );
     expect(screen.queryByRole('button', { name: /popupToolFormatter/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /popupToolRules/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /agentChatTitle/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /popupToolBrowsers/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /toolboxDeviceCaptureTitle/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /popupToolRules/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
     expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent(
       'popupToolFormatter',
@@ -727,16 +722,13 @@ describe('Toolbox', () => {
       'popupToolBrowsers',
     );
     expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent(
-      'toolboxDeviceCaptureTitle',
-    );
-    expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent(
       'Workspace Notes',
     );
   });
 
   it('reorders built-in and plugin tools and restores the saved order', async () => {
     const onOrderChange = vi.fn();
-    const { unmount } = render(<Toolbox requestCasesEnabled onOrderChange={onOrderChange} />);
+    const { unmount } = render(<Toolbox chatAvailable onOrderChange={onOrderChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[4]);
@@ -745,21 +737,21 @@ describe('Toolbox', () => {
     expect(order[3]).toBe('plugin:notebook');
     expect(onOrderChange).toHaveBeenCalledWith(order);
     expect(screen.getByRole('button', { name: /Workspace Notes/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /toolboxDeviceCaptureTitle/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /popupToolRules/ })).toBeInTheDocument();
     unmount();
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox chatAvailable />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     expect(window.localStorage.getItem('mearl.popup.toolbox.order')).toBe(JSON.stringify(order));
     const titles = [...document.querySelectorAll('ul > li > button')].map(
       button => button.textContent,
     );
     expect(titles[0]).toContain('Workspace Notes');
-    expect(titles[1]).toContain('toolboxDeviceCaptureTitle');
+    expect(titles[1]).toContain('popupToolRules');
   });
 
   it('resets the saved order from the shared modal header', async () => {
     const onOrderChange = vi.fn();
-    render(<Toolbox requestCasesEnabled onOrderChange={onOrderChange} />);
+    render(<Toolbox chatAvailable onOrderChange={onOrderChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
     fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[4]);
@@ -771,16 +763,15 @@ describe('Toolbox', () => {
     const titles = [...document.querySelectorAll('ul > li > button')].map(
       button => button.textContent,
     );
-    expect(titles[0]).toContain('toolboxDeviceCaptureTitle');
+    expect(titles[0]).toContain('popupToolRules');
     expect(titles[1]).toContain('Workspace Notes');
   });
 
   it('shows only tools after the direct navigation slots', async () => {
     const onSelectBuiltIn = vi.fn();
-    render(<Toolbox requestCasesEnabled onSelectBuiltIn={onSelectBuiltIn} />);
+    render(<Toolbox onSelectBuiltIn={onSelectBuiltIn} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[4]);
     fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[3]);
     fireEvent.click(screen.getByTitle('Close (ESC)'));
 
@@ -791,9 +782,7 @@ describe('Toolbox', () => {
 
   it('persists the header divider, restores it and resets it with the order', async () => {
     const onPinnedCountChange = vi.fn();
-    const { unmount } = render(
-      <Toolbox requestCasesEnabled onPinnedCountChange={onPinnedCountChange} />,
-    );
+    const { unmount } = render(<Toolbox chatAvailable onPinnedCountChange={onPinnedCountChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
     fireEvent.keyDown(screen.getByRole('separator'), { key: 'Home' });
@@ -801,7 +790,7 @@ describe('Toolbox', () => {
     expect(onPinnedCountChange).toHaveBeenLastCalledWith(0);
     unmount();
 
-    render(<Toolbox requestCasesEnabled onPinnedCountChange={onPinnedCountChange} />);
+    render(<Toolbox chatAvailable onPinnedCountChange={onPinnedCountChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     expect(screen.getByRole('button', { name: /popupToolFormatter/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
@@ -909,13 +898,8 @@ describe('Toolbox', () => {
     expect(screen.queryByRole('button', { name: 'toolboxPageUpdateReady' })).toBeNull();
   });
 
-  it('opens built-in and plugin tools inside the popup before offering a tab', async () => {
-    const { container } = render(<Toolbox requestCasesEnabled />);
-
-    fireEvent.click(screen.getByRole('button', { name: /toolboxDeviceCaptureTitle/ }));
-    expect(await screen.findByTestId('device-capture')).toBeInTheDocument();
-    expect(mocks.openPlugin).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'capture-back' }));
+  it('opens plugin tools inside the popup before offering a tab', async () => {
+    const { container } = render(<Toolbox />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
     await waitFor(() =>
@@ -961,34 +945,50 @@ describe('Toolbox', () => {
     }
   });
 
-  it('switches directly between plugin and capture tools and marks the current selection', async () => {
-    render(<Toolbox requestCasesEnabled onSelectBuiltIn={vi.fn()} />);
+  it('switches directly between plugin tools and marks the current selection', async () => {
+    const original = mocks.list.getMockImplementation()!;
+    mocks.list.mockImplementation(async (action: string, input?: { id: string }) => {
+      const result = await original(action);
+      if (action === 'toolbox_tools_list') {
+        return {
+          tools: [
+            ...result.tools,
+            { id: 'plugin:other', plugin: 'other', title: 'Other Tool', order: 200 },
+          ],
+        };
+      }
+      return input?.id === 'plugin:other' ? { ...result, title: 'Other Tool' } : result;
+    });
+    render(<Toolbox onSelectBuiltIn={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
     await screen.findByTestId('sandbox-tool');
     fireEvent.keyDown(screen.getByRole('button', { name: 'toolboxSwitchTool' }), {
       key: 'ArrowDown',
     });
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
-      'toolboxDeviceCaptureTitle',
       'Workspace Notes',
+      'Other Tool',
     ]);
     expect(screen.getByRole('menuitemradio', { name: 'Workspace Notes' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'toolboxDeviceCaptureTitle' }));
-    expect(screen.getByTestId('device-capture')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Other Tool' }));
+    await waitFor(() => expect(screen.getByTestId('sandbox-tool')).toHaveTextContent('Other Tool'));
     expect(screen.queryByRole('menu')).not.toBeInTheDocument();
     fireEvent.keyDown(screen.getByRole('button', { name: 'toolboxSwitchTool' }), {
       key: 'ArrowDown',
     });
-    expect(
-      screen.getByRole('menuitemradio', { name: 'toolboxDeviceCaptureTitle' }),
-    ).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'Other Tool' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Workspace Notes' }));
-    await screen.findByTestId('sandbox-tool');
+    await waitFor(() =>
+      expect(screen.getByTestId('sandbox-tool')).toHaveTextContent('Workspace Notes'),
+    );
     expect(mocks.list.mock.calls.filter(([action]) => action === 'toolbox_tool_open')).toHaveLength(
-      2,
+      3,
     );
   });
 
@@ -999,13 +999,13 @@ describe('Toolbox', () => {
         'builtin:formatter',
         'builtin:rules',
         'plugin:notebook',
-        'builtin:capture',
+        'builtin:chat',
         'builtin:browsers',
       ]),
     );
     render(
       <Toolbox
-        requestCasesEnabled
+        chatAvailable
         onSelectBuiltIn={vi.fn()}
         initialSelectionOverride={{
           kind: 'plugin',
@@ -1019,7 +1019,7 @@ describe('Toolbox', () => {
       key: 'ArrowDown',
     });
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
-      'toolboxDeviceCaptureTitle',
+      'agentChatTitle',
       'popupToolBrowsers',
     ]);
   });
@@ -1066,26 +1066,37 @@ describe('Toolbox', () => {
     );
   });
 
-  it('ignores a pending plugin result after switching to capture', async () => {
+  it('ignores a pending plugin result after switching to another plugin', async () => {
     const original = mocks.list.getMockImplementation()!;
-    let resolveOpen!: (value: Awaited<ReturnType<typeof original>>) => void;
-    mocks.list.mockImplementation((action: string) =>
-      action === 'toolbox_tool_open'
-        ? new Promise(resolve => {
-            resolveOpen = resolve;
-          })
-        : original(action),
-    );
-    render(<Toolbox requestCasesEnabled />);
+    let resolveNotebook!: (value: Awaited<ReturnType<typeof original>>) => void;
+    mocks.list.mockImplementation(async (action: string, input?: { id: string }) => {
+      if (action === 'toolbox_tools_list') {
+        const result = await original(action);
+        return {
+          tools: [
+            ...result.tools,
+            { id: 'plugin:other', plugin: 'other', title: 'Other Tool', order: 200 },
+          ],
+        };
+      }
+      if (action === 'toolbox_tool_open' && input?.id === 'plugin:notebook') {
+        return new Promise(resolve => {
+          resolveNotebook = resolve;
+        });
+      }
+      const result = await original(action);
+      return input?.id === 'plugin:other' ? { ...result, title: 'Other Tool' } : result;
+    });
+    render(<Toolbox />);
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
-    await waitFor(() => expect(resolveOpen).toBeTypeOf('function'));
+    await waitFor(() => expect(resolveNotebook).toBeTypeOf('function'));
     fireEvent.keyDown(screen.getByRole('button', { name: 'toolboxSwitchTool' }), {
       key: 'ArrowDown',
     });
-    fireEvent.click(screen.getByRole('menuitemradio', { name: 'toolboxDeviceCaptureTitle' }));
-    await act(async () => resolveOpen(await original('toolbox_tool_open')));
-    expect(screen.getByTestId('device-capture')).toBeInTheDocument();
-    expect(screen.queryByTestId('sandbox-tool')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'Other Tool' }));
+    await screen.findByTestId('sandbox-tool');
+    await act(async () => resolveNotebook(await original('toolbox_tool_open')));
+    expect(screen.getByTestId('sandbox-tool')).toHaveTextContent('Other Tool');
   });
 
   it('redirects a restored tab-only tool with its saved query', async () => {
@@ -1165,7 +1176,7 @@ describe('Toolbox', () => {
       }),
     );
 
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
 
     expect(await screen.findByTestId('sandbox-tool')).toHaveAttribute(
       'data-query',
@@ -1185,7 +1196,6 @@ describe('Toolbox', () => {
   it('opens a tool from the header without a back button', async () => {
     render(
       <Toolbox
-        requestCasesEnabled
         directEntry
         initialSelectionOverride={{
           kind: 'plugin',
@@ -1221,13 +1231,13 @@ describe('Toolbox', () => {
           : [],
       };
     });
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox chatAvailable />);
 
     expect(await screen.findByRole('button', { name: 'toolboxPluginUpdate' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'toolboxInstallTools' }).textContent).toBe('');
     expect(screen.queryByRole('button', { name: 'toolboxPluginUninstall' })).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: /toolboxDeviceCaptureTitle/ }).parentElement,
+      screen.getByRole('button', { name: /popupToolRules/ }).parentElement,
     ).not.toContainElement(screen.getByRole('button', { name: 'toolboxPluginUpdate' }));
 
     fireEvent.click(screen.getByRole('button', { name: 'toolboxPluginUpdate' }));
@@ -1407,7 +1417,7 @@ describe('Toolbox', () => {
         ],
       };
     });
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
 
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
 
@@ -1418,7 +1428,7 @@ describe('Toolbox', () => {
   it('delays the loading indicator so fast requests do not flicker', () => {
     vi.useFakeTimers();
     mocks.list.mockReturnValue(new Promise(() => {}));
-    render(<Toolbox requestCasesEnabled />);
+    render(<Toolbox />);
 
     const refreshButton = screen.getByRole('button', { name: 'toolboxRefresh' });
     expect(refreshButton).toHaveClass('disabled:cursor-default');
@@ -1440,7 +1450,6 @@ describe('Toolbox', () => {
     );
     render(
       <Toolbox
-        requestCasesEnabled
         initialSelectionOverride={{
           kind: 'plugin',
           id: 'plugin:notebook',
@@ -1464,7 +1473,6 @@ describe('Toolbox', () => {
     vi.useFakeTimers();
     render(
       <Toolbox
-        requestCasesEnabled
         initialSelectionOverride={{
           kind: 'plugin',
           id: 'plugin:notebook',

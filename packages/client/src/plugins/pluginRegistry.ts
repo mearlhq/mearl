@@ -1,10 +1,13 @@
 import {
+  isToolboxUiComponent,
+  parseToolboxIcon,
+  TOOLBOX_UI_COMPONENTS,
   validateAppProfileContribution,
   type AppProfileContribution,
   type ToolboxAgentConfig,
+  type ToolboxUiComponent,
 } from '@mearl/browser-core';
 import { randomUUID } from 'node:crypto';
-import { parseToolboxIcon } from '@mearl/browser-core';
 import {
   closeSync,
   mkdirSync,
@@ -57,6 +60,7 @@ export class PluginError extends Error {
 export interface PluginToolboxSandboxPage {
   type: 'sandbox';
   runtime?: 'preact';
+  components?: ToolboxUiComponent[];
   entry: string;
   commands: string[];
 }
@@ -66,7 +70,10 @@ export interface PluginToolboxLocale {
   description?: string;
 }
 
-export interface PluginToolboxAgentConfig extends Pick<ToolboxAgentConfig, 'layout' | 'pageElementActions'> {
+export interface PluginToolboxAgentConfig extends Pick<
+  ToolboxAgentConfig,
+  'layout' | 'pageElementActions'
+> {
   skill: string;
 }
 
@@ -291,6 +298,27 @@ export function normalizePluginToolboxContribution(
   if (pageCandidate.runtime !== undefined && pageCandidate.runtime !== 'preact') {
     throw new Error('toolbox.page.runtime 仅支持 preact');
   }
+  let components: ToolboxUiComponent[] | undefined;
+  if (pageCandidate.components !== undefined) {
+    if (!Array.isArray(pageCandidate.components) || pageCandidate.components.length === 0) {
+      throw new Error(
+        `toolbox.page.components 必须是非空数组，仅支持: ${TOOLBOX_UI_COMPONENTS.join(', ')}`,
+      );
+    }
+    const normalized: ToolboxUiComponent[] = [];
+    for (const item of pageCandidate.components) {
+      if (!isToolboxUiComponent(item)) {
+        throw new Error(
+          `toolbox.page.components 包含不支持的组件: ${String(item)}（支持: ${TOOLBOX_UI_COMPONENTS.join(', ')}）`,
+        );
+      }
+      if (normalized.includes(item)) {
+        throw new Error(`toolbox.page.components 不能重复声明: ${item}`);
+      }
+      normalized.push(item);
+    }
+    components = normalized;
+  }
   const pageEntry = typeof pageCandidate.entry === 'string' ? pageCandidate.entry.trim() : '';
   if (
     !pageEntry ||
@@ -318,6 +346,7 @@ export function normalizePluginToolboxContribution(
   const page: PluginToolboxSandboxPage = {
     type: 'sandbox',
     ...(pageCandidate.runtime ? { runtime: pageCandidate.runtime } : {}),
+    ...(components ? { components } : {}),
     entry: pageEntry,
     commands,
   };

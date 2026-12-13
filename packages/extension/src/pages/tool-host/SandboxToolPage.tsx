@@ -1,5 +1,7 @@
 import { invokeToolboxCommand, invokeToolboxHostCapability } from './toolboxHostCapabilities';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -10,10 +12,11 @@ import {
 } from 'react';
 import { flushSync } from 'react-dom';
 import { ArrowLeft, Bot, LoaderCircle, Maximize2 } from 'lucide-react';
-import type {
-  ToolboxAgentConfig,
-  ToolboxSandboxPage,
-  ToolboxSkillUpdate,
+import {
+  isToolboxUiComponent,
+  type ToolboxAgentConfig,
+  type ToolboxSandboxPage,
+  type ToolboxSkillUpdate,
 } from '@mearl/browser-core';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
 import { showToast } from '../panel/utils/toast';
@@ -22,7 +25,19 @@ import { requestNativeHost } from '../sidepanel/nativeHostRequest';
 import { SidepanelChat, type AgentChatGuide } from '../sidepanel/SidepanelChat';
 import { loadToolboxPageBundle, removeCachedToolboxTool } from '../../shared/toolboxPageBundle';
 import { prepareToolboxPageHtml } from '../../shared/toolboxUiRuntime';
+import {
+  applyHostComponentAction,
+  createHostComponentState,
+  getHostComponent,
+  MAX_HOST_COMPONENTS,
+  mergeHostComponentProps,
+  type HostComponentAction,
+  type HostComponentBounds,
+  type MountedHostComponentState,
+} from './toolboxHostComponents';
 import { TOOLBOX_SANDBOX_PERMISSIONS } from './toolboxSandboxPermissions';
+
+const ToolboxHostComponentOverlay = lazy(() => import('./ToolboxHostComponentOverlay'));
 
 const LOADING_INDICATOR_DELAY_MS = 300;
 
@@ -48,10 +63,17 @@ interface PluginInvokeMessage {
   input?: Record<string, unknown>;
 }
 
+interface PageModalRect extends HostComponentBounds {
+  radius?: number;
+}
+
 interface PluginPageModalMessage {
   type: 'page-modal';
   open: boolean;
+  closing?: boolean;
+  modalRect?: PageModalRect;
   positions?: { key: string; bounds: AgentPanelBounds }[];
+  componentPositions?: { key: string; bounds: HostComponentBounds }[];
 }
 
 type AgentPanelLayout = 'drawer' | 'workspace' | 'inline';
@@ -111,6 +133,50 @@ interface PluginQueryParamMessage {
   value: string | null;
 }
 
+interface PluginHostComponentMountMessage {
+  type: 'host-component-mount';
+  requestId: string;
+  kind: unknown;
+  key: unknown;
+  bounds: unknown;
+  props?: unknown;
+}
+
+interface PluginHostComponentUpdateMessage {
+  type: 'host-component-update';
+  requestId: string;
+  key: unknown;
+  props: unknown;
+}
+
+interface PluginHostComponentActionMessage {
+  type: 'host-component-action';
+  requestId: string;
+  key: unknown;
+  action: unknown;
+}
+
+interface PluginHostComponentPositionMessage {
+  type: 'host-component-position';
+  key: unknown;
+  bounds: unknown;
+}
+
+interface PluginHostComponentUnmountMessage {
+  type: 'host-component-unmount';
+  requestId: string;
+  key: unknown;
+}
+
+interface PluginHostComponentEventResultMessage {
+  type: 'host-component-event-result';
+  key: unknown;
+  callbackId: unknown;
+  ok: unknown;
+  result?: unknown;
+  error?: unknown;
+}
+
 type PluginHostMessage =
   | PluginInvokeMessage
   | PluginPageModalMessage
@@ -118,7 +184,13 @@ type PluginHostMessage =
   | PluginAgentPanelMessage
   | PluginAgentPanelPositionMessage
   | PluginAgentTaskMessage
-  | PluginQueryParamMessage;
+  | PluginQueryParamMessage
+  | PluginHostComponentMountMessage
+  | PluginHostComponentUpdateMessage
+  | PluginHostComponentActionMessage
+  | PluginHostComponentPositionMessage
+  | PluginHostComponentUnmountMessage
+  | PluginHostComponentEventResultMessage;
 
 export interface EmbeddedAgentTask {
   id: string;
@@ -182,6 +254,48 @@ function isAgentPanelBounds(value: unknown): value is AgentPanelBounds {
   return [bounds.top, bounds.left, bounds.width, bounds.height].every(
     part => typeof part === 'number' && Number.isFinite(part),
   );
+}
+
+function normalizePageModalRect(value: unknown): PageModalRect | null {
+  if (!isAgentPanelBounds(value)) return null;
+  if (value.width <= 0 || value.height <= 0) return null;
+  const candidate = value as Partial<PageModalRect>;
+  const radius =
+    typeof candidate.radius === 'number' &&
+    Number.isFinite(candidate.radius) &&
+    candidate.radius > 0
+      ? candidate.radius
+      : 0;
+  return {
+    top: value.top,
+    left: value.left,
+    width: value.width,
+    height: value.height,
+    radius,
+  };
+}
+
+function buildModalCutoutClipPath(
+  overlay: HostComponentBounds,
+  modal: PageModalRect,
+): string | undefined {
+  const width = overlay.width;
+  const height = overlay.height;
+  if (width <= 0 || height <= 0) return undefined;
+  const x1 = Math.max(0, Math.min(width, modal.left - overlay.left));
+  const y1 = Math.max(0, Math.min(height, modal.top - overlay.top));
+  const x2 = Math.max(0, Math.min(width, modal.left + modal.width - overlay.left));
+  const y2 = Math.max(0, Math.min(height, modal.top + modal.height - overlay.top));
+  const cutW = x2 - x1;
+  const cutH = y2 - y1;
+  if (cutW <= 0 || cutH <= 0) return undefined;
+  const r = Math.max(0, Math.min(modal.radius ?? 0, cutW / 2, cutH / 2));
+  const outer = `M 0 0 H ${width} V ${height} H 0 Z`;
+  const hole =
+    r > 0
+      ? `M ${x1 + r} ${y1} H ${x2 - r} A ${r} ${r} 0 0 1 ${x2} ${y1 + r} V ${y2 - r} A ${r} ${r} 0 0 1 ${x2 - r} ${y2} H ${x1 + r} A ${r} ${r} 0 0 1 ${x1} ${y2 - r} V ${y1 + r} A ${r} ${r} 0 0 1 ${x1 + r} ${y1} Z`
+      : `M ${x1} ${y1} H ${x2} V ${y2} H ${x1} Z`;
+  return `path(evenodd, "${outer} ${hole}")`;
 }
 
 function hasAgentPresentation(
@@ -278,6 +392,17 @@ export function SandboxToolPage({
   const pendingAgentTaskRequestsRef = useRef(
     new Map<string, { port: MessagePort; requestId: string }>(),
   );
+  const hostComponentsRef = useRef<Record<string, MountedHostComponentState>>(
+    Object.create(null) as Record<string, MountedHostComponentState>,
+  );
+  const hostMountSequenceRef = useRef(0);
+  const hostCallbackSequenceRef = useRef(0);
+  const pendingHostCallbacksRef = useRef(
+    new Map<
+      string,
+      { key: string; resolve: (value: unknown) => void; reject: (error: Error) => void }
+    >(),
+  );
   const queryRef = useRef(query);
   const onQueryChangeRef = useRef(onQueryChange);
   queryRef.current = query;
@@ -291,6 +416,23 @@ export function SandboxToolPage({
   const [showLoading, setShowLoading] = useState(false);
   const [agentPanelVisible, setAgentPanelVisible] = useState(false);
   const [pageModalOpen, setPageModalOpen] = useState(false);
+  const [pageModalClosing, setPageModalClosing] = useState(false);
+  const [pageModalRect, setPageModalRect] = useState<PageModalRect | null>(null);
+  const [pageModalScrimVisible, setPageModalScrimVisible] = useState(false);
+
+  useEffect(() => {
+    if (pageModalOpen && pageModalRect && !pageModalClosing) {
+      let enterFrame: number | undefined;
+      const renderFrame = requestAnimationFrame(() => {
+        enterFrame = requestAnimationFrame(() => setPageModalScrimVisible(true));
+      });
+      return () => {
+        cancelAnimationFrame(renderFrame);
+        if (enterFrame !== undefined) cancelAnimationFrame(enterFrame);
+      };
+    }
+    setPageModalScrimVisible(false);
+  }, [pageModalOpen, pageModalRect, pageModalClosing]);
   const [agentPanelMounted, setAgentPanelMounted] = useState(false);
   const [agentPanelLayout, setAgentPanelLayout] =
     useState<AgentPanelLayout>(defaultAgentPanelLayout);
@@ -303,6 +445,9 @@ export function SandboxToolPage({
   } | null>(null);
   const [inlineAgentPanels, setInlineAgentPanels] = useState<Record<string, InlineAgentPanelState>>(
     {},
+  );
+  const [hostComponents, setHostComponents] = useState<Record<string, MountedHostComponentState>>(
+    () => Object.create(null) as Record<string, MountedHostComponentState>,
   );
   const [agentGuides, setAgentGuides] = useState<AgentChatGuide[] | undefined>();
   const [agentTasks, setAgentTasks] = useState<EmbeddedAgentTask[]>([]);
@@ -407,12 +552,104 @@ export function SandboxToolPage({
     };
   }, []);
 
+  const rejectPendingHostCallbacks = useCallback((reason: string, filterKey?: string) => {
+    for (const [callbackId, pending] of pendingHostCallbacksRef.current.entries()) {
+      if (filterKey !== undefined && pending.key !== filterKey) continue;
+      pendingHostCallbacksRef.current.delete(callbackId);
+      pending.reject(Object.assign(new Error(reason), { cancelled: true }));
+    }
+  }, []);
+
+  const updateHostComponents = useCallback(
+    (
+      updater: (
+        current: Record<string, MountedHostComponentState>,
+      ) => Record<string, MountedHostComponentState>,
+    ) => {
+      const next = updater(hostComponentsRef.current);
+      if (next === hostComponentsRef.current) return;
+      hostComponentsRef.current = next;
+      setHostComponents(next);
+    },
+    [],
+  );
+
+  const emitHostComponentEvent = useCallback((key: string, event: Record<string, unknown>) => {
+    portRef.current?.postMessage({
+      type: 'host-component-event',
+      key,
+      event,
+    });
+  }, []);
+
+  const invokeHostComponentCallback = useCallback(
+    (key: string, event: Record<string, unknown>): Promise<unknown> => {
+      const port = portRef.current;
+      if (!port) {
+        return Promise.reject(
+          Object.assign(new Error('Toolbox page is disconnected'), { cancelled: true }),
+        );
+      }
+      const callbackId = String(++hostCallbackSequenceRef.current);
+      return new Promise((resolve, reject) => {
+        pendingHostCallbacksRef.current.set(callbackId, { key, resolve, reject });
+        try {
+          port.postMessage({
+            type: 'host-component-event',
+            key,
+            callbackId,
+            event,
+          });
+        } catch (postError) {
+          pendingHostCallbacksRef.current.delete(callbackId);
+          reject(postError instanceof Error ? postError : new Error(String(postError)));
+        }
+      });
+    },
+    [],
+  );
+
+  const clearHostComponentRequests = useCallback(
+    (key: string) => {
+      updateHostComponents(current => {
+        const existing = getHostComponent(current, key);
+        if (!existing || existing.kind !== 'request-inspector') return current;
+        const { next } = applyHostComponentAction(existing, { type: 'clearRequests' });
+        const copy = Object.assign(
+          Object.create(null) as Record<string, MountedHostComponentState>,
+          current,
+        );
+        copy[key] = next;
+        return copy;
+      });
+    },
+    [updateHostComponents],
+  );
+
+  const updateHostComponentCode = useCallback(
+    (key: string, code: string) => {
+      updateHostComponents(current => {
+        const existing = getHostComponent(current, key);
+        if (!existing || existing.kind !== 'code-editor') return current;
+        const { next } = applyHostComponentAction(existing, { type: 'setCode', code });
+        const copy = Object.assign(
+          Object.create(null) as Record<string, MountedHostComponentState>,
+          current,
+        );
+        copy[key] = next;
+        return copy;
+      });
+    },
+    [updateHostComponents],
+  );
+
   useLayoutEffect(() => {
     let active = true;
     setNeedsUserScripts(false);
     setAgentPanelVisible(false);
     setAgentPanelMounted(false);
     setPageModalOpen(false);
+    setPageModalRect(null);
     setAgentPanelLayout(defaultAgentPanelLayout);
     setAgentPanelKey(null);
     activeAgentPanelKeyRef.current = null;
@@ -420,6 +657,10 @@ export function SandboxToolPage({
     setAgentPanelContext(null);
     setWorkspaceAgentAnchor(null);
     setInlineAgentPanels({});
+    rejectPendingHostCallbacks('Toolbox page reset');
+    const emptyHostComponents = Object.create(null) as Record<string, MountedHostComponentState>;
+    hostComponentsRef.current = emptyHostComponents;
+    setHostComponents(emptyHostComponents);
     setAgentGuides(undefined);
     setAgentTasks([]);
     const timer = window.setTimeout(() => setShowLoading(true), LOADING_INDICATOR_DELAY_MS);
@@ -439,10 +680,12 @@ export function SandboxToolPage({
     return () => {
       active = false;
       window.clearTimeout(timer);
+      rejectPendingHostCallbacks('Toolbox page closed');
+      hostComponentsRef.current = Object.create(null) as Record<string, MountedHostComponentState>;
       portRef.current?.close();
       portRef.current = null;
     };
-  }, [defaultAgentPanelLayout, initialHtml, page, toolId]);
+  }, [defaultAgentPanelLayout, initialHtml, page, rejectPendingHostCallbacks, toolId]);
 
   useEffect(() => {
     if (!agentPanelVisible || agentPanelLayout !== 'drawer') return;
@@ -453,8 +696,12 @@ export function SandboxToolPage({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [agentPanelLayout, agentPanelVisible]);
 
-  const handleInlineAgentPanelWheel = useCallback(
-    (key: string, event: ReactWheelEvent<HTMLElement>) => {
+  const handleAnchoredOverlayWheel = useCallback(
+    (
+      messageType: 'agent-panel-wheel' | 'host-component-wheel',
+      key: string,
+      event: ReactWheelEvent<HTMLElement>,
+    ) => {
       if (event.ctrlKey) return;
       const delta = wheelDeltaPixels(event);
       const axis = Math.abs(delta.y) >= Math.abs(delta.x) ? 'y' : 'x';
@@ -467,7 +714,7 @@ export function SandboxToolPage({
       }
       event.preventDefault();
       portRef.current?.postMessage({
-        type: 'agent-panel-wheel',
+        type: messageType,
         key,
         deltaX: axis === 'x' ? dominantDelta : 0,
         deltaY: axis === 'y' ? dominantDelta : 0,
@@ -519,13 +766,27 @@ export function SandboxToolPage({
       channel.port1.postMessage(reply);
     };
     portRef.current = channel.port1;
+    rejectPendingHostCallbacks('Toolbox page reconnected');
+    const emptyHostComponents = Object.create(null) as Record<string, MountedHostComponentState>;
+    hostComponentsRef.current = emptyHostComponents;
+    setHostComponents(emptyHostComponents);
     setPageModalOpen(false);
+    setPageModalClosing(false);
+    setPageModalRect(null);
     channel.port1.onmessage = event => {
       const message = event.data as Partial<PluginHostMessage> | undefined;
       if (message?.type === 'page-modal' && typeof message.open === 'boolean') {
         const open = message.open;
+        const closing = open && message.closing === true;
+        const modalRect = open ? normalizePageModalRect(message.modalRect) : null;
         const positions = Array.isArray(message.positions)
           ? message.positions.filter(
+              position =>
+                position && isAgentPanelKey(position.key) && isAgentPanelBounds(position.bounds),
+            )
+          : [];
+        const componentPositions = Array.isArray(message.componentPositions)
+          ? message.componentPositions.filter(
               position =>
                 position && isAgentPanelKey(position.key) && isAgentPanelBounds(position.bounds),
             )
@@ -546,7 +807,288 @@ export function SandboxToolPage({
               return next;
             });
           }
+          if (!open && componentPositions.length) {
+            updateHostComponents(current => {
+              let changed = false;
+              const next = Object.assign(
+                Object.create(null) as Record<string, MountedHostComponentState>,
+                current,
+              );
+              for (const position of componentPositions) {
+                const key = position.key.trim();
+                const component = getHostComponent(next, key);
+                if (component) {
+                  next[key] = { ...component, bounds: position.bounds };
+                  changed = true;
+                }
+              }
+              return changed ? next : current;
+            });
+          }
+          setPageModalRect(modalRect);
+          setPageModalClosing(closing);
           setPageModalOpen(open);
+        });
+        return;
+      }
+      if (
+        message?.type === 'host-component-position' &&
+        isAgentPanelKey(message.key) &&
+        isAgentPanelBounds(message.bounds)
+      ) {
+        const key = message.key.trim();
+        const bounds = message.bounds;
+        updateHostComponents(current => {
+          const component = getHostComponent(current, key);
+          if (!component) return current;
+          const next = Object.assign(
+            Object.create(null) as Record<string, MountedHostComponentState>,
+            current,
+          );
+          next[key] = { ...component, bounds };
+          return next;
+        });
+        return;
+      }
+      if (
+        message?.type === 'host-component-event-result' &&
+        typeof message.callbackId === 'string'
+      ) {
+        const pending = pendingHostCallbacksRef.current.get(message.callbackId);
+        if (!pending) return;
+        pendingHostCallbacksRef.current.delete(message.callbackId);
+        if (message.ok === true) {
+          pending.resolve(message.result);
+        } else {
+          pending.reject(
+            new Error(
+              typeof message.error === 'string' && message.error
+                ? message.error
+                : 'Host component callback failed',
+            ),
+          );
+        }
+        return;
+      }
+      if (message?.type === 'host-component-mount' && typeof message.requestId === 'string') {
+        const allowedComponents = page.components ?? [];
+        if (!isToolboxUiComponent(message.kind) || !allowedComponents.includes(message.kind)) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: `Host component "${String(message.kind)}" is not enabled for this tool`,
+          });
+          return;
+        }
+        if (!isAgentPanelKey(message.key) || !isAgentPanelBounds(message.bounds)) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: 'Host component mount requires a valid key and bounds',
+          });
+          return;
+        }
+        const key = message.key.trim();
+        if (
+          !getHostComponent(hostComponentsRef.current, key) &&
+          Object.keys(hostComponentsRef.current).length >= MAX_HOST_COMPONENTS
+        ) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: `At most ${MAX_HOST_COMPONENTS} host components can be mounted at once`,
+          });
+          return;
+        }
+        if (
+          message.props !== undefined &&
+          (!message.props || typeof message.props !== 'object' || Array.isArray(message.props))
+        ) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: 'Host component props must be an object',
+          });
+          return;
+        }
+        try {
+          const nextComponent = createHostComponentState(
+            key,
+            ++hostMountSequenceRef.current,
+            message.kind,
+            message.bounds,
+            message.props as Record<string, unknown> | undefined,
+          );
+          rejectPendingHostCallbacks(`Host component "${key}" remounted`, key);
+          updateHostComponents(current => {
+            const next = Object.assign(
+              Object.create(null) as Record<string, MountedHostComponentState>,
+              current,
+            );
+            next[key] = nextComponent;
+            return next;
+          });
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: true,
+            result: { key },
+          });
+        } catch (mountError) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: mountError instanceof Error ? mountError.message : String(mountError),
+          });
+        }
+        return;
+      }
+      if (message?.type === 'host-component-update' && typeof message.requestId === 'string') {
+        if (!isAgentPanelKey(message.key)) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: 'Host component key is invalid',
+          });
+          return;
+        }
+        const key = message.key.trim();
+        const existing = getHostComponent(hostComponentsRef.current, key);
+        if (!existing) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: `Host component "${key}" is not mounted`,
+          });
+          return;
+        }
+        try {
+          const updated = mergeHostComponentProps(
+            existing,
+            message.props as Record<string, unknown>,
+          );
+          updateHostComponents(current => {
+            const next = Object.assign(
+              Object.create(null) as Record<string, MountedHostComponentState>,
+              current,
+            );
+            next[key] = updated;
+            return next;
+          });
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: true,
+            result: null,
+          });
+        } catch (updateError) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: updateError instanceof Error ? updateError.message : String(updateError),
+          });
+        }
+        return;
+      }
+      if (message?.type === 'host-component-action' && typeof message.requestId === 'string') {
+        if (!isAgentPanelKey(message.key)) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: 'Host component key is invalid',
+          });
+          return;
+        }
+        const key = message.key.trim();
+        const existing = getHostComponent(hostComponentsRef.current, key);
+        if (!existing) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: `Host component "${key}" is not mounted`,
+          });
+          return;
+        }
+        const action = message.action;
+        if (
+          !action ||
+          typeof action !== 'object' ||
+          Array.isArray(action) ||
+          typeof (action as Partial<HostComponentAction>).type !== 'string'
+        ) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: 'Host component action must be an object with a string type',
+          });
+          return;
+        }
+        try {
+          const { next, result } = applyHostComponentAction(
+            existing,
+            action as HostComponentAction,
+          );
+          updateHostComponents(current => {
+            const copy = Object.assign(
+              Object.create(null) as Record<string, MountedHostComponentState>,
+              current,
+            );
+            copy[key] = next;
+            return copy;
+          });
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: true,
+            result,
+          });
+        } catch (actionError) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: actionError instanceof Error ? actionError.message : String(actionError),
+          });
+        }
+        return;
+      }
+      if (message?.type === 'host-component-unmount' && typeof message.requestId === 'string') {
+        if (!isAgentPanelKey(message.key)) {
+          postReply({
+            type: 'result',
+            requestId: message.requestId,
+            ok: false,
+            error: 'Host component key is invalid',
+          });
+          return;
+        }
+        const key = message.key.trim();
+        rejectPendingHostCallbacks(`Host component "${key}" unmounted`, key);
+        updateHostComponents(current => {
+          if (!getHostComponent(current, key)) return current;
+          const next = Object.assign(
+            Object.create(null) as Record<string, MountedHostComponentState>,
+            current,
+          );
+          delete next[key];
+          return next;
+        });
+        postReply({
+          type: 'result',
+          requestId: message.requestId,
+          ok: true,
+          result: null,
         });
         return;
       }
@@ -845,7 +1387,16 @@ export function SandboxToolPage({
       '*',
       [channel.port2],
     );
-  }, [agent, defaultAgentPanelLayout, theme, title, toolId]);
+  }, [
+    agent,
+    defaultAgentPanelLayout,
+    page.components,
+    rejectPendingHostCallbacks,
+    theme,
+    title,
+    toolId,
+    updateHostComponents,
+  ]);
 
   useLayoutEffect(() => {
     const handlePageReady = (event: MessageEvent) => {
@@ -991,6 +1542,13 @@ export function SandboxToolPage({
                     type="button"
                     className="h-8 cursor-pointer rounded border border-border px-3 text-text-secondary hover:bg-bg-hover"
                     onClick={() => {
+                      rejectPendingHostCallbacks('Toolbox page reloading');
+                      const emptyHostComponents = Object.create(null) as Record<
+                        string,
+                        MountedHostComponentState
+                      >;
+                      hostComponentsRef.current = emptyHostComponents;
+                      setHostComponents(emptyHostComponents);
                       portRef.current?.close();
                       portRef.current = null;
                       setNeedsUserScripts(false);
@@ -1002,6 +1560,60 @@ export function SandboxToolPage({
                 </div>
               </section>
             </div>
+          ) : null}
+          {page.components?.length && Object.keys(hostComponents).length > 0 ? (
+            <Suspense fallback={null}>
+              {Object.values(hostComponents).map(component => {
+                const hiddenByBounds = component.bounds.width <= 0 || component.bounds.height <= 0;
+                const dimmedWithCutout = pageModalOpen && Boolean(pageModalRect) && !hiddenByBounds;
+                const overlayHidden = hiddenByBounds || (pageModalOpen && !dimmedWithCutout);
+                const overlayInert = overlayHidden || dimmedWithCutout;
+                const clipPath =
+                  dimmedWithCutout && !pageModalClosing
+                    ? buildModalCutoutClipPath(component.bounds, pageModalRect!)
+                    : undefined;
+                return (
+                  <section
+                    key={`${component.key}:${component.mountId}`}
+                    data-host-component={component.kind}
+                    data-host-component-key={component.key}
+                    aria-hidden={overlayInert}
+                    inert={overlayInert ? true : undefined}
+                    onWheel={event =>
+                      handleAnchoredOverlayWheel('host-component-wheel', component.key, event)
+                    }
+                    className={`absolute z-10 overflow-hidden bg-bg-primary ${dimmedWithCutout ? 'pointer-events-none' : ''}`}
+                    style={{
+                      colorScheme: theme,
+                      visibility: overlayHidden ? 'hidden' : undefined,
+                      clipPath,
+                      top: component.bounds.top,
+                      left: component.bounds.left,
+                      width: component.bounds.width,
+                      height: component.bounds.height,
+                    }}
+                  >
+                    <ToolboxHostComponentOverlay
+                      component={component}
+                      toolId={toolId}
+                      onEmitEvent={emitHostComponentEvent}
+                      onInvokeCallback={invokeHostComponentCallback}
+                      onClearRequests={clearHostComponentRequests}
+                      onLocalCodeChange={updateHostComponentCode}
+                    />
+                    {dimmedWithCutout ? (
+                      <div
+                        aria-hidden="true"
+                        data-testid="host-component-modal-scrim"
+                        className={`pointer-events-none absolute inset-0 z-20 transition-colors duration-200 motion-reduce:transition-none ${
+                          pageModalScrimVisible ? 'bg-black/50' : 'bg-black/0'
+                        }`}
+                      />
+                    ) : null}
+                  </section>
+                );
+              })}
+            </Suspense>
           ) : null}
           {agent && agentPanelMounted ? (
             <aside
@@ -1052,7 +1664,9 @@ export function SandboxToolPage({
                   aria-label={t('agentChatTitle')}
                   aria-hidden={pageModalOpen}
                   inert={pageModalOpen ? true : undefined}
-                  onWheel={event => handleInlineAgentPanelWheel(panel.key, event)}
+                  onWheel={event =>
+                    handleAnchoredOverlayWheel('agent-panel-wheel', panel.key, event)
+                  }
                   className="absolute z-20 overflow-hidden bg-bg-primary"
                   style={{
                     colorScheme: theme,

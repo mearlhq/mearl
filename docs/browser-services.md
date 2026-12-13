@@ -68,9 +68,7 @@ Popup 启动时，界面设置响应同时携带当前已安装浏览器 App 模
 
 ## 视图的流连接
 
-`contributions.browserViews.captureLauncher` 是原抓包启动窗口的位置，和 `requestImport`、`requestCases` 独立选择、校验冲突。窗口可以仅提供 UI，使用空的 `actions`；它不因此取得其他包的后台处理器。宿主通过上下文和有限回调共享当前抓包会话、身份与用户选择，保持控制器对代理和清理操作的所有权。窗口和会话执行器独立加载，关闭启动窗口可以继续抓包。
-
-`BrowserViewDefinition.transports` 可声明命名连接，例如 `{ "events": { "kind": "eventSource", "setting": "captureEnabled" } }`；`kind` 只接受 `websocket` 或 `eventSource`。声明最多 16 项，每项绑定已有服务开关。视图通过私有 bridge 的 `transport.open({ id, name, url })`、`transport.close({ id })` 操作连接，通过 `onEvent` 接收 `source: 'transport'` 的事件；事件包含连接 ID、类型和 readyState，消息保留 data、origin、lastEventId，WebSocket 关闭保留 code、reason、wasClean。当前合同支持原抓包控制器使用的打开、默认消息、错误和关闭，不提供发送或具名 SSE 订阅。
+`BrowserViewDefinition.transports` 可声明命名连接，例如 `{ "events": { "kind": "eventSource", "setting": "captureEnabled" } }`；`kind` 只接受 `websocket` 或 `eventSource`。声明最多 16 项，每项绑定已有服务开关。视图通过私有 bridge 的 `transport.open({ id, name, url })`、`transport.close({ id })` 操作连接，通过 `onEvent` 接收 `source: 'transport'` 的事件；事件包含连接 ID、类型和 readyState，消息保留 data、origin、lastEventId，WebSocket 关闭保留 code、reason、wasClean。当前合同支持打开、默认消息、错误和关闭，不提供发送或具名 SSE 订阅。
 
 浏览器宿主必须使用已接受声明解析连接类型，每次打开检查服务开关、当前域名选择和 Chrome 主机权限。`browserTransportUrl` 校验 URL，WebSocket 使用对应 HTTP(S) URL 检查主机权限；`browserTransportPolicies` 生成两个独立的 CSP connect-src 策略，分别限制用户选择与 Chrome 授权。扩展宿主在专用扩展 iframe 中先应用两个策略，再创建原生连接；动态视图本身仍不能直接联网。浏览器 EventSource 保留重连、Last-Event-ID 和授权范围内的重定向行为，WebSocket 保留浏览器自身的重定向限制。
 
@@ -80,15 +78,13 @@ CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chro
 
 登录仍由扩展文档呈现。视图组件的登录弹窗位于变换包含块内时，内部视图适配器传递有限的矩形位置，宿主校验当前视口范围后复现相同包含块；尺寸变化及窗口动画结束时重新测量。准备登录期间保留最新矩形，关闭后释放观察器和登录租约。没有包含块的登录继续使用整个视口，外层宿主弹窗可以暂时接管 Esc，避免穿透到其后的动态窗口。
 
-## 抓包会话执行器
+## 常驻视图控制器
 
-`contributions.browserViews.captureController` 是独立的抓包会话位置，沿用同包 actions、preferences 和 transports 校验。代码仍在无直接网络权限的 opaque iframe 执行。`window.mearlView.handle(method, handler)` 注册宿主可调用的命令，返回释放该注册的函数；异步返回值和错误沿原私有 MessagePort 返回。重复注册被拒绝，旧释放函数不能移除后来注册的处理器。该通道不增加 Chrome API、Agent 或 MCP 工具。
+声明 `resident: true` 的 `contributions.browserViews` 槽位作为常驻控制器运行，沿用同包 actions、preferences 和 transports 校验。代码仍在无直接网络权限的 opaque iframe 执行。`window.mearlView.handle(method, handler)` 注册宿主可调用的命令，返回释放该注册的函数；异步返回值和错误沿原私有 MessagePort 返回。重复注册被拒绝，旧释放函数不能移除后来注册的处理器。该通道不增加 Chrome API、Agent 或 MCP 工具。
 
-扩展宿主在 offscreen 文档中运行已接受的执行器，固定其 HTML、后台代码和声明。普通命令停止接受后，等待在途命令，再调用并等待 `dispose`，之后释放 iframe 和接受记录；代理申请、规则写入和清理不会随启动窗口关闭而丢失。同文档的下一会话先等待上一会话完成清理，再查询或申请代理。worker 重启通过文档身份和持久接受记录恢复鉴权，offscreen 自身的所有者连接也能在 UI 关闭后唤醒后台完成清理。
+扩展宿主在 offscreen 文档中运行已接受的执行器，固定其 HTML、后台代码和声明。普通命令停止接受后，等待在途命令，再调用并等待 `dispose`，之后释放 iframe 和接受记录。同文档的下一会话先等待上一会话完成清理再启动。worker 重启通过文档身份和持久接受记录恢复鉴权，offscreen 自身的所有者连接也能在 UI 关闭后唤醒后台完成清理。
 
 浏览器后台只转发已声明的后台操作、偏好和受授权的原生连接，offscreen 文档只使用 runtime 消息。SSO、单次后台工厂及常驻会话共享 offscreen 租约，worker 局部计数不能销毁其他存活任务。提供者卸载后，已接受的清理代码仍可完成该会话；清理专用处理器应限制为释放和删除，不借此绕过普通操作的服务开关。控制器成功接受后才固定候选版本；接受前版本变化可刷新重试。
-
-启动窗口、请求列表和详情由浏览器宿主呈现；处理器通过能力包声明，使用请求转换、响应修改和采集 hook。浏览器执行通道可独立于 Native Host 运行。
 
 
 ## 可复用的纯计算沙箱
@@ -152,9 +148,5 @@ CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chro
 `browserControls` 与通用抓包身份字段属于 3.x 开发期的配套协议，SDK、扩展和 capability 使用对应的 3.x 构建产物联调。
 
 iframe 的 origin 上报只扩充已接受配置。运行中文档固定其接受的映射；重新点击同目标按钮接受当前配置，并提示刷新。会话规则在 worker 重启后保留，写入失败恢复完整旧规则。CORS 目的地从已接受配置中按授权范围扩充。
-
-抓包控制器通过 `state.channels` 声明当前实现的通道，各项包含 `label`、`supportsModify`、`connection`、`overrides` 和可选 `onlineMocks`。通道 ID 为最多 64 字符的小写字母、数字与连字符；宿主不枚举平台名称。每个通道的命令使用 `<id>.setOverride`、`removeOverride`、`removeAllOverrides`、`reconnect`、`disconnect`，在线 Mock 可提供 `refreshOnlineMocks` 与 `cleanOnlineMock`。`prepareOverride` 在导入修改前执行能力专属校验；失败保留用户原先的修改开关。控制器仍同时维护各通道，页面按接受的通道订阅请求。无已选通道或旧选择不可用时，使用控制器返回的第一项并保存选择。
-
-`extension.captureState.namespace` 为现有抓包开关、请求子模式和列表宽度指定统一存储前缀；只能组合宿主固定的角色后缀，不能读取任意其他设置。未配置时使用默认前缀。代理选择与连接生命周期通过通用抓包代理上下文传递；`logins.captureProxy` 提供代理平台登录地址与标题。
 
 请求用例、请求导入、元数据和顶栏组件使用通用入口；服务名称、按钮与提示可由 `extension.messages` 覆盖。保存请求直接调用同包 `save` 处理器，不跨视图读取偏好。普通偏好使用包与 slot 命名空间，共享编辑器偏好使用有限的 `shared` 合同。

@@ -55,7 +55,6 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
   const settings = useBrowserUiSettings();
   const importView = useBrowserView('requestImport');
   const casesView = useBrowserView('requestCases');
-  const captureView = useBrowserView('captureLauncher');
   const { widgets: headerWidgets } = useHeaderWidgets();
   const currentLocale = getCurrentLanguage();
   const declaredOperationSettings = new Set([
@@ -91,7 +90,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     if (declaredOperationSettings.has('accountsEnabled')) {
       pushItem('accountsEnabled', t('accountsServices'));
     }
-    if (casesView.selected || captureView.selected) {
+    if (casesView.selected) {
       pushItem('requestCasesEnabled', t('requestCasesServices'));
     }
     if (importView.selected) {

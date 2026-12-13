@@ -19,7 +19,6 @@ import {
   Monitor,
   Plus,
   RefreshCw,
-  Rotate3d,
   RotateCcw,
   Trash2,
   X,
@@ -62,7 +61,6 @@ import {
   type ToolboxInstallQueueEvent,
   type ToolboxInstallQueueState,
 } from '../../../shared/toolboxInstallQueue';
-import { DeviceCaptureEntry } from './DeviceCaptureEntry';
 import { ToolSwitcher } from './ToolSwitcher';
 import { ContextMenu } from '../../panel/components/json-tree/ContextMenu';
 import { Modal, ModalContent, ModalHeader } from '../../panel/components/modal';
@@ -101,7 +99,6 @@ interface ToolRowProps {
 
 interface ToolboxProps {
   chatAvailable?: boolean;
-  requestCasesEnabled?: boolean;
   onToolsChange?: (tools: ToolboxPluginTool[]) => void;
   onSelectionChange?: (toolId: string | null) => void;
   onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules' | 'browsers') => void;
@@ -112,19 +109,17 @@ interface ToolboxProps {
   surface?: 'popup' | 'tab';
 }
 
-type SelectedTool =
-  | { kind: 'capture' }
-  | {
-      kind: 'plugin';
-      id: string;
-      title: string;
-      tool: ToolboxToolOpenResult | null;
-      html?: string;
-      revision?: number;
-    };
+type SelectedTool = {
+  kind: 'plugin';
+  id: string;
+  title: string;
+  tool: ToolboxToolOpenResult | null;
+  html?: string;
+  revision?: number;
+};
 
 export interface StoredToolboxSelection {
-  kind: 'capture' | 'plugin';
+  kind: 'plugin';
   id?: string;
   title?: string;
   icon?: string;
@@ -138,7 +133,6 @@ export function readStoredToolboxSelection(): StoredToolboxSelection | null {
     const value = JSON.parse(raw) as unknown;
     if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
     const candidate = value as Record<string, unknown>;
-    if (candidate.kind === 'capture') return { kind: 'capture' };
     if (
       candidate.kind !== 'plugin' ||
       typeof candidate.id !== 'string' ||
@@ -181,10 +175,13 @@ function writeStoredToolboxSelection(
       window.localStorage.removeItem(TOOLBOX_SELECTION_STORAGE_KEY);
       return;
     }
-    const selection: StoredToolboxSelection =
-      selectedTool.kind === 'capture'
-        ? { kind: 'capture' }
-        : { kind: 'plugin', id: selectedTool.id, title: selectedTool.title, icon, query };
+    const selection: StoredToolboxSelection = {
+      kind: 'plugin',
+      id: selectedTool.id,
+      title: selectedTool.title,
+      icon,
+      query,
+    };
     window.localStorage.setItem(TOOLBOX_SELECTION_STORAGE_KEY, JSON.stringify(selection));
   } catch {
     // 存储不可用时仍保留当前 Popup 内的工具状态。
@@ -476,7 +473,6 @@ function ToolOpening({
 
 export function Toolbox({
   chatAvailable = false,
-  requestCasesEnabled = false,
   onToolsChange,
   onSelectionChange,
   onSelectBuiltIn,
@@ -522,7 +518,6 @@ export function Toolbox({
   const [showLoading, setShowLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [selectedTool, setSelectedTool] = useState<SelectedTool | null>(() => {
-    if (requestCasesEnabled && initialSelection?.kind === 'capture') return { kind: 'capture' };
     if (initialSelection?.kind === 'plugin') {
       return {
         kind: 'plugin',
@@ -682,22 +677,10 @@ export function Toolbox({
       writeStoredToolboxSelection(selectedTool, selectedToolQuery, selectedToolIcon);
   }, [directEntry, selectedTool, selectedToolQuery, selectedToolIcon]);
 
-  const selectedToolId = selectedTool
-    ? selectedTool.kind === 'capture'
-      ? 'builtin:capture'
-      : selectedTool.id
-    : null;
+  const selectedToolId = selectedTool ? selectedTool.id : null;
   useEffect(() => {
     onSelectionChange?.(selectedToolId);
   }, [onSelectionChange, selectedToolId]);
-
-  const openBuiltInCapture = () => {
-    if (!requestCasesEnabled) return;
-    openSequenceRef.current += 1;
-    setError(null);
-    setSelectedToolQuery({});
-    setSelectedTool({ kind: 'capture' });
-  };
 
   const openPluginTool = useCallback(
     async (tool: Pick<ToolboxPluginTool, 'id' | 'title'>, preserveQuery = false) => {
@@ -923,13 +906,6 @@ export function Toolbox({
       icon: GlobeCheck,
       onClick: () => onSelectBuiltIn?.('rules'),
     },
-    {
-      id: 'builtin:capture',
-      title: t('toolboxDeviceCaptureTitle'),
-      description: t('toolboxDeviceCaptureDescription'),
-      icon: Rotate3d,
-      onClick: openBuiltInCapture,
-    },
     ...tools.map(tool => {
       const localized = localizeToolboxMetadata(tool);
       return {
@@ -943,11 +919,7 @@ export function Toolbox({
     }),
   ];
   const sortedRows = sortToolsByOrder(
-    rows.filter(
-      row =>
-        (row.id !== 'builtin:capture' || requestCasesEnabled) &&
-        (row.id !== 'builtin:chat' || chatAvailable),
-    ),
+    rows.filter(row => row.id !== 'builtin:chat' || chatAvailable),
     toolOrder,
   );
 
@@ -986,23 +958,13 @@ export function Toolbox({
 
   const toolSwitcher = selectedTool ? (
     <ToolSwitcher
-      key={selectedTool.kind === 'capture' ? 'builtin:capture' : selectedTool.id}
-      currentId={selectedTool.kind === 'capture' ? 'builtin:capture' : selectedTool.id}
+      key={selectedTool.id}
+      currentId={selectedTool.id}
       tools={sortedRows
         .slice(pinnedCount)
         .filter(row => surface !== 'tab' || row.plugin?.displayMode !== 'popup')}
     />
   ) : null;
-
-  if (requestCasesEnabled && selectedTool?.kind === 'capture') {
-    return (
-      <DeviceCaptureEntry
-        onBack={closeSelectedTool}
-        headerActions={toolSwitcher}
-        surface={surface}
-      />
-    );
-  }
 
   if (selectedTool?.kind === 'plugin' && selectedTool.tool) {
     return (
@@ -1238,20 +1200,25 @@ export function Toolbox({
               </div>
             )}
           {!nativeHostUpdate && Boolean(catalog.issues?.length) && (
-            <div role="alert" className="mb-2 space-y-1 break-words text-3xs text-text-secondary">
-              {catalog.issues?.map((issue, index) => (
-                <p key={`${issue.source.id}:${index}`}>
-                  {issue.reason === 'conflict'
-                    ? t('toolboxCatalogConflict', [issue.source.label, issue.plugin ?? ''])
-                    : issue.usingCache
-                      ? t('toolboxCatalogSourceCached', issue.source.label)
-                      : t('toolboxCatalogSourceFailed', issue.source.label)}
-                </p>
-              ))}
+            <div
+              role="alert"
+              className="mb-2 flex items-center justify-between gap-2 text-3xs text-text-secondary"
+            >
+              <div className="min-w-0 flex-1 space-y-0.5 break-words">
+                {catalog.issues?.map((issue, index) => (
+                  <p key={`${issue.source.id}:${index}`}>
+                    {issue.reason === 'conflict'
+                      ? t('toolboxCatalogConflict', [issue.source.label, issue.plugin ?? ''])
+                      : issue.usingCache
+                        ? t('toolboxCatalogSourceCached', issue.source.label)
+                        : t('toolboxCatalogSourceFailed', issue.source.label)}
+                  </p>
+                ))}
+              </div>
               <button
                 type="button"
                 onClick={catalog.retry}
-                className="cursor-pointer rounded border border-border px-2 py-1 hover:bg-bg-hover"
+                className="shrink-0 cursor-pointer rounded border border-border px-2 py-0.5 hover:bg-bg-hover hover:text-text-primary"
               >
                 {t('retry')}
               </button>

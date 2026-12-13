@@ -22,7 +22,7 @@ interface StatusPanelProps {
   onRequestCasesClick?: () => void;
   showRequestCases?: boolean;
   onImportClick?: () => void;
-  /** 是否展示每条 mock 的编辑按钮；真机抓包场景仅做清理管理，不提供编辑 */
+  /** 是否展示每条 mock 的编辑按钮；仅做清理管理的场景可隐藏编辑入口 */
   showEdit?: boolean;
 }
 

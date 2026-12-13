@@ -104,7 +104,10 @@ describe('RequestList', () => {
 
     expect(screen.queryByRole('button', { name: /Fetch/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /JS/ })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Protocol 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Protocol 2' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     expect(screen.getByRole('button', { name: /flight/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /hotel/ })).toBeInTheDocument();
     expect(screen.getByText('GET')).toBeInTheDocument();
@@ -162,7 +165,10 @@ describe('RequestList', () => {
     expect(screen.getByText('/config.json')).toBeInTheDocument();
     rerender(<ListHarness requests={mixedRequests} />);
     expect(screen.queryByText('/config.json')).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Protocol 2' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Protocol 2' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
   it('preserves explicit type selections when Protocol arrives', () => {
@@ -171,7 +177,10 @@ describe('RequestList', () => {
     rerender(<ListHarness requests={mixedRequests} />);
     expect(screen.getByText('/config.json')).toBeInTheDocument();
     expect(screen.getByText('/logo.png')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Protocol 2' })).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getByRole('button', { name: 'Protocol 2' })).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
   });
 
   it('classifies a regular request without a resource type as Other', () => {
@@ -182,7 +191,7 @@ describe('RequestList', () => {
     expect(screen.getByText('/unknown')).toBeInTheDocument();
   });
 
-  it('preserves the device-capture list without resource-type filtering', () => {
+  it('preserves the request list without resource-type filtering when filterTypes is disabled', () => {
     render(<ListHarness requests={mixedRequests} filterTypes={false} />);
     expect(screen.queryByRole('button', { name: /Protocol|Fetch|IMG/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'flight 1' })).toBeInTheDocument();

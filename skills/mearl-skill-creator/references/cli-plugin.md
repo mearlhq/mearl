@@ -80,7 +80,7 @@ install:
 
 ## 工具箱页面
 
-需要在浏览器扩展中提供独立界面时，入口可导出一个 `toolbox` 声明。普通命令插件不要声明。注册后的工具按 `order`、标题排序展示在 Popup 工具箱中；真机调试始终位于首项。
+需要在浏览器扩展中提供独立界面时，入口可导出一个 `toolbox` 声明。普通命令插件不要声明。注册后的工具按 `order`、标题排序展示在 Popup 工具箱中。
 
 页面文件放在 Skill 目录中，注册时由 Mearl 打包，通过 sandbox iframe 加载，不需要本地 HTTP 服务。
 普通页面可直接使用 HTML、CSS、JavaScript 和图片，不需要维护构建命令；入口 HTML 引用的本地样式、
@@ -136,6 +136,32 @@ Python 入口也支持 `app.toolboxCommand(...)`，包括 `@app.toolboxCommand(.
 复杂的无构建页面可声明 `page.runtime: 'preact'`。宿主会注入固定的 Preact、Hooks 和 HTM 运行时，页面从
 `window.mearl.ui` 获取 `html`、`render`、`useState`、`useEffect` 等 API。`window.mearl.ui.version` 是只读
 诊断信息，不用于请求或选择版本；未声明 `runtime` 的页面不会加载这份运行时。
+
+需要在工具页复用扩展宿主重型交互组件时，可在 `page.components` 中按需声明组件名称（不依赖 `runtime: 'preact'`，单页最多同时挂载 8 个实例），支持：
+- `'request-inspector'`：请求列表 + 请求/响应详情 + 底部状态栏与 Mock 覆盖面板，支持 `upsertRequests`（传 `responseOverride: null` 可清除单条覆盖，省略该字段则保留已有覆盖）/ `setRequests` / `clearRequests` / `selectRequest` / `setFilterText` 增量动作以及 `setResponseOverride` / `removeResponseOverride` / `removeOverrideByApiName` / `removeAllOverrides` 等异步回调
+- `'json-tree'`：可搜索、可编辑、可 Pin 字段的 JSON 树视图（支持 `setData` 动作）
+- `'code-editor'`：带语法高亮与搜索栏的代码编辑器（支持 `setCode` / `openSearch` / `closeSearch` 动作）
+
+组件直接由扩展宿主按需渲染并覆盖到页面传入的 `anchor` 元素上（与内联 Agent 面板复用同一套锚点追踪、滚轮透传和原生 `<dialog>` 模态自动避让机制，零额外扩展包体积）：
+
+```js
+const inspector = await window.mearl.mountComponent('request-inspector', {
+  anchor: document.getElementById('inspector-slot'),
+  key: 'main-inspector',
+  props: { modificationEnabled: true, modifiedApis: [] },
+  async onEvent(event) {
+    if (event.type === 'setResponseOverride') {
+      await window.mearl.invoke('mock-set', {
+        requestId: event.requestId,
+        modifiedData: event.modifiedData,
+      });
+    }
+  },
+});
+await inspector.dispatch({ type: 'upsertRequests', requests: batch });
+await inspector.update({ modifiedApis });
+await inspector.unmount();
+```
 
 插件页先调用 `const context = await window.mearl.ready()` 获取 `locale`、`theme` 和标题，再通过
 `window.mearl.invoke('list', {})` 调用白名单命令。页面不能直接访问扩展 API，也不能传入未声明的插件

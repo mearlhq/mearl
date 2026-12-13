@@ -16,7 +16,6 @@ const createWelcomeJson = () =>
           popup: t('welcomeTipPopup'),
           panel: t('welcomeTipPanel'),
           sidepanel: t('welcomeTipSidepanel'),
-          'device-capture': t('welcomeTipDeviceCapture'),
         }),
       },
       success: true,

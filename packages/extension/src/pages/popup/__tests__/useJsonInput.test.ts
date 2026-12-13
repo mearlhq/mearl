@@ -57,7 +57,6 @@ describe('useJsonInput', () => {
           popup: chinese.welcomeTipPopup.message,
           panel: chinese.welcomeTipPanel.message,
           sidepanel: chinese.welcomeTipSidepanel.message,
-          'device-capture': chinese.welcomeTipDeviceCapture.message,
         }),
       },
     });
@@ -72,7 +71,6 @@ describe('useJsonInput', () => {
           popup: english.welcomeTipPopup.message,
           panel: english.welcomeTipPanel.message,
           sidepanel: english.welcomeTipSidepanel.message,
-          'device-capture': english.welcomeTipDeviceCapture.message,
         }),
       },
     });

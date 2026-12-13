@@ -13,6 +13,7 @@
 - 命令 handler 接收 `(input, context)`，上下文提供 `identity`、`signal`、`invoke` 与 `progress`，在该次执行结束后失效。JS/Python 插件属于可信本机代码，执行器隔离用于调度与进程树清理，不构成操作系统权限沙箱。
 - `executeRegisteredPlugin` 为每次调用建立监督进程与业务子进程（Python 入口转接到 Python 子进程）。监督进程独立观察宿主连接，调用方断线或取消时收割整个进程树（POSIX 收割进程组，Windows 使用 `taskkill /T`）；清理无法确认时报告 `PLUGIN_EXECUTOR_CLEANUP_FAILED`。Python 注册信息与执行终态均须经宿主 ACK 后才退出。
 - 公开调用与工具页面命令白名单分别校验。结果经独立 JSON 通道完整提交，上限 64 MiB；Native Messaging 按 192 KiB 原始数据的 Base64 分块传输并校验总长度和 SHA-256。
+- **工具箱沙箱页运行时与宿主覆盖组件**：`toolbox.page.runtime: 'preact'` 通过宿主注入的 Preact/Hooks/HTM 暴露 `window.mearl.ui`。无论是否声明 `runtime`，页面均可按需声明非空且不重复的 `toolbox.page.components`（支持 `'json-tree'`、`'code-editor'`、`'request-inspector'`），再通过 `window.mearl.mountComponent(kind, { anchor, key?, props?, onEvent? })` 将扩展宿主内的重型组件定位覆盖到沙箱页的 `anchor` 元素上（复用与内联 Agent 面板一致的锚点追踪、滚轮透传及原生 `<dialog>` 弹层自动隐藏/恢复机制，不重复打包到扩展产物中）。返回的句柄提供 `update(props)`、`dispatch(action)`（如 `'request-inspector'` 的 `upsertRequests`/`setRequests`/`clearRequests`/`selectRequest`/`setFilterText`）和 `unmount()`；宿主校验 `kind` 必须在 `page.components` 白名单内且单页最多同时挂载 8 个实例。
 
 ## 任务与模型执行
 

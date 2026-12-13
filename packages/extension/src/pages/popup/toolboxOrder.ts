@@ -17,7 +17,6 @@ export const BUILT_IN_TOOL_IDS = [
   'builtin:chat',
   'builtin:browsers',
   'builtin:rules',
-  'builtin:capture',
 ] as const;
 
 const DEFAULT_TOOL_ORDER_INDEX = new Map<string, number>(

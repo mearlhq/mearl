@@ -19,7 +19,6 @@ import {
   Braces,
   LoaderCircle,
   Monitor,
-  Rotate3d,
   Wrench,
   Maximize2,
   QrCode,
@@ -35,7 +34,6 @@ import { QuickSettingsMenu } from '../panel/components/header/QuickSettingsMenu'
 import { PermissionDialog } from './components/PermissionDialog';
 import { PresetInstallDialog } from './components/PresetInstallDialog';
 import { UrlQueryPresetButton } from './components/UrlQueryPresetButton';
-import { DeviceCaptureEntry } from './components/DeviceCaptureEntry';
 import { Toolbox, readStoredToolboxSelection } from './components/Toolbox';
 import { requestToolbox } from './toolboxRequest';
 import type { ToolboxPluginTool } from '@mearl/browser-core';
@@ -103,7 +101,7 @@ interface PopupProps {
   bootstrapInput?: JsonInputSnapshot;
 }
 
-type PopupView = 'formatter' | 'chat' | 'browsers' | 'rules' | 'capture' | 'toolbox';
+type PopupView = 'formatter' | 'chat' | 'browsers' | 'rules' | 'toolbox';
 const POPUP_VIEW_STORAGE_KEY = 'mearl.popup.activeView';
 
 function isPopupView(value: string | null): value is PopupView {
@@ -112,7 +110,6 @@ function isPopupView(value: string | null): value is PopupView {
     value === 'chat' ||
     value === 'browsers' ||
     value === 'rules' ||
-    value === 'capture' ||
     value === 'toolbox'
   );
 }
@@ -127,8 +124,6 @@ function popupViewTitle(view: PopupView): string {
       return t('popupToolRules');
     case 'toolbox':
       return t('popupToolToolbox');
-    case 'capture':
-      return t('popupToolDeviceCapture');
     default:
       return t('popupToolFormatter');
   }
@@ -136,11 +131,6 @@ function popupViewTitle(view: PopupView): string {
 
 function isToolboxBuiltInView(view: PopupView): boolean {
   return view === 'chat' || view === 'rules' || view === 'browsers';
-}
-
-function normalizeCapabilityView(view: PopupView, captureEnabled = true): PopupView {
-  if (view === 'capture' && !captureEnabled) return 'formatter';
-  return view;
 }
 
 export function initialPopupView(isSidePanel: boolean): PopupView {
@@ -176,17 +166,15 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const [copied, setCopied] = useState<boolean>(false);
   const [qrCodeCopied, setQrCodeCopied] = useState<boolean>(false);
   const [config, configLoaded] = useExtensionConfig(bootstrapConfig);
-  const { accountsEnabled, requestCasesEnabled } = config;
+  const { accountsEnabled } = config;
   const agentEnabled = configLoaded && config.agentEnabled;
   const [pluginTools, setPluginTools] = useState(readToolboxNavigationCache);
   const [toolOrder, setToolOrder] = useState(readToolOrder);
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
   const [toolboxKey, setToolboxKey] = useState(0);
   const [initialToolboxSelection] = useState(readStoredToolboxSelection);
-  const [selectedToolboxId, setSelectedToolboxId] = useState<string | null>(() =>
-    initialToolboxSelection?.kind === 'capture'
-      ? 'builtin:capture'
-      : (initialToolboxSelection?.id ?? null),
+  const [selectedToolboxId, setSelectedToolboxId] = useState<string | null>(
+    () => initialToolboxSelection?.id ?? null,
   );
   const [toolboxSelectionOverride, setToolboxSelectionOverride] = useState<
     | {
@@ -528,15 +516,10 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   };
 
   useEffect(() => {
-    setActiveView(view =>
-      view === 'chat' && configLoaded && !chatAvailable
-        ? 'formatter'
-        : normalizeCapabilityView(view, requestCasesEnabled),
-    );
-  }, [chatAvailable, configLoaded, requestCasesEnabled]);
+    setActiveView(view => (view === 'chat' && configLoaded && !chatAvailable ? 'formatter' : view));
+  }, [chatAvailable, configLoaded]);
 
   const handleViewChange = (view: PopupView) => {
-    view = normalizeCapabilityView(view, requestCasesEnabled);
     const builtIn = navigationTools
       .slice(pinnedCount)
       .find(tool => isToolboxBuiltInView(tool.view) && tool.view === view);
@@ -584,22 +567,13 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         icon: GlobeCheck,
         label: t('popupToolRules'),
       },
-      {
-        id: 'builtin:capture',
-        view: 'capture' as PopupView,
-        icon: Rotate3d,
-        label: t('popupToolDeviceCapture'),
-      },
       ...pluginTools.map(tool => ({
         id: tool.id,
         view: 'toolbox' as PopupView,
         icon: tool.icon ?? 'blocks',
         label: localizeToolboxMetadata(tool).title,
       })),
-    ].filter(
-      tool =>
-        (tool.view !== 'capture' || requestCasesEnabled) && (tool.view !== 'chat' || chatAvailable),
-    ),
+    ].filter(tool => tool.view !== 'chat' || chatAvailable),
     toolOrder,
   );
   const pinnedTools = navigationTools.slice(0, pinnedCount);
@@ -891,7 +865,6 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
           <Toolbox
             key={toolboxKey}
             chatAvailable={chatAvailable}
-            requestCasesEnabled={requestCasesEnabled}
             onToolsChange={handleToolboxToolsChange}
             onSelectionChange={handleToolboxSelectionChange}
             onSelectBuiltIn={handleViewChange}
@@ -900,13 +873,6 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
             initialSelectionOverride={toolboxSelectionOverride}
             directEntry={toolboxSelectionOverride?.kind === 'plugin'}
             surface={isStandalonePage || isStandaloneRoute ? 'tab' : 'popup'}
-          />
-        </div>
-      )}
-      {requestCasesEnabled && activeView === 'capture' && (
-        <div className="min-h-0 flex-1 overflow-hidden">
-          <DeviceCaptureEntry
-            surface={isStandalonePage || isStandaloneRoute || isSidePanel ? 'tab' : 'popup'}
           />
         </div>
       )}

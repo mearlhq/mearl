@@ -1,4 +1,5 @@
 import { CSSProperties, FC, ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 import { clsx } from 'clsx';
 
@@ -117,7 +118,7 @@ export const Modal: FC<ModalProps> = ({
     );
   }
 
-  return (
+  const backdrop = (
     <div
       className={clsx(
         'fixed inset-0 z-50 mb-0 flex items-center justify-center transition-colors duration-200 motion-reduce:transition-none',
@@ -143,6 +144,10 @@ export const Modal: FC<ModalProps> = ({
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' && document.body
+    ? createPortal(backdrop, document.body)
+    : backdrop;
 };
 
 interface ModalHeaderProps {

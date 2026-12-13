@@ -45,16 +45,114 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
   const ready = new Promise(resolve => { resolveReady = resolve; });
 
   let pageModalOpen = null;
+  let pageModalClosing = false;
   let modalRestoreFrame = null;
+  let modalObservedElement = null;
+  let modalResizeObserver = null;
+  let modalRectFrame = null;
+  let lastModalRect = null;
+
+  const readModalRect = modal => {
+    if (!modal?.isConnected) return null;
+    const rect = modal.getBoundingClientRect();
+    if (![rect.top, rect.left, rect.width, rect.height].every(Number.isFinite)) return null;
+    if (rect.width <= 0 || rect.height <= 0) return null;
+    const radius = parseFloat(window.getComputedStyle?.(modal)?.borderTopLeftRadius || '0');
+    return {
+      top: rect.top,
+      left: rect.left,
+      width: rect.width,
+      height: rect.height,
+      radius: Number.isFinite(radius) && radius > 0 ? radius : 0,
+    };
+  };
+
+  const modalRectEqual = (a, b) =>
+    Boolean(a && b) &&
+    a.top === b.top &&
+    a.left === b.left &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.radius === b.radius;
+
+  const stopModalRectObserver = () => {
+    if (modalRectFrame !== null) {
+      cancelAnimationFrame(modalRectFrame);
+      modalRectFrame = null;
+    }
+    modalResizeObserver?.disconnect();
+    modalResizeObserver = null;
+    if (modalObservedElement) {
+      window.removeEventListener('resize', scheduleModalRectSync);
+      modalObservedElement = null;
+    }
+    lastModalRect = null;
+  };
+
+  const syncOpenModalRect = () => {
+    modalRectFrame = null;
+    if (!port || pageModalOpen !== true) return;
+    const modal = document.querySelector?.('dialog:modal');
+    if (!modal) return;
+    const modalRect = readModalRect(modal);
+    if (!modalRect || modalRectEqual(modalRect, lastModalRect)) return;
+    lastModalRect = modalRect;
+    port.postMessage({
+      type: 'page-modal',
+      open: true,
+      ...(pageModalClosing ? { closing: true } : {}),
+      modalRect,
+    });
+  };
+
+  const scheduleModalRectSync = () => {
+    if (modalRectFrame !== null) return;
+    modalRectFrame = requestAnimationFrame(syncOpenModalRect);
+  };
+
+  const observeOpenModal = modal => {
+    if (!modal || modalObservedElement === modal) return;
+    stopModalRectObserver();
+    modalObservedElement = modal;
+    if (typeof ResizeObserver === 'function') {
+      modalResizeObserver = new ResizeObserver(scheduleModalRectSync);
+      modalResizeObserver.observe(modal);
+      modalResizeObserver.observe(document.documentElement);
+    }
+    window.addEventListener('resize', scheduleModalRectSync);
+  };
+
   const syncPageModal = () => {
     if (!port) return;
-    const open = Boolean(document.querySelector?.('dialog:modal'));
+    const modal = document.querySelector?.('dialog:modal') || null;
+    const open = Boolean(modal);
+    const closing = Boolean(modal?.hasAttribute?.('data-closing'));
     if (open && modalRestoreFrame !== null) {
       cancelAnimationFrame(modalRestoreFrame);
       modalRestoreFrame = null;
     }
-    if (open === pageModalOpen) return;
+    if (open === pageModalOpen) {
+      if (open && modal) {
+        if (modal !== modalObservedElement) {
+          observeOpenModal(modal);
+          scheduleModalRectSync();
+        }
+        if (closing !== pageModalClosing) {
+          pageModalClosing = closing;
+          const modalRect = readModalRect(modal) || lastModalRect;
+          lastModalRect = modalRect;
+          port.postMessage({
+            type: 'page-modal',
+            open: true,
+            ...(closing ? { closing: true } : {}),
+            ...(modalRect ? { modalRect } : {}),
+          });
+        }
+      }
+      return;
+    }
     if (!open && pageModalOpen === true) {
+      stopModalRectObserver();
       if (modalRestoreFrame !== null) return;
       // Closing a dialog restores focus and can scroll the anchors before the next paint.
       modalRestoreFrame = requestAnimationFrame(() => {
@@ -62,20 +160,45 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
         if (document.querySelector?.('dialog:modal')) return;
         const positions = [];
         for (const { presentation } of anchoredAgentPanels.values()) {
-          if (!presentation.element.isConnected) continue;
-          const rect = presentation.element.getBoundingClientRect();
-          if (![rect.top, rect.left, rect.width, rect.height].every(Number.isFinite)) continue;
-          const bounds = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+          const bounds = readElementBounds(presentation.element);
+          if (!bounds) continue;
           presentation.bounds = bounds;
           positions.push({ key: presentation.key, bounds });
         }
+        const componentPositions = [];
+        for (const entry of mountedHostComponents.values()) {
+          const bounds = readElementBounds(entry.element) || { top: 0, left: 0, width: 0, height: 0 };
+          entry.bounds = bounds;
+          componentPositions.push({ key: entry.key, bounds });
+        }
         pageModalOpen = false;
-        port.postMessage({ type: 'page-modal', open: false, positions });
+        pageModalClosing = false;
+        port.postMessage({
+          type: 'page-modal',
+          open: false,
+          positions,
+          ...(componentPositions.length ? { componentPositions } : {}),
+        });
       });
       return;
     }
     pageModalOpen = open;
-    port.postMessage({ type: 'page-modal', open });
+    pageModalClosing = open ? closing : false;
+    if (open) {
+      const modalRect = readModalRect(modal);
+      lastModalRect = modalRect;
+      observeOpenModal(modal);
+      port.postMessage({
+        type: 'page-modal',
+        open: true,
+        ...(closing ? { closing: true } : {}),
+        ...(modalRect ? { modalRect } : {}),
+      });
+      if (!modalRect) scheduleModalRectSync();
+      return;
+    }
+    stopModalRectObserver();
+    port.postMessage({ type: 'page-modal', open: false });
   };
 
   const requestHost = async (type, payload = {}) => {
@@ -179,6 +302,81 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
     return context === undefined ? null : context.trim();
   };
 
+  const readElementBounds = element => {
+    if (!element?.isConnected) return null;
+    const rect = element.getBoundingClientRect();
+    if (![rect.top, rect.left, rect.width, rect.height].every(Number.isFinite)) return null;
+    return { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
+  };
+
+  const boundsEqual = (a, b) =>
+    a.top === b.top && a.left === b.left && a.width === b.width && a.height === b.height;
+
+  const ZERO_BOUNDS = { top: 0, left: 0, width: 0, height: 0 };
+
+  const observeAnchorBounds = (target, onBoundsChange, zeroOnDisconnect = false) => {
+    let frame = null;
+    const update = () => {
+      frame = null;
+      if (!port) return;
+      const bounds = readElementBounds(target.element) || (zeroOnDisconnect ? { ...ZERO_BOUNDS } : null);
+      if (!bounds || boundsEqual(bounds, target.bounds)) return;
+      target.bounds = bounds;
+      onBoundsChange(bounds);
+    };
+    const schedule = () => {
+      if (frame !== null) return;
+      frame = requestAnimationFrame(update);
+    };
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    observer?.observe(target.element);
+    observer?.observe(document.documentElement);
+    const mutationObserver = typeof MutationObserver === 'function'
+      ? new MutationObserver(schedule)
+      : null;
+    mutationObserver?.observe(document.documentElement, {
+      attributes: true,
+      childList: true,
+      characterData: true,
+      subtree: true,
+    });
+    window.addEventListener('resize', schedule);
+    document.addEventListener('scroll', schedule, true);
+    return () => {
+      if (frame !== null) cancelAnimationFrame(frame);
+      observer?.disconnect();
+      mutationObserver?.disconnect();
+      window.removeEventListener('resize', schedule);
+      document.removeEventListener('scroll', schedule, true);
+    };
+  };
+
+  const scrollAnchoredElement = (rootElement, deltaX, deltaY) => {
+    const scrollAxis = (axis, delta) => {
+      if (!delta) return;
+      let element = rootElement;
+      while (element) {
+        const style = window.getComputedStyle(element);
+        const overflow = axis === 'x' ? style.overflowX : style.overflowY;
+        const scrollSize = axis === 'x' ? element.scrollWidth : element.scrollHeight;
+        const clientSize = axis === 'x' ? element.clientWidth : element.clientHeight;
+        if (/^(auto|scroll|overlay)$/.test(overflow) && scrollSize > clientSize) {
+          const scrollPosition = axis === 'x' ? element.scrollLeft : element.scrollTop;
+          const maximum = scrollSize - clientSize;
+          if ((delta < 0 && scrollPosition > 0) || (delta > 0 && scrollPosition < maximum - 1)) {
+            if (axis === 'x') element.scrollLeft += delta;
+            else element.scrollTop += delta;
+            return;
+          }
+        }
+        element = element.parentElement;
+      }
+      window.scrollBy(axis === 'x' ? delta : 0, axis === 'y' ? delta : 0);
+    };
+    scrollAxis('x', deltaX);
+    scrollAxis('y', deltaY);
+  };
+
   const anchoredAgentPanels = new Map();
 
   const stopAgentAnchorTracking = key => {
@@ -214,78 +412,125 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
     } else {
       stopAgentAnchorTracking(presentation.key);
     }
-    let frame = null;
-    const update = () => {
-      frame = null;
-      if (!presentation.element.isConnected || !port) return;
-      const rect = presentation.element.getBoundingClientRect();
-      if (![rect.top, rect.left, rect.width, rect.height].every(Number.isFinite)) return;
-      const bounds = { top: rect.top, left: rect.left, width: rect.width, height: rect.height };
-      if (
-        bounds.top === presentation.bounds.top &&
-        bounds.left === presentation.bounds.left &&
-        bounds.width === presentation.bounds.width &&
-        bounds.height === presentation.bounds.height
-      ) return;
-      presentation.bounds = bounds;
+    const cleanup = observeAnchorBounds(presentation, bounds => {
       port.postMessage({
         type: 'agent-panel-position',
         key: presentation.key,
         bounds,
       });
-    };
-    const schedule = () => {
-      if (frame !== null) return;
-      frame = requestAnimationFrame(update);
-    };
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
-    observer?.observe(presentation.element);
-    observer?.observe(document.documentElement);
-    const mutationObserver = typeof MutationObserver === 'function'
-      ? new MutationObserver(schedule)
-      : null;
-    mutationObserver?.observe(document.documentElement, {
-      attributes: true,
-      childList: true,
-      characterData: true,
-      subtree: true,
     });
-    window.addEventListener('resize', schedule);
-    document.addEventListener('scroll', schedule, true);
-    const cleanup = () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      observer?.disconnect();
-      mutationObserver?.disconnect();
-      window.removeEventListener('resize', schedule);
-      document.removeEventListener('scroll', schedule, true);
-    };
     anchoredAgentPanels.set(presentation.key, { presentation, cleanup });
   };
 
-  const scrollInlineAgentPage = (presentation, deltaX, deltaY) => {
-    const scrollAxis = (axis, delta) => {
-      if (!delta) return;
-      let element = presentation.element;
-      while (element) {
-        const style = window.getComputedStyle(element);
-        const overflow = axis === 'x' ? style.overflowX : style.overflowY;
-        const scrollSize = axis === 'x' ? element.scrollWidth : element.scrollHeight;
-        const clientSize = axis === 'x' ? element.clientWidth : element.clientHeight;
-        if (/^(auto|scroll|overlay)$/.test(overflow) && scrollSize > clientSize) {
-          const scrollPosition = axis === 'x' ? element.scrollLeft : element.scrollTop;
-          const maximum = scrollSize - clientSize;
-          if ((delta < 0 && scrollPosition > 0) || (delta > 0 && scrollPosition < maximum - 1)) {
-            if (axis === 'x') element.scrollLeft += delta;
-            else element.scrollTop += delta;
-            return;
-          }
-        }
-        element = element.parentElement;
+  let componentSequence = 0;
+  let componentMountAttemptSequence = 0;
+  const latestMountAttemptByKey = new Map();
+  const mountedHostComponents = new Map();
+
+  const stopHostComponentTracking = key => {
+    const existing = mountedHostComponents.get(key);
+    if (!existing) return;
+    existing.cleanup();
+    mountedHostComponents.delete(key);
+  };
+
+  const mountComponent = async (kind, options = {}) => {
+    if (typeof kind !== 'string' || !/^[a-z][a-z0-9-]{0,63}$/.test(kind)) {
+      throw new Error('Host component kind is invalid');
+    }
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw new Error('Host component options must be an object');
+    }
+    const anchor = options.anchor;
+    if (!(anchor instanceof Element)) {
+      throw new Error('Host component anchor must be an element');
+    }
+    const rawKey = options.key;
+    let key;
+    if (rawKey === undefined) {
+      key = kind + '-' + (++componentSequence);
+    } else {
+      const normalizedKey = typeof rawKey === 'string' ? rawKey.trim() : '';
+      if (!normalizedKey || normalizedKey.length > 128) {
+        throw new Error('Host component key must be a non-empty string no longer than 128 characters');
       }
-      window.scrollBy(axis === 'x' ? delta : 0, axis === 'y' ? delta : 0);
+      key = normalizedKey;
+    }
+    const props = options.props;
+    if (props !== undefined && (!props || typeof props !== 'object' || Array.isArray(props))) {
+      throw new Error('Host component props must be an object');
+    }
+    const onEvent = options.onEvent;
+    if (onEvent !== undefined && typeof onEvent !== 'function') {
+      throw new Error('Host component onEvent must be a function');
+    }
+    const rect = anchor.getBoundingClientRect();
+    if (![rect.top, rect.left, rect.width, rect.height].every(Number.isFinite)) {
+      throw new Error('Host component anchor returned invalid bounds');
+    }
+    const bounds = anchor.isConnected
+      ? { top: rect.top, left: rect.left, width: rect.width, height: rect.height }
+      : { ...ZERO_BOUNDS };
+    const attemptId = ++componentMountAttemptSequence;
+    latestMountAttemptByKey.set(key, attemptId);
+    const entry = { key, kind, element: anchor, bounds, onEvent: onEvent || null, cleanup: () => {} };
+    await requestHost('host-component-mount', {
+      kind,
+      key,
+      bounds,
+      ...(props ? { props } : {}),
+    });
+    if (latestMountAttemptByKey.get(key) === attemptId) {
+      stopHostComponentTracking(key);
+      const freshBounds = readElementBounds(anchor) || { ...ZERO_BOUNDS };
+      if (!boundsEqual(freshBounds, entry.bounds)) {
+        entry.bounds = freshBounds;
+        port?.postMessage({ type: 'host-component-position', key, bounds: freshBounds });
+      }
+      entry.cleanup = observeAnchorBounds(
+        entry,
+        nextBounds => {
+          port.postMessage({
+            type: 'host-component-position',
+            key,
+            bounds: nextBounds,
+          });
+        },
+        true,
+      );
+      mountedHostComponents.set(key, entry);
+    }
+    let unmounted = false;
+    const ensureMounted = () => {
+      if (unmounted || mountedHostComponents.get(key) !== entry) {
+        throw new Error('Host component "' + key + '" is unmounted');
+      }
     };
-    scrollAxis('x', deltaX);
-    scrollAxis('y', deltaY);
+    return Object.freeze({
+      key,
+      kind,
+      update: async nextProps => {
+        ensureMounted();
+        if (!nextProps || typeof nextProps !== 'object' || Array.isArray(nextProps)) {
+          throw new Error('Host component props must be an object');
+        }
+        await requestHost('host-component-update', { key, props: nextProps });
+      },
+      dispatch: async action => {
+        ensureMounted();
+        if (!action || typeof action !== 'object' || Array.isArray(action) || typeof action.type !== 'string' || !action.type) {
+          throw new Error('Host component action must be an object with a non-empty type');
+        }
+        return requestHost('host-component-action', { key, action });
+      },
+      unmount: async () => {
+        if (unmounted) return;
+        unmounted = true;
+        if (mountedHostComponents.get(key) !== entry) return;
+        stopHostComponentTracking(key);
+        await requestHost('host-component-unmount', { key });
+      },
+    });
   };
 
   const agentPanelPresentation = (options, layout, key) => {
@@ -475,7 +720,7 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
     } while (cursor);
     return { tasks };
   };
-  const api = { invoke, subscribe, readTaskResult, waitTask, listTasks, onContextChange, ready: async () => { await ready; return context; }, runAgentTask, setAgentGuides, setAgentPanelVisible, setQueryParam };
+  const api = { invoke, subscribe, readTaskResult, waitTask, listTasks, onContextChange, ready: async () => { await ready; return context; }, runAgentTask, setAgentGuides, setAgentPanelVisible, mountComponent, setQueryParam };
   const ui = globalThis.__mearlToolboxUi;
   if (ui !== undefined) {
     if (!ui || typeof ui !== 'object' || ui.runtime !== 'preact') {
@@ -533,11 +778,80 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
         typeof response.deltaY === 'number' &&
         Number.isFinite(response.deltaY)
       ) {
-        scrollInlineAgentPage(
-          anchoredAgentPanels.get(response.key).presentation,
+        scrollAnchoredElement(
+          anchoredAgentPanels.get(response.key).presentation.element,
           response.deltaX,
           response.deltaY,
         );
+        return;
+      }
+      if (
+        response?.type === 'host-component-wheel' &&
+        typeof response.key === 'string' &&
+        mountedHostComponents.has(response.key) &&
+        typeof response.deltaX === 'number' &&
+        Number.isFinite(response.deltaX) &&
+        typeof response.deltaY === 'number' &&
+        Number.isFinite(response.deltaY)
+      ) {
+        scrollAnchoredElement(
+          mountedHostComponents.get(response.key).element,
+          response.deltaX,
+          response.deltaY,
+        );
+        return;
+      }
+      if (
+        response?.type === 'host-component-event' &&
+        typeof response.key === 'string' &&
+        response.event &&
+        typeof response.event === 'object'
+      ) {
+        const entry = mountedHostComponents.get(response.key);
+        const callbackId = typeof response.callbackId === 'string' ? response.callbackId : null;
+        if (!entry?.onEvent) {
+          if (callbackId) {
+            port.postMessage({
+              type: 'host-component-event-result',
+              key: response.key,
+              callbackId,
+              ok: true,
+              result: null,
+            });
+          }
+          return;
+        }
+        if (callbackId) {
+          Promise.resolve()
+            .then(() => entry.onEvent(response.event))
+            .then(result => {
+              port?.postMessage({
+                type: 'host-component-event-result',
+                key: response.key,
+                callbackId,
+                ok: true,
+                result: result === undefined ? null : result,
+              });
+            })
+            .catch(error => {
+              port?.postMessage({
+                type: 'host-component-event-result',
+                key: response.key,
+                callbackId,
+                ok: false,
+                error: typeof error?.message === 'string' && error.message ? error.message : String(error),
+              });
+            });
+          return;
+        }
+        try {
+          const maybePromise = entry.onEvent(response.event);
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(error => console.error('Host component event handler failed', error));
+          }
+        } catch (error) {
+          console.error('Host component event handler failed', error);
+        }
         return;
       }
       if (response?.type !== 'result' || typeof response.requestId !== 'string') return;
@@ -557,7 +871,7 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
       : null;
     modalObserver?.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['open'],
+      attributeFilter: ['open', 'data-closing'],
       childList: true,
       subtree: true,
     });

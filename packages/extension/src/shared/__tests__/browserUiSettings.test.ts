@@ -131,10 +131,9 @@ it('inherits template and message dictionaries while allowing focused preset ove
     expect(() => parseBrowserUiSettings({ messages })).toThrow();
 });
 
-it('confines capture storage aliases to the declared role suffixes', () => {
-  const { settings, pending } = parseBrowserUiSettings({ captureState: { namespace: 'team' } });
+it('accepts legacy extension.captureState without leaving pending settings', () => {
+  const { pending } = parseBrowserUiSettings({ captureState: { namespace: 'team' } });
   expect(pending).toEqual([]);
-  expect(settings.captureState).toEqual({ namespace: 'team' });
   for (const captureState of [
     { namespace: 'team', key: 'apiToken' },
     { namespace: '../team' },

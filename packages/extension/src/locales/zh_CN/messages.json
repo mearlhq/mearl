@@ -102,12 +102,6 @@
   "noMatchingRequests": {
     "message": "没有匹配的请求"
   },
-  "switchToProtocolHint": {
-    "message": "Protocol 模式已收到 $1 个请求，点击切换"
-  },
-  "switchToRequestsHint": {
-    "message": "Requests 模式已收到 $1 个请求，点击切换"
-  },
   "enableResponseModification": {
     "message": "启用响应修改"
   },
@@ -476,9 +470,6 @@
   },
   "welcomeTipSidepanel": {
     "message": "Agent 对话与浏览器自动化"
-  },
-  "welcomeTipDeviceCapture": {
-    "message": "移动端抓包与 Mock"
   },
   "openInNewTab": {
     "message": "在新标签页中打开"
@@ -1147,9 +1138,6 @@
   "sceneNamePlaceholder": {
     "message": "场景名称"
   },
-  "scanQrCodeToEnableMock": {
-    "message": "扫码 Mock 此接口"
-  },
   "showQRCode": {
     "message": "显示二维码"
   },
@@ -1186,9 +1174,6 @@
   "presetParamsPlaceholder": {
     "message": "参数 a=1&b=2"
   },
-  "realDeviceCapture": {
-    "message": "真机抓包"
-  },
   "popupToolFormatter": {
     "message": "数据格式化"
   },
@@ -1197,9 +1182,6 @@
   },
   "popupToolRules": {
     "message": "请求规则"
-  },
-  "popupToolDeviceCapture": {
-    "message": "真机抓包"
   },
   "popupToolToolbox": {
     "message": "工具箱"
@@ -1284,12 +1266,6 @@
   },
   "toolboxBack": {
     "message": "返回工具箱"
-  },
-  "toolboxDeviceCaptureTitle": {
-    "message": "真机调试"
-  },
-  "toolboxDeviceCaptureDescription": {
-    "message": "连接真机，查看请求并调试响应"
   },
   "toolboxFormatterDescription": {
     "message": "格式化与查看 JSON 等内容"
@@ -1666,29 +1642,8 @@
   "loginRequestCases": {
     "message": "登录 测试平台"
   },
-  "scanQrCodeCapture": {
-    "message": "扫码抓包"
-  },
-  "startCapture": {
-    "message": "开始抓包"
-  },
-  "deviceCaptureImportNeedRequest": {
-    "message": "请先在真机上触发该 API 抓包，再导入 Mock"
-  },
-  "deviceCaptureImportNeedDeviceId": {
-    "message": "未获取到 deviceId，请确认 测试平台 真机抓包已连接"
-  },
-  "deviceOnline": {
-    "message": "设备在线"
-  },
-  "deviceOffline": {
-    "message": "设备离线"
-  },
   "harmonyOS": {
     "message": "鸿蒙"
-  },
-  "scanQrCodeToStart": {
-    "message": "使用手机扫描二维码启动抓包"
   },
   "userIdLabel": {
     "message": "用户 ID"
@@ -2059,9 +2014,6 @@
   "switchMode": {
     "message": "切换模式"
   },
-  "switchRequestSubMode": {
-    "message": "切换 Protocol / Requests 模式"
-  },
   "rumWaitingForEvents": {
     "message": "正在监听埋点事件"
   },
@@ -2255,12 +2207,6 @@
   },
   "extension_reloaded": {
     "message": "插件重新加载，面板已自动刷新"
-  },
-  "allRequests": {
-    "message": "全部请求"
-  },
-  "allRequestsEnabledHint": {
-    "message": "全部请求开关已打开，请重新扫码抓包！"
   },
   "saveFailed": {
     "message": "保存失败"
@@ -3232,9 +3178,6 @@
   },
   "headerWidgetGrantPermission": {
     "message": "立即授权"
-  },
-  "browserCaptureUnavailable": {
-    "message": "抓包能力暂不可用，请重试。"
   },
   "agentSkillsRateLimited": {
     "message": "目录服务请求过于频繁，请稍后重试，或打开技能页面查看。"

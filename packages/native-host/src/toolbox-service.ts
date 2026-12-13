@@ -252,6 +252,7 @@ export async function openToolboxPluginTool(
     page: {
       type: 'sandbox',
       ...(contribution.page.runtime ? { runtime: contribution.page.runtime } : {}),
+      ...(contribution.page.components?.length ? { components: contribution.page.components } : {}),
       hash: bundle.hash,
       size: bundle.size,
       chunks: bundle.chunks,

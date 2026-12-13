@@ -20,7 +20,6 @@ export interface BrowserUiSettings extends Omit<ExtensionContributions, 'schemaV
   rulePresets?: Record<string, BrowserRulePreset>;
   links?: Record<string, string>;
   linkTemplates?: Record<string, { template: string; title: BrowserUiText }>;
-  captureState?: { namespace: string };
 }
 const namePattern = /^[a-z][a-zA-Z0-9_.-]{0,95}$/;
 const record = (value: unknown): value is Record<string, unknown> =>
@@ -65,6 +64,7 @@ export function parseBrowserUiSettings(input: unknown): {
           'messages',
           'rulePresets',
           'queryPresets',
+          // Accepted and ignored for 3.7.x preset compatibility without marking settings pending.
           'captureState',
         ].includes(key),
     )
@@ -80,7 +80,6 @@ export function parseBrowserUiSettings(input: unknown): {
       !/^[a-z][a-z0-9-]{0,63}$/.test(state.namespace)
     )
       throw new BundleError('BUNDLE_INVALID', 'Capture storage requires a bounded namespace');
-    settings.captureState = { namespace: state.namespace };
   }
   if (input.queryPresets !== undefined) {
     if (!record(input.queryPresets) || Object.keys(input.queryPresets).length > 32)
@@ -182,14 +181,4 @@ export function browserUiLink(template: string, values: Record<string, string | 
       throw new BundleError('BUNDLE_INVALID', 'Missing link value');
     return encodeURIComponent(String(values[key]).toWellFormed());
   });
-}
-
-export function captureStorageKeys(settings?: BrowserUiSettings) {
-  const namespace = settings?.captureState?.namespace ?? 'capture';
-  return {
-    modification: namespace + '-modification-enabled',
-    allRequests: namespace + '-all-requests-enabled',
-    subMode: namespace + '-request-sub-mode',
-    listWidth: namespace + '-request-list-width',
-  };
 }

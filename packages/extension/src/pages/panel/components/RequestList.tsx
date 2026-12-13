@@ -1,4 +1,5 @@
 import { FC, useEffect, useState, useMemo, useRef, useCallback, MouseEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { EyeOff, X, Search, ArrowLeftRight, BrushCleaning } from 'lucide-react';
 import { clsx } from 'clsx';
 import { CapturedRequest, NavigationDivider, PinnedField } from '../types';
@@ -26,7 +27,10 @@ export const RESOURCE_TYPE_COLORS: Record<string, string> = {
 };
 
 export const RESOURCE_TYPE_LABELS: Record<string, string> = {
-  get protocol() { const label = t('requestProtocolLabel'); return label === 'requestProtocolLabel' ? 'Protocol' : label; },
+  get protocol() {
+    const label = t('requestProtocolLabel');
+    return label === 'requestProtocolLabel' ? 'Protocol' : label;
+  },
   xhr: 'XHR',
   fetch: 'Fetch',
   jsonp: 'JSONP',
@@ -292,27 +296,33 @@ export const RequestList: FC<RequestListProps> = ({
         </div>
       )}
 
-      {contextMenu && (
-        <div
-          className="fixed shadow-lg rounded border border-border bg-bg-primary py-0.5 z-50"
-          style={{
-            left: `${contextMenu.x}px`,
-            top: `${contextMenu.y}px`,
-          }}
-          onClick={e => e.stopPropagation()}
-        >
-          <button
-            onClick={() => {
-              onHideApi(contextMenu.apiName);
-              setContextMenu(null);
-            }}
-            className="w-full px-3 py-1.5 text-left text-xs flex items-center gap-1.5 transition-colors text-red-600 hover:bg-bg-hover"
-          >
-            <EyeOff size={14} />
-            {t('blockApi')}
-          </button>
-        </div>
-      )}
+      {contextMenu &&
+        (() => {
+          const menu = (
+            <div
+              className="fixed shadow-lg rounded border border-border bg-bg-primary py-0.5 z-50"
+              style={{
+                left: `${contextMenu.x}px`,
+                top: `${contextMenu.y}px`,
+              }}
+              onClick={e => e.stopPropagation()}
+            >
+              <button
+                onClick={() => {
+                  onHideApi(contextMenu.apiName);
+                  setContextMenu(null);
+                }}
+                className="w-full px-3 py-1.5 text-left text-xs flex items-center gap-1.5 transition-colors text-red-600 hover:bg-bg-hover"
+              >
+                <EyeOff size={14} />
+                {t('blockApi')}
+              </button>
+            </div>
+          );
+          return typeof document !== 'undefined' && document.body
+            ? createPortal(menu, document.body)
+            : menu;
+        })()}
     </div>
   );
 };

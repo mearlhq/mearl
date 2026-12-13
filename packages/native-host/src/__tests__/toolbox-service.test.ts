@@ -136,6 +136,44 @@ describe('toolbox service', () => {
     expect(context.invoke).not.toHaveBeenCalled();
   });
 
+  it('forwards declared sandbox UI components when opening a tool', async () => {
+    const registration = toolboxRegistration();
+    const withComponents = {
+      ...registration,
+      toolbox: {
+        ...registration.toolbox,
+        page: {
+          ...registration.toolbox.page,
+          components: ['json-tree', 'request-inspector'] as const,
+        },
+      },
+    };
+    await expect(
+      openToolboxPluginTool(
+        'plugin:notebook',
+        { invoke: vi.fn() },
+        {
+          findRegistration: () => ({
+            ...withComponents,
+            toolbox: {
+              ...withComponents.toolbox,
+              page: {
+                ...withComponents.toolbox.page,
+                components: ['json-tree', 'request-inspector'],
+              },
+            },
+          }),
+        },
+      ),
+    ).resolves.toMatchObject({
+      page: {
+        type: 'sandbox',
+        runtime: 'preact',
+        components: ['json-tree', 'request-inspector'],
+      },
+    });
+  });
+
   it('refreshes entry metadata when listing and page assets when opening', async () => {
     const registration = toolboxRegistration();
     const refreshRegistration = vi.fn().mockResolvedValue({

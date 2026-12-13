@@ -42,9 +42,17 @@ export interface ToolboxPluginActionResult {
   removed?: boolean;
 }
 
+export const TOOLBOX_UI_COMPONENTS = ['json-tree', 'code-editor', 'request-inspector'] as const;
+export type ToolboxUiComponent = (typeof TOOLBOX_UI_COMPONENTS)[number];
+
+export function isToolboxUiComponent(value: unknown): value is ToolboxUiComponent {
+  return typeof value === 'string' && (TOOLBOX_UI_COMPONENTS as readonly string[]).includes(value);
+}
+
 export interface ToolboxSandboxPage {
   type: 'sandbox';
   runtime?: 'preact';
+  components?: ToolboxUiComponent[];
   hash: string;
   size: number;
   chunks: number;

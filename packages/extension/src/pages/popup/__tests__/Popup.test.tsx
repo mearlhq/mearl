@@ -221,9 +221,6 @@ vi.mock('../components/BrowserManager', () => ({
     </div>
   ),
 }));
-vi.mock('../components/DeviceCaptureEntry', () => ({
-  DeviceCaptureEntry: () => <div>device capture content</div>,
-}));
 vi.mock('../components/Toolbox', async importOriginal => ({
   ...(await importOriginal<typeof import('../components/Toolbox')>()),
   clearStoredToolboxSelection: () =>
@@ -644,20 +641,14 @@ describe('Popup Agent side panel shortcut', () => {
   it('shows the first three sorted tools in the header and opens a plugin directly', async () => {
     window.localStorage.setItem(
       'mearl.popup.toolbox.order',
-      JSON.stringify([
-        'plugin:notebook',
-        'builtin:formatter',
-        'builtin:rules',
-        'builtin:browsers',
-        'builtin:capture',
-      ]),
+      JSON.stringify(['plugin:notebook', 'builtin:formatter', 'builtin:rules', 'builtin:browsers']),
     );
     toolboxMocks.list.mockResolvedValue({
       tools: [{ id: 'plugin:notebook', plugin: 'notebook', title: 'Workspace Notes', order: 100 }],
     });
     window.localStorage.setItem(
       'mearl.popup.toolbox.activeTool',
-      JSON.stringify({ kind: 'capture' }),
+      JSON.stringify({ kind: 'plugin', id: 'plugin:saved', title: 'Saved Tool' }),
     );
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
@@ -667,7 +658,7 @@ describe('Popup Agent side panel shortcut', () => {
       'plugin:notebook',
     );
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-direct-entry', 'true');
-    expect(window.localStorage.getItem('mearl.popup.toolbox.activeTool')).toContain('capture');
+    expect(window.localStorage.getItem('mearl.popup.toolbox.activeTool')).toContain('plugin:saved');
     expect(screen.queryByRole('button', { name: 'popupToolBrowsers' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
     fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
@@ -853,18 +844,15 @@ describe('Popup Agent side panel shortcut', () => {
   it('keeps the toolbox entry when no plugin tools are registered', async () => {
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
-    expect(screen.queryByRole('button', { name: 'popupToolDeviceCapture' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
 
     expect(await screen.findByText('toolbox content')).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('popupToolToolbox - Mearl'));
   });
 
-  it('hides device capture and ignores a saved capture view when disabled', async () => {
+  it('ignores an obsolete saved capture view and falls back to formatter', async () => {
     window.localStorage.setItem('mearl.popup.activeView', 'capture');
-    render(<Popup bootstrapConfig={{ ...bootstrapConfig, requestCasesEnabled: false }} />);
-    expect(screen.queryByRole('button', { name: 'popupToolDeviceCapture' })).toBeNull();
-    expect(screen.queryByText('device capture content')).toBeNull();
+    render(<Popup bootstrapConfig={bootstrapConfig} />);
     await waitFor(() => expect(document.title).toBe('popupToolFormatter - Mearl'));
   });
 
@@ -874,16 +862,14 @@ describe('Popup Agent side panel shortcut', () => {
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
     expect(screen.getByRole('button', { name: 'popupToolToolbox' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'popupToolDeviceCapture' })).toBeNull();
   });
 
-  it('restores an empty toolbox without switching to device capture', async () => {
+  it('restores an empty toolbox view', async () => {
     window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
     expect(screen.getByRole('button', { name: 'popupToolToolbox' })).toBeInTheDocument();
     expect(await screen.findByText('toolbox content')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'popupToolDeviceCapture' })).toBeNull();
     expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('toolbox');
   });
 

@@ -106,12 +106,6 @@
   "noMatchingRequests": {
     "message": "No matching requests"
   },
-  "switchToProtocolHint": {
-    "message": "$1 requests in Protocol mode — click to switch"
-  },
-  "switchToRequestsHint": {
-    "message": "$1 requests in Requests mode — click to switch"
-  },
   "enableResponseModification": {
     "message": "Enable response modification"
   },
@@ -480,9 +474,6 @@
   },
   "welcomeTipSidepanel": {
     "message": "Chat with agents and automate the browser"
-  },
-  "welcomeTipDeviceCapture": {
-    "message": "Capture and mock mobile traffic"
   },
   "openInNewTab": {
     "message": "Open in new tab"
@@ -1154,9 +1145,6 @@
   "sceneNamePlaceholder": {
     "message": "Scene name"
   },
-  "scanQrCodeToEnableMock": {
-    "message": "Scan to mock this API"
-  },
   "showQRCode": {
     "message": "Show QR Code"
   },
@@ -1193,9 +1181,6 @@
   "presetParamsPlaceholder": {
     "message": "Params a=1&b=2"
   },
-  "realDeviceCapture": {
-    "message": "Device Capture"
-  },
   "popupToolFormatter": {
     "message": "Data Formatter"
   },
@@ -1204,9 +1189,6 @@
   },
   "popupToolRules": {
     "message": "Request Rules"
-  },
-  "popupToolDeviceCapture": {
-    "message": "Device Capture"
   },
   "popupToolToolbox": {
     "message": "Toolbox"
@@ -1291,12 +1273,6 @@
   },
   "toolboxBack": {
     "message": "Back to toolbox"
-  },
-  "toolboxDeviceCaptureTitle": {
-    "message": "Real Device Debugging"
-  },
-  "toolboxDeviceCaptureDescription": {
-    "message": "Connect a device, inspect requests, and debug responses"
   },
   "toolboxFormatterDescription": {
     "message": "Format and inspect JSON and other content"
@@ -1673,29 +1649,8 @@
   "loginRequestCases": {
     "message": "Login to Test platform"
   },
-  "startCapture": {
-    "message": "Start Capture"
-  },
-  "deviceCaptureImportNeedRequest": {
-    "message": "Capture this API on the device first, then import the mock"
-  },
-  "deviceCaptureImportNeedDeviceId": {
-    "message": "deviceId not available. Ensure Test platform device capture is connected"
-  },
-  "scanQrCodeCapture": {
-    "message": "Scan QR Code"
-  },
-  "deviceOnline": {
-    "message": "Device Online"
-  },
-  "deviceOffline": {
-    "message": "Device Offline"
-  },
   "harmonyOS": {
     "message": "HarmonyOS"
-  },
-  "scanQrCodeToStart": {
-    "message": "Scan the QR code with your phone to start capturing"
   },
   "userIdLabel": {
     "message": "User ID"
@@ -2063,9 +2018,6 @@
   "switchMode": {
     "message": "Switch Mode"
   },
-  "switchRequestSubMode": {
-    "message": "Switch Protocol / Requests mode"
-  },
   "rumWaitingForEvents": {
     "message": "Listening for events"
   },
@@ -2263,12 +2215,6 @@
   },
   "extension_reloaded": {
     "message": "Extension reloaded, panel has been automatically refreshed"
-  },
-  "allRequests": {
-    "message": "All Requests"
-  },
-  "allRequestsEnabledHint": {
-    "message": "All requests switch is enabled. Please scan QR code again to capture!"
   },
   "saveFailed": {
     "message": "Save failed"
@@ -3240,9 +3186,6 @@
   },
   "headerWidgetGrantPermission": {
     "message": "Allow"
-  },
-  "browserCaptureUnavailable": {
-    "message": "Capture is temporarily unavailable. Please retry."
   },
   "agentSkillsRateLimited": {
     "message": "The catalog rate limit was reached. Try again later or open the skill page."

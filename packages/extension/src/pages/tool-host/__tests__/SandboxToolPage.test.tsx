@@ -1450,4 +1450,373 @@ describe('SandboxToolPage', () => {
       result: { notebook: 'notebook-id' },
     });
   });
+
+  it('mounts declared host-overlay components, handles actions/callbacks/modals, and enforces allowlist', async () => {
+    render(
+      <SandboxToolPage
+        title="Capture Tool"
+        toolId="plugin:capture"
+        page={{
+          type: 'sandbox',
+          components: ['request-inspector'],
+          hash: 'b'.repeat(64),
+          size: 92,
+          chunks: 1,
+        }}
+      />,
+    );
+    const frame = (await screen.findByTitle('Capture Tool')) as HTMLIFrameElement;
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'mearl-plugin-ready' },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+
+    // Undeclared component kind is rejected by the host.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-mount',
+          requestId: 'reject-kind',
+          kind: 'code-editor',
+          key: 'ed-1',
+          bounds: { top: 0, left: 0, width: 400, height: 300 },
+        },
+      } as MessageEvent);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'result',
+        requestId: 'reject-kind',
+        ok: false,
+        error: expect.stringContaining('not enabled'),
+      }),
+    );
+
+    // Prototype keys on unmounted components are rejected safely without crashing.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-update',
+          requestId: 'proto-update',
+          key: 'toString',
+          props: { filterText: 'x' },
+        },
+      } as MessageEvent);
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-position',
+          key: 'toString',
+          bounds: { top: 0, left: 0, width: 100, height: 100 },
+        },
+      } as MessageEvent);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'result',
+        requestId: 'proto-update',
+        ok: false,
+        error: expect.stringContaining('not mounted'),
+      }),
+    );
+
+    // Mount declared request-inspector over an anchor region.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-mount',
+          requestId: 'mount-1',
+          kind: 'request-inspector',
+          key: 'main-inspector',
+          bounds: { top: 48, left: 0, width: 960, height: 520 },
+          props: {
+            modificationEnabled: true,
+            showImport: true,
+            requests: [
+              {
+                id: 101,
+                apiName: 'mtop.demo.search',
+                url: 'https://example.com/mtop.demo.search',
+                method: 'POST',
+                status: 200,
+                type: 'xhr',
+                timestampMs: 1700000000000,
+                duration: 32,
+                responseBody: { ok: true },
+              },
+            ],
+          },
+        },
+      } as MessageEvent);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'result',
+      requestId: 'mount-1',
+      ok: true,
+      result: { key: 'main-inspector' },
+    });
+
+    const requestRow = await screen.findByText('mtop.demo.search');
+    const overlay = requestRow.closest('[data-host-component="request-inspector"]') as HTMLElement;
+    expect(overlay).toHaveStyle({
+      top: '48px',
+      left: '0px',
+      width: '960px',
+      height: '520px',
+    });
+
+    // Dispatch incremental upsertRequests action.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-action',
+          requestId: 'upsert-1',
+          key: 'main-inspector',
+          action: {
+            type: 'upsertRequests',
+            requests: [
+              {
+                id: 102,
+                apiName: 'mtop.demo.detail',
+                url: 'https://example.com/mtop.demo.detail',
+                method: 'GET',
+                status: 200,
+                type: 'xhr',
+                timestampMs: 1700000000100,
+                duration: 18,
+                responseBody: { detail: 1 },
+              },
+            ],
+          },
+        },
+      } as MessageEvent);
+    });
+    expect(await screen.findByText('mtop.demo.detail')).toBeInTheDocument();
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'result',
+      requestId: 'upsert-1',
+      ok: true,
+      result: { count: 2 },
+    });
+
+    // Imperative selectRequest does not lock uncontrolled clicking.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-action',
+          requestId: 'select-101',
+          key: 'main-inspector',
+          action: { type: 'selectRequest', requestId: 101 },
+        },
+      } as MessageEvent);
+    });
+    fireEvent.click(screen.getByText('mtop.demo.detail'));
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'host-component-event',
+      key: 'main-inspector',
+      event: { type: 'select', requestId: 102 },
+    });
+
+    // Zero bounds hides overlay cleanly and marks it inert; non-zero bounds restores it.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-position',
+          key: 'main-inspector',
+          bounds: { top: 0, left: 0, width: 0, height: 0 },
+        },
+      } as MessageEvent);
+    });
+    expect(overlay).toHaveStyle({ visibility: 'hidden' });
+    expect(overlay).toHaveAttribute('inert');
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-position',
+          key: 'main-inspector',
+          bounds: { top: 48, left: 0, width: 960, height: 520 },
+        },
+      } as MessageEvent);
+    });
+    expect(overlay.style.visibility).toBe('');
+    expect(overlay).not.toHaveAttribute('inert');
+
+    // Opening a native <dialog> without modalRect hides the overlay; with modalRect it stays dimmed with a cutout.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'page-modal',
+          open: true,
+          modalRect: { top: 120, left: 200, width: 500, height: 320, radius: 10 },
+        },
+      } as MessageEvent);
+    });
+    expect(overlay.style.visibility).toBe('');
+    expect(overlay).toHaveAttribute('inert');
+    expect(overlay).toHaveClass('pointer-events-none');
+    expect(overlay.style.clipPath).toContain('evenodd');
+    expect(screen.getByTestId('host-component-modal-scrim')).toBeInTheDocument();
+
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: { type: 'page-modal', open: true },
+      } as MessageEvent);
+    });
+    expect(overlay).toHaveStyle({ visibility: 'hidden' });
+    expect(overlay).toHaveAttribute('inert');
+    expect(screen.queryByTestId('host-component-modal-scrim')).not.toBeInTheDocument();
+
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'page-modal',
+          open: false,
+          componentPositions: [
+            {
+              key: 'main-inspector',
+              bounds: { top: 56, left: 0, width: 980, height: 540 },
+            },
+          ],
+        },
+      } as MessageEvent);
+    });
+    expect(overlay.style.visibility).toBe('');
+    expect(overlay).not.toHaveAttribute('inert');
+    expect(overlay).toHaveStyle({
+      top: '56px',
+      left: '0px',
+      width: '980px',
+      height: '540px',
+    });
+
+    // Unconsumed wheel events forward back to the sandbox anchor.
+    fireEvent.wheel(overlay, { deltaY: 120 });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'host-component-wheel',
+      key: 'main-inspector',
+      deltaX: 0,
+      deltaY: 120,
+    });
+
+    // Unmount removes the overlay cleanly.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-unmount',
+          requestId: 'unmount-1',
+          key: 'main-inspector',
+        },
+      } as MessageEvent);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'result',
+      requestId: 'unmount-1',
+      ok: true,
+      result: null,
+    });
+    expect(screen.queryByText('mtop.demo.detail')).not.toBeInTheDocument();
+  });
+
+  it('supports code-editor and json-tree overlays and enforces the 8-instance cap', async () => {
+    render(
+      <SandboxToolPage
+        title="Editor Tool"
+        toolId="plugin:editor"
+        page={{
+          type: 'sandbox',
+          components: ['code-editor', 'json-tree'],
+          hash: 'c'.repeat(64),
+          size: 92,
+          chunks: 1,
+        }}
+      />,
+    );
+    const frame = (await screen.findByTitle('Editor Tool')) as HTMLIFrameElement;
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'mearl-plugin-ready' },
+          source: frame.contentWindow,
+        }),
+      );
+    });
+
+    // Mount editable code-editor and verify first openSearch action + optimistic typing.
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-mount',
+          requestId: 'mount-editor',
+          kind: 'code-editor',
+          key: 'ed-1',
+          bounds: { top: 0, left: 0, width: 600, height: 300 },
+          props: { code: '{"hello":1}', language: 'json', editable: true },
+        },
+      } as MessageEvent);
+    });
+    const textarea = (await screen.findByRole('textbox')) as HTMLTextAreaElement;
+    expect(textarea.value).toBe('{"hello":1}');
+
+    fireEvent.change(textarea, { target: { value: '{"hello":2}' } });
+    expect(textarea.value).toBe('{"hello":2}');
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'host-component-event',
+      key: 'ed-1',
+      event: { type: 'change', value: '{"hello":2}' },
+    });
+
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-action',
+          requestId: 'open-search',
+          key: 'ed-1',
+          action: { type: 'openSearch' },
+        },
+      } as MessageEvent);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'host-component-event',
+      key: 'ed-1',
+      event: { type: 'searchVisibleChange', visible: true },
+    });
+
+    // Mount 7 more json-tree overlays to reach the 8-instance limit, then verify 9th is rejected.
+    act(() => {
+      for (let i = 2; i <= 8; i += 1) {
+        FakeMessageChannel.latest.port1.onmessage?.({
+          data: {
+            type: 'host-component-mount',
+            requestId: `mount-${i}`,
+            kind: 'json-tree',
+            key: `tree-${i}`,
+            bounds: { top: 0, left: 0, width: 200, height: 200 },
+            props: { data: { index: i } },
+          },
+        } as MessageEvent);
+      }
+      // 9th distinct key (including a prototype name) is rejected.
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'host-component-mount',
+          requestId: 'mount-overflow',
+          kind: 'json-tree',
+          key: 'toString',
+          bounds: { top: 0, left: 0, width: 200, height: 200 },
+          props: { data: {} },
+        },
+      } as MessageEvent);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'result',
+        requestId: 'mount-overflow',
+        ok: false,
+        error: expect.stringContaining('At most 8'),
+      }),
+    );
+  });
 });
