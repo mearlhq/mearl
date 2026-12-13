@@ -677,7 +677,10 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
 
   const loadPreset = (preset: BrowserRulePreset, loadMode: 'replace' | 'append') => {
     if (loadMode === 'replace') {
-      changeForms(preset.rules.map(r => storedToForm(r, false)), true);
+      changeForms(
+        preset.rules.map(r => storedToForm(r, false)),
+        true,
+      );
     } else {
       const maxId = formsRef.current.reduce((max, f) => Math.max(max, f.id), 0);
       const offsetRules = preset.rules.map((r, i) => ({ ...r, id: maxId + i + 1 }));
@@ -729,7 +732,8 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
     pendingSaveRef.current = null;
     if (!storedForms) return;
     const revision = saveRevisionRef.current;
-    void chrome.runtime.sendMessage({ action: 'saveDevRules', forms: storedForms, enabled: enabledRef.current })
+    void chrome.runtime
+      .sendMessage({ action: 'saveDevRules', forms: storedForms, enabled: enabledRef.current })
       .then(result => {
         if (!mountedRef.current || revision !== saveRevisionRef.current) return;
         if (typeof result?.rulesCount === 'number') setRulesCount(result.rulesCount);
@@ -737,7 +741,9 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
       })
       .catch(error => {
         if (mountedRef.current && revision === saveRevisionRef.current)
-          setSaveError(t('rulesSaveFailed', error instanceof Error ? error.message : String(error)));
+          setSaveError(
+            t('rulesSaveFailed', error instanceof Error ? error.message : String(error)),
+          );
       });
   }
 
@@ -765,7 +771,9 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
     const parsed = JSON.parse(text || '[]');
     if (!Array.isArray(parsed)) throw new Error('must be an array');
     const isStoredForm = parsed.length === 0 || parsed[0].actionType !== undefined;
-    const stored = isStoredForm ? parsed : parsed.map((r: chrome.declarativeNetRequest.Rule) => formToStored(ruleToForm(r)));
+    const stored = isStoredForm
+      ? parsed
+      : parsed.map((r: chrome.declarativeNetRequest.Rule) => formToStored(ruleToForm(r)));
     stored.forEach(storedFormToRule);
     return stored;
   }
@@ -868,12 +876,12 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
             </button>
           )}
           <div className="flex min-w-0 items-baseline gap-2">
-          <h2 className="shrink-0 text-xs font-medium text-text-primary">{t('rulesConfig')}</h2>
-          <p className="truncate text-3xs text-text-secondary">
-            {t('rulesConfigDesc')}
-            {enabled && rulesCount > 0 && ` · ${t('rulesCurrentCount', String(rulesCount))}`}
-          </p>
-        </div>
+            <h2 className="shrink-0 text-xs font-medium text-text-primary">{t('rulesConfig')}</h2>
+            <p className="truncate text-2xs text-text-secondary">
+              {t('rulesConfigDesc')}
+              {enabled && rulesCount > 0 && ` · ${t('rulesCurrentCount', String(rulesCount))}`}
+            </p>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
           {headerActions}
@@ -916,14 +924,14 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
         data-testid="rules-editor-toolbar"
       >
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="shrink-0 text-3xs text-text-secondary">{t('dnrIndicatorMode')}</span>
+          <span className="shrink-0 text-2xs text-text-secondary">{t('dnrIndicatorMode')}</span>
           <div className="flex items-center gap-0.5 rounded-lg bg-bg-hover p-px">
             {(['number', 'dot', 'off'] as const).map(m => (
               <button
                 key={m}
                 onClick={() => handleDnrIndicatorModeChange(m)}
                 className={clsx(
-                  'cursor-pointer whitespace-nowrap rounded-md px-1.5 py-0.5 text-3xs transition-colors',
+                  'cursor-pointer whitespace-nowrap rounded-md px-1.5 py-0.5 text-2xs transition-colors',
                   localDnrIndicatorMode === m
                     ? 'bg-bg-primary font-medium text-text-primary'
                     : 'text-text-secondary hover:bg-bg-primary/60 hover:text-text-primary',
@@ -943,7 +951,7 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
             <button
               onClick={() => mode === 'json' && switchToForm()}
               className={clsx(
-                'flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-3xs transition-colors',
+                'flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-2xs transition-colors',
                 mode === 'form'
                   ? 'bg-bg-primary font-medium text-text-primary'
                   : 'text-text-secondary hover:bg-bg-primary/60 hover:text-text-primary',
@@ -955,7 +963,7 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
             <button
               onClick={() => mode === 'form' && switchToJson()}
               className={clsx(
-                'flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-3xs transition-colors',
+                'flex cursor-pointer items-center gap-1 whitespace-nowrap rounded-md px-1.5 py-0.5 text-2xs transition-colors',
                 mode === 'json'
                   ? 'bg-bg-primary font-medium text-text-primary'
                   : 'text-text-secondary hover:bg-bg-primary/60 hover:text-text-primary',
@@ -968,7 +976,11 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
         )}
       </div>
 
-      {saveError && <div role="alert" className="px-2 py-1 text-xs text-red-500">{saveError}</div>}
+      {saveError && (
+        <div role="alert" className="px-2 py-1 text-xs text-red-500">
+          {saveError}
+        </div>
+      )}
       {enabled === null ? (
         <div className="min-h-0 flex-1" data-testid="rules-editor-loading" />
       ) : enabled ? (
@@ -1005,35 +1017,47 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
                   key={f._key}
                   form={f}
                   index={i}
-                  onChange={(nf, immediate) => changeForms(formsRef.current.map(old => old._key === f._key ? nf : old), immediate)}
-                  onRemove={() => changeForms(formsRef.current.filter(old => old._key !== f._key), true)}
+                  onChange={(nf, immediate) =>
+                    changeForms(
+                      formsRef.current.map(old => (old._key === f._key ? nf : old)),
+                      immediate,
+                    )
+                  }
+                  onRemove={() =>
+                    changeForms(
+                      formsRef.current.filter(old => old._key !== f._key),
+                      true,
+                    )
+                  }
                 />
               ))}
               {/* Add rule dropdown */}
               <div className="relative" ref={presetRef}>
                 <button
                   onClick={() => setPresetOpen(v => !v)}
-                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-border py-1.5 text-xs text-text-secondary transition-colors hover:border-blue-400 hover:text-blue-500"
+                  className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded border border-dashed border-border py-1.5 text-xxs text-text-secondary transition-colors hover:border-blue-400 hover:text-blue-500"
                 >
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="h-3 w-3" />
                   {t('ruleAddRule')}
                   <ChevronDown
-                    className={clsx('w-3 h-3 transition-transform', presetOpen && 'rotate-180')}
+                    className={clsx('h-3 w-3 transition-transform', presetOpen && 'rotate-180')}
                   />
                 </button>
 
                 {presetOpen && (
-                  <div className="absolute left-0 right-0 top-full mt-1 z-10 bg-bg-primary border border-border rounded shadow-lg overflow-hidden">
+                  <div className="absolute left-0 right-0 top-full z-10 mt-1 overflow-hidden rounded border border-border bg-bg-primary shadow-lg">
                     {/* Blank rule */}
                     <button
                       onClick={() => {
                         addRule();
                         setPresetOpen(false);
                       }}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-bg-secondary transition-colors"
+                      className="flex w-full cursor-pointer items-center gap-2 px-2.5 py-1.5 text-left transition-colors hover:bg-bg-secondary"
                     >
-                      <Plus className="w-3.5 h-3.5 shrink-0 text-text-secondary" />
-                      <span className="text-xs text-text-primary">{t('ruleAddBlank')}</span>
+                      <Plus className="h-3 w-3 shrink-0 text-text-secondary" />
+                      <span className="text-xxs font-medium text-text-primary">
+                        {t('ruleAddBlank')}
+                      </span>
                     </button>
 
                     {/* Presets */}
@@ -1044,12 +1068,14 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
                           loadPreset(preset, 'append');
                           setPresetOpen(false);
                         }}
-                        className="w-full flex items-center gap-2 px-3 py-2 text-left border-t border-border hover:bg-bg-secondary transition-colors"
+                        className="flex w-full cursor-pointer items-center gap-2 border-t border-border px-2.5 py-1.5 text-left transition-colors hover:bg-bg-secondary"
                       >
-                        <Layers className="w-3.5 h-3.5 shrink-0 text-text-secondary" />
-                        <div className="flex-1 min-w-0">
-                          <div className="text-xs font-medium text-text-primary">{preset.name}</div>
-                          <div className="text-xs text-text-secondary truncate mt-0.5">
+                        <Layers className="h-3 w-3 shrink-0 text-text-secondary" />
+                        <div className="min-w-0 flex-1">
+                          <div className="text-xxs font-medium text-text-primary">
+                            {preset.name}
+                          </div>
+                          <div className="mt-0.5 truncate text-2xs text-text-secondary">
                             {browserUiText(preset.description, getCurrentLanguage())}
                           </div>
                         </div>
@@ -1085,7 +1111,7 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
       ) : (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 text-center">
           <div className="text-xs font-medium text-text-primary">{t('rulesDisabledTitle')}</div>
-          <div className="mt-1 text-3xs text-text-secondary">{t('rulesDisabledHint')}</div>
+          <div className="mt-1 text-2xs text-text-secondary">{t('rulesDisabledHint')}</div>
         </div>
       )}
       <dialog
