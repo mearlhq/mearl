@@ -9,25 +9,359 @@ const sizes = {
   'paper-boat': [1536, 1024],
 } as const;
 
+type DrawingName = keyof typeof sizes;
+
+const motionLayers: Record<DrawingName, readonly string[]> = {
+  'browser-window': ['ink-layer-bw-boat', 'ink-layer-bw-cursor'],
+  ferry: ['ink-layer-ferry-boat'],
+  devices: ['ink-layer-dev-boat', 'ink-layer-dev-cursor'],
+  laptop: ['ink-layer-laptop-boat'],
+  'paper-boat': ['ink-layer-pb-plane'],
+};
+
+const lighthouses: Partial<Record<DrawingName, { x: number; y: number; r: number; beam: number }>> = {
+  'browser-window': { x: 1017, y: 479, r: 40, beam: 155 },
+  ferry: { x: 1003, y: 184, r: 30, beam: 165 },
+  devices: { x: 872, y: 208, r: 22, beam: 95 },
+  'paper-boat': { x: 1352, y: 621, r: 34, beam: 180 },
+};
+
+const nightStars: Record<DrawingName, ReadonlyArray<{ x: number; y: number; r: number; delay: string }>> = {
+  'browser-window': [
+    { x: 288, y: 325, r: 4.5, delay: '0s' },
+    { x: 430, y: 274, r: 4, delay: '1.6s' },
+    { x: 750, y: 316, r: 4, delay: '3.1s' },
+    { x: 925, y: 292, r: 4.5, delay: '0.9s' },
+  ],
+  ferry: [
+    { x: 736, y: 149, r: 4.5, delay: '0.4s' },
+    { x: 754, y: 179, r: 4, delay: '2.1s' },
+    { x: 778, y: 162, r: 4, delay: '3.6s' },
+  ],
+  devices: [
+    { x: 607, y: 176, r: 5, delay: '0.2s' },
+    { x: 651, y: 198, r: 4.5, delay: '1.8s' },
+    { x: 734, y: 192, r: 4.5, delay: '3.2s' },
+  ],
+  laptop: [
+    { x: 465, y: 180, r: 5.5, delay: '0.3s' },
+    { x: 440, y: 202, r: 4.5, delay: '1.7s' },
+    { x: 486, y: 205, r: 4.5, delay: '3.1s' },
+  ],
+  'paper-boat': [
+    { x: 160, y: 244, r: 4.5, delay: '0.5s' },
+    { x: 280, y: 155, r: 4, delay: '1.9s' },
+    { x: 342, y: 112, r: 4, delay: '3.3s' },
+    { x: 430, y: 171, r: 4.5, delay: '1.1s' },
+  ],
+};
+
 interface Props {
-  name: keyof typeof sizes;
+  name: DrawingName;
   class?: string;
 }
 const { name, class: className } = Astro.props;
 const [width, height] = sizes[name];
+const layers = motionLayers[name];
+const lighthouse = lighthouses[name];
+const stars = nightStars[name];
+const locals = Astro.locals as { inkDrawingSeq?: number };
+const seq = (locals.inkDrawingSeq ?? 0) + 1;
+locals.inkDrawingSeq = seq;
+const uid = `${name}-${seq}`;
 ---
 
-<!-- Lazy loading keeps the hidden drawing off the network until its theme is selected. -->
-{(['light', 'dark'] as const).map(theme => (
-  <img
-    class:list={['ink-art', className]}
-    data-ink-theme={theme}
-    src={`${siteBase}art/${name}${theme === 'dark' ? '-night' : ''}.webp`}
-    {width}
-    {height}
-    alt=""
-    loading="lazy"
-    fetchpriority={name === 'browser-window' ? 'high' : 'auto'}
-    decoding="async"
-  />
-))}
+<span class:list={['ink-scene', `ink-scene-${name}`, className]}>
+  <!-- Lazy loading keeps the hidden drawing off the network until its theme is selected. -->
+  {(['light', 'dark'] as const).map(theme => {
+    const src = `${siteBase}art/${name}${theme === 'dark' ? '-night' : ''}.webp`;
+    return (
+      <>
+        <img
+          class="ink-art ink-base"
+          data-ink-theme={theme}
+          {src}
+          {width}
+          {height}
+          alt=""
+          loading="lazy"
+          fetchpriority={name === 'browser-window' ? 'high' : 'auto'}
+          decoding="async"
+        />
+        {layers.map(layerClass => (
+          <img
+            class:list={['ink-layer', layerClass]}
+            data-ink-theme={theme}
+            {src}
+            {width}
+            {height}
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            decoding="async"
+          />
+        ))}
+      </>
+    );
+  })}
+
+  {name === 'ferry' && (
+    <svg class="ink-overlay ink-ferry-horizon" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <line x1="114" y1="302.5" x2="424" y2="302.5" />
+    </svg>
+  )}
+
+  {name === 'laptop' && (
+    <svg class="ink-overlay ink-coffee-steam" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+      <path class="steam-wisp steam-a" d="M104 234 C98 214, 114 202, 106 180" />
+      <path class="steam-wisp steam-b" d="M122 232 C128 212, 114 198, 122 176" />
+    </svg>
+  )}
+
+  <svg class="ink-overlay ink-night-fx" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+    {lighthouse && (
+      <defs>
+        <radialGradient id={`ink-lh-glow-${uid}`}>
+          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.72" />
+          <stop offset="48%" stop-color="#fde047" stop-opacity="0.22" />
+          <stop offset="100%" stop-color="#fde047" stop-opacity="0" />
+        </radialGradient>
+        <linearGradient id={`ink-lh-beam-r-${uid}`} x1="0%" y1="50%" x2="100%" y2="50%">
+          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#fef08a" stop-opacity="0" />
+        </linearGradient>
+        <linearGradient id={`ink-lh-beam-l-${uid}`} x1="100%" y1="50%" x2="0%" y2="50%">
+          <stop offset="0%" stop-color="#fef08a" stop-opacity="0.34" />
+          <stop offset="100%" stop-color="#fef08a" stop-opacity="0" />
+        </linearGradient>
+      </defs>
+    )}
+    {lighthouse && (
+      <g class="ink-lighthouse-fx" style={`transform-origin: ${lighthouse.x}px ${lighthouse.y}px;`}>
+        <polygon
+          class="ink-lighthouse-beam"
+          points={`${lighthouse.x},${lighthouse.y - 3} ${lighthouse.x + lighthouse.beam},${lighthouse.y - lighthouse.r * 0.95} ${lighthouse.x + lighthouse.beam},${lighthouse.y + lighthouse.r * 0.95} ${lighthouse.x},${lighthouse.y + 3}`}
+          fill={`url(#ink-lh-beam-r-${uid})`}
+        />
+        <polygon
+          class="ink-lighthouse-beam"
+          points={`${lighthouse.x},${lighthouse.y - 3} ${lighthouse.x - lighthouse.beam},${lighthouse.y - lighthouse.r * 0.95} ${lighthouse.x - lighthouse.beam},${lighthouse.y + lighthouse.r * 0.95} ${lighthouse.x},${lighthouse.y + 3}`}
+          fill={`url(#ink-lh-beam-l-${uid})`}
+        />
+        <circle
+          class="ink-lighthouse-glow"
+          cx={lighthouse.x}
+          cy={lighthouse.y}
+          r={lighthouse.r}
+          fill={`url(#ink-lh-glow-${uid})`}
+        />
+      </g>
+    )}
+    {stars.map(star => (
+      <circle
+        class="ink-star"
+        cx={star.x}
+        cy={star.y}
+        r={star.r}
+        style={`animation-delay: ${star.delay};`}
+      />
+    ))}
+  </svg>
+</span>
+
+<style is:global>
+  /* Layered ink illustrations: same cached WebP clipped into quiet moving details plus subtle SVG overlays. */
+  .ink-scene {
+    position: relative;
+    display: block;
+    width: 100%;
+    isolation: isolate;
+  }
+  .ink-scene > .ink-base {
+    position: relative;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+  .ink-scene > .ink-layer {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    will-change: transform;
+  }
+  .ink-scene > .ink-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 3;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    overflow: visible;
+  }
+
+  .ink-scene-browser-window > .ink-base {
+    clip-path: polygon(
+      evenodd,
+      0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+      57.2% 78.6%, 63.6% 78.6%, 63.6% 86.1%, 57.2% 86.1%, 57.2% 78.6%, 0 0,
+      89.6% 2.5%, 96.4% 2.5%, 96.4% 14%, 89.6% 14%, 89.6% 2.5%, 0 0
+    );
+  }
+  .ink-layer-bw-boat {
+    clip-path: inset(78.6% 36.4% 13.9% 57.2%);
+    transform-origin: 60.4% 83%;
+    animation: ink-boat-bob 5.8s ease-in-out infinite;
+  }
+  .ink-layer-bw-cursor {
+    clip-path: inset(2.5% 3.6% 86% 89.6%);
+    transform-origin: 93% 8.2%;
+    animation: ink-cursor-hover 4.6s ease-in-out infinite;
+  }
+
+  .ink-scene-ferry {
+    --ink-ferry-empty: 0;
+  }
+  .ink-scene-ferry > .ink-base {
+    clip-path: polygon(
+      evenodd,
+      0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+      9.8% 42%, 34.8% 42%, 34.8% 78.8%, 9.8% 78.8%, 9.8% 42%, 0 0
+    );
+  }
+  .ink-layer-ferry-boat {
+    clip-path: inset(42% 65.2% 21.2% 9.8%);
+    transform-origin: 22% 72%;
+    animation: ink-ferry-bob 5.6s ease-in-out infinite;
+    /* Individual translate composes independently of the keyframed bob transform. */
+    translate: calc(var(--ink-ferry-empty) * -2.4%) calc(var(--ink-ferry-empty) * 0.4%);
+    opacity: calc(1 - var(--ink-ferry-empty) * 0.86);
+    filter: saturate(calc(1 - var(--ink-ferry-empty) * 0.8));
+    transition: translate 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms ease, filter 420ms ease;
+  }
+  .ink-ferry-horizon {
+    opacity: calc(var(--ink-ferry-empty) * 0.92);
+    transition: opacity 420ms ease;
+  }
+  .ink-ferry-horizon line {
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+  }
+  :root[data-theme="dark"] .ink-ferry-horizon line {
+    stroke: #7a9ec2;
+  }
+
+  .ink-scene-devices > .ink-base {
+    clip-path: polygon(
+      evenodd,
+      0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+      51% 58%, 57% 58%, 57% 70.2%, 51% 70.2%, 51% 58%, 0 0,
+      85.8% 12.5%, 90.4% 12.5%, 90.4% 26.5%, 85.8% 26.5%, 85.8% 12.5%, 0 0
+    );
+  }
+  .ink-layer-dev-boat {
+    clip-path: inset(58% 43% 29.8% 51%);
+    transform-origin: 54% 65%;
+    animation: ink-boat-bob 5.4s ease-in-out infinite;
+  }
+  .ink-layer-dev-cursor {
+    clip-path: inset(12.5% 9.6% 73.5% 85.8%);
+    transform-origin: 88% 19.5%;
+    animation: ink-cursor-hover 4.8s ease-in-out infinite;
+  }
+
+  .ink-scene-laptop > .ink-base {
+    clip-path: polygon(
+      evenodd,
+      0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+      41.8% 54.8%, 49.8% 54.8%, 49.8% 69.5%, 41.8% 69.5%, 41.8% 54.8%, 0 0
+    );
+  }
+  .ink-layer-laptop-boat {
+    clip-path: inset(54.8% 50.2% 30.5% 41.8%);
+    transform-origin: 45.8% 64%;
+    animation: ink-boat-bob 5.2s ease-in-out infinite;
+  }
+  .ink-coffee-steam .steam-wisp {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    opacity: 0;
+    animation: ink-steam-rise 4.6s ease-in-out infinite;
+  }
+  .ink-coffee-steam .steam-b { animation-delay: 2.3s; }
+  :root[data-theme="dark"] .ink-coffee-steam .steam-wisp {
+    stroke: #93b4d8;
+  }
+
+  .ink-scene-paper-boat > .ink-base {
+    clip-path: polygon(
+      evenodd,
+      0 0, 100% 0, 100% 100%, 0 100%, 0 0,
+      88% 10%, 96.2% 10%, 96.2% 20.2%, 88% 20.2%, 88% 10%, 0 0
+    );
+  }
+  .ink-layer-pb-plane {
+    clip-path: inset(10% 3.8% 79.8% 88%);
+    transform-origin: 92% 15%;
+    animation: ink-plane-glide 5.2s ease-in-out infinite;
+  }
+
+  /* Dark-mode lighthouse sweep and soft starlight */
+  .ink-night-fx { display: none; }
+  :root[data-theme="dark"] .ink-night-fx {
+    display: block;
+    mix-blend-mode: screen;
+  }
+  .ink-lighthouse-fx {
+    animation: ink-lighthouse-sweep 8.5s ease-in-out infinite;
+  }
+  .ink-lighthouse-glow {
+    animation: ink-lantern-breathe 4.4s ease-in-out infinite;
+  }
+  .ink-star {
+    fill: #fef08a;
+    opacity: 0.14;
+    animation: ink-star-twinkle 4.8s ease-in-out infinite;
+  }
+
+  @keyframes ink-boat-bob {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-2px) rotate(-1.3deg); }
+  }
+  @keyframes ink-ferry-bob {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-1.8px) rotate(-0.45deg); }
+  }
+  @keyframes ink-cursor-hover {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(-2px, -2.5px) rotate(-2.5deg); }
+  }
+  @keyframes ink-plane-glide {
+    0%, 100% { transform: translate(0, 0) rotate(0deg); }
+    50% { transform: translate(2.5px, -2.5px) rotate(2deg); }
+  }
+  @keyframes ink-steam-rise {
+    0% { opacity: 0; transform: translateY(6px); }
+    30% { opacity: 0.42; }
+    75% { opacity: 0.18; }
+    100% { opacity: 0; transform: translateY(-16px); }
+  }
+  @keyframes ink-lighthouse-sweep {
+    0%, 100% { transform: rotate(-7deg); opacity: 0.72; }
+    50% { transform: rotate(7deg); opacity: 1; }
+  }
+  @keyframes ink-lantern-breathe {
+    0%, 100% { opacity: 0.55; }
+    50% { opacity: 0.95; }
+  }
+  @keyframes ink-star-twinkle {
+    0%, 100% { opacity: 0.12; }
+    50% { opacity: 0.68; }
+  }
+</style>

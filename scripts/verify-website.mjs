@@ -230,7 +230,7 @@ try {
     );
 
     if (screenshot) {
-      await evaluate(`Array.from(document.querySelectorAll('.hero-visual')).find(img => img.offsetWidth)?.decode()`);
+      await evaluate(`Array.from(document.querySelectorAll('.hero-visual img.ink-art')).find(img => img.offsetWidth)?.decode()`);
       const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
       await report.saveArtifact(screenshot, Buffer.from(shot.data, 'base64'));
     }
@@ -265,7 +265,7 @@ try {
       const ready = await evaluate(`new Promise(resolve => {
         const observer = new MutationObserver(() => {
           observer.disconnect();
-          const hero = Array.from(document.querySelectorAll('.hero-visual')).find(img => img.offsetWidth);
+          const hero = Array.from(document.querySelectorAll('.hero-visual img.ink-art')).find(img => img.offsetWidth);
           resolve(Boolean(hero?.naturalWidth));
         });
         observer.observe(document.documentElement, { attributeFilter: ['data-theme'] });

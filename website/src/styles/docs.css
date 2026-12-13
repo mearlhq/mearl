@@ -260,10 +260,10 @@
   color: var(--muted);
   font-size: 14px;
 }
-.device-preview img { width: 46%; height: auto; }
+.device-preview .ink-scene { width: 46%; flex: none; }
 @container (max-width: 550px) {
   .device-preview { flex-direction: column; }
-  .device-preview img { width: min(90%, 340px); }
+  .device-preview .ink-scene { width: min(90%, 340px); }
 }
 
 /* Code Blocks */

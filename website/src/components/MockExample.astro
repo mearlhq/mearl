@@ -82,13 +82,14 @@ const zh = locale === 'zh-CN';
   }
   .mock-example:not(:has(:checked)) .empty,
   .mock-example:has(:checked) .scheduled { display: none; }
+  .mock-example:has(:checked) :global(.ink-scene-ferry) { --ink-ferry-empty: 1; }
   .mock-preview { display: grid; grid-template-columns: 38% 1fr; }
   .response { padding: 22px; border-right: 1px dashed var(--line-strong); }
   code, pre { font: 13px/1.65 var(--mono); }
   code b, time { color: var(--blue); }
   pre { margin: 10px 0 0; min-height: 7lh; }
   .timetable { align-self: center; min-width: 0; padding: 0 0 20px; text-align: center; }
-  .timetable :global(img) { width: 100%; height: auto; vertical-align: middle; }
+  .timetable :global(.ink-scene) { width: 100%; vertical-align: middle; }
   strong { font-size: clamp(17px, 2.8cqw, 21px); }
   [role="status"] { margin-top: 8px; line-height: 22px; font-weight: 600; }
   .timetable span { display: block; font-weight: 400; font-size: 13px; color: var(--muted); }
