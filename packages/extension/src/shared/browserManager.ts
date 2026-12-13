@@ -4,6 +4,7 @@ import type {
   BrowserLaunchParams,
   BrowserCloseParams,
   ManagedBrowserInfo,
+  BrowserInstanceInvokeAction,
   BrowserInstanceOperations,
   BrowserProviderOperations,
   BrowserSessionOperations,
@@ -11,6 +12,7 @@ import type {
   OperationResponse,
   BrowserProviderDefinition,
 } from '@mearl/browser-core';
+import { readChunkedJsonReply } from './chunkedJsonReply';
 import { requestExtensionService } from './extensionServiceRequest';
 
 export type BrowserProviderSummary = BrowserProviderDefinition;
@@ -30,6 +32,10 @@ interface BrowserManagerRequestMap {
   start: BrowserInstanceOperations['start'];
   detach: BrowserInstanceOperations['detach'];
   syncCookies: BrowserInstanceOperations['sync_cookies'];
+  invoke: {
+    request: BrowserInstanceOperations['invoke']['request'];
+    response: unknown;
+  };
 }
 export type BrowserManagerOperation = keyof BrowserManagerRequestMap;
 
@@ -64,6 +70,17 @@ const requests = {
     requestExtensionService('browser_manage', { ...data, operation: 'detach' }),
   syncCookies: (data: BrowserManagerRequestMap['syncCookies']['request']) =>
     requestExtensionService('browser_instances', { ...data, operation: 'sync_cookies' }),
+  invoke: async (data: BrowserManagerRequestMap['invoke']['request']) => {
+    const reply = await requestExtensionService('browser_instances', {
+      ...data,
+      operation: 'invoke',
+    });
+    return readChunkedJsonReply(
+      reply,
+      input => requestExtensionService('browser_instances', input),
+      'browser action reply',
+    );
+  },
 } satisfies {
   [O in BrowserManagerOperation]: (
     data: BrowserManagerRequestMap[O]['request'],
@@ -79,6 +96,8 @@ export function requestBrowserManager<O extends BrowserManagerOperation>(
   ) => Promise<BrowserManagerRequestMap[O]['response']>;
   return request(data);
 }
+export type { BrowserInstanceInvokeAction };
+
 export function requestBrowserSessions<R extends OperationRequest<BrowserSessionOperations>>(
   data: R,
 ): Promise<OperationResponse<BrowserSessionOperations, R>> {

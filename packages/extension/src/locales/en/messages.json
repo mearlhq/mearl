@@ -3516,5 +3516,242 @@
   },
   "presetManagementUpdatePermission": {
     "message": "Updating this preset requires site access"
+  },
+  "browserConsoleOpenAria": {
+    "message": "Run actions on $1"
+  },
+  "browserConsoleBack": {
+    "message": "Back to browser list"
+  },
+  "browserConsoleSwitchBrowser": {
+    "message": "Switch target browser"
+  },
+  "browserConsoleTabLabel": {
+    "message": "Target tab"
+  },
+  "browserConsoleTabLoading": {
+    "message": "Loading tabs…"
+  },
+  "browserConsoleTabEmpty": {
+    "message": "No open tabs"
+  },
+  "browserConsoleTabActive": {
+    "message": "Active"
+  },
+  "browserConsoleTabRefresh": {
+    "message": "Refresh tabs and capabilities"
+  },
+  "browserConsoleTabOpenQuick": {
+    "message": "Open tab"
+  },
+  "browserConsoleSearchPlaceholder": {
+    "message": "Filter actions…"
+  },
+  "browserConsoleNoActions": {
+    "message": "No matching actions"
+  },
+  "browserConsoleCategoryObserve": {
+    "message": "Observe"
+  },
+  "browserConsoleCategoryInteract": {
+    "message": "Interact"
+  },
+  "browserConsoleCategoryTabs": {
+    "message": "Tabs"
+  },
+  "browserConsoleCategoryDebug": {
+    "message": "Debug & Network"
+  },
+  "browserConsoleCategoryEnv": {
+    "message": "Environment & Cookies"
+  },
+  "browserConsoleCategoryBrowser": {
+    "message": "Browser & Sessions"
+  },
+  "browserConsoleModeForm": {
+    "message": "Form"
+  },
+  "browserConsoleModeJson": {
+    "message": "JSON"
+  },
+  "browserConsoleAdvanced": {
+    "message": "Advanced"
+  },
+  "browserConsoleRun": {
+    "message": "Run"
+  },
+  "browserConsoleRunning": {
+    "message": "Running…"
+  },
+  "browserConsoleRunShortcut": {
+    "message": "Run (Ctrl/⌘ + Enter)"
+  },
+  "browserConsoleJsonInvalid": {
+    "message": "Invalid JSON payload. Check the syntax."
+  },
+  "browserConsoleJsonMustBeObject": {
+    "message": "JSON payload must be an object ({})."
+  },
+  "browserConsoleResultEmptyTitle": {
+    "message": "Pick an action and click Run"
+  },
+  "browserConsoleResultEmptyHint": {
+    "message": "Results appear here with screenshot previews, searchable snapshots, and an interactive JSON tree."
+  },
+  "browserConsoleResultTitle": {
+    "message": "Output"
+  },
+  "browserConsoleResultIdle": {
+    "message": "Not run yet"
+  },
+  "browserConsoleResultCollapse": {
+    "message": "Collapse result"
+  },
+  "browserConsoleResultExpand": {
+    "message": "Expand result"
+  },
+  "browserConsoleResultSuccess": {
+    "message": "Success"
+  },
+  "browserConsoleResultFailed": {
+    "message": "Failed"
+  },
+  "browserConsoleViewPreview": {
+    "message": "Preview"
+  },
+  "browserConsoleViewSnapshot": {
+    "message": "Snapshot"
+  },
+  "browserConsoleViewList": {
+    "message": "List"
+  },
+  "browserConsoleViewTree": {
+    "message": "Tree"
+  },
+  "browserConsoleViewRaw": {
+    "message": "Raw"
+  },
+  "browserConsoleCopyJson": {
+    "message": "Copy JSON"
+  },
+  "browserConsoleCopyCommand": {
+    "message": "Copy command"
+  },
+  "browserConsoleCommandInvalid": {
+    "message": "Fix invalid JSON to preview CLI command"
+  },
+  "browserConsoleCopied": {
+    "message": "Copied"
+  },
+  "browserConsoleDownloadImage": {
+    "message": "Download"
+  },
+  "browserConsoleOpenImage": {
+    "message": "Open image"
+  },
+  "browserConsoleSnapshotFilter": {
+    "message": "Filter snapshot lines…"
+  },
+  "browserConsoleSnapshotUseClick": {
+    "message": "Click"
+  },
+  "browserConsoleSnapshotUseType": {
+    "message": "Type"
+  },
+  "browserConsoleSnapshotTruncated": {
+    "message": "Truncated"
+  },
+  "browserConsoleSelectTab": {
+    "message": "Use as target tab"
+  },
+  "browserConsoleSelectedTabBadge": {
+    "message": "Selected"
+  },
+  "browserConsoleResetForm": {
+    "message": "Reset"
+  },
+  "browserConsoleNoExtraParams": {
+    "message": "No extra parameters required. Click Run to execute."
+  },
+  "browserConsoleHostUpdateRequired": {
+    "message": "The connected local service does not support running actions from Browser Manager yet. Update or restart Mearl local service and retry."
+  },
+  "browserConsoleRawTruncated": {
+    "message": "… ($1 chars omitted in preview; Copy JSON copies full output)"
+  },
+  "browserConsoleSnapshotNodes": {
+    "message": "$1 nodes"
+  },
+  "browserConsoleErrorSelectTab": {
+    "message": "Select a target tab first, or run tab_list / tab_open to obtain one."
+  },
+  "browserConsoleErrorRequiredField": {
+    "message": "Please fill in \"$1\""
+  },
+  "browserConsoleErrorInvalidNumber": {
+    "message": "\"$1\" must be a valid number"
+  },
+  "browserConsoleErrorInvalidJson": {
+    "message": "\"$1\" is not valid JSON"
+  },
+  "browserConsoleErrorInvalidIntegerList": {
+    "message": "\"$1\" must be comma-separated non-negative integers"
+  },
+  "browserConsoleErrorInvalidCoordinates": {
+    "message": "\"$1\" has invalid JSON coordinates"
+  },
+  "browserConsoleErrorDeleteRuleId": {
+    "message": "Provide a Rule ID to delete a rule"
+  },
+  "browserConsolePrereqLoadRefs": {
+    "message": "Load @refs"
+  },
+  "browserConsolePrereqRefreshRefs": {
+    "message": "Refresh @refs"
+  },
+  "browserConsolePrereqScanTools": {
+    "message": "Scan WebMCP tools"
+  },
+  "browserConsolePrereqSetCheckpoint": {
+    "message": "Set checkpoint"
+  },
+  "browserConsolePrereqUseNextCursor": {
+    "message": "Use nextCursor"
+  },
+  "browserConsolePrereqCheckpointReady": {
+    "message": "Checkpoint cursor filled"
+  },
+  "browserConsolePrereqLoadRequests": {
+    "message": "Pick from requests"
+  },
+  "browserConsolePrereqLoadMocks": {
+    "message": "Load active mocks"
+  },
+  "browserConsolePrereqLoadRules": {
+    "message": "Load existing rules"
+  },
+  "browserConsolePrereqLoadSessions": {
+    "message": "Load sessions"
+  },
+  "browserConsolePrereqSelectTabs": {
+    "message": "Pick tabs:"
+  },
+  "browserConsolePrereqNoItems": {
+    "message": "No items found"
+  },
+  "browserConsolePrereqDragFrom": {
+    "message": "From"
+  },
+  "browserConsolePrereqDragTo": {
+    "message": "To"
+  },
+  "browserConsolePrereqRecordActive": {
+    "message": "Recording: $1"
+  },
+  "browserConsolePrereqRecordStatus": {
+    "message": "Status"
+  },
+  "browserConsolePrereqRecordStop": {
+    "message": "Stop"
   }
 }

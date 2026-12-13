@@ -19,10 +19,64 @@ import type {
 } from './browserEnhancement.js';
 import {
   isToolboxServiceAction,
+  type ToolboxJsonReply,
+  type ToolboxResultChunk,
   type ToolboxServiceActionMap,
   type ToolboxTaskRequest,
   type ToolboxTaskResponse,
 } from './toolbox.js';
+import type { BrowserCommandAction } from './browserActionProtocol.js';
+
+export const BROWSER_INSTANCE_INVOKE_ACTIONS = {
+  get_capabilities: true,
+  tab_checkpoint: true,
+  get_requests: true,
+  get_logs: true,
+  get_events: true,
+  set_mock: true,
+  get_mocks: true,
+  set_rule: true,
+  get_rules: true,
+  send_request: true,
+  page_screenshot: true,
+  tab_open: true,
+  tab_close: true,
+  tab_list: true,
+  tab_group: true,
+  page_click: true,
+  page_drag: true,
+  page_type: true,
+  page_scroll: true,
+  page_hover: true,
+  page_eval: true,
+  page_call_tool: true,
+  page_inspect: true,
+  page_snapshot: true,
+  page_press: true,
+  page_wait: true,
+  page_navigate: true,
+  page_record: true,
+  page_frames: true,
+  set_device_emulation: true,
+  set_app_profile: true,
+  set_timezone: true,
+  get_cookie: true,
+  set_cookie: true,
+  request_permission: true,
+  run_actions: true,
+  session_list: true,
+  session_manage: true,
+  /** Runtime restricts browser_instances invoke to operation: "release". */
+  browser_manage: true,
+} as const satisfies Partial<Record<BrowserCommandAction, true>>;
+
+export type BrowserInstanceInvokeAction = keyof typeof BROWSER_INSTANCE_INVOKE_ACTIONS;
+
+export function isBrowserInstanceInvokeAction(
+  value: unknown,
+): value is BrowserInstanceInvokeAction {
+  return typeof value === 'string' && Object.hasOwn(BROWSER_INSTANCE_INVOKE_ACTIONS, value);
+}
 
 export const EXTENSION_RPC_VERSION = 1;
 
@@ -67,6 +121,16 @@ export interface BrowserInstanceOperations {
   start: { request: { browser: string }; response: ManagedBrowserInfo };
   detach: { request: { browser: string }; response: unknown };
   sync_cookies: { request: { browser: string; scope: CookieCopyScope }; response: unknown };
+  invoke: {
+    request: {
+      browser: string;
+      action: BrowserInstanceInvokeAction;
+      payload?: Record<string, unknown>;
+    };
+    response: ToolboxJsonReply;
+  };
+  result_chunk: { request: { resultId: string; index: number }; response: ToolboxResultChunk };
+  result_release: { request: { resultId: string }; response: { released: true } };
 }
 export interface BrowserProviderOperations {
   list: { request: Record<never, never>; response: BrowserProviderListResult };

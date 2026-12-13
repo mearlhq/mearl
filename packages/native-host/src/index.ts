@@ -91,6 +91,7 @@ import { createLocalBrowserProvider } from './builtin-providers/local.js';
 import type { HostBrowserProvider } from './builtin-providers/host-browser-provider.js';
 import { assertBrowserRequestDeadline } from './control-session.js';
 import { CLOSED_OWN_MANAGED_HOST } from './managed-browser.js';
+import { handleBrowserInstanceInvoke } from './browser-instance-invoke.js';
 import { BrowserProviderCoordinator } from './browser-provider-coordinator.js';
 import {
   listProviderControlSessions,
@@ -1078,6 +1079,14 @@ async function handleExtensionControlMessage(
   }
 
   if (action === 'browser_instances') {
+    if (
+      data.operation === 'invoke' ||
+      data.operation === 'result_chunk' ||
+      data.operation === 'result_release'
+    ) {
+      sendToExtension({ id, success: true, data: await handleBrowserInstanceInvoke(data) });
+      return;
+    }
     if (!['start', 'detach', 'sync_cookies'].includes(data.operation))
       throw new Error('Invalid browser instance operation');
     const selector = typeof data.browser === 'string' ? data.browser.trim() : '';

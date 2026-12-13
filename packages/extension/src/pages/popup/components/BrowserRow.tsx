@@ -11,6 +11,7 @@ import {
   Power,
   QrCode,
   RotateCcw,
+  SquareTerminal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -259,6 +260,7 @@ interface BrowserRowProps {
   isCurrent: boolean;
   busyAction: BrowserRowAction | null;
   onAction: (action: BrowserRowAction, browser: BrowserInfo) => void;
+  onOpenConsole?: (browser: BrowserInfo) => void;
   controlSessions: ReturnType<typeof useControlSessions>;
 }
 
@@ -267,6 +269,7 @@ export function BrowserRow({
   isCurrent,
   busyAction,
   onAction,
+  onOpenConsole,
   controlSessions,
 }: BrowserRowProps) {
   const sessions = controlSessions.sessions.filter(
@@ -376,168 +379,185 @@ export function BrowserRow({
           </span>
         </div>
 
-        {managed && (
+        {(browser.status === 'connected' && onOpenConsole && !activeConfirmingAction) || managed ? (
           <div
             className="flex shrink-0 items-center gap-1"
             onClick={event => event.stopPropagation()}
           >
-            {activeConfirmingAction && !busyAction ? (
-              <div
-                className="flex items-center gap-1"
-                onKeyDown={event => {
-                  if (event.key === 'Escape') {
-                    event.preventDefault();
-                    event.stopPropagation();
-                    cancelConfirmation();
-                  }
-                }}
+            {browser.status === 'connected' && onOpenConsole && !activeConfirmingAction && (
+              <button
+                type="button"
+                onClick={() => onOpenConsole(browser)}
+                disabled={actionDisabled}
+                title={t('browserConsoleOpenAria', browser.name)}
+                aria-label={t('browserConsoleOpenAria', browser.name)}
+                className={clsx(
+                  actionButtonClass,
+                  'focus-visible:ring-1 focus-visible:ring-accent-blue',
+                )}
               >
-                <span
-                  className="text-2xs text-text-secondary"
-                  title={
-                    activeConfirmingAction === 'detach'
-                      ? t('browserManagerDetachConfirm')
-                      : undefined
-                  }
-                >
-                  {activeConfirmingAction === 'close'
-                    ? t('browserManagerCloseConfirmInline')
-                    : activeConfirmingAction === 'cleanup'
-                      ? t('browserManagerCleanupConfirmInline')
-                      : t('browserManagerDetachConfirmInline')}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const action = activeConfirmingAction;
-                    restoreFocusToRef.current = null;
-                    setConfirmingAction(null);
-                    onAction(action, browser);
-                  }}
-                  className="cursor-pointer rounded p-0.5 text-red-600 transition-colors hover:bg-red-600/10 dark:text-red-400"
-                  title={t('confirm')}
-                  aria-label={t('confirm')}
-                >
-                  <Check className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  ref={cancelConfirmRef}
-                  type="button"
-                  onClick={cancelConfirmation}
-                  className="cursor-pointer rounded p-0.5 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
-                  title={t('cancel')}
-                  aria-label={t('cancel')}
-                >
-                  <X className="h-3.5 w-3.5" />
-                </button>
-              </div>
-            ) : (
-              <>
-                {canCopyAccess && (
-                  <button
-                    type="button"
-                    onClick={() => onAction('access', managed)}
-                    disabled={actionDisabled}
-                    className={actionButtonClass}
-                    title={t('browserManagerCopyAccess')}
-                    aria-label={t('browserManagerCopyAccess')}
-                  >
-                    {busyAction === 'access' ? (
-                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Link2 className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                )}
-                {canSync && (
-                  <button
-                    type="button"
-                    onClick={() => onAction('sync', managed)}
-                    disabled={actionDisabled}
-                    className={actionButtonClass}
-                    title={t('browserManagerSyncLogin')}
-                    aria-label={t('browserManagerSyncLogin')}
-                  >
-                    <Cookie className="h-3.5 w-3.5" />
-                  </button>
-                )}
-                {canStart && (
-                  <button
-                    type="button"
-                    onClick={() => onAction('start', managed)}
-                    disabled={actionDisabled}
-                    className="cursor-pointer rounded p-1 text-blue-600 transition-colors hover:bg-blue-600/10 disabled:cursor-wait disabled:opacity-50 dark:text-blue-400"
-                    title={t('browserManagerStart')}
-                    aria-label={t('browserManagerStart')}
-                  >
-                    {busyAction === 'start' ? (
-                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <RotateCcw className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                )}
-                {canClose && (
-                  <button
-                    ref={node => {
-                      confirmTriggerRefs.current.close = node;
-                    }}
-                    type="button"
-                    onClick={() => setConfirmingAction('close')}
-                    disabled={actionDisabled}
-                    className="cursor-pointer rounded p-1 text-red-600 transition-colors hover:bg-red-600/10 disabled:cursor-wait disabled:opacity-50 dark:text-red-400"
-                    title={t('browserManagerClose')}
-                    aria-label={t('browserManagerClose')}
-                  >
-                    {busyAction === 'close' ? (
-                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Power className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                )}
-                {canCleanup && (
-                  <button
-                    ref={node => {
-                      confirmTriggerRefs.current.cleanup = node;
-                    }}
-                    type="button"
-                    onClick={() => setConfirmingAction('cleanup')}
-                    disabled={actionDisabled}
-                    className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-red-600/10 hover:text-red-600 disabled:cursor-wait disabled:opacity-50 dark:hover:text-red-400"
-                    title={t('browserManagerCleanup')}
-                    aria-label={t('browserManagerCleanup')}
-                  >
-                    {busyAction === 'cleanup' ? (
-                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <Trash2 className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                )}
-                {canDetach && (
-                  <button
-                    ref={node => {
-                      confirmTriggerRefs.current.detach = node;
-                    }}
-                    type="button"
-                    onClick={() => setConfirmingAction('detach')}
-                    disabled={actionDisabled}
-                    className={actionButtonClass}
-                    title={t('browserManagerDetach')}
-                    aria-label={t('browserManagerDetach')}
-                  >
-                    {busyAction === 'detach' ? (
-                      <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
-                    ) : (
-                      <LogOut className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                )}
-              </>
+                <SquareTerminal className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
             )}
+            {managed &&
+              (activeConfirmingAction && !busyAction ? (
+                <div
+                  className="flex items-center gap-1"
+                  onKeyDown={event => {
+                    if (event.key === 'Escape') {
+                      event.preventDefault();
+                      event.stopPropagation();
+                      cancelConfirmation();
+                    }
+                  }}
+                >
+                  <span
+                    className="text-2xs text-text-secondary"
+                    title={
+                      activeConfirmingAction === 'detach'
+                        ? t('browserManagerDetachConfirm')
+                        : undefined
+                    }
+                  >
+                    {activeConfirmingAction === 'close'
+                      ? t('browserManagerCloseConfirmInline')
+                      : activeConfirmingAction === 'cleanup'
+                        ? t('browserManagerCleanupConfirmInline')
+                        : t('browserManagerDetachConfirmInline')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const action = activeConfirmingAction;
+                      restoreFocusToRef.current = null;
+                      setConfirmingAction(null);
+                      onAction(action, browser);
+                    }}
+                    className="cursor-pointer rounded p-0.5 text-red-600 transition-colors hover:bg-red-600/10 dark:text-red-400"
+                    title={t('confirm')}
+                    aria-label={t('confirm')}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    ref={cancelConfirmRef}
+                    type="button"
+                    onClick={cancelConfirmation}
+                    className="cursor-pointer rounded p-0.5 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                    title={t('cancel')}
+                    aria-label={t('cancel')}
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ) : (
+                <>
+                  {canCopyAccess && (
+                    <button
+                      type="button"
+                      onClick={() => onAction('access', managed)}
+                      disabled={actionDisabled}
+                      className={actionButtonClass}
+                      title={t('browserManagerCopyAccess')}
+                      aria-label={t('browserManagerCopyAccess')}
+                    >
+                      {busyAction === 'access' ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Link2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {canSync && (
+                    <button
+                      type="button"
+                      onClick={() => onAction('sync', managed)}
+                      disabled={actionDisabled}
+                      className={actionButtonClass}
+                      title={t('browserManagerSyncLogin')}
+                      aria-label={t('browserManagerSyncLogin')}
+                    >
+                      <Cookie className="h-3.5 w-3.5" />
+                    </button>
+                  )}
+                  {canStart && (
+                    <button
+                      type="button"
+                      onClick={() => onAction('start', managed)}
+                      disabled={actionDisabled}
+                      className="cursor-pointer rounded p-1 text-blue-600 transition-colors hover:bg-blue-600/10 disabled:cursor-wait disabled:opacity-50 dark:text-blue-400"
+                      title={t('browserManagerStart')}
+                      aria-label={t('browserManagerStart')}
+                    >
+                      {busyAction === 'start' ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RotateCcw className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {canClose && (
+                    <button
+                      ref={node => {
+                        confirmTriggerRefs.current.close = node;
+                      }}
+                      type="button"
+                      onClick={() => setConfirmingAction('close')}
+                      disabled={actionDisabled}
+                      className="cursor-pointer rounded p-1 text-red-600 transition-colors hover:bg-red-600/10 disabled:cursor-wait disabled:opacity-50 dark:text-red-400"
+                      title={t('browserManagerClose')}
+                      aria-label={t('browserManagerClose')}
+                    >
+                      {busyAction === 'close' ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Power className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {canCleanup && (
+                    <button
+                      ref={node => {
+                        confirmTriggerRefs.current.cleanup = node;
+                      }}
+                      type="button"
+                      onClick={() => setConfirmingAction('cleanup')}
+                      disabled={actionDisabled}
+                      className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-red-600/10 hover:text-red-600 disabled:cursor-wait disabled:opacity-50 dark:hover:text-red-400"
+                      title={t('browserManagerCleanup')}
+                      aria-label={t('browserManagerCleanup')}
+                    >
+                      {busyAction === 'cleanup' ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                  {canDetach && (
+                    <button
+                      ref={node => {
+                        confirmTriggerRefs.current.detach = node;
+                      }}
+                      type="button"
+                      onClick={() => setConfirmingAction('detach')}
+                      disabled={actionDisabled}
+                      className={actionButtonClass}
+                      title={t('browserManagerDetach')}
+                      aria-label={t('browserManagerDetach')}
+                    >
+                      {busyAction === 'detach' ? (
+                        <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <LogOut className="h-3.5 w-3.5" />
+                      )}
+                    </button>
+                  )}
+                </>
+              ))}
+            <span className="mx-0.5 h-3.5 w-px bg-border" aria-hidden="true" />
           </div>
-        )}
+        ) : null}
 
         <button
           type="button"

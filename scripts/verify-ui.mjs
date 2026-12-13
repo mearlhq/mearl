@@ -509,6 +509,215 @@ try {
     return { artifacts, savesBefore, persistedAfterClose: true };
   });
 
+  await report.step('browser-console-ui', async () => {
+    const samplePngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR4nO3PQQkAIBAEQfv/aA2W4M2Q2o19m5m5Z73P6w4EBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIOgL8tIC8U4g42EAAAAASUVORK5CYII=';
+    const stubSource = `(() => {
+      if (!location.search.includes('view=browsers')) return;
+      const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = async (message) => {
+        if (message?.action === 'browser_list') {
+          return {
+            success: true,
+            data: {
+              browsers: [
+                { browserId: 'chrome-main', name: 'Chrome', type: 'regular', status: 'connected', transport: 'extension' },
+                {
+                  browserId: 'ego-1',
+                  name: 'EgoLite',
+                  type: 'managed',
+                  status: 'connected',
+                  transport: 'provider',
+                  provider: { id: 'ego', name: 'Ego Lite', builtin: false, version: '1.0.0' },
+                  ownership: 'attached',
+                  persistence: 'ephemeral',
+                  operations: ['detach'],
+                },
+              ],
+            },
+          };
+        }
+        if (message?.action === 'browser_sessions' && message?.data?.operation === 'list') {
+          return { success: true, data: { sessions: [] } };
+        }
+        if (message?.action === 'browser_instances' && message?.data?.operation === 'invoke') {
+          const act = message.data.action;
+          if (act === 'tab_list') {
+            return {
+              success: true,
+              data: {
+                kind: 'value',
+                value: {
+                  tabs: [
+                    { tabId: 101, title: 'Mearl Documentation', url: 'https://example.test/docs', active: false },
+                    { tabId: 202, title: 'Workspace Dashboard', url: 'https://example.test/dashboard', active: true },
+                  ],
+                },
+              },
+            };
+          }
+          if (act === 'get_capabilities') {
+            return {
+              success: true,
+              data: {
+                kind: 'value',
+                value: {
+                  actions: [
+                    'get_capabilities', 'tab_list', 'tab_open', 'tab_close', 'tab_checkpoint',
+                    'page_snapshot', 'page_screenshot', 'page_eval', 'page_inspect', 'page_frames',
+                    'page_navigate', 'page_click', 'page_type', 'page_press', 'page_scroll',
+                    'get_requests', 'get_logs', 'get_events', 'send_request', 'get_mocks', 'set_mock',
+                    'get_rules', 'set_rule', 'get_cookie', 'set_cookie', 'set_device_emulation', 'set_timezone',
+                  ],
+                  devicePresets: ['iphone-17-pro', 'pixel-11', 'ipad-mini-a17-pro'],
+                  apps: { status: 'available', entries: [], issues: [] },
+                  limitations: [],
+                  help: { skill: 'mearl', commands: [] },
+                },
+              },
+            };
+          }
+          if (act === 'page_snapshot') {
+            return {
+              success: true,
+              data: {
+                kind: 'value',
+                value: {
+                  mode: 'interactive',
+                  outputNodeCount: 4,
+                  snapshot: '- heading "Workspace Dashboard" [level=1]\\n- button "New Project" [@e5]\\n- textbox "Search projects" [@e6]\\n- link "Settings" [@e7]',
+                },
+              },
+            };
+          }
+          if (act === 'page_screenshot') {
+            return {
+              success: true,
+              data: {
+                kind: 'value',
+                value: {
+                  meta: { format: 'png', width: 1280, height: 720, size: 18432, title: 'Workspace Dashboard' },
+                  data: ${JSON.stringify(samplePngBase64)},
+                },
+              },
+            };
+          }
+          return { success: true, data: { kind: 'value', value: { ok: true, action: act, payload: message.data.payload } } };
+        }
+        return original(message);
+      };
+    })();`;
+
+    const { identifier } = await chrome.cdp.call(
+      'Page.addScriptToEvaluateOnNewDocument',
+      { source: stubSource },
+      sessionId,
+    );
+    const artifacts = [];
+    const popupBrowsersUrl = new URL(popupUrl);
+    popupBrowsersUrl.searchParams.set('view', 'browsers');
+    const standaloneBrowsersUrl = new URL(popupUrl);
+    standaloneBrowsersUrl.searchParams.set('view', 'browsers');
+    standaloneBrowsersUrl.searchParams.set('standalone', '1');
+
+    try {
+      for (const { surface, url, width, height } of [
+        { surface: 'popup', url: popupBrowsersUrl.href, width: 680, height: 560 },
+        { surface: 'standalone', url: standaloneBrowsersUrl.href, width: 1024, height: 768 },
+      ]) {
+        for (const theme of ['light', 'dark']) {
+          await chrome.cdp.call(
+            'Emulation.setDeviceMetricsOverride',
+            { width, height, deviceScaleFactor: 1, mobile: false },
+            sessionId,
+          );
+          await chrome.cdp.call(
+            'Emulation.setEmulatedMedia',
+            { features: [{ name: 'prefers-color-scheme', value: theme }] },
+            sessionId,
+          );
+          await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
+          await navigateAndWait(chrome.cdp, sessionId, url);
+          await wait(
+            `document.body.innerText.includes('EgoLite') && Array.from(document.querySelectorAll('button')).some(b => /操作|Run actions/.test(b.getAttribute('aria-label') || ''))`,
+            `browser-manager list (${surface} ${theme}) ready`,
+          );
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+
+          const listShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const listPng = Buffer.from(listShot.data, 'base64');
+          const listArtifact = `screenshots/browser-manager-${surface}-${theme}-${width}x${height}.png`;
+          assertValidPng(listPng, listArtifact);
+          await report.saveArtifact(listArtifact, listPng);
+          artifacts.push(listArtifact);
+
+          // Open console for Chrome
+          await evaluate(`(() => {
+            const btn = Array.from(document.querySelectorAll('button')).find(b => /操作|Run actions/.test(b.getAttribute('aria-label') || ''));
+            btn.click();
+          })()`);
+          await wait(
+            `Boolean(document.querySelector('button[data-selected-tab="202"]'))`,
+            `browser-console tabs loaded (${surface} ${theme})`,
+          );
+          // Execute page_snapshot
+          await evaluate(`(() => {
+            const btn = Array.from(document.querySelectorAll('button')).find(b => /^(执行|Run)$/.test((b.textContent || '').trim()));
+            btn.click();
+          })()`);
+          await wait(
+            `document.body.innerText.includes('@e5')`,
+            `browser-console snapshot rendered (${surface} ${theme})`,
+          );
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+
+          const layout = await evaluate(`({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth })`);
+          assert.ok(
+            layout.scrollWidth <= layout.clientWidth + 2,
+            `browser-console (${surface} ${theme}) horizontal overflow: ${layout.scrollWidth} > ${layout.clientWidth}`,
+          );
+
+          const consoleShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const consolePng = Buffer.from(consoleShot.data, 'base64');
+          const consoleArtifact = `screenshots/browser-console-snapshot-${surface}-${theme}-${width}x${height}.png`;
+          assertValidPng(consolePng, consoleArtifact);
+          await report.saveArtifact(consoleArtifact, consolePng);
+          artifacts.push(consoleArtifact);
+
+          // On standalone light, also verify screenshot preview rendering
+          if (surface === 'standalone' && theme === 'light') {
+            await evaluate(`(() => {
+              const btn = document.querySelector('aside button[data-action="page_screenshot"]');
+              btn.click();
+            })()`);
+            await evaluate(`(() => {
+              const btn = Array.from(document.querySelectorAll('button')).find(b => /^(执行|Run)$/.test((b.textContent || '').trim()));
+              btn.click();
+            })()`);
+            await wait(
+              `Boolean(document.querySelector('img[src^="data:image/png;base64,"]'))`,
+              'browser-console screenshot preview rendered',
+            );
+            await evaluate('new Promise(r => setTimeout(r, 200))');
+            const previewShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+            const previewPng = Buffer.from(previewShot.data, 'base64');
+            const previewArtifact = `screenshots/browser-console-screenshot-${surface}-${theme}-${width}x${height}.png`;
+            assertValidPng(previewPng, previewArtifact);
+            await report.saveArtifact(previewArtifact, previewPng);
+            artifacts.push(previewArtifact);
+          }
+        }
+      }
+    } finally {
+      await chrome.cdp.call(
+        'Page.removeScriptToEvaluateOnNewDocument',
+        { identifier },
+        sessionId,
+      );
+    }
+    return { artifacts };
+  });
+
   assert.equal(exceptions.length, 0, `Uncaught exceptions during UI verification: ${exceptions.join('; ')}`);
   passed = true;
 } catch (error) {

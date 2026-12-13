@@ -21,6 +21,7 @@ import { t } from '../../panel/utils/i18n';
 import { showToast } from '../../panel/utils/toast';
 import { cookieSyncSelectionToPayload, type CookieSyncSelection } from './CookieSyncScope';
 import { type BrowserRowAction, BrowserRow } from './BrowserRow';
+import { BrowserConsole } from './BrowserConsole';
 import { LaunchForm } from './BrowserLaunchForm';
 import { CookieSyncModal } from './BrowserAccountPicker';
 
@@ -101,6 +102,7 @@ export function BrowserManager({
   } | null>(null);
   const [showLaunchForm, setShowLaunchForm] = useState(false);
   const [syncTarget, setSyncTarget] = useState<ManagedBrowserInfo | null>(null);
+  const [consoleBrowserId, setConsoleBrowserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
@@ -298,6 +300,33 @@ export function BrowserManager({
     }
   };
 
+  const connectedBrowsers = browsers.filter(browser => browser.status === 'connected');
+  const consoleBrowser = consoleBrowserId
+    ? (connectedBrowsers.find(browser => browser.browserId === consoleBrowserId) ?? null)
+    : null;
+
+  useEffect(() => {
+    if (!loading && consoleBrowserId && !consoleBrowser) {
+      setConsoleBrowserId(null);
+    }
+  }, [loading, consoleBrowserId, consoleBrowser]);
+
+  if (consoleBrowser) {
+    return (
+      <BrowserConsole
+        browser={consoleBrowser}
+        isCurrent={consoleBrowser.browserId === currentBrowserId}
+        connectedBrowsers={connectedBrowsers}
+        headerActions={headerActions}
+        onSelectBrowser={setConsoleBrowserId}
+        onBack={() => {
+          setConsoleBrowserId(null);
+          void controlSessions.refresh();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg-primary">
       <div className="flex items-center justify-between border-b border-border bg-toolbar px-2 py-1.5">
@@ -417,6 +446,7 @@ export function BrowserManager({
                     : null
                 }
                 onAction={(action, target) => void handleAction(action, target)}
+                onOpenConsole={target => setConsoleBrowserId(target.browserId)}
               />
             ))}
           </div>

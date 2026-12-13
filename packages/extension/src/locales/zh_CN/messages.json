@@ -3508,5 +3508,242 @@
   },
   "presetManagementUpdatePermission": {
     "message": "更新 Preset 需要站点授权"
+  },
+  "browserConsoleOpenAria": {
+    "message": "操作 $1"
+  },
+  "browserConsoleBack": {
+    "message": "返回浏览器列表"
+  },
+  "browserConsoleSwitchBrowser": {
+    "message": "切换目标浏览器"
+  },
+  "browserConsoleTabLabel": {
+    "message": "目标页面"
+  },
+  "browserConsoleTabLoading": {
+    "message": "正在加载标签页…"
+  },
+  "browserConsoleTabEmpty": {
+    "message": "暂无打开的标签页"
+  },
+  "browserConsoleTabActive": {
+    "message": "当前"
+  },
+  "browserConsoleTabRefresh": {
+    "message": "刷新标签页与能力"
+  },
+  "browserConsoleTabOpenQuick": {
+    "message": "打开页面"
+  },
+  "browserConsoleSearchPlaceholder": {
+    "message": "搜索操作…"
+  },
+  "browserConsoleNoActions": {
+    "message": "没有匹配的操作"
+  },
+  "browserConsoleCategoryObserve": {
+    "message": "页面观察"
+  },
+  "browserConsoleCategoryInteract": {
+    "message": "页面交互"
+  },
+  "browserConsoleCategoryTabs": {
+    "message": "标签页"
+  },
+  "browserConsoleCategoryDebug": {
+    "message": "调试与网络"
+  },
+  "browserConsoleCategoryEnv": {
+    "message": "环境与 Cookie"
+  },
+  "browserConsoleCategoryBrowser": {
+    "message": "浏览器与会话"
+  },
+  "browserConsoleModeForm": {
+    "message": "表单"
+  },
+  "browserConsoleModeJson": {
+    "message": "JSON"
+  },
+  "browserConsoleAdvanced": {
+    "message": "更多参数"
+  },
+  "browserConsoleRun": {
+    "message": "执行"
+  },
+  "browserConsoleRunning": {
+    "message": "执行中…"
+  },
+  "browserConsoleRunShortcut": {
+    "message": "执行（Ctrl/⌘ + Enter）"
+  },
+  "browserConsoleJsonInvalid": {
+    "message": "JSON 参数格式无效，请检查语法。"
+  },
+  "browserConsoleJsonMustBeObject": {
+    "message": "JSON 参数必须是对象（{}）。"
+  },
+  "browserConsoleResultEmptyTitle": {
+    "message": "选择操作并点击「执行」"
+  },
+  "browserConsoleResultEmptyHint": {
+    "message": "结果会直接展示在这里，支持截图预览、快照检索与交互式 JSON 查看。"
+  },
+  "browserConsoleResultTitle": {
+    "message": "执行结果"
+  },
+  "browserConsoleResultIdle": {
+    "message": "尚未执行"
+  },
+  "browserConsoleResultCollapse": {
+    "message": "收起结果"
+  },
+  "browserConsoleResultExpand": {
+    "message": "展开结果"
+  },
+  "browserConsoleResultSuccess": {
+    "message": "成功"
+  },
+  "browserConsoleResultFailed": {
+    "message": "失败"
+  },
+  "browserConsoleViewPreview": {
+    "message": "预览"
+  },
+  "browserConsoleViewSnapshot": {
+    "message": "快照"
+  },
+  "browserConsoleViewList": {
+    "message": "列表"
+  },
+  "browserConsoleViewTree": {
+    "message": "树形"
+  },
+  "browserConsoleViewRaw": {
+    "message": "原文"
+  },
+  "browserConsoleCopyJson": {
+    "message": "复制 JSON"
+  },
+  "browserConsoleCopyCommand": {
+    "message": "复制命令"
+  },
+  "browserConsoleCommandInvalid": {
+    "message": "JSON 参数无效，修正后生成 CLI 命令"
+  },
+  "browserConsoleCopied": {
+    "message": "已复制"
+  },
+  "browserConsoleDownloadImage": {
+    "message": "下载图片"
+  },
+  "browserConsoleOpenImage": {
+    "message": "新标签页查看"
+  },
+  "browserConsoleSnapshotFilter": {
+    "message": "在快照中搜索…"
+  },
+  "browserConsoleSnapshotUseClick": {
+    "message": "点击"
+  },
+  "browserConsoleSnapshotUseType": {
+    "message": "输入"
+  },
+  "browserConsoleSnapshotTruncated": {
+    "message": "已截断"
+  },
+  "browserConsoleSelectTab": {
+    "message": "设为当前操作页面"
+  },
+  "browserConsoleSelectedTabBadge": {
+    "message": "已选中"
+  },
+  "browserConsoleResetForm": {
+    "message": "重置参数"
+  },
+  "browserConsoleNoExtraParams": {
+    "message": "无需额外参数，直接点击「执行」即可。"
+  },
+  "browserConsoleHostUpdateRequired": {
+    "message": "当前本机服务版本尚不支持在浏览器管理中直接执行操作，请更新或重启 Mearl 本机服务后重试。"
+  },
+  "browserConsoleRawTruncated": {
+    "message": "…（预览已省略 $1 个字符，点击「复制 JSON」可复制完整内容）"
+  },
+  "browserConsoleSnapshotNodes": {
+    "message": "$1 个节点"
+  },
+  "browserConsoleErrorSelectTab": {
+    "message": "请先选择目标标签页，或先运行 tab_list / tab_open 获取标签页。"
+  },
+  "browserConsoleErrorRequiredField": {
+    "message": "请填写「$1」"
+  },
+  "browserConsoleErrorInvalidNumber": {
+    "message": "「$1」需要是有效数字"
+  },
+  "browserConsoleErrorInvalidJson": {
+    "message": "「$1」不是有效的 JSON"
+  },
+  "browserConsoleErrorInvalidIntegerList": {
+    "message": "「$1」需要是逗号分隔的非负整数"
+  },
+  "browserConsoleErrorInvalidCoordinates": {
+    "message": "「$1」JSON 坐标格式无效"
+  },
+  "browserConsoleErrorDeleteRuleId": {
+    "message": "删除规则时请填写 Rule ID"
+  },
+  "browserConsolePrereqLoadRefs": {
+    "message": "获取页面元素"
+  },
+  "browserConsolePrereqRefreshRefs": {
+    "message": "刷新元素"
+  },
+  "browserConsolePrereqScanTools": {
+    "message": "扫描页面工具"
+  },
+  "browserConsolePrereqSetCheckpoint": {
+    "message": "创建检查点"
+  },
+  "browserConsolePrereqUseNextCursor": {
+    "message": "使用上次游标"
+  },
+  "browserConsolePrereqCheckpointReady": {
+    "message": "已填入检查点游标"
+  },
+  "browserConsolePrereqLoadRequests": {
+    "message": "从最近请求选取"
+  },
+  "browserConsolePrereqLoadMocks": {
+    "message": "读取已有 Mock"
+  },
+  "browserConsolePrereqLoadRules": {
+    "message": "读取现有规则"
+  },
+  "browserConsolePrereqLoadSessions": {
+    "message": "读取当前会话"
+  },
+  "browserConsolePrereqSelectTabs": {
+    "message": "点选标签页："
+  },
+  "browserConsolePrereqNoItems": {
+    "message": "未获取到可选项"
+  },
+  "browserConsolePrereqDragFrom": {
+    "message": "设为起点"
+  },
+  "browserConsolePrereqDragTo": {
+    "message": "设为终点"
+  },
+  "browserConsolePrereqRecordActive": {
+    "message": "当前录制：$1"
+  },
+  "browserConsolePrereqRecordStatus": {
+    "message": "查状态"
+  },
+  "browserConsolePrereqRecordStop": {
+    "message": "停止录制"
   }
 }

@@ -37,7 +37,7 @@ import {
   BrowserResults,
 } from './browserResults.js';
 
-export { decodeBrowserTarget } from './browserTarget.js';
+export { decodeBrowserTarget, encodeBrowserTarget } from './browserTarget.js';
 
 export interface UnifiedInvokeOptions {
   /** Use new on the first tab_open/page_snapshot, then reuse the returned id. */

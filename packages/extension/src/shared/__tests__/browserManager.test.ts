@@ -70,4 +70,114 @@ describe('browser management requests', () => {
     ).rejects.toThrow('Browser is busy');
     expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
   });
+
+  it('invokes browser actions via browser_instances and reassembles chunked replies', async () => {
+    const payload = { ok: true, text: 'hello world' };
+    const encoded = new TextEncoder().encode(JSON.stringify(payload));
+    const hashBuffer = await crypto.subtle.digest('SHA-256', encoded);
+    const sha256 = Array.from(new Uint8Array(hashBuffer), byte =>
+      byte.toString(16).padStart(2, '0'),
+    ).join('');
+    const base64 = btoa(String.fromCharCode(...encoded));
+
+    vi.mocked(chrome.runtime.sendMessage)
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          kind: 'resource',
+          resultId: 'res-1',
+          bytes: encoded.length,
+          chunks: 1,
+          sha256,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          resultId: 'res-1',
+          bytes: encoded.length,
+          chunks: 1,
+          sha256,
+          index: 0,
+          data: base64,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { released: true },
+      });
+
+    const result = await requestBrowserManager('invoke', {
+      browser: 'chrome-main',
+      action: 'page_eval',
+      payload: { tabId: 1, expression: 'document.title' },
+    });
+
+    expect(result).toEqual(payload);
+    expect(vi.mocked(chrome.runtime.sendMessage).mock.calls.map(([msg]) => msg)).toEqual([
+      {
+        action: 'browser_instances',
+        data: {
+          operation: 'invoke',
+          browser: 'chrome-main',
+          action: 'page_eval',
+          payload: { tabId: 1, expression: 'document.title' },
+        },
+      },
+      {
+        action: 'browser_instances',
+        data: { operation: 'result_chunk', resultId: 'res-1', index: 0 },
+      },
+      {
+        action: 'browser_instances',
+        data: { operation: 'result_release', resultId: 'res-1' },
+      },
+    ]);
+  });
+
+  it('releases chunked resources even when integrity verification fails', async () => {
+    const encoded = new TextEncoder().encode(JSON.stringify({ ok: true }));
+    const base64 = btoa(String.fromCharCode(...encoded));
+    const wrongSha = '0'.repeat(64);
+
+    vi.mocked(chrome.runtime.sendMessage)
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          kind: 'resource',
+          resultId: 'res-bad',
+          bytes: encoded.length,
+          chunks: 1,
+          sha256: wrongSha,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          resultId: 'res-bad',
+          bytes: encoded.length,
+          chunks: 1,
+          sha256: wrongSha,
+          index: 0,
+          data: base64,
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { released: true },
+      });
+
+    await expect(
+      requestBrowserManager('invoke', {
+        browser: 'chrome-main',
+        action: 'tab_list',
+        payload: {},
+      }),
+    ).rejects.toThrow('integrity check failed');
+
+    expect(vi.mocked(chrome.runtime.sendMessage)).toHaveBeenLastCalledWith({
+      action: 'browser_instances',
+      data: { operation: 'result_release', resultId: 'res-bad' },
+    });
+  });
 });

@@ -44,6 +44,7 @@ export {
   UnifiedClient,
   UnifiedClient as MearlClient,
   decodeBrowserTarget,
+  encodeBrowserTarget,
   invoke,
   invokePlugin,
   listCloudConnectors,

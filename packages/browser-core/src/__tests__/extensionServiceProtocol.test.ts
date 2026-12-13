@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   getExtensionServiceTimeout,
+  isBrowserInstanceInvokeAction,
   isExtensionUiServiceAction,
   isPrivateExtensionServiceAction,
   isHostToExtensionAction,
@@ -46,5 +47,19 @@ describe('extension RPC contracts', () => {
     expect(getExtensionServiceTimeout('agent_skills_install')).toBe(600000);
     expect(getExtensionServiceTimeout('agent_skills_update')).toBe(600000);
     expect(getExtensionServiceTimeout('agent_skills_installed')).toBe(130000);
+  });
+  it('restricts browser_instances invoke actions to allowed browser console operations', () => {
+    expect(isBrowserInstanceInvokeAction('page_snapshot')).toBe(true);
+    expect(isBrowserInstanceInvokeAction('page_screenshot')).toBe(true);
+    expect(isBrowserInstanceInvokeAction('get_capabilities')).toBe(true);
+    expect(isBrowserInstanceInvokeAction('browser_manage')).toBe(true);
+    expect(isBrowserInstanceInvokeAction('session_list')).toBe(true);
+    expect(isBrowserInstanceInvokeAction('page_runtime')).toBe(false);
+    expect(isBrowserInstanceInvokeAction('page_upload')).toBe(false);
+    expect(isBrowserInstanceInvokeAction('page_download')).toBe(false);
+    expect(isBrowserInstanceInvokeAction('browser_list')).toBe(false);
+    expect(isBrowserInstanceInvokeAction('browser_select_browser')).toBe(false);
+    expect(isBrowserInstanceInvokeAction('toString')).toBe(false);
+    expect(isBrowserInstanceInvokeAction('__export_cookies')).toBe(false);
   });
 });
