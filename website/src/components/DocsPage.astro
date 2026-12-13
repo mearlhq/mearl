@@ -64,7 +64,7 @@ const t = siteCopy[locale];
       {copy.shortcuts.map(({ icon, page, anchor, title, label }) => (
         <li>
           <a href={sitePath(locale, page) + (anchor ?? '')}>
-            <span class={`ink-art guide-icon icon-${icon}`} aria-hidden="true"></span>
+            <span class={`guide-icon icon-${icon}`} aria-hidden="true"></span>
             <span>
               <strong>{title}<ArrowRight size={14} aria-hidden="true" /></strong>
               <span>{label}</span>
@@ -101,7 +101,7 @@ const t = siteCopy[locale];
         {copy.skillsList.map(skill => (
           <li>
             <a href={`${repositoryUrl}/blob/main/skills/${skill.id}/SKILL.md`}>
-              <span class={`ink-art skill-icon skill-${skill.id}`} aria-hidden="true"></span>
+              <span class={`skill-icon skill-${skill.id}`} aria-hidden="true"></span>
               <div>
                 <strong>{skill.name}<ArrowUpRight size={15} aria-hidden="true" /></strong>
                 <p>{skill.summary}</p>

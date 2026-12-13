@@ -294,16 +294,11 @@ code, pre { font-family: var(--mono); }
 }
 .button:active { transform: translateY(1px); }
 
-/* The day drawings use white paper and the night drawings use black paper. */
+/* Show the matching transparent drawing for the active theme; recolor monochrome icon sprites for dark surfaces. */
 :root[data-theme="dark"] [data-ink-theme="light"],
 :root:not([data-theme="dark"]) [data-ink-theme="dark"] { display: none; }
-.ink-art { filter: contrast(1.06); mix-blend-mode: multiply; }
-:root[data-theme="dark"] .ink-art {
-  filter: contrast(1.06) brightness(0.95);
-  mix-blend-mode: screen;
-}
 :root[data-theme="dark"] :is(.guide-icon, .skill-icon) {
-  filter: contrast(1.06) invert(1) hue-rotate(188deg) saturate(2.4) brightness(0.89);
+  filter: invert(1) hue-rotate(188deg) saturate(2.4) brightness(0.89);
 }
 .guide-icon {
   display: block;

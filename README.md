@@ -2,7 +2,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://img.alicdn.com/imgextra/i4/O1CN01jabKYTuwdSB2R3ey_!!6000000006036-49-tps-1200-400.webp" />
-  <img src="https://img.alicdn.com/imgextra/i1/O1CN01qzTLXP7N8CC2R3ey_!!6000000006850-49-tps-1200-400.webp" width="480" alt="" />
+  <img src="https://img.alicdn.com/imgextra/i3/O1CN01vSNftsu4W4D2R3ey_!!6000000001430-49-tps-1200-400.webp" width="480" alt="" />
 </picture>
 
 <h1>Mearl</h1>
