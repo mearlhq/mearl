@@ -27,6 +27,10 @@ import { CookieSyncModal } from './BrowserAccountPicker';
 
 const PAIRING_REFRESH_INTERVAL_MS = 2_000;
 const BROWSER_MANAGER_PROVIDERS_CACHE_KEY = 'mearl.popup.browserManager.providers';
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
 function isCachedProviderSummary(value: unknown): value is BrowserProviderSummary {
   if (!value || typeof value !== 'object') return false;
   const candidate = value as Record<string, unknown>;
@@ -103,13 +107,11 @@ export function BrowserManager({
   const [showLaunchForm, setShowLaunchForm] = useState(false);
   const [syncTarget, setSyncTarget] = useState<ManagedBrowserInfo | null>(null);
   const [consoleBrowserId, setConsoleBrowserId] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
   const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
 
   const refresh = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!silent) setLoading(true);
-    setError(null);
     try {
       const result = await requestBrowserManager('list', {});
       // The list request starts the local handshake, which persists the ID on first use.
@@ -122,8 +124,8 @@ export function BrowserManager({
       const update = await nativeHostServiceUpdateInfo(cause);
       if (update) {
         setNativeHostUpdate(update);
-      } else {
-        setError(cause instanceof Error ? cause.message : String(cause));
+      } else if (!silent) {
+        showToast(errorMessage(cause), 'error');
       }
     } finally {
       if (!silent) setLoading(false);
@@ -151,7 +153,6 @@ export function BrowserManager({
 
   const retryNativeHost = useCallback(async () => {
     setLoading(true);
-    setError(null);
     try {
       const response = await chrome.runtime.sendMessage({ action: 'resetAgentBridge' });
       if (!response?.success) {
@@ -159,7 +160,7 @@ export function BrowserManager({
       }
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showToast(errorMessage(cause), 'error');
       setLoading(false);
     }
   }, [refresh]);
@@ -169,7 +170,6 @@ export function BrowserManager({
     operation: BrowserProviderOpenOperation = 'launch',
   ) => {
     setBusyAction({ browserId: 'launch', action: 'launch' });
-    setError(null);
     try {
       const { provider, providerOptions, ...options } = params;
       const launchOptions = (providerOptions ?? options) as Record<string, BrowserJsonValue>;
@@ -218,7 +218,7 @@ export function BrowserManager({
         await providersRequest.current;
       } catch (cause) {
         if (reportError) {
-          setError(cause instanceof Error ? cause.message : String(cause));
+          showToast(errorMessage(cause), 'error');
         }
       }
     },
@@ -234,7 +234,6 @@ export function BrowserManager({
   const openLaunchForm = async () => {
     providersPrefetched.current = true;
     setShowLaunchForm(true);
-    setError(null);
     if (accountsEnabled) {
       void (accountsRequested.current ? accountsState.retryItems() : accountsState.requestItems());
       accountsRequested.current = true;
@@ -249,7 +248,6 @@ export function BrowserManager({
     }
 
     setBusyAction({ browserId: browser.browserId, action });
-    setError(null);
     try {
       if (browser.type !== 'managed') {
         return;
@@ -275,7 +273,7 @@ export function BrowserManager({
       }
       if (action !== 'access') await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showToast(errorMessage(cause), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -284,7 +282,6 @@ export function BrowserManager({
   const syncBrowser = async (selection: CookieSyncSelection) => {
     if (!syncTarget) return;
     setBusyAction({ browserId: syncTarget.browserId, action: 'sync' });
-    setError(null);
     try {
       await requestBrowserManager('syncCookies', {
         browser: syncTarget.browserId,
@@ -294,7 +291,7 @@ export function BrowserManager({
       setSyncTarget(null);
       await refresh();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      showToast(errorMessage(cause), 'error');
     } finally {
       setBusyAction(null);
     }
@@ -356,7 +353,9 @@ export function BrowserManager({
           <button
             type="button"
             disabled={loading}
-            onClick={() => void Promise.all([refresh(), controlSessions.refresh()])}
+            onClick={() =>
+              void Promise.all([refresh(), controlSessions.refresh({ reportError: true })])
+            }
             className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-wait disabled:opacity-50"
             title={t('browserManagerRefresh')}
             aria-label={t('browserManagerRefresh')}
@@ -380,21 +379,6 @@ export function BrowserManager({
           </button>
         </div>
       </div>
-
-      {error && (
-        <div className="border-b border-red-200 bg-red-50 px-3 py-1.5 text-xxs text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-400">
-          {error}
-        </div>
-      )}
-
-      {controlSessions.error && !nativeHostUpdate && (
-        <div
-          role="alert"
-          className="border-b border-border px-3 py-1.5 text-3xs text-red-600 dark:text-red-400"
-        >
-          {controlSessions.error}
-        </div>
-      )}
 
       {warnings.length > 0 && (
         <div className="border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xxs text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">

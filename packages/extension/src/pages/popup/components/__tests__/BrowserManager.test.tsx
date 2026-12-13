@@ -840,9 +840,140 @@ describe('BrowserManager', () => {
 
     render(<BrowserManager />);
 
-    expect(await screen.findByText('Unknown extension action: other_action')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(managerMocks.toast).toHaveBeenCalledWith(
+        'Unknown extension action: other_action',
+        'error',
+      ),
+    );
+    expect(screen.queryByText('Unknown extension action: other_action')).not.toBeInTheDocument();
     expect(screen.queryByText('agentChatNativeHostUpdateTitle')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'browserManagerNew' })).toBeEnabled();
+  });
+
+  it('reports browser action failures through the global toast without rendering an inline banner', async () => {
+    managerMocks.request.mockImplementation(async (operation: string) => {
+      if (operation === 'list') {
+        return {
+          count: 1,
+          connectedCount: 1,
+          defaultBrowserId: 'managed:local',
+          browsers: [
+            {
+              browserId: 'managed:local',
+              name: 'local-managed',
+              type: 'managed',
+              status: 'connected',
+              provider: 'local',
+              headless: false,
+              persistent: true,
+              createdAt: '2026-09-03T00:00:00.000Z',
+              operations: ['close', 'deleteData', 'access'],
+            },
+          ],
+        };
+      }
+      if (operation === 'access') {
+        throw new Error('The local browser has no inspectable page');
+      }
+      return {};
+    });
+
+    render(<BrowserManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'browserManagerCopyAccess' }));
+
+    await waitFor(() =>
+      expect(managerMocks.toast).toHaveBeenCalledWith(
+        'The local browser has no inspectable page',
+        'error',
+      ),
+    );
+    expect(screen.queryByText('The local browser has no inspectable page')).not.toBeInTheDocument();
+  });
+
+  it('suppresses toast errors during silent pairing polls', async () => {
+    vi.useFakeTimers();
+    try {
+      managerMocks.request
+        .mockResolvedValueOnce({
+          count: 1,
+          connectedCount: 0,
+          defaultBrowserId: null,
+          browsers: [
+            managedFixture({
+              browserId: 'provider:example-device:pairing_fixture',
+              name: 'Example Device',
+              status: 'pairing',
+              transport: 'provider',
+              provider: 'example-device',
+              pairing: {
+                kind: 'qr',
+                url: 'https://example.test/device-pairing?id=pairing_fixture',
+                code: 'pairing_fixture',
+              },
+            }),
+          ],
+        })
+        .mockRejectedValueOnce(new Error('Transient poll failure'));
+
+      render(<BrowserManager />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2_000);
+      });
+
+      expect(managerMocks.request).toHaveBeenCalledTimes(2);
+      expect(managerMocks.toast).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('reports control session action failures through the global toast', async () => {
+    managerMocks.request.mockResolvedValue({
+      count: 1,
+      connectedCount: 1,
+      defaultBrowserId: 'managed:local',
+      browsers: [
+        managedFixture({
+          browserId: 'managed:local',
+          name: 'local-managed',
+          status: 'connected',
+        }),
+      ],
+    });
+    chrome.runtime.sendMessage = vi.fn(async message => {
+      if (message?.action === 'browser_sessions' && message.data?.operation === 'list') {
+        return {
+          success: true,
+          data: {
+            sessions: [
+              {
+                sessionId: 'session-1',
+                browserId: 'managed:local',
+                status: 'agent',
+                transport: 'extension',
+                tabs: [{ tabId: 1, title: 'Example Tab', url: 'https://example.test' }],
+              },
+            ],
+          },
+        };
+      }
+      if (message?.action === 'browser_sessions' && message.data?.operation === 'handoff') {
+        return { success: false, error: 'Session handoff failed' };
+      }
+      return { success: true };
+    }) as typeof chrome.runtime.sendMessage;
+
+    render(<BrowserManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'controlSessionTakeOver' }));
+
+    await waitFor(() =>
+      expect(managerMocks.toast).toHaveBeenCalledWith('Session handoff failed', 'error'),
+    );
+    expect(screen.queryByText('Session handoff failed')).not.toBeInTheDocument();
   });
 
   it('shows a Provider pairing QR code without treating it as connected', async () => {

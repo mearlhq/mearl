@@ -1,23 +1,29 @@
 import { requestBrowserSessions } from '../../../shared/browserManager';
+import { nativeHostServiceUpdateInfo } from '../../../shared/extensionServiceRequest';
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, ExternalLink, Hand, LoaderCircle, LogOut, Play } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { ControlSessionInfo } from '@mearl/browser-core';
 import { t } from '../../panel/utils/i18n';
+import { showToast } from '../../panel/utils/toast';
 
 type ControlOperation = 'handoff' | 'resume' | 'release';
 
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
 export function useControlSessions() {
   const [sessions, setSessions] = useState<ControlSessionInfo[]>([]);
-  const [error, setError] = useState('');
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ reportError = false }: { reportError?: boolean } = {}) => {
     try {
       const response = await requestBrowserSessions({ operation: 'list' });
       setSessions(response.sessions);
-      setError('');
     } catch (failure) {
-      setError(String(failure));
+      if (reportError && !(await nativeHostServiceUpdateInfo(failure))) {
+        showToast(errorMessage(failure), 'error');
+      }
     }
   }, []);
   useEffect(() => {
@@ -35,7 +41,7 @@ export function useControlSessions() {
         await requestBrowserSessions({ sessionId, operation });
         await refresh();
       } catch (failure) {
-        setError(String(failure));
+        showToast(errorMessage(failure), 'error');
       } finally {
         setBusy(previous => {
           const next = new Set(previous);
@@ -52,10 +58,10 @@ export function useControlSessions() {
       if (typeof tab.windowId === 'number')
         await chrome.windows.update(tab.windowId, { focused: true });
     } catch (failure) {
-      setError(String(failure));
+      showToast(errorMessage(failure), 'error');
     }
   }, []);
-  return { sessions, error, busy, refresh, update, view };
+  return { sessions, busy, refresh, update, view };
 }
 
 interface ControlSessionsProps {

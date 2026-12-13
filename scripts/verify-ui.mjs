@@ -523,6 +523,17 @@ try {
               browsers: [
                 { browserId: 'chrome-main', name: 'Chrome', type: 'regular', status: 'connected', transport: 'extension' },
                 {
+                  browserId: 'managed:local-sample',
+                  name: 'local-sample',
+                  type: 'managed',
+                  status: 'connected',
+                  transport: 'cdp',
+                  provider: { id: 'local', name: 'Local Chrome', builtin: true, version: '1.0.0' },
+                  ownership: 'managed',
+                  persistence: 'ephemeral',
+                  operations: ['close', 'deleteData', 'access'],
+                },
+                {
                   browserId: 'ego-1',
                   name: 'EgoLite',
                   type: 'managed',
@@ -536,6 +547,9 @@ try {
               ],
             },
           };
+        }
+        if (message?.action === 'get_browser_access_url') {
+          return { success: false, error: 'The local browser has no inspectable page' };
         }
         if (message?.action === 'browser_sessions' && message?.data?.operation === 'list') {
           return { success: true, data: { sessions: [] } };
@@ -650,6 +664,39 @@ try {
           assertValidPng(listPng, listArtifact);
           await report.saveArtifact(listArtifact, listPng);
           artifacts.push(listArtifact);
+
+          // Trigger browser action failure and verify global toast without inline banner
+          await evaluate(`(() => {
+            const btn = Array.from(document.querySelectorAll('button')).find(b => /复制浏览器访问地址|Copy browser access address/.test(b.getAttribute('aria-label') || ''));
+            btn.click();
+          })()`);
+          await wait(
+            `(() => {
+              const toast = Array.from(document.querySelectorAll('.fixed')).find(el => (el.textContent || '').includes('The local browser has no inspectable page'));
+              if (!toast) return false;
+              const item = Array.from(toast.children).find(el => (el.textContent || '').includes('The local browser has no inspectable page'));
+              return Boolean(item && getComputedStyle(item).opacity === '1');
+            })()`,
+            `browser-manager error toast (${surface} ${theme}) visible`,
+          );
+          const toastCheck = await evaluate(`(() => {
+            const matches = Array.from(document.querySelectorAll('*')).filter(el =>
+              el.children.length === 0 && (el.textContent || '').trim() === 'The local browser has no inspectable page'
+            );
+            const insideFixedToast = matches.length === 1 && Boolean(matches[0].closest('.fixed'));
+            return { matchCount: matches.length, insideFixedToast };
+          })()`);
+          assert.equal(
+            toastCheck.insideFixedToast,
+            true,
+            `browser-manager error (${surface} ${theme}) should render only inside the global toast`,
+          );
+          const errorToastShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const errorToastPng = Buffer.from(errorToastShot.data, 'base64');
+          const errorToastArtifact = `screenshots/browser-manager-error-toast-${surface}-${theme}-${width}x${height}.png`;
+          assertValidPng(errorToastPng, errorToastArtifact);
+          await report.saveArtifact(errorToastArtifact, errorToastPng);
+          artifacts.push(errorToastArtifact);
 
           // Open console for Chrome
           await evaluate(`(() => {
