@@ -6,7 +6,7 @@
 
 ## 浏览器交互工作流
 
-首次进入页面时调用 `browser_page_snapshot` 建立结构基线。后续点击、拖动、输入、悬停、滚动、按键和上传直接调用 `browser_page_click/drag/type/hover/scroll/press/upload`，它们默认内置观察，动作与异步同步在一次调用内完成；同页结果读取 `effects.notifications`、`effects.interactives` 和 `effects.focus`。新增或变化的可交互节点会尽量携带可直接用于后续动作的 `node.ref`，解析不到 ref 时回退使用 `node.selector`。导航结果读取新 URL 和就绪状态；动作直接打开新标签页时，`openedTabs` 返回可继续操作的 `tabId`，无需调用 `browser_tab_list`。通常仅在导航后、`fullSnapshotRecommended: true` 或需要视觉判断时重新 snapshot 或截图；滚动后若下一步需要读取新视口内容，可按需获取 viewport 快照。`browser_page_eval` 默认裸执行，仅在表达式会修改页面且需要变化信号时显式传 `observe` 对象。
+首次进入页面时调用 `browser_page_snapshot` 建立结构基线。后续点击、输入调用 `browser_page_click` / `browser_page_type`，悬停、拖动、滚动和按键调用 `browser_page_interact`，文件上传通过 `browser_page_media`（`operation: "upload"`）。它们默认内置观察，动作与异步同步在一次调用内完成；同页结果读取 `effects.notifications`、`effects.interactives` 和 `effects.focus`。新增或变化的可交互节点会尽量携带可直接用于后续动作的 `node.ref`，解析不到 ref 时回退使用 `node.selector`。导航结果读取新 URL 和就绪状态；动作直接打开新标签页时，`openedTabs` 返回可继续操作的 `tabId`，无需调用 `browser_tab`（`operation: "list"`）。通常仅在导航后、`fullSnapshotRecommended: true` 或需要视觉判断时重新 snapshot 或截图；滚动后若下一步需要读取新视口内容，可按需获取 viewport 快照。`browser_page_eval` 默认裸执行，仅在表达式会修改页面且需要变化信号时显式传 `observe` 对象。
 
 长列表重新感知时优先使用 `browser_page_snapshot(mode: "viewport")`；已知 CSS 区域时使用 `rootSelector`，已有 ref 时使用 `rootRef`，只查找特定文案或角色时使用 `query`；仅需要当前视口内的控件时使用 `mode: "interactive"`，避免整页 AX Tree 占用上下文。AX 信息为空或过于稀疏时显式使用 `mode: "dom"`，读取实际渲染文本、原生控件、显式 role 和高置信 clickable 节点，并继续通过返回的 `@ref` 操作；DOM 模式不会猜测任意容器的业务语义。`interactive` 在视口内缺少 AX 控件语义时仍只回退到 AX viewport，并返回 `fallbackMode: "viewport"`，不会自动切换数据来源。重复文本点击可用 `scope` 限定子树，滚动子节点所在容器可用 `containerPolicy: "nearest"`。
 
@@ -14,12 +14,12 @@
 
 页面动作传 `observe: false` 可关闭内置观察仅执行裸动作；传 `observe: { network: false }` 可保留 DOM 增量与 `@eN` ref 并跳过网络追踪与网络静默等待；不需要在每次动作后固定追加 wait、snapshot 或 screenshot。
 
-打开、导航或快照时，已发现的主文档 WebMCP 工具会随 `webmcp` 数组返回。用工具的 `ref` 和输入 Schema 调用 `browser_page_call_tool`（CLI 为 `page_call_tool`，SDK 为 `pageCallTool`）。默认发现不阻塞页面动作，未发现工具时省略字段。传 `browser_page_snapshot({ tabId, includeWebMcp: "full" })` 可补查，空目录返回 `webmcp: []`。扩展和直连 CDP 都可发现工具。浏览器能按注册实例执行时才会提供可调用的 `ref`，较旧的浏览器返回 `webmcpStatus: "discovery-only"`。页面导航或引用失效后重新获取目录。
+打开、导航或快照时，已发现的主文档 WebMCP 工具会随 `webmcp` 数组返回。用工具的 `ref` 和输入 Schema 调用 `browser_page_eval`（传 `toolRef` 与 `arguments`；CLI 为 `page_call_tool`，SDK 为 `pageCallTool`）。默认发现不阻塞页面动作，未发现工具时省略字段。传 `browser_page_snapshot({ tabId, includeWebMcp: "full" })` 可补查，空目录返回 `webmcp: []`。扩展和直连 CDP 都可发现工具。浏览器能按注册实例执行时才会提供可调用的 `ref`，较旧的浏览器返回 `webmcpStatus: "discovery-only"`。页面导航或引用失效后重新获取目录。
 
 浏览器工具与 CLI、SDK 使用同一返回结构。快照中的 `@eN` 可直接操作，内部节点映射只保存在运行时。
-常规响应的 `session` 包含会话 ID、浏览器、传输、状态和代次；标签页清单通过 `browser_tab_list`
+常规响应的 `session` 包含会话 ID、浏览器、传输、状态和代次；标签页清单通过 `browser_tab`（`operation: "list"`）
 查询，`session_manage` 的普通会话交接结果还包含会话页面的 `tabs`。外部 Provider 使用 `browser` 且不传 `session`，返回 `{ controlSessionMode: "external", operation, control }`，可按 Provider 声明执行 `handoff`、`resume` 或带 `keepTabIds` 的 `end`。`browser_run_actions` 的步骤使用各 action 的返回结构。
-`browser_get_requests` 指定非空 `fields` 时默认只返回提取字段及请求元数据；同时需要正文时传
+`browser_diagnostics`（`operation: "requests"`）指定非空 `fields` 时默认只返回提取字段及请求元数据；同时需要正文时传
 `includeBody:true`。省略正文时不返回 `postData` / `responseBody` 字段。
 
 `browser_page_click.clickMode` 默认 `auto`：可见桌面页使用可信 mouse，移动模拟页使用可信 touch；目标页隐藏时不会切换标签或还原窗口，而是使用 DOM fallback，并返回 `dispatchMode: "dom"`、`fallbackReason: "page-hidden"`。可用 `dom` / `mouse` / `touch` 覆盖自动策略；显式 `touch` 要求目标页可见，否则会直接返回前置条件错误；可信输入返回实际 `pointerType`。

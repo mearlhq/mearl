@@ -2,7 +2,7 @@
 
 需要联动设备/App、折叠屏/分屏、时区或 Cookie 时读取本文件。设备预设与 Profile 列表以当前 CLI 为准，不从静态文档推断当前列表。远端/Provider 选择见[浏览器管理](./api-browser-setup.md)。
 
-设备模拟直接可用。已安装的 Profile 提供 App 端模拟，可声明 UA、JSBridge 和容器行为。先查看 `mearl set_app_profile --help` 展示的目标浏览器动态目录；需要机器可读的桥方法、可调设置与默认版本时用 SDK `mearl.getCapabilities({ app: '目录中的完整 ID' })` 或 MCP `browser_get_capabilities`。按需读取 `usage.skills` / `usage.documentation`，再执行对应动作。
+设备模拟直接可用。已安装的 Profile 提供 App 端模拟，可声明 UA、JSBridge 和容器行为。先查看 `mearl set_app_profile --help` 展示的目标浏览器动态目录；需要机器可读的桥方法、可调设置与默认版本时用 SDK `mearl.getCapabilities({ app: '目录中的完整 ID' })` 或 MCP `browser_manage`（`operation: "capabilities"`）。按需读取 `usage.skills` / `usage.documentation`，再执行对应动作。
 
 ## 设备模拟与设备外壳
 

@@ -371,14 +371,20 @@ async function runMcpStdioSmoke({ env, browserId, tabId }) {
 
     const { tools } = await rpc('tools/list');
     const names = new Set(tools.map(tool => tool.name));
-    for (const required of ['browser_list', 'browser_tab_list', 'browser_page_snapshot', 'browser_page_eval']) {
+    for (const required of ['browser_manage', 'browser_tab', 'browser_page_snapshot', 'browser_page_eval']) {
       assert.ok(names.has(required), `MCP tools/list missing ${required}`);
     }
 
-    const browsersRes = await rpc('tools/call', { name: 'browser_list', arguments: {} });
+    const browsersRes = await rpc('tools/call', {
+      name: 'browser_manage',
+      arguments: { operation: 'list' },
+    });
     assert.notEqual(browsersRes.isError, true, JSON.stringify(browsersRes));
     const browsersText = browsersRes.content?.map(part => part.text ?? '').join('') ?? '';
-    assert.ok(browsersText.includes(browserId), `MCP browser_list did not include ${browserId}: ${browsersText}`);
+    assert.ok(
+      browsersText.includes(browserId),
+      `MCP browser_manage list did not include ${browserId}: ${browsersText}`,
+    );
 
     const evalRes = await rpc('tools/call', {
       name: 'browser_page_eval',

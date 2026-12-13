@@ -277,7 +277,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           text: 'WebMCP lets a site expose actions such as looking up an order. Mearl discovers tools registered by the main document in the selected Chrome tab. The extension connection and direct CDP both support discovery and calling, subject to the browser’s WebMCP capabilities.',
           steps: [
             'Check the webmcp array returned by tab_open, page_navigate, or page_snapshot. Discovery runs in the background. If the directory is missing or truncated, request it explicitly with includeWebMcp set to "full".',
-            'Use the returned ref and the tool’s input schema with page_call_tool. The SDK exposes pageCallTool and MCP exposes browser_page_call_tool. Refresh the directory after navigation or if the ref expires.',
+            'Use the returned ref and the tool’s input schema with page_call_tool. The SDK exposes pageCallTool and MCP exposes browser_page_eval with toolRef. Refresh the directory after navigation or if the ref expires.',
             'WebMCP is experimental in Chrome and must be enabled for the site or browser. If a browser can only list tools, Mearl reports discovery-only. If no callable tool is available, use the snapshot workflow above.',
           ],
           command: webMcp,
@@ -335,7 +335,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           text: '网站可以通过 WebMCP 提供查询订单等工具。Mearl 会在当前选定的 Chrome 标签页中查找主文档注册的工具。通过扩展或 CDP 连接时都可以查找和调用工具，具体取决于浏览器对 WebMCP 的支持情况。',
           steps: [
             '查看 tab_open、page_navigate 或 page_snapshot 返回的 webmcp 数组。发现过程在后台运行。目录缺失或被截断时，把 includeWebMcp 设为 "full" 显式补查。',
-            '用返回的 ref 和工具的输入 Schema 调用 page_call_tool。SDK 入口是 pageCallTool，MCP 入口是 browser_page_call_tool。页面跳转或引用失效后重新获取目录。',
+            '用返回的 ref 和工具的输入 Schema 调用 page_call_tool。SDK 入口是 pageCallTool，MCP 入口是 browser_page_eval（传 toolRef）。页面跳转或引用失效后重新获取目录。',
             'WebMCP 在 Chrome 中仍是实验功能，需要站点或浏览器启用。浏览器只能列出工具时，Mearl 返回 discovery-only 状态。没有可调用工具时，可继续使用前面的快照工作流。',
           ],
           command: webMcp,

@@ -28,7 +28,7 @@ Profile 声明在受控页面模拟的 App 行为。资源清单关联页面运�
 
 ## Agent 能力发现
 
-`mearl get_capabilities`、SDK `getCapabilities()`、MCP `browser_get_capabilities` 查询当前目标浏览器，沿用 browser/session 路由。默认返回动作、设备预设和 App 摘要；传 `{ "app": "package/app" }` 按需展开桥方法、可调设置和默认版本。目录为 partial 或 unsupported 时不能据此断言 App 未安装，available=false 的条目不可启用。方法按声明组分类：responses 为固定回包，noop 为成功空实现，behaviors 为模拟行为；这些都不证明真实业务操作可用。
+`mearl get_capabilities`、SDK `getCapabilities()`、MCP `browser_manage`（`operation: "capabilities"`）查询当前目标浏览器，沿用 browser/session 路由。默认返回动作、设备预设和 App 摘要；传 `{ "app": "package/app" }` 按需展开桥方法、可调设置和默认版本。目录为 partial 或 unsupported 时不能据此断言 App 未安装，available=false 的条目不可启用。方法按声明组分类：responses 为固定回包，noop 为成功空实现，behaviors 为模拟行为；这些都不证明真实业务操作可用。
 
 每个 Profile 可声明可选的 `usage`，浏览器包与 Node/Skill 插件共用同一格式：
 

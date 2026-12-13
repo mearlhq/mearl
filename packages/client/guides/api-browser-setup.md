@@ -122,7 +122,7 @@ mearl browser_list --connector '<id-or-name>' --payload '{"provider":"desktop","
 mearl browser_manage --connector '<id-or-name>' --payload '{"operation":"attach","provider":"desktop","providerOptions":{"appId":"<发现的 appId>"}}'
 ```
 
-SDK 用 `browserList({ provider }, { connector })` 获取 `providerDefinition` 中的帮助和输入定义。MCP 的 `browser_list` 接收 `{provider, connector}`，加上 `launchForm` 即可查询动态候选，再通过 `browser_manage` 传入同一个 `connector` 接入。本机查询在 SDK 中传 `{local: true}`，MCP 在指定 Provider 且省略 Connector 时查询本机。
+SDK 用 `browserList({ provider }, { connector })` 获取 `providerDefinition` 中的帮助和输入定义。MCP 的 `browser_manage`（`operation: "list"`）接收 `{provider, connector}`，加上 `launchForm` 即可查询动态候选，再用同一个 `connector` 发起接入。本机查询在 SDK 中传 `{local: true}`，MCP 在指定 Provider 且省略 Connector 时查询本机。
 
 用户只要求移动视口、移动 UA、触摸事件或机型样式时使用设备模拟，无需创建外部 Provider 实例。通过 connector 接入远端浏览器属于控制链路，平台实例由对应 Provider 管理。
 

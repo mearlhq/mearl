@@ -1,105 +1,106 @@
 import {
   BROWSER_DEVICE_PRESET_NAMES,
   MCP_BROWSER_MANAGE_OPERATIONS,
+  MCP_TAB_OPERATIONS,
   defineMcpTools,
 } from './toolActions.js';
 
 export function browserTools() {
   return defineMcpTools([
     {
-      name: 'browser_page_screenshot',
-      description:
-        '获取指定浏览器标签页的视觉截图，以 Base64 编码返回。支持全页截图或指定 CSS 选择器截取单个元素（类似 DevTools "Capture node screenshot"）。适用于视觉判断、Canvas、跨域 iframe、UI 排查和保存快照；常规页面动作后优先读取其内置观察的增量结果，不要固定在每次动作后截图。',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          captureMode: {
-            type: 'string',
-            enum: ['cdp', 'visible'],
-            description:
-              '默认 cdp。纯 CDP 的 visible 模式会在需要时激活目标标签页并确认可见。扩展的 visible 模式使用已活动的标签页，且不支持 selector。',
-          },
-          tabId: {
-            type: 'number',
-            description: '目标标签页 ID（从 browser_tab_open 或 browser_tab_list 获取）',
-          },
-          selector: {
-            type: 'string',
-            description:
-              'CSS 选择器。提供后只截取该元素区域（会自动滚动元素到可见区域），不提供则截取整个页面',
-          },
-          format: {
-            type: 'string',
-            enum: ['png', 'jpeg'],
-            description:
-              '截图格式。png: PNG 格式（无损，默认）; jpeg: JPEG 格式（有损压缩，体积更小）',
-            default: 'png',
-          },
-          quality: {
-            type: 'number',
-            description:
-              'JPEG 质量（仅 format 为 jpeg 时有效）。范围 0-100，默认 80。数值越高质量越好但文件越大',
-            default: 80,
-          },
-        },
-        required: ['tabId'],
-      },
-    },
-    {
       name: 'browser_manage',
       description:
-        'launch 启动实例，attach 接入 Provider 已有的目标，detach 断开接入并保留实例，close 关闭实例，release 清理浏览器级控制并保留接入。close 和 detach 必须指定 browser。',
+        '管理浏览器实例、发现 Provider、切换默认目标、查询能力与申请域名权限。' +
+        'operation: list（列出连接状态；传 provider/launchForm 发现可接入目标，省略 connector 时查本机）、' +
+        'select（用 browser 锁定默认目标，空字符串恢复自动选择）、' +
+        'capabilities（只读查询动作、设备预设与已安装 App 详情）、' +
+        'request_permission（弹窗申请 domain 访问权限）、' +
+        'launch / attach / detach / close / release（启动、接入、断开、关闭或释放浏览器控制；close/detach 必须传 browser）。',
       inputSchema: {
         type: 'object',
         properties: {
-          operation: { type: 'string', enum: MCP_BROWSER_MANAGE_OPERATIONS },
-          browser: { type: 'string' },
+          operation: {
+            type: 'string',
+            enum: Object.keys(MCP_BROWSER_MANAGE_OPERATIONS),
+            description: '浏览器管理操作类型',
+          },
+          browser: {
+            type: 'string',
+            description:
+              '目标 browserId 或唯一名称；select 时必填（空字符串表示清除锁定）；close/detach 必填；capabilities/request_permission/release 可选',
+          },
           connector: {
             type: 'string',
             minLength: 1,
-            description: '执行启动或接入的远端 Connector ID 或名称。',
+            description:
+              'list/launch/attach 指定的远端 Connector ID 或名称；不能与 local:true 同用',
           },
           local: {
             type: 'boolean',
             description:
-              '在本机启动或接入浏览器。接入通过本机 Provider 发现的设备时传 true。若已选中远端浏览器，先用 browser_select_browser 传空字符串清除选择。',
-          },
-          deleteProfile: { type: 'boolean' },
-          name: {
-            type: 'string',
-            description: '本地实例名称；使用默认 local Provider 时必填',
+              'list/launch/attach 在本机执行时传 true；若此前 select 了远端浏览器，可先 select 空字符串清除选择',
           },
           provider: {
             type: 'string',
-            description: 'Provider ID，默认 local，可选 cdp 或已注册的 Provider',
+            minLength: 1,
+            description:
+              'list 时查询已安装 Provider 帮助与表单；launch 默认 local，attach 可选 cdp 或已注册 Provider',
+          },
+          launchForm: {
+            type: 'object',
+            description: 'list 查询动态启动/接入表单；首次查询传 { values: {} }',
+            properties: {
+              variant: { type: 'string', description: 'Provider 声明的表单模式' },
+              values: {
+                type: 'object',
+                additionalProperties: true,
+                description: '当前表单选择',
+              },
+            },
+            required: ['values'],
+            additionalProperties: false,
+          },
+          app: {
+            type: 'string',
+            description: 'capabilities 可选：指定目录中的完整 App ID 查询桥方法与可调设置',
+          },
+          domain: {
+            type: 'string',
+            description: 'request_permission 必填：需要授权的纯域名（如 example.com）',
+          },
+          deleteProfile: {
+            type: 'boolean',
+            description: 'close 可选：删除本地持久化 Profile',
+          },
+          name: {
+            type: 'string',
+            description: 'launch 使用默认 local Provider 时的实例名称',
           },
           providerOptions: {
             type: 'object',
             additionalProperties: true,
-            description: '所选 Provider 声明的结构化参数',
+            description: 'launch/attach 传给所选 Provider 的结构化参数',
           },
           headless: {
             type: 'boolean',
-            description: '本地 Provider 是否使用 headless=new，默认 true',
+            description: 'launch 本地 Provider 是否无头运行，默认 true',
           },
           userAgentMode: {
             type: 'string',
             enum: ['default', 'desktop'],
-            description: '本地 UA 模式：default 使用默认 UA；desktop 使用匹配本机 Chrome 的 UA',
-            default: 'default',
+            description: 'launch 本地 UA 模式：default 或 desktop（匹配本机 Chrome UA）',
           },
           persistent: {
             type: 'boolean',
-            description: '本地实例关闭后是否保留独立 Profile，默认 false',
-            default: false,
+            description: 'launch 本地实例关闭后是否保留 Profile，默认 false',
           },
           url: {
             type: 'string',
-            description: '新浏览器打开的初始 URL',
+            description: 'launch 新浏览器打开的初始 URL',
           },
           executablePath: {
             type: 'string',
-            description: 'Chrome 可执行文件路径；省略时自动发现，也可用环境变量配置',
+            description: 'launch 自定义 Chrome 可执行文件路径',
           },
           copyCookieDomains: {
             oneOf: [
@@ -115,197 +116,157 @@ export function browserTools() {
               },
             ],
             description:
-              '从控制浏览器复制 Cookie，可传域名数组、已安装能力提供的范围名称，或 {presets, domains} 组合。保留 HttpOnly/Secure/SameSite/过期时间等属性；所需域名权限仍由宿主管理。',
+              'launch 从控制浏览器复制 Cookie：域名数组、已安装能力提供的范围名，或 { presets, domains }',
           },
         },
         required: ['operation'],
       },
     },
     {
-      name: 'browser_tab_open',
+      name: 'browser_tab',
       description:
-        '打开或按 URL 规则复用标签页。默认新建并等待加载完成；reuse=prefer 可优先复用，reuse=require 可限制为只复用。响应的 opened/reused 可用于判断流程结束时是否应关闭该 Tab。已发现的 WebMCP 工具随 webmcp 返回。',
+        '管理浏览器标签页。operation: open（打开或按 URL 规则复用标签页，支持首屏设备/App 模拟，返回 tabId 与 webmcp）、list（列出全部标签页）、close（关闭指定 tabId）、group（按 tabIds 分组或 ungroup 取消分组，仅扩展模式支持）。',
       inputSchema: {
         type: 'object',
         properties: {
+          operation: {
+            type: 'string',
+            enum: Object.keys(MCP_TAB_OPERATIONS),
+            description: '标签页操作类型',
+          },
+          tabId: {
+            type: 'number',
+            description: 'close 必填：要关闭的标签页 ID',
+          },
+          tabIds: {
+            type: 'array',
+            items: { type: 'number' },
+            description: 'group 必填：要分组或取消分组的标签页 ID 列表',
+          },
+          title: {
+            type: 'string',
+            description: 'group 分组标题；ungroup=true 时省略',
+          },
+          ungroup: {
+            type: 'boolean',
+            description: 'group 为 true 时取消分组并保留标签页',
+          },
           url: {
             type: 'string',
-            description: '要打开的页面 URL',
+            description: 'open 必填：要打开或匹配复用的页面 URL',
           },
           active: {
             type: 'boolean',
-            description:
-              '是否激活目标标签页。默认 false；扩展免打扰默认开启，使用后台焦点模拟，关闭后才切换前台。activation.mode 区分 background/foreground，visibilityState 不代表窗口在前台',
-            default: false,
+            description: 'open 是否激活目标标签页，默认 false',
           },
           openerTabId: {
             type: 'number',
-            description:
-              '来源标签页 ID。侧边栏对话继续任务时传入，用于把新开或复用的标签页关联到同一对话',
+            description: 'open 来源标签页 ID，用于关联侧边栏对话',
           },
           closeExisting: {
             type: 'boolean',
-            description: '打开前是否先关闭 Agent 受控的已有标签页。默认 false',
-            default: false,
+            description: 'open 打开前是否关闭 Agent 受控的已有标签页，默认 false',
           },
           group: {
             type: 'string',
-            description:
-              '把新标签页加入指定标题的标签页分组（同窗口同名分组存在则加入，否则新建）。默认仅在控制会话内新建页时自动归入 Mearl 标签组，无会话调用不自动建组。仅扩展模式支持，CDP 模式忽略',
+            description: 'open 把新标签页加入指定标题的分组（仅扩展模式支持）',
           },
           reuse: {
             type: 'string',
             enum: ['never', 'prefer', 'require'],
             description:
-              'never 始终新建；prefer 匹配到则复用、否则新建；require 只允许复用。默认 never',
-            default: 'never',
+              'open 复用策略：never 始终新建，prefer 优先复用，require 仅复用；默认 never',
           },
           match: {
             type: 'object',
-            description: '复用标签页时的 URL 匹配规则',
+            description: 'open 复用标签页时的 URL 匹配规则',
             properties: {
-              urlPattern: {
-                type: 'string',
-                description: '支持 * 的完整 URL glob；省略时精确匹配 url',
-              },
-              ignoreSearch: {
-                type: 'boolean',
-                description: '匹配时是否忽略 URL query，默认 false',
-              },
-              ignoreHash: {
-                type: 'boolean',
-                description: '匹配时是否忽略 URL hash，默认 false',
-              },
+              urlPattern: { type: 'string', description: '支持 * 的完整 URL glob' },
+              ignoreSearch: { type: 'boolean', description: '忽略 URL query，默认 false' },
+              ignoreHash: { type: 'boolean', description: '忽略 URL hash，默认 false' },
               onMultiple: {
                 type: 'string',
                 enum: ['error', 'first'],
-                description: '匹配多个 Tab 时默认报错；first 显式取第一个',
+                description: '多匹配默认报错；first 取第一个',
               },
             },
           },
           restoreFocusOnClose: {
             type: 'boolean',
-            description: '新建 active Tab 关闭后是否恢复原活动标签页，默认 false',
-            default: false,
+            description: 'open 新建 active Tab 关闭后是否恢复原活动标签页，默认 false',
           },
           emulation: {
             type: 'object',
             description:
-              '开 tab 即进入移动端模拟态，等价于随后立即调用 browser_set_device_emulation，但在导航前生效。deviceShell=true 时首屏显示系统栏和底部操作区。字段规则一致（无 enabled/reload）。',
+              'open 首屏设备模拟参数（同 browser_environment device，无 enabled/reload）',
             properties: {
-              preset: {
-                type: 'string',
-                enum: [...BROWSER_DEVICE_PRESET_NAMES],
-                description:
-                  '内置设备预设，一键提供 viewport/DPR/UA。当前机型在前，旧机型 ID 继续兼容；可与下面字段组合，显式字段覆盖预设值',
-              },
-              width: { type: 'number', description: '视口宽度（覆盖 preset）' },
-              height: { type: 'number', description: '视口高度（覆盖 preset）' },
-              deviceScaleFactor: { type: 'number', description: 'devicePixelRatio（覆盖 preset）' },
-              scale: {
-                type: 'number',
-                exclusiveMinimum: 0,
-                description:
-                  '画面视觉比例，不改变视口 CSS 尺寸或 devicePixelRatio；必须为有限正数，默认 1',
-              },
-              mobile: {
-                type: 'boolean',
-                description: '是否启用移动渲染模式。默认从 preset 推断，无 preset 默认 true',
-              },
-              userAgent: {
-                type: 'string',
-                description: '自定义 User-Agent（覆盖 preset）。无 preset 时必填',
-              },
-              orientation: {
-                type: 'string',
-                enum: ['portrait', 'landscape'],
-                description: '横竖屏，landscape 会对调宽高。默认 portrait',
-              },
-              touch: {
-                type: 'boolean',
-                description:
-                  '是否启用触摸事件并把鼠标事件转成 touch。默认从 preset 推断；无 preset 时跟随 mobile',
-              },
-              deviceShell: {
-                type: 'boolean',
-                description: '是否使用 iframe WebView 并渲染顶部状态栏与底部操作区，默认 false',
-              },
-              splitScreen: {
-                type: 'boolean',
-                description:
-                  '是否在横屏时将首页与业务页分置左右 WebView；仅与 appProfile、deviceShell=true、orientation=landscape 同时生效，默认 false',
-              },
+              preset: { type: 'string', enum: [...BROWSER_DEVICE_PRESET_NAMES] },
+              width: { type: 'number' },
+              height: { type: 'number' },
+              deviceScaleFactor: { type: 'number' },
+              scale: { type: 'number', exclusiveMinimum: 0 },
+              mobile: { type: 'boolean' },
+              userAgent: { type: 'string' },
+              orientation: { type: 'string', enum: ['portrait', 'landscape'] },
+              touch: { type: 'boolean' },
+              deviceShell: { type: 'boolean' },
+              splitScreen: { type: 'boolean' },
             },
           },
           appProfile: {
             type: 'string',
             description:
-              '开 tab 即注入 App 客户端环境与 JSBridge（等价于随后调用 browser_set_app_profile，但在首次导航前生效）。不创建根 iframe；需要系统栏时同时传 emulation.deviceShell=true',
+              'open 首屏注入的 App Profile ID；需要系统栏时同时传 emulation.deviceShell=true',
           },
           os: {
             type: 'string',
             enum: ['ios', 'android'],
-            description: '与 appProfile 配合；容器系统，默认 ios',
+            description: 'open 配合 appProfile 使用的容器系统，默认 ios',
           },
           bridgeConfig: {
             type: 'object',
             description:
-              '与 appProfile 配合；声明式覆盖桥方法，形如 {methods:{api:{behavior|response|noop,silent?}}}，不执行配置脚本',
+              'open 配合 appProfile 声明式覆盖桥方法，形如 { methods: { api: { behavior|response|noop, silent? } } }',
           },
         },
-        required: ['url'],
+        required: ['operation'],
       },
     },
     {
-      name: 'browser_tab_close',
-      description: '关闭指定的浏览器标签页。',
+      name: 'browser_page_screenshot',
+      description:
+        '获取指定标签页的视觉截图（Base64 图片返回），支持全页视口或 CSS selector 单元素截图。适用于视觉判断、Canvas、跨域 iframe 和 UI 排查；常规页面动作后优先读取内置观察结果。',
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
       inputSchema: {
         type: 'object',
         properties: {
           tabId: {
             type: 'number',
-            description: '要关闭的标签页 ID（从 tab_open 或 tab_list 获取）',
+            description: '目标标签页 ID（从 browser_tab open/list 获取）',
+          },
+          selector: {
+            type: 'string',
+            description: '可选 CSS 选择器，提供后仅截取该元素区域',
+          },
+          format: {
+            type: 'string',
+            enum: ['png', 'jpeg'],
+            description: '图片格式，默认 png',
+            default: 'png',
+          },
+          quality: {
+            type: 'number',
+            description: 'JPEG 压缩质量（0-100），默认 80',
+            default: 80,
+          },
+          captureMode: {
+            type: 'string',
+            enum: ['cdp', 'visible'],
+            description:
+              '默认 cdp。CDP 的 visible 会按需激活标签页；扩展的 visible 截取已活动标签页且不支持 selector',
           },
         },
         required: ['tabId'],
-      },
-    },
-    {
-      name: 'browser_get_capabilities',
-      description:
-        '只读查询当前目标浏览器的已安装 App、动作、设备预设、限制与 Skill/帮助入口。app 可指定目录中的完整 ID，按需获取桥方法与设置详情；不打开页面或启用模拟。支持 action 不代表已取得页面权限或真实授权。',
-      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
-      inputSchema: {
-        type: 'object',
-        properties: {
-          app: { type: 'string', description: '可选，查询已安装 App ID 的详细能力' },
-          browser: { type: 'string', description: '目标浏览器 ID 或唯一名称；省略沿用当前选择' },
-        },
-      },
-    },
-    {
-      name: 'browser_tab_list',
-      description: '列出当前浏览器窗口中所有标签页的信息，包括 ID、URL、标题和是否活动。',
-      inputSchema: {
-        type: 'object',
-        properties: {},
-      },
-    },
-    {
-      name: 'browser_tab_group',
-      description: '将同一窗口中的标签页加入分组，或取消分组并保留标签页。仅扩展模式支持。',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          tabIds: {
-            type: 'array',
-            items: { type: 'number' },
-            description: '标签页 ID 列表，分组最多 100 个，取消分组最多 1000 个',
-          },
-          title: { type: 'string', description: '分组标题；取消分组时省略' },
-          ungroup: { type: 'boolean', description: '为 true 时取消分组并保留标签页' },
-        },
-        required: ['tabIds'],
       },
     },
   ]);

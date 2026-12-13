@@ -1,10 +1,14 @@
+import type * as client from '@mearl/client';
 import {
   RESPONSE_SIZE_SMALL,
   RESPONSE_SIZE_MEDIUM,
   RESPONSE_SIZE_LARGE,
   RESPONSE_SIZE_MAX,
 } from './constants.js';
-import { RUN_CODE_TOOL_NAME } from './toolActions.js';
+import { PLUGIN_INVOKE_TOOL_NAME, RUN_CODE_TOOL_NAME } from './toolActions.js';
+
+export type ResponseActionName =
+  client.BrowserAction | typeof RUN_CODE_TOOL_NAME | typeof PLUGIN_INVOKE_TOOL_NAME;
 
 /**
  * 分析响应数据，提供统计信息
@@ -48,14 +52,14 @@ function analyzeResponseData(result: any): {
  * 根据工具名称和参数生成优化建议
  */
 function getOptimizationSuggestions(
-  toolName: string,
+  toolName: ResponseActionName,
   args: any,
   result: any,
   stats: ReturnType<typeof analyzeResponseData>,
 ): string[] {
   const suggestions: string[] = [];
 
-  if (toolName === 'browser_get_requests') {
+  if (toolName === 'get_requests') {
     const count = args.count || 10;
     const hasFields = args.fields && args.fields.length > 0;
     const includeBody = args.includeBody ?? !hasFields;
@@ -107,7 +111,7 @@ function getOptimizationSuggestions(
     }
   }
 
-  if (toolName === 'browser_get_logs') {
+  if (toolName === 'get_logs') {
     const limit = args.limit || 100;
     if (limit > 50) {
       suggestions.push(`Reduce "limit" from ${limit} to fewer logs`);
@@ -128,7 +132,7 @@ function getOptimizationSuggestions(
  */
 export function formatResponseWithSizeCheck(
   result: any,
-  toolName: string,
+  toolName: ResponseActionName,
   args: any,
 ): Array<{ type: 'text'; text: string }> {
   // 先序列化为压缩格式测量大小

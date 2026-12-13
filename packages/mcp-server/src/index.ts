@@ -4,10 +4,10 @@
  * Mearl MCP Server
  *
  * 提供 MCP 工具让 AI 能够与浏览器交互:
- * - browser_get_requests: 获取历史请求
- * - browser_get_events: 获取已安装埋点能力解析的跟踪事件
- * - browser_get_logs: 获取控制台日志
- * - browser_set_mock: 设置 Mock 数据
+ * - browser_manage / session_manage / browser_tab: 浏览器、会话与标签页管理
+ * - browser_page_snapshot / inspect / screenshot / navigate / click / type / interact / wait / eval / media: 页面感知与操作
+ * - browser_diagnostics / browser_intercept / browser_environment / browser_send_request: 调试、Mock/规则、环境与代理请求
+ * - browser_run_actions / browser_run_code / plugin_invoke: 批量动作、脚本编排与 Skill 插件调用
  *
  * 命令行参数:
  * - configure / --configure: 运行配置向导
@@ -136,7 +136,7 @@ async function main() {
         tools: {},
       },
       instructions:
-        '取得 tabId 后持续显式复用，默认后台操作。首次进入或导航后取一次 browser_page_snapshot，按 viewport、局部根节点或 query 控制范围；AX 稀疏时才用 dom，每次快照只用本次新 ref。交互默认返回 { action, observation }，先检查 action.success 再核验业务效果；precondition 表示未派发，没有 observation/diagnostics；dispatch-uncertain 表示可能已生效，先检查 action.attempt 与可用观察或最小快照，避免直接重试。delta 优先复用 effects 中的 ref/selector，changed=true 且 effects 为空不表示失败；navigation 的 ready 表示就绪，openedTabs 已提供可操作 tabId。增量缺少下一步目标、ref 失效、需要新滚动视口或 fullSnapshotRecommended 提示时补最小快照，不固定追加 wait/snapshot/screenshot。布局和遮挡用 inspect，视觉任务用 screenshot，结构化工具无法表达时才用最小 page_eval。observe:false 且未开启 diagnostics 时返回裸动作结果，没有 action/observation；仅开启诊断时返回 { action, diagnostics }，诊断不等待 DOM/导航稳定。page_eval 默认返回 { result }。run_actions 只用于无需中间判断的紧密序列，步骤没有内置观察。按用户目标核验终态；建立控制会话后必须在任务完成或退出前使用 session_manage end 收尾；清理整个浏览器的调试状态时使用 browser_manage release。',
+        '取得 tabId 后持续显式复用，默认后台操作。首次进入或导航后取一次 browser_page_snapshot，按 viewport、局部根节点或 query 控制范围；AX 稀疏时才用 dom，每次快照只用本次新 ref。交互默认返回 { action, observation }，先检查 action.success 再核验业务效果；precondition 表示未派发，没有 observation/diagnostics；dispatch-uncertain 表示可能已生效，先检查 action.attempt 与可用观察或最小快照，避免直接重试。delta 优先复用 effects 中的 ref/selector，changed=true 且 effects 为空不表示失败；navigation 的 ready 表示就绪，openedTabs 已提供可操作 tabId。增量缺少下一步目标、ref 失效、需要新滚动视口或 fullSnapshotRecommended 提示时补最小快照，不固定追加 wait/snapshot/screenshot。布局、遮挡与 frame 列表用 browser_page_inspect，视觉任务用 browser_page_screenshot，结构化工具无法表达或调用 WebMCP 工具时用 browser_page_eval。observe:false 且未开启 diagnostics 时返回裸动作结果，没有 action/observation；仅开启诊断时返回 { action, diagnostics }，诊断不等待 DOM/导航稳定。browser_page_eval 默认返回 { result }。browser_run_actions 只用于无需中间判断的紧密序列，步骤没有内置观察。按用户目标核验终态；建立控制会话后必须在任务完成或退出前使用 session_manage end 收尾；清理整个浏览器的调试状态时使用 browser_manage release。',
     },
   );
 
