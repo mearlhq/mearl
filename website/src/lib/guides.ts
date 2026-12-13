@@ -73,15 +73,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'overview',
           title: 'Mearl 是什么',
-          text: [
-            'Mearl 把网页操作、调试和验证放在同一套工作流程里。Agent 可以接入已经登录的浏览器，在现有标签页里读取信息、填写表单、下载报表，也可以在独立浏览器中执行测试。开发者能回看一次操作产生的网络请求、响应和控制台日志，用 Mock 测试异常分支，或在支持的环境里模拟设备与 App WebView，验证网页在不同条件下的表现。遇到登录或确认提示时，你可以暂停控制会话，亲自操作后再让 Agent 继续。',
-            'Mearl 通过 Chrome 扩展或 CDP 连接浏览器。安装对应的官方 Provider 后，你可以用同一套命令操作 macOS、Windows 和 Linux 桌面应用，调试手机浏览器和 App WebView，也能操作 Android 和 iOS 原生应用。这些能力可从 Agent、命令行或 TypeScript SDK 调用。验证过的流程还可以整理成带参数的 Skill，按需提供命令或工具箱界面，方便个人和团队重复使用。',
-          ],
+          text: 'Mearl 让 Agent 和开发者在同一套流程里完成网页操作、调试和验证。它既能接入你日常已登录的浏览器处理任务，也能启动独立浏览器跑测试。操作页面的同时就能查看请求和日志，也可以随时开启 Mock、切换设备或模拟 App 环境。遇到需要登录或确认的地方，你可以随时接手，完成后再交给 Agent 继续。安装对应的 Provider 后，还能用同样的方式控制桌面应用和手机；验证过的流程也可以保存为可复用的 Skill。',
         },
         {
           id: 'capabilities',
           title: 'Mearl 如何工作',
-          text: '你能执行哪些操作、使用哪些调试工具，取决于连接方式、已安装的 Provider 和相关配置。',
+          text: 'Mearl 通过本机服务统一调度会话和命令：安装扩展可复用日常浏览器登录态，直接连接独立浏览器、桌面应用或手机时，通过 CDP 或 Provider 适配接入。',
         },
       ],
     },
@@ -92,15 +89,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'overview',
           title: 'What Mearl is',
-          text: [
-            'Mearl brings page actions, debugging, and verification into one workflow. An agent can use a signed-in browser to read information, fill forms, and download reports in existing tabs, or use a separate browser to run tests. Developers can inspect the requests, responses, and console logs from an action, use mocked responses to test error paths, or emulate devices and App WebViews in supported environments to verify page behavior. When someone needs to sign in or confirm an action, a control session lets them take over and hand control back to the agent afterward.',
-            'Mearl connects to browsers through the Chrome extension or CDP. With official Providers installed, the same workflow extends to native macOS, Windows, and Linux desktop apps as well as phone browsers, inspectable App WebViews, and Android / iOS native interfaces. These capabilities are available to agents and through the CLI or TypeScript SDK. Teams can package verified workflows as Skills with reusable inputs and add commands or a Toolbox interface as needed.',
-          ],
+          text: 'Mearl lets agents and developers automate, debug, and verify web pages in one workflow. It works with your signed-in browser for everyday tasks or launches an isolated browser for testing. As you interact with a page, you can inspect requests and console logs, turn on live mocks, switch devices, or emulate an App environment. Whenever a page needs sign-in or confirmation, you can take over and hand control back to the agent afterward. With Providers installed, the same workflow extends to desktop apps and phones, and verified flows can be saved as reusable Skills.',
         },
         {
           id: 'capabilities',
           title: 'How Mearl works',
-          text: 'Available actions and debugging features depend on the target connection and installed Providers or configuration.',
+          text: 'Mearl routes sessions and commands through a local runtime: install the extension to reuse your signed-in browser, or connect directly to isolated browsers, desktop apps, and phones through CDP or Providers.',
         },
       ],
     },

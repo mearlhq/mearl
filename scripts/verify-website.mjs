@@ -362,6 +362,52 @@ try {
       await image.decode();
     })()`);
   });
+  await report.step('guide-introduction-diagram', async () => {
+    const checkedAnchors = new Map();
+    for (const [label, path, viewport, expectedClass] of [
+      ['intro-zh-desktop', '/introduction.html', { width: 1280, height: 900 }, 'arch-svg-desktop'],
+      ['intro-en-desktop', '/en/introduction.html', { width: 1280, height: 900 }, 'arch-svg-desktop'],
+      ['intro-zh-mobile', '/introduction.html', { width: 390, height: 844 }, 'arch-svg-mobile'],
+      ['intro-en-mobile', '/en/introduction.html', { width: 390, height: 844 }, 'arch-svg-mobile'],
+    ]) {
+      await verifyRoute({ label, path, expectedPath: path, viewport });
+      const state = await evaluate(`(() => {
+        const svgs = Array.from(document.querySelectorAll('#capabilities svg.arch-svg'));
+        const allIds = svgs.flatMap(svg => Array.from(svg.querySelectorAll('[id]')).map(el => el.id));
+        const duplicateIds = allIds.filter((id, idx) => allIds.indexOf(id) !== idx);
+        const visible = svgs.filter(node => getComputedStyle(node).display !== 'none');
+        const active = visible[0];
+        const links = active ? Array.from(active.querySelectorAll('a[href]')).map(a => a.getAttribute('href')) : [];
+        return {
+          visibleCount: visible.length,
+          activeMatches: active?.classList.contains('${expectedClass}') ?? false,
+          width: active ? Math.round(active.getBoundingClientRect().width) : 0,
+          duplicateIds,
+          links,
+        };
+      })()`);
+      assert.equal(state.visibleCount, 1, `${label}: expected exactly one visible architecture SVG`);
+      assert.ok(state.activeMatches, `${label}: expected ${expectedClass} to be active`);
+      assert.ok(state.width > 280, `${label}: architecture SVG width unexpectedly small (${state.width})`);
+      assert.deepEqual(state.duplicateIds, [], `${label}: duplicate SVG IDs found`);
+      assert.ok(state.links.length >= 16, `${label}: expected at least 16 architecture links`);
+      for (const href of new Set(state.links)) {
+        assert.ok(href && href.startsWith(`${basePath}/`), `${label}: unexpected link target ${href}`);
+        if (checkedAnchors.has(href)) continue;
+        const [targetPath, fragment] = href.split('#');
+        const res = await fetch(`${origin}${targetPath}`);
+        assert.equal(res.status, 200, `${label}: broken diagram link ${href} (${res.status})`);
+        if (fragment) {
+          const html = await res.text();
+          assert.ok(
+            html.includes(`id="${fragment}"`),
+            `${label}: missing anchor #${fragment} in ${targetPath}`,
+          );
+        }
+        checkedAnchors.set(href, true);
+      }
+    }
+  });
 
   assert.deepEqual(failedRequests, []);
   assert.deepEqual(exceptions, []);
