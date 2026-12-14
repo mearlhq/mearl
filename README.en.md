@@ -33,13 +33,7 @@
 
 Let your agent interact with web pages, inspect network requests and console logs, and verify results. Reuse open tabs and signed-in sessions in Chrome, and install official Providers to control native desktop apps and phones with the same workflow.
 
-<p align="center">
-  <a href="https://cloud.video.taobao.com/vod/n_l1SssIPus9Zkn4o2QEbK6XxBVtf67XneN_DuK2BHw.mp4">
-    <img src="https://img.alicdn.com/imgextra/i2/O1CN01fZ9NIFSwHuH3thAe_!!6000000002077-0-tps-1920-1080.jpg" width="840" alt="Mearl 38s Demo: Browser debug & live mock, native desktop app, and mobile verification" />
-  </a>
-  <br />
-  <sub>▶ <a href="https://cloud.video.taobao.com/vod/n_l1SssIPus9Zkn4o2QEbK6XxBVtf67XneN_DuK2BHw.mp4">Watch 38s Demo (EN)</a> · <a href="https://cloud.video.taobao.com/vod/JYrfFGEiMonQGrkofm6e7HZTvL0lsZ0WuIeR8m-83nA.mp4">中文演示</a></sub>
-</p>
+https://github.com/user-attachments/assets/fea3d4e8-f7d4-402b-9b51-1592df025175
 
 ## What you can do
 

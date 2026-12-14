@@ -33,13 +33,7 @@
 
 让 Agent 在浏览器里操作页面、查看网络请求和控制台日志，并验证结果。可接入日常使用的 Chrome，沿用已有标签页和登录态；安装官方 Provider 后，还能用同一套命令控制桌面原生 App 与手机。
 
-<p align="center">
-  <a href="https://cloud.video.taobao.com/vod/JYrfFGEiMonQGrkofm6e7HZTvL0lsZ0WuIeR8m-83nA.mp4">
-    <img src="https://img.alicdn.com/imgextra/i3/O1CN01znsVMC96GvD3thAe_!!6000000003077-0-tps-1920-1080.jpg" width="840" alt="Mearl 38 秒演示：浏览器排障与实时 Mock、原生桌面应用与手机验收回传" />
-  </a>
-  <br />
-  <sub>▶ <a href="https://cloud.video.taobao.com/vod/JYrfFGEiMonQGrkofm6e7HZTvL0lsZ0WuIeR8m-83nA.mp4">观看 38 秒中文演示</a> · <a href="https://cloud.video.taobao.com/vod/n_l1SssIPus9Zkn4o2QEbK6XxBVtf67XneN_DuK2BHw.mp4">English Demo</a></sub>
-</p>
+https://github.com/user-attachments/assets/695c9815-8430-427c-8f2e-aee7dd9eae3a
 
 ## 可以做什么
 
