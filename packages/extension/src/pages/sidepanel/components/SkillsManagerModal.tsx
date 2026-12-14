@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpCircle,
@@ -22,7 +22,6 @@ import type {
   AgentSkillScope,
 } from '@mearl/browser-core';
 import { Modal, ModalContent, ModalHeader } from '../../panel/components/modal/Modal';
-import { CodeEditor } from '../../panel/components/CodeEditor';
 import { t } from '../../panel/utils/i18n';
 import { resolveSkillCatalog, type SkillCatalog, type SkillSummary } from '../skillCatalog';
 import { BROWSER_REQUEST_UI_CHANGED } from '../../../shared/browserRequestUi';
@@ -30,15 +29,18 @@ import { requestNativeHost } from '../nativeHostRequest';
 import { MarkdownContent } from './MarkdownContent';
 
 type SkillsTab = 'browse' | 'installed';
+
+const CodeEditor = lazy(() =>
+  import('../../panel/components/CodeEditor').then(module => ({
+    default: module.CodeEditor,
+  })),
+);
 type SkillDetailViewMode = 'preview' | 'code';
 type AgentSkillMutationAction =
-  | 'agent_skills_install'
-  | 'agent_skills_update'
-  | 'agent_skills_uninstall';
+  'agent_skills_install' | 'agent_skills_update' | 'agent_skills_uninstall';
 
 type SkillDetail =
-  | { type: 'catalog'; skill: SkillSummary }
-  | { type: 'installed'; skill: AgentInstalledSkill };
+  { type: 'catalog'; skill: SkillSummary } | { type: 'installed'; skill: AgentInstalledSkill };
 
 interface SkillsManagerModalProps {
   isOpen: boolean;
@@ -99,7 +101,13 @@ function installsText(installs: number): string {
   return String(installs);
 }
 
-export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel, cwd }: SkillsManagerModalProps) {
+export function SkillsManagerModal({
+  isOpen,
+  onClose,
+  providerId,
+  providerLabel,
+  cwd,
+}: SkillsManagerModalProps) {
   const contextKey = `${providerId}:${cwd || ''}`;
   const contextKeyRef = useRef(contextKey);
   const installedRequestIdRef = useRef(0);
@@ -156,19 +164,28 @@ export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel,
     setSkills([]);
     setBrowseLoading(true);
     setBrowseError(null);
-    setDetail(current => current?.type === 'catalog' ? null : current);
-    void resolveSkillCatalog(controller.signal).then(result => {
-      if (!controller.signal.aborted) setCatalog(result);
-    }).catch(error => {
-      if (!controller.signal.aborted) { setBrowseError(errorText(error)); setBrowseLoading(false); }
-    });
+    setDetail(current => (current?.type === 'catalog' ? null : current));
+    void resolveSkillCatalog(controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setCatalog(result);
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) {
+          setBrowseError(errorText(error));
+          setBrowseLoading(false);
+        }
+      });
     const changed = (message: any) => {
       if (message?.action === BROWSER_REQUEST_UI_CHANGED) {
-        controller.abort(); setCatalogEpoch(current => current + 1);
+        controller.abort();
+        setCatalogEpoch(current => current + 1);
       }
     };
     chrome.runtime.onMessage.addListener(changed);
-    return () => { controller.abort(); chrome.runtime.onMessage.removeListener(changed); };
+    return () => {
+      controller.abort();
+      chrome.runtime.onMessage.removeListener(changed);
+    };
   }, [catalogEpoch]);
 
   useEffect(() => {
@@ -178,8 +195,11 @@ export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel,
       () => {
         setBrowseLoading(true);
         setBrowseError(null);
-        catalog.search(query, controller.signal)
-          .then(result => { if (!controller.signal.aborted) setSkills(result.skills); })
+        catalog
+          .search(query, controller.signal)
+          .then(result => {
+            if (!controller.signal.aborted) setSkills(result.skills);
+          })
           .catch(error => {
             if (!controller.signal.aborted) setBrowseError(errorText(error, catalog.title));
           })
@@ -197,7 +217,7 @@ export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel,
 
   const detailCatalog = detail?.type === 'catalog' ? catalog : null;
   useEffect(() => {
-    if (!isOpen || !detail || detail.type === 'catalog' && !catalog) return;
+    if (!isOpen || !detail || (detail.type === 'catalog' && !catalog)) return;
     const controller = new AbortController();
     setDetailLoading(true);
     setDetailError(null);
@@ -298,7 +318,8 @@ export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel,
       } catch (error) {
         if (contextKeyRef.current === mutationContext) {
           setMutationError(errorText(error));
-          if (error instanceof Error && error.message === 'SKILL_MANAGER_CHANGED') setCatalogEpoch(current => current + 1);
+          if (error instanceof Error && error.message === 'SKILL_MANAGER_CHANGED')
+            setCatalogEpoch(current => current + 1);
         }
       } finally {
         if (contextKeyRef.current === mutationContext) setMutationKey(null);
@@ -309,14 +330,21 @@ export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel,
 
   const install = useCallback(
     (skill: SkillSummary) =>
-      catalog ? mutate(`install:${scope}:${skill.name}`, `${scope}:${skill.name}`, 'agent_skills_install', {
-        providerId,
-        source: skill.installSource ?? skill.source,
-        expectedManagerId: catalog.managerId,
-        name: skill.name,
-        scope,
-        ...(cwd ? { cwd } : {}),
-      }) : Promise.resolve(),
+      catalog
+        ? mutate(
+            `install:${scope}:${skill.name}`,
+            `${scope}:${skill.name}`,
+            'agent_skills_install',
+            {
+              providerId,
+              source: skill.installSource ?? skill.source,
+              expectedManagerId: catalog.managerId,
+              name: skill.name,
+              scope,
+              ...(cwd ? { cwd } : {}),
+            },
+          )
+        : Promise.resolve(),
     [catalog, cwd, mutate, providerId, scope],
   );
 
@@ -454,11 +482,19 @@ export function SkillsManagerModal({ isOpen, onClose, providerId, providerLabel,
                 <MarkdownContent>{detailMarkdown}</MarkdownContent>
               </div>
             ) : (
-              <CodeEditor
-                code={detailMarkdown}
-                language="markdown"
-                className="min-h-0 flex-1 bg-bg-primary"
-              />
+              <Suspense
+                fallback={
+                  <div className="flex-1 flex items-center justify-center text-text-secondary">
+                    <Loader2 className="w-5 h-5 animate-spin" />
+                  </div>
+                }
+              >
+                <CodeEditor
+                  code={detailMarkdown}
+                  language="markdown"
+                  className="min-h-0 flex-1 bg-bg-primary"
+                />
+              </Suspense>
             )}
           </div>
         ) : (

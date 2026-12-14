@@ -22,7 +22,7 @@ import { getCurrentLanguage, t } from '../panel/utils/i18n';
 import { showToast } from '../panel/utils/toast';
 import { requestToolbox } from '../popup/toolboxRequest';
 import { requestNativeHost } from '../sidepanel/nativeHostRequest';
-import { SidepanelChat, type AgentChatGuide } from '../sidepanel/SidepanelChat';
+import type { AgentChatGuide } from '../sidepanel/SidepanelChat';
 import { loadToolboxPageBundle, removeCachedToolboxTool } from '../../shared/toolboxPageBundle';
 import { prepareToolboxPageHtml } from '../../shared/toolboxUiRuntime';
 import {
@@ -38,6 +38,23 @@ import {
 import { TOOLBOX_SANDBOX_PERMISSIONS } from './toolboxSandboxPermissions';
 
 const ToolboxHostComponentOverlay = lazy(() => import('./ToolboxHostComponentOverlay'));
+const SidepanelChat = lazy(() =>
+  import('../sidepanel/SidepanelChat').then(module => ({
+    default: module.SidepanelChat,
+  })),
+);
+
+function AgentPanelFallback() {
+  return (
+    <div
+      role="status"
+      aria-label={t('loading')}
+      className="flex h-full w-full items-center justify-center text-text-secondary"
+    >
+      <LoaderCircle className="h-4 w-4 animate-spin" aria-hidden="true" />
+    </div>
+  );
+}
 
 const LOADING_INDICATOR_DELAY_MS = 300;
 
@@ -1636,25 +1653,27 @@ export function SandboxToolPage({
                   : {}),
               }}
             >
-              <SidepanelChat
-                key={agentPanelKey ?? 'toolbox-agent'}
-                agentGuides={agentGuides}
-                agentTask={
-                  agentTasks.find(task => task.panelKey === (agentPanelKey ?? undefined)) ?? null
-                }
-                compact={embedded}
-                embedded
-                initialCwd={agentPanelCwd ?? undefined}
-                pageElementActions={agent.pageElementActions}
-                onAgentTaskSettled={settleAgentTask}
-                onClose={
-                  agentPanelLayout === 'drawer' ? () => setAgentPanelVisible(false) : undefined
-                }
-                toolboxToolId={toolId}
-                toolboxConversationKey={agentPanelKey ?? undefined}
-                toolboxContext={agentPanelContext ?? undefined}
-                windowId={windowId}
-              />
+              <Suspense fallback={<AgentPanelFallback />}>
+                <SidepanelChat
+                  key={agentPanelKey ?? 'toolbox-agent'}
+                  agentGuides={agentGuides}
+                  agentTask={
+                    agentTasks.find(task => task.panelKey === (agentPanelKey ?? undefined)) ?? null
+                  }
+                  compact={embedded}
+                  embedded
+                  initialCwd={agentPanelCwd ?? undefined}
+                  pageElementActions={agent.pageElementActions}
+                  onAgentTaskSettled={settleAgentTask}
+                  onClose={
+                    agentPanelLayout === 'drawer' ? () => setAgentPanelVisible(false) : undefined
+                  }
+                  toolboxToolId={toolId}
+                  toolboxConversationKey={agentPanelKey ?? undefined}
+                  toolboxContext={agentPanelContext ?? undefined}
+                  windowId={windowId}
+                />
+              </Suspense>
             </aside>
           ) : null}
           {agent
@@ -1677,19 +1696,21 @@ export function SandboxToolPage({
                     height: panel.bounds.height,
                   }}
                 >
-                  <SidepanelChat
-                    agentGuides={agentGuides}
-                    agentTask={agentTasks.find(task => task.panelKey === panel.key) ?? null}
-                    compact={embedded}
-                    embedded
-                    initialCwd={panel.cwd ?? undefined}
-                    pageElementActions={agent.pageElementActions}
-                    onAgentTaskSettled={settleAgentTask}
-                    toolboxToolId={toolId}
-                    toolboxConversationKey={panel.key}
-                    toolboxContext={panel.context ?? undefined}
-                    windowId={windowId}
-                  />
+                  <Suspense fallback={<AgentPanelFallback />}>
+                    <SidepanelChat
+                      agentGuides={agentGuides}
+                      agentTask={agentTasks.find(task => task.panelKey === panel.key) ?? null}
+                      compact={embedded}
+                      embedded
+                      initialCwd={panel.cwd ?? undefined}
+                      pageElementActions={agent.pageElementActions}
+                      onAgentTaskSettled={settleAgentTask}
+                      toolboxToolId={toolId}
+                      toolboxConversationKey={panel.key}
+                      toolboxContext={panel.context ?? undefined}
+                      windowId={windowId}
+                    />
+                  </Suspense>
                 </aside>
               ))
             : null}

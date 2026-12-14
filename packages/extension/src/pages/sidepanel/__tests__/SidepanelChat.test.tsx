@@ -12,6 +12,38 @@ import type { NativeHostUpdateInfo } from '../../panel/components/NativeHostUpda
 
 const exportMocks = vi.hoisted(() => ({
   copyToClipboard: vi.fn(async (_text: string) => true),
+  skillsModalRender: vi.fn(),
+}));
+
+vi.mock('../components/SkillsManagerModal', () => ({
+  SkillsManagerModal: ({
+    isOpen,
+    onClose,
+    providerId,
+    providerLabel,
+    cwd,
+  }: {
+    isOpen: boolean;
+    onClose: () => void;
+    providerId: string;
+    providerLabel?: string;
+    cwd?: string;
+  }) => {
+    exportMocks.skillsModalRender({ isOpen, providerId, providerLabel, cwd });
+    return (
+      <div
+        data-testid="skills-manager-modal"
+        data-open={String(isOpen)}
+        data-provider-id={providerId}
+        data-provider-label={providerLabel ?? ''}
+        data-cwd={cwd ?? ''}
+      >
+        <button type="button" onClick={onClose}>
+          Close skills
+        </button>
+      </div>
+    );
+  },
 }));
 
 vi.mock('../../panel/utils/clipboard', () => ({
@@ -2307,5 +2339,33 @@ describe('SidepanelChat', () => {
     fireEvent.click(screen.getByRole('button', { name: 'agentChatResend' }));
     expect(send).toHaveBeenCalledWith('Explain this page');
     expect(composer).toHaveValue('Unsent draft');
+  });
+
+  it('defers mounting SkillsManagerModal until opened and keeps it mounted after closing', async () => {
+    exportMocks.skillsModalRender.mockClear();
+    workspaceDirectory = '/workspace/project';
+
+    render(<SidepanelChat windowId={1} />);
+
+    const manageSkillsButton = await screen.findByRole('button', { name: 'Manage Skills' });
+    expect(screen.queryByTestId('skills-manager-modal')).toBeNull();
+    expect(exportMocks.skillsModalRender).not.toHaveBeenCalled();
+
+    fireEvent.click(manageSkillsButton);
+
+    const modal = await screen.findByTestId('skills-manager-modal');
+    expect(modal).toHaveAttribute('data-open', 'true');
+    expect(modal).toHaveAttribute('data-provider-id', 'codex');
+    expect(modal).toHaveAttribute('data-provider-label', 'Codex');
+    expect(modal).toHaveAttribute('data-cwd', '/workspace/project');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close skills' }));
+    expect(screen.getByTestId('skills-manager-modal')).toBe(modal);
+    expect(modal).toHaveAttribute('data-open', 'false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Manage Skills' }));
+    expect(screen.getByTestId('skills-manager-modal')).toBe(modal);
+    expect(modal).toHaveAttribute('data-open', 'true');
   });
 });

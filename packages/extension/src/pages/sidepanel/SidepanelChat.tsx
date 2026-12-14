@@ -1,5 +1,7 @@
 import { getExtensionVersion } from '../../shared/extensionVersion';
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -73,7 +75,6 @@ import { ConversationApprovalCard } from './components/ConversationApprovalCard'
 import { ConversationMessage } from './components/ConversationMessage';
 import { ElementCommentPills } from './components/ElementCommentPills';
 import { ProviderSetupGuide } from './components/ProviderSetupGuide';
-import { SkillsManagerModal } from './components/SkillsManagerModal';
 import { toCompactChatCards } from './compactMessages';
 import {
   buildAgentChatConversationExport,
@@ -95,6 +96,12 @@ import { requestAgentChatEvents } from './nativeHostRequest';
 const AUTO_APPROVE_STORAGE_KEY = 'agentChatSidepanelAutoApproveV1';
 const TOOLBOX_COMPOSER_DRAFT_PREFIX = 'agentChatToolboxComposerDraftV1:';
 const COMPOSER_MAX_LINES = 5;
+
+const SkillsManagerModal = lazy(() =>
+  import('./components/SkillsManagerModal').then(module => ({
+    default: module.SkillsManagerModal,
+  })),
+);
 
 function resizeComposerInput(input: HTMLTextAreaElement): void {
   input.style.height = 'auto';
@@ -443,7 +450,12 @@ export function SidepanelChat({
   const [pastedImages, setPastedImages] = useState<PastedImage[]>([]);
   const [imageError, setImageError] = useState<string | null>(null);
   const [skillsManagerOpen, setSkillsManagerOpen] = useState(false);
+  const [skillsManagerMounted, setSkillsManagerMounted] = useState(false);
   const [moreActionsOpen, setMoreActionsOpen] = useState(false);
+  const openSkillsManager = useCallback(() => {
+    setSkillsManagerMounted(true);
+    setSkillsManagerOpen(true);
+  }, []);
   const commentMode = commentSelectionMode !== null;
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const inputValueRef = useRef('');
@@ -1658,7 +1670,7 @@ export function SidepanelChat({
               ) : null}
               <button
                 type="button"
-                onClick={() => setSkillsManagerOpen(true)}
+                onClick={openSkillsManager}
                 className={`${secondaryHeaderActionDisplay} h-[30px] w-[30px] shrink-0 place-items-center rounded-md text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary cursor-pointer`}
                 title={t('agentSkillsManage')}
                 aria-label={t('agentSkillsManage')}
@@ -1700,7 +1712,7 @@ export function SidepanelChat({
                         type="button"
                         role="menuitem"
                         onClick={() => {
-                          setSkillsManagerOpen(true);
+                          openSkillsManager();
                           setMoreActionsOpen(false);
                         }}
                         className="flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-xs text-text-primary transition-colors hover:bg-bg-hover cursor-pointer"
@@ -2188,13 +2200,17 @@ export function SidepanelChat({
           {footerAction(flushComposerDraft)}
         </footer>
       ) : null}
-      <SkillsManagerModal
-        isOpen={skillsManagerOpen}
-        onClose={() => setSkillsManagerOpen(false)}
-        providerId={providerId}
-        providerLabel={selectedProvider?.name}
-        cwd={workspaceDirectory || undefined}
-      />
+      {skillsManagerMounted ? (
+        <Suspense fallback={null}>
+          <SkillsManagerModal
+            isOpen={skillsManagerOpen}
+            onClose={() => setSkillsManagerOpen(false)}
+            providerId={providerId}
+            providerLabel={selectedProvider?.name}
+            cwd={workspaceDirectory || undefined}
+          />
+        </Suspense>
+      ) : null}
       {!embedded ? <ToastContainer /> : null}
     </div>
   );

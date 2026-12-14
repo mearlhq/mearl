@@ -1,10 +1,24 @@
-import { useEffect, useState } from 'react';
-import { Popup } from '../popup/Popup';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { getConfig, onConfigChange } from '../panel/utils/config';
-import { SidepanelChat } from './SidepanelChat';
+
+const Popup = lazy(() =>
+  import('../popup/Popup').then(module => ({
+    default: module.Popup,
+  })),
+);
+
+const SidepanelChat = lazy(() =>
+  import('./SidepanelChat').then(module => ({
+    default: module.SidepanelChat,
+  })),
+);
 
 interface SidepanelAppProps {
   windowId: number | null;
+}
+
+function SidepanelFallback() {
+  return <div className="w-screen h-screen bg-bg-primary" />;
 }
 
 export function SidepanelApp({ windowId }: SidepanelAppProps) {
@@ -29,8 +43,12 @@ export function SidepanelApp({ windowId }: SidepanelAppProps) {
   }, []);
 
   if (agentEnabled === null) {
-    return <div className="w-screen h-screen bg-bg-primary" />;
+    return <SidepanelFallback />;
   }
 
-  return agentEnabled ? <SidepanelChat windowId={windowId} /> : <Popup isSidePanel />;
+  return (
+    <Suspense fallback={<SidepanelFallback />}>
+      {agentEnabled ? <SidepanelChat windowId={windowId} /> : <Popup isSidePanel />}
+    </Suspense>
+  );
 }

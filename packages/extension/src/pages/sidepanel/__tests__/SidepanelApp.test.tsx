@@ -45,11 +45,11 @@ describe('SidepanelApp', () => {
 
     expect(await screen.findByTestId('agent-chat')).toHaveTextContent('7');
     act(() => notifyConfigChange?.({ agentEnabled: false }));
-    expect(screen.getByTestId('popup')).toHaveTextContent('true');
+    expect(await screen.findByTestId('popup')).toHaveTextContent('true');
     expect(screen.queryByTestId('agent-chat')).toBeNull();
 
     act(() => notifyConfigChange?.({ agentEnabled: true }));
-    expect(screen.getByTestId('agent-chat')).toHaveTextContent('7');
+    expect(await screen.findByTestId('agent-chat')).toHaveTextContent('7');
   });
 
   it('keeps a newer setting change when the initial config read finishes later', async () => {
@@ -62,7 +62,7 @@ describe('SidepanelApp', () => {
     render(<SidepanelApp windowId={7} />);
 
     act(() => notifyConfigChange?.({ agentEnabled: false }));
-    expect(screen.getByTestId('popup')).toBeInTheDocument();
+    expect(await screen.findByTestId('popup')).toBeInTheDocument();
     await act(async () => resolveConfig?.({ agentEnabled: true }));
     expect(screen.getByTestId('popup')).toBeInTheDocument();
     expect(screen.queryByTestId('agent-chat')).toBeNull();

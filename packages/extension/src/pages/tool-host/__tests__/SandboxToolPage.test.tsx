@@ -525,18 +525,15 @@ describe('SandboxToolPage', () => {
       } as MessageEvent);
     });
 
-    expect(screen.getByTestId('agent-chat')).toHaveAttribute('data-closable', 'false');
-    expect(screen.getByTestId('agent-chat')).toHaveAttribute(
-      'data-agent-guide',
-      'Check repositories',
-    );
+    const workspaceChat = await screen.findByTestId('agent-chat');
+    expect(workspaceChat).toHaveAttribute('data-closable', 'false');
+    expect(workspaceChat).toHaveAttribute('data-agent-guide', 'Check repositories');
     expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
       type: 'result',
       requestId: 'workspace-guides',
       ok: true,
       result: null,
     });
-    const workspaceChat = screen.getByTestId('agent-chat');
     expect(workspaceChat).toHaveAttribute('data-page-element-actions', 'false');
     const workspacePanel = workspaceChat.parentElement!;
     expect(workspacePanel).toHaveClass('visible');
@@ -671,7 +668,9 @@ describe('SandboxToolPage', () => {
         data: { type: 'agent-panel', requestId: 'workspace-full', visible: true },
       } as MessageEvent);
     });
-    expect(screen.getByTestId('agent-chat').parentElement!.style.inset).toMatch(/^0(px)?$/);
+    expect((await screen.findByTestId('agent-chat')).parentElement!.style.inset).toMatch(
+      /^0(px)?$/,
+    );
     act(() => {
       FakeMessageChannel.latest.port1.onmessage?.({
         data: {
@@ -759,7 +758,7 @@ describe('SandboxToolPage', () => {
           },
         } as MessageEvent);
       });
-      const chat = screen.getByTestId('agent-chat');
+      const chat = await screen.findByTestId('agent-chat');
       const panel = chat.parentElement!;
       expect(panel).toHaveStyle({ visibility: 'hidden' });
       expect(panel).toHaveAttribute('inert');
@@ -828,7 +827,7 @@ describe('SandboxToolPage', () => {
       } as MessageEvent);
     });
 
-    const panel = screen.getByTestId('agent-chat').parentElement!;
+    const panel = (await screen.findByTestId('agent-chat')).parentElement!;
     expect(panel).not.toHaveClass('border-l', 'shadow-2xl');
     expect(panel).toHaveStyle({ top: '120px', left: '32px', width: '640px', height: '480px' });
     expect(screen.getByTestId('agent-chat')).toHaveAttribute('data-closable', 'false');
@@ -1325,7 +1324,7 @@ describe('SandboxToolPage', () => {
         data: { type: 'agent-panel', requestId: '3', visible: true },
       } as MessageEvent);
     });
-    expect(screen.getByTestId('agent-chat')).toHaveAttribute(
+    expect(await screen.findByTestId('agent-chat')).toHaveAttribute(
       'data-toolbox-tool-id',
       'plugin:notebook',
     );
