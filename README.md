@@ -33,7 +33,7 @@
 
 让 Agent 在浏览器里操作页面、查看网络请求和控制台日志，并验证结果。可接入日常使用的 Chrome，沿用已有标签页和登录态；安装官方 Provider 后，还能用同一套命令控制桌面原生 App 与手机。
 
-<video src="https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583" width="100%" controls playsinline></video>
+https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 
 ## 可以做什么
 
