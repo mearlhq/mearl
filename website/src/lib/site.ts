@@ -83,6 +83,7 @@ export function docsNavigation(locale: Locale) {
         { page: 'installation', label: t.install },
         { page: 'quick-start', label: t.quickstart },
         { page: 'extension', label: t.chromeExtension },
+        { page: 'browsers', label: t.connections },
       ],
     },
     {

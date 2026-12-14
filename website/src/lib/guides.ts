@@ -10,7 +10,6 @@ interface Section {
   text: string | string[];
   items?: string[];
   steps?: string[];
-  flow?: { caption: string; nodes: { title: string; text: string }[] };
   command?: string;
   links?: Reference[];
 }
@@ -33,8 +32,14 @@ const diagnostics = `mearl tab_checkpoint --payload '{"tabId":12345}'
 mearl get_requests --payload '{"tabId":12345,"after":"<cursor>","includeBody":false}'
 mearl get_logs --payload '{"tabId":12345,"after":"<cursor>","level":"error"}'`;
 const signedRequest = `mearl send_request --browser '<browserId>' --payload '{"url":"https://api.example.com/me"}'`;
-const emulate = `mearl set_device_emulation --payload '{"tabId":12345,"enabled":true,"preset":"iphone-17-pro"}'`;
-const findProfiles = 'mearl set_app_profile --help';
+const emulate = `mearl get_capabilities
+mearl set_device_emulation --payload '{"tabId":12345,"enabled":true,"preset":"iphone-17-pro"}'
+mearl set_device_emulation --payload '{"tabId":12345,"enabled":false}'`;
+const findProfiles = `mearl get_capabilities --browser '<browserId>'
+mearl get_capabilities --browser '<browserId>' --payload '{"app":"<profileId>"}'
+mearl set_app_profile --payload '{"tabId":12345,"enabled":true,"profile":"<profileId>"}'`;
+const emulateOnOpen = `mearl tab_open --payload '{"url":"https://m.example.com","emulation":{"preset":"iphone-17-pro"}}'
+mearl tab_open --payload '{"url":"https://example.com/app/home","appProfile":"<profileId>","os":"android"}'`;
 const profileCreatorInstall =
   'npx skills add https://github.com/mearlhq/mearl --skill mearl-profile-creator --global';
 const desktopSetup = `npx @mearl/setup provider install @mearl/provider-desktop
@@ -134,18 +139,6 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           id: 'local-architecture',
           title: 'How a command reaches your browser',
           text: 'With the extension connection, actions run in the selected Chrome profile. If you pick a direct CDP connection, the Native Host sends commands to Chrome over CDP instead.',
-          flow: {
-            caption: 'Local browser control through the Chrome extension',
-            nodes: [
-              { title: 'CLI / SDK / MCP', text: 'Submit a browser action and its target.' },
-              { title: 'Native Host', text: 'Resolve the browser and session over local IPC.' },
-              { title: 'Mearl extension', text: 'Receive the action over Native Messaging.' },
-              {
-                title: 'Chrome tab',
-                text: 'Run the action in the selected profile and return the result.',
-              },
-            ],
-          },
         },
         {
           id: 'sessions',
@@ -198,15 +191,6 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           id: 'local-architecture',
           title: '一条命令怎样到达浏览器',
           text: '使用扩展时，命令在选定的 Chrome 配置下执行。通过 CDP 连接时，Native Host 直接把命令发给 Chrome。',
-          flow: {
-            caption: '通过 Chrome 扩展控制本机浏览器',
-            nodes: [
-              { title: 'CLI / SDK / MCP', text: '提交浏览器动作和目标。' },
-              { title: 'Native Host', text: '接收本机 IPC 请求，解析浏览器和会话。' },
-              { title: 'Mearl 扩展', text: '通过 Native Messaging 接收动作。' },
-              { title: 'Chrome 标签页', text: '沿用选中的浏览器配置执行，返回结果。' },
-            ],
-          },
         },
         {
           id: 'sessions',
@@ -518,18 +502,18 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'device',
           title: 'Test a mobile viewport',
-          text: 'Pick a device preset for viewport size, device pixel ratio, user agent, and touch. Replace the sample tabId with your target. Use the Device Shell when you need system bars and a framed WebView. Set a time-zone override separately with set_timezone.',
+          text: 'Run get_capabilities to see available presets (such as iphone-17-pro, pixel-11, and ipad-mini-a17-pro), then apply a preset to set viewport size, pixel ratio, user agent, and touch input at once. Replace the sample tabId with your target, enable deviceShell when you need system bars and a framed WebView, and set a time-zone override separately with set_timezone.',
           command: emulate,
         },
         {
           id: 'app',
           title: 'Use an App Profile for WebView testing',
-          text: 'App Profiles define user agent, JSBridge behavior, and WebView settings. Query the target browser’s Profile catalog for available IDs and options. Bridge responses simulate page-visible behavior. Native sign-in or payments depend on separately available capabilities.',
+          text: 'App Profiles define user agent, JSBridge behavior, and WebView settings. Query get_capabilities on the target browser to find installed Profile IDs and details, then enable one with set_app_profile. Bridge responses simulate page-visible behavior; native sign-in or payments depend on separately available capabilities.',
           command: findProfiles,
           steps: [
             'Open the page you want to test in a regular browser and capture its layout and available actions.',
-            'Select an installed Profile, reload the page, and check the behavior that depends on the User-Agent or JSBridge.',
-            'An Agent can use set_app_profile with the ID returned by get_capabilities.',
+            'Query get_capabilities to get the installed Profile ID, then apply it with set_app_profile (which reloads the tab by default) and verify User-Agent or JSBridge behavior.',
+            'Clear the profile afterward with set_app_profile (enabled: false).',
           ],
           links: [{ label: 'Install a Profile', path: 'packages/setup/README.md' }],
         },
@@ -537,6 +521,7 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           id: 'verify',
           title: 'Apply before navigation when it matters',
           text: 'Pass emulation or appProfile to tab_open when a new page must see the environment on its first load. For an existing tab, apply the corresponding setting and use the response to verify the viewport and profile. Clear the setting explicitly when you want to restore the tab.',
+          command: emulateOnOpen,
           steps: [
             'For a mobile checkout layout, run the same steps at desktop size and at the target device preset. Capture the point where the layout changes.',
             'If the difference only appears inside an App, load its installed profile before navigation. Check the User-Agent or JSBridge behavior the page uses to choose its layout.',
@@ -592,25 +577,26 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         {
           id: 'device',
           title: '测试移动端视口',
-          text: '选择设备预设，一次设置视口尺寸、设备像素比、User-Agent 和触摸输入。将示例中的 tabId 替换为目标标签页的 ID。要显示系统栏和 WebView 边框，请开启设备外壳。时区可以用 set_timezone 单独设置。',
+          text: '先用 get_capabilities 查看支持的设备预设（常见如 iphone-17-pro、pixel-11、ipad-mini-a17-pro），再套用预设一次设置视口尺寸、像素比、User-Agent 和触摸输入。将示例中的 tabId 替换为目标标签页 ID；需要显示系统栏和 WebView 边框时可开启 deviceShell，时区用 set_timezone 单独设置。',
           command: emulate,
         },
         {
           id: 'app',
           title: '用 Profile 开启 App 端模拟',
-          text: 'Profile 定义 User-Agent、JSBridge 行为和 WebView 容器设置。查询目标浏览器的 Profile 列表，确认可用 ID 和设置。桥接回包模拟网页能感知的行为，真实原生登录或支付依赖另行可用的能力。',
+          text: 'Profile 定义 User-Agent、JSBridge 行为和 WebView 容器设置。先在目标浏览器执行 get_capabilities 查出已安装的 Profile ID 和支持的桥方法，再用 set_app_profile 启用。桥接回包模拟网页可见行为，真实原生登录或支付依赖另行可用的宿主能力。',
           command: findProfiles,
           steps: [
             '在普通浏览器中打开待验证的网页，记录布局和可用操作。',
-            '选择已安装的 Profile，刷新页面，检查依赖 User-Agent 或 JSBridge 的行为。',
-            'Agent 可通过 get_capabilities 获取 Profile ID，再用 set_app_profile 应用。',
+            '用 get_capabilities 查出已安装的 Profile ID，再用 set_app_profile 应用（默认会刷新页面），检查依赖 User-Agent 或 JSBridge 的行为。',
+            '验证完成后用 set_app_profile（传 enabled: false）清除模拟配置。',
           ],
           links: [{ label: '安装 Profile', path: 'packages/setup/README.md' }],
         },
         {
           id: 'verify',
           title: '在页面加载前设置模拟环境',
-          text: '要让模拟环境在页面首次加载时就生效，请在 tab_open 中传入 emulation 或 appProfile。对已打开的标签页，可以直接应用设置，再根据返回结果核对视口和 App Profile。要恢复原来的环境，请清除模拟配置。',
+          text: '要让模拟环境在页面首次加载时就生效，请在 tab_open 中直接传入 emulation 或 appProfile。对已打开的标签页，可以直接应用设置，再根据返回结果核对视口和 App Profile。要恢复原来的环境，请显式清除模拟配置。',
+          command: emulateOnOpen,
           steps: [
             '验收移动端结算页时，分别在桌面视口和目标设备预设下走同一套步骤，截图记录布局出现差异的位置。',
             '如果问题只在 App 里出现，在导航前开启对应的端模拟，检查页面用来判断环境的 User-Agent 或 JSBridge 行为。',
@@ -967,24 +953,6 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
           id: 'plugin-architecture',
           title: 'How a Skill command runs',
           text: 'The Toolbox and agent tools can share the same business operation. The plugin defines its inputs and results, and can call Mearl browser actions when the task needs the current page or sign-in.',
-          flow: {
-            caption: 'Execution path for a registered Skill command',
-            nodes: [
-              {
-                title: 'CLI / SDK / MCP or Toolbox',
-                text: 'Send the command name and its inputs.',
-              },
-              {
-                title: 'Plugin service',
-                text: 'Resolve the installed command and start its task.',
-              },
-              {
-                title: 'Isolated worker',
-                text: 'Run the command. Call browser actions as needed.',
-              },
-              { title: 'Caller', text: 'Receive the result, such as a list or export file.' },
-            ],
-          },
           links: [{ label: 'Plugin host capabilities', path: 'docs/plugin-runtime.md' }],
         },
         {
@@ -1063,15 +1031,6 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
           id: 'plugin-architecture',
           title: '一条 Skill 命令怎样执行',
           text: '工具箱和 Agent 可以复用同一项业务操作。插件定义输入和结果，任务需要使用当前网页或登录态时，可以调用 Mearl 的浏览器动作。',
-          flow: {
-            caption: '已注册 Skill 命令的执行路径',
-            nodes: [
-              { title: 'CLI / SDK / MCP 或工具箱', text: '提交命令名和输入参数。' },
-              { title: '插件服务', text: '找到已安装的命令，启动任务。' },
-              { title: '隔离 Worker', text: '执行业务逻辑，按需调用浏览器动作。' },
-              { title: '调用方', text: '收到列表、导出文件等结果。' },
-            ],
-          },
           links: [{ label: '插件宿主能力', path: 'docs/plugin-runtime.md' }],
         },
         {

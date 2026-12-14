@@ -362,17 +362,28 @@ try {
       await image.decode();
     })()`);
   });
-  await report.step('guide-introduction-diagram', async () => {
+  await report.step('guide-architecture-diagrams', async () => {
     const checkedAnchors = new Map();
-    for (const [label, path, viewport, expectedClass] of [
-      ['intro-zh-desktop', '/introduction.html', { width: 1280, height: 900 }, 'arch-svg-desktop'],
-      ['intro-en-desktop', '/en/introduction.html', { width: 1280, height: 900 }, 'arch-svg-desktop'],
-      ['intro-zh-mobile', '/introduction.html', { width: 390, height: 844 }, 'arch-svg-mobile'],
-      ['intro-en-mobile', '/en/introduction.html', { width: 390, height: 844 }, 'arch-svg-mobile'],
-    ]) {
+    const cases = [
+      ['intro-zh-desktop', '/introduction.html', '#capabilities', { width: 1280, height: 900 }, 'arch-svg-desktop', 16],
+      ['intro-en-desktop', '/en/introduction.html', '#capabilities', { width: 1280, height: 900 }, 'arch-svg-desktop', 16],
+      ['intro-zh-mobile', '/introduction.html', '#capabilities', { width: 390, height: 844 }, 'arch-svg-mobile', 16],
+      ['intro-en-mobile', '/en/introduction.html', '#capabilities', { width: 390, height: 844 }, 'arch-svg-mobile', 16],
+      ['authreq-zh-desktop', '/authenticated-requests.html', '#replay', { width: 1280, height: 900 }, 'arch-svg-desktop', 2],
+      ['authreq-en-mobile', '/en/authenticated-requests.html', '#replay', { width: 390, height: 844 }, 'arch-svg-mobile', 2],
+      ['browsers-zh-desktop', '/browsers.html', '#local-architecture', { width: 1280, height: 900 }, 'arch-svg-desktop', 8],
+      ['browsers-en-mobile', '/en/browsers.html', '#local-architecture', { width: 390, height: 844 }, 'arch-svg-mobile', 8],
+      ['desktop-mobile-zh-desktop', '/desktop-and-mobile.html', '#workflow', { width: 1280, height: 900 }, 'arch-svg-desktop', 6],
+      ['desktop-mobile-en-mobile', '/en/desktop-and-mobile.html', '#workflow', { width: 390, height: 844 }, 'arch-svg-mobile', 6],
+      ['ego-zh-desktop', '/ego-lite.html', '#extension-agent', { width: 1280, height: 900 }, 'arch-svg-desktop', 3],
+      ['ego-en-mobile', '/en/ego-lite.html', '#extension-agent', { width: 390, height: 844 }, 'arch-svg-mobile', 3],
+      ['skills-zh-desktop', '/skill-plugins.html', '#plugin-architecture', { width: 1280, height: 900 }, 'arch-svg-desktop', 3],
+      ['skills-en-mobile', '/en/skill-plugins.html', '#plugin-architecture', { width: 390, height: 844 }, 'arch-svg-mobile', 3],
+    ];
+    for (const [label, path, selector, viewport, expectedClass, minLinks] of cases) {
       await verifyRoute({ label, path, expectedPath: path, viewport });
       const state = await evaluate(`(() => {
-        const svgs = Array.from(document.querySelectorAll('#capabilities svg.arch-svg'));
+        const svgs = Array.from(document.querySelectorAll('${selector} svg.arch-svg'));
         const allIds = svgs.flatMap(svg => Array.from(svg.querySelectorAll('[id]')).map(el => el.id));
         const duplicateIds = allIds.filter((id, idx) => allIds.indexOf(id) !== idx);
         const visible = svgs.filter(node => getComputedStyle(node).display !== 'none');
@@ -390,7 +401,7 @@ try {
       assert.ok(state.activeMatches, `${label}: expected ${expectedClass} to be active`);
       assert.ok(state.width > 280, `${label}: architecture SVG width unexpectedly small (${state.width})`);
       assert.deepEqual(state.duplicateIds, [], `${label}: duplicate SVG IDs found`);
-      assert.ok(state.links.length >= 16, `${label}: expected at least 16 architecture links`);
+      assert.ok(state.links.length >= minLinks, `${label}: expected at least ${minLinks} architecture links, got ${state.links.length}`);
       for (const href of new Set(state.links)) {
         assert.ok(href && href.startsWith(`${basePath}/`), `${label}: unexpected link target ${href}`);
         if (checkedAnchors.has(href)) continue;

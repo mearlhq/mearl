@@ -2,7 +2,13 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-点击卡片标题查看用法。安装时，把示例中 `--skill` 后的名称换成卡片底部的 Skill ID。
+点击卡片标题查看用法。安装内置 `mearl` 主 Skill 运行 `npx @mearl/setup`；安装其他独立 Skill 插件时，把下方示例中的 `--skill` 名称换成卡片底部的 Skill ID。
+
+- [Mearl（主 Skill）](mearl/SKILL.md)
+
+  引导 Agent 通过 CLI、CDP 与 Provider 操作网页、调试请求和日志、实时 Mock，以及控制桌面原生应用与手机。
+
+  `mearl`
 
 - [格式转换](format-converter/SKILL.md)
 
@@ -48,7 +54,13 @@
 
 ## 安装 Skills
 
-用 Mearl setup 安装 Skill 并注册插件，例如安装格式转换：
+安装核心 `mearl` 主 Skill 与本机组件：
+
+```bash
+npx @mearl/setup
+```
+
+用 Mearl setup 安装其他独立 Skill 并注册插件，例如安装格式转换：
 
 ```bash
 npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
@@ -56,17 +68,20 @@ npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
 
 工具箱和 Node 插件需要兼容的 Mearl 本地组件。图片压缩会把图片上传到 TinyPNG。安装来源可指定发行标签，以固定 Skill 版本。
 
-## 使用 Web 终端
+## 安装后如何使用
 
-在已连接的浏览器里打开终端页面。安装后，用 `mearl tab_list` 找到标签页 ID，再发现页面及 iframe 中的终端面板。
+不同 Skill 根据自身形态提供以下一种或多种入口（具体参数和示例点击上方卡片查看对应 `SKILL.md`）：
+
+- **Agent 对话触发**：直接向已安装对应 Skill 的 Agent 描述需求（例如「用 Mearl 打开页面并抓包」或「整理当前浏览器标签页」），Agent 会自动按 `SKILL.md` 指引调用命令。
+- **终端 CLI 直接调用**：带插件命令的 Skill 注册后会挂载为 `mearl` 子命令，可用 `--help` 查看全部动作，例如：
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --skill web-terminal --yes
-mearl tab_list
-mearl terminal discover 12345
+mearl terminal --help
+mearl convert --help
+mearl notes --help
 ```
 
-`12345` 换成实际标签页 ID。`discover` 返回每个面板的读取、输入和执行能力。多面板时用 `--paneId` 指定要操作的面板。
+- **Chrome 扩展工具箱**：带可视化界面的 Skill（如格式转换、记事本、图片压缩、设计稿对比）安装后会自动出现在 Mearl 扩展弹窗的「工具箱」中，点开即可通过表单操作。
 
 ## 查找其他 Skills
 

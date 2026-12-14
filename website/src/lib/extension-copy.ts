@@ -56,13 +56,13 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       },
       {
         id: 'agent-chat',
-        title: 'Agent 对话与图表预览',
-        text: '在弹窗或侧边栏围绕当前标签页对话、圈选批注并预览 HTML 图表。',
+        title: '工具栏弹窗与 Agent 侧边栏',
+        text: '点击工具栏图标打开弹窗或侧边栏，围绕当前页对话、圈选批注，或管理浏览器与工具箱。',
       },
       {
         id: 'devtools',
         title: 'DevTools 调试与设备模拟',
-        text: '在 Mearl 面板查看请求、日志、Mock 响应、请求规则与手机壳模拟。',
+        text: '按 F12 打开 Mearl 面板，在同一处查看请求、日志、Mock、请求规则与手机壳模拟。',
       },
       {
         id: 'compatibility',
@@ -80,7 +80,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       '扩展默认开启「免打扰」：Agent 请求激活页面时，保持页面在后台运行，不切换标签页也不唤起窗口。需要 Agent 将页面带到前台时，可在设置中关闭「免打扰」；该偏好只影响前台切换，不会关闭 Agent 服务。',
     coexistTitle: '扩展和外部 Provider 如何配合',
     coexistText:
-      'Agent 服务与 Native Host 完成握手后，才允许控制网页。服务开关保存在当前浏览器配置的 storage.local 中。在 macOS 上，Provider 可以通过 extensionAgentDefault.macBundleIds 指定由它接管的浏览器。如果 Native Host 的直接父进程的 Bundle ID 与之匹配，CLI、SDK 和 MCP 在查找本机浏览器时会跳过这条扩展连接，避免重复列出同一浏览器。扩展里的工具箱和 Agent 对话仍可独立使用。安装或卸载 Provider 时，规则会自动更新。升级时请同步更新扩展和 Native Host。',
+      'Agent 服务与本机 Native Host 完成握手后，才允许控制网页。如果同台机器安装了专门接管当前浏览器的外部 Provider（例如 EgoLite），Mearl 会自动隐藏重复的扩展连接条目，避免把同一个浏览器列两次；扩展内的工具箱与 Agent 对话仍可正常使用。升级时请同步更新扩展和本机组件。',
 
     chatTitle: 'Agent 对话与图表预览',
     chatText:
@@ -90,7 +90,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       '可在 Agent 菜单中切换 Codex 或 Qoder。若缺少本地组件，点击「安装」即可直接补齐；点击「登录 Qoder」在浏览器完成授权后，回到对话点击「重发」即可重新发送之前失败的纯文本消息。',
     chatChartsTitle: 'HTML 图表预览与安全边界',
     chatChartsText:
-      '弹窗和侧边栏都支持预览 Codex 引用的 HTML 图表（文件保存在 ~/.mearl/visualizations 或 Codex 的 visualizations 目录；Mearl 对话会提示 Codex 将内嵌图表保存到 ~/.mearl/visualizations，只要文件仍在，历史消息就能继续展示）。预览会自动加载 jsDelivr、cdnjs、esm.sh、unpkg 上的图表库、Codex 图表与小组件运行时以及 Google Fonts / Bunny Fonts——CDN 脚本可读取预览内的图表内容，但预览会拦截 fetch() 等接口请求。',
+      '弹窗和侧边栏都支持直接预览 Agent 生成的 HTML 图表，图表文件保存在本机 visualizations 目录，文件保留期间可随时回看历史消息。预览允许加载常用图表库与字体完成渲染，但会拦截 fetch() 等网络请求，保持只读安全。',
 
     devtoolsTitle: 'DevTools 调试与设备模拟',
     devtoolsText:
@@ -171,13 +171,13 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       },
       {
         id: 'agent-chat',
-        title: 'Agent Chat & chart previews',
-        text: 'Chat about the active tab in popup or side panel, annotate elements, and render HTML charts.',
+        title: 'Toolbar popup & Agent side panel',
+        text: 'Open from the toolbar to chat about the active tab, annotate elements, or manage browsers and tools.',
       },
       {
         id: 'devtools',
         title: 'DevTools & device simulation',
-        text: 'Inspect requests, console logs, mocks, request rules, and phone frames in one panel.',
+        text: 'Press F12 for the Mearl panel to inspect requests, logs, mocks, request rules, and phone frames.',
       },
       {
         id: 'compatibility',
@@ -196,7 +196,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       'The extension prevents foreground activation by default: when an agent requests activation, pages stay in the background without switching tabs or raising windows. Turn off this preference in settings when you want pages brought forward; doing so only changes focus behavior and does not disable the Agent service.',
     coexistTitle: 'Handshake & external Provider coexistence',
     coexistText:
-      'The Agent service completes the Native Host management handshake before enabling page control, saving the service switch in the profile storage.local. Installed Providers can declare managed browsers via extensionAgentDefault.macBundleIds: on macOS, matching direct parent Bundle IDs excludes that extension connection from local CLI, SDK, and MCP discovery to prevent duplicate targets, while the in-browser Toolbox and Agent Chat continue running with the profile settings. Discovery updates automatically when Providers are installed or removed; update the extension and Native Host together.',
+      'Page control is enabled only after the Agent service completes its handshake with the local Native Host. If an installed Provider already manages the same browser (such as EgoLite), Mearl automatically hides the duplicate extension entry from browser discovery while keeping the in-browser Toolbox and Agent Chat available. Update the extension and local components together when upgrading.',
 
     chatTitle: 'Agent Chat & chart previews',
     chatText:
@@ -206,7 +206,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       'Switch between Codex and Qoder from the Agent menu. Choose Install to add missing local components directly. For Qoder, choose Sign in to Qoder to authorize in the browser, then return to Agent Chat and click Resend for any failed plain-text message.',
     chatChartsTitle: 'HTML chart previews & security boundaries',
     chatChartsText:
-      'Both chat surfaces preview HTML charts referenced by Codex from ~/.mearl/visualizations or the Codex visualizations directory (Mearl directs Codex to save inline charts under ~/.mearl/visualizations so history remains viewable while files exist). Previews load chart libraries from jsDelivr, cdnjs, esm.sh, and unpkg, Codex chart/widget runtimes, and Google Fonts or Bunny Fonts — CDN scripts can read preview chart content, while API requests such as fetch() are blocked.',
+      'Both the popup and side panel preview HTML charts generated by your agent, stored locally under your visualizations folder so history stays viewable while files exist. Previews load standard chart libraries and fonts for rendering, while blocking network requests such as fetch() to keep previews read-only.',
 
     devtoolsTitle: 'DevTools debugging & device simulation',
     devtoolsText:

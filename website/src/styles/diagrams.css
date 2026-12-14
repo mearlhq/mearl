@@ -1,0 +1,463 @@
+/* Shared visual system for inline architecture and workflow SVG diagrams. */
+.arch-diagram {
+  container-type: inline-size;
+  margin: 18px 0 20px;
+}
+
+.arch-stage {
+  margin: 0;
+}
+
+.arch-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  font-family: var(--sans);
+  user-select: none;
+}
+
+.arch-svg-mobile {
+  display: none;
+}
+
+/* Suppress color transitions while the root theme switches */
+html.theme-transition .arch-svg * {
+  transition: none !important;
+}
+
+/* Surfaces & strokes */
+.arch-svg .arch-frame {
+  fill: var(--docs-panel);
+  stroke: var(--docs-border);
+  stroke-width: 1;
+}
+
+.arch-svg .arch-grid-dot {
+  fill: var(--line-strong);
+  opacity: 0.45;
+}
+
+.arch-svg .arch-glow-start {
+  stop-color: var(--blue);
+  stop-opacity: 0.12;
+}
+
+.arch-svg .arch-glow-end {
+  stop-color: var(--blue);
+  stop-opacity: 0;
+}
+
+.arch-svg .arch-divider {
+  stroke: var(--docs-border);
+  stroke-width: 1;
+}
+
+/* Cards */
+.arch-svg .arch-card {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+
+.arch-svg .arch-card-dashed {
+  stroke-dasharray: 4 3;
+}
+
+.arch-svg .arch-card-amber {
+  fill: color-mix(in srgb, var(--amber-soft) 48%, var(--surface));
+  stroke: color-mix(in srgb, var(--amber) 48%, var(--line-strong));
+  stroke-dasharray: 4 3;
+}
+
+.arch-svg .arch-card-ext {
+  stroke-dasharray: 4 3;
+  stroke: color-mix(in srgb, var(--green) 42%, var(--line-strong));
+}
+
+.arch-svg .arch-group-box {
+  fill: color-mix(in srgb, var(--surface) 62%, var(--docs-panel));
+  stroke: var(--docs-border);
+  stroke-width: 1;
+}
+
+.arch-svg .arch-hub {
+  fill: var(--docs-accent-surface);
+  stroke: var(--accent-border);
+  stroke-width: 1.5;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+
+.arch-svg .arch-session-card {
+  fill: var(--surface);
+  stroke: var(--accent-border);
+  stroke-width: 1;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+
+.arch-svg .arch-cap-tile {
+  fill: var(--surface);
+  stroke: var(--docs-border);
+  stroke-width: 1;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+
+.arch-svg .arch-hub-footer {
+  fill: color-mix(in srgb, var(--surface) 78%, transparent);
+  stroke: var(--docs-border);
+  stroke-width: 1;
+}
+
+.arch-svg .arch-sub-strip {
+  fill: var(--docs-panel);
+  stroke: var(--docs-border);
+  stroke-width: 1;
+  transition: fill 150ms ease, stroke 150ms ease;
+}
+
+.arch-svg .arch-mini-chip,
+.arch-svg .arch-inner-chip {
+  fill: var(--surface);
+  stroke: var(--docs-border);
+  stroke-width: 1;
+}
+
+/* Interactive node states */
+.arch-svg .arch-node {
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.arch-svg .arch-node:hover .arch-card,
+.arch-svg .arch-node:hover .arch-hub,
+.arch-svg .arch-node:hover .arch-session-card,
+.arch-svg .arch-node:hover .arch-cap-tile,
+.arch-svg .arch-node:hover .arch-sub-strip {
+  stroke: var(--blue);
+  fill: color-mix(in srgb, var(--docs-accent-surface) 72%, var(--surface));
+}
+
+.arch-svg .arch-node:hover .arch-card-ext {
+  stroke: var(--green);
+  fill: color-mix(in srgb, var(--green-soft) 55%, var(--surface));
+}
+
+.arch-svg .arch-node:focus-visible {
+  outline: none;
+}
+
+.arch-svg .arch-node:focus-visible .arch-card,
+.arch-svg .arch-node:focus-visible .arch-hub,
+.arch-svg .arch-node:focus-visible .arch-session-card,
+.arch-svg .arch-node:focus-visible .arch-cap-tile,
+.arch-svg .arch-node:focus-visible .arch-sub-strip {
+  stroke: var(--blue);
+  stroke-width: 2;
+  stroke-dasharray: none;
+  fill: color-mix(in srgb, var(--docs-accent-surface) 72%, var(--surface));
+}
+
+.arch-svg .arch-node:focus-visible .arch-card-ext {
+  stroke: var(--green);
+  stroke-width: 2;
+  stroke-dasharray: none;
+  fill: color-mix(in srgb, var(--green-soft) 55%, var(--surface));
+}
+
+.arch-svg .arch-node:is(:hover, :focus-visible) .arch-strip-arrow {
+  fill: var(--blue);
+}
+
+/* Connectors & markers */
+.arch-svg .arch-line-blue {
+  stroke: var(--blue);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-line-cloud {
+  stroke: var(--amber);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-line-ext {
+  stroke: var(--green);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-line-green-solid {
+  stroke: var(--green);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-marker-blue {
+  fill: none;
+  stroke: var(--blue);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-marker-cloud {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-marker-ext {
+  fill: none;
+  stroke: var(--green);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-port-blue { fill: var(--blue); }
+.arch-svg .arch-port-cloud { fill: var(--amber); }
+.arch-svg .arch-port-ext { fill: var(--green); }
+.arch-svg .arch-live-dot { fill: var(--green); }
+.arch-svg .arch-amber-dot { fill: var(--amber); }
+
+/* Icons */
+.arch-svg .arch-icon-blue,
+.arch-svg .arch-icon-amber,
+.arch-svg .arch-icon-green,
+.arch-svg .arch-icon-muted,
+.arch-svg .arch-icon-subtle {
+  fill: none;
+  stroke-width: 1.55;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.arch-svg .arch-icon-blue { stroke: var(--blue); }
+.arch-svg .arch-icon-amber { stroke: var(--amber); }
+.arch-svg .arch-icon-green { stroke: var(--green); }
+.arch-svg .arch-icon-muted { stroke: var(--muted); }
+.arch-svg .arch-icon-subtle { stroke: var(--blue); opacity: 0.72; }
+.arch-svg .arch-icon-dot-fill { fill: var(--surface); }
+
+/* Pills */
+.arch-svg .arch-pill-blue {
+  fill: var(--blue-soft);
+  stroke: var(--accent-border);
+  stroke-width: 0.8;
+}
+
+.arch-svg .arch-pill-amber {
+  fill: var(--amber-soft);
+}
+
+.arch-svg .arch-pill-green {
+  fill: var(--green-soft);
+}
+
+.arch-svg .arch-pill-muted {
+  fill: var(--docs-panel);
+  stroke: var(--docs-border);
+  stroke-width: 0.8;
+}
+
+/* Typography */
+.arch-svg .arch-col-label {
+  fill: var(--faint);
+  font-family: var(--mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.arch-svg .arch-ext-cue {
+  fill: var(--green);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.arch-svg .arch-sub-label {
+  fill: var(--faint);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 650;
+  letter-spacing: 0.05em;
+}
+
+.arch-svg .arch-hub-title {
+  fill: var(--docs-title);
+  font-size: 19px;
+  font-weight: 720;
+  letter-spacing: -0.02em;
+}
+
+.arch-svg .arch-node-title {
+  fill: var(--docs-title);
+  font-size: 13.5px;
+  font-weight: 650;
+}
+
+.arch-svg .arch-subcard-title {
+  fill: var(--docs-title);
+  font-size: 12.5px;
+  font-weight: 640;
+}
+
+.arch-svg .arch-node-sub {
+  fill: var(--muted);
+  font-size: 11.4px;
+}
+
+.arch-svg .arch-session-title {
+  fill: var(--docs-title);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.arch-svg .arch-session-sub {
+  fill: var(--muted);
+  font-size: 10.8px;
+}
+
+.arch-svg .arch-tile-title {
+  fill: var(--docs-title);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.arch-svg .arch-tile-sub {
+  fill: var(--muted);
+  font-size: 10.6px;
+}
+
+.arch-svg .arch-hub-footer-text {
+  fill: var(--muted);
+  font-size: 10.6px;
+  font-weight: 500;
+}
+
+.arch-svg .arch-strip-label {
+  fill: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+}
+
+.arch-svg .arch-strip-arrow {
+  fill: var(--faint);
+  font-size: 11px;
+  font-weight: 650;
+  transition: fill 150ms ease;
+}
+
+.arch-svg .arch-mini-chip-text {
+  fill: var(--docs-title);
+  font-size: 10.8px;
+  font-weight: 560;
+}
+
+.arch-svg .arch-mono-blue {
+  fill: var(--blue);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.arch-svg .arch-mono-chip {
+  fill: var(--docs-title);
+  font-family: var(--mono);
+  font-size: 10px;
+  font-weight: 560;
+}
+
+.arch-svg .arch-inline-arrow {
+  font-family: var(--sans);
+  fill: var(--amber);
+  font-weight: 700;
+}
+
+.arch-svg .arch-pkg-tag {
+  fill: var(--faint);
+  font-family: var(--mono);
+  font-size: 9.4px;
+  font-weight: 550;
+}
+
+.arch-svg .arch-pill-text-blue {
+  fill: var(--blue);
+  font-size: 10px;
+  font-weight: 640;
+}
+
+.arch-svg .arch-pill-text-amber {
+  fill: var(--amber);
+  font-size: 9.8px;
+  font-weight: 640;
+}
+
+.arch-svg .arch-pill-text-green {
+  fill: var(--green);
+  font-size: 10px;
+  font-weight: 640;
+}
+
+.arch-svg .arch-pill-text-muted {
+  fill: var(--muted);
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.arch-svg .arch-wire-label {
+  fill: var(--blue);
+  font-family: var(--mono);
+  font-size: 9.5px;
+  font-weight: 700;
+}
+
+.arch-svg .arch-wire-cloud {
+  fill: var(--amber);
+}
+
+.arch-svg .arch-wire-green {
+  fill: var(--green);
+}
+
+.arch-svg .arch-legend-text {
+  fill: var(--muted);
+  font-size: 10.8px;
+}
+
+.arch-svg .arch-legend-hint {
+  fill: var(--faint);
+  font-size: 10.8px;
+}
+
+/* Lift low-emphasis SVG labels in dark mode for crisp legibility */
+:root[data-theme="dark"] .arch-svg .arch-col-label,
+:root[data-theme="dark"] .arch-svg .arch-sub-label,
+:root[data-theme="dark"] .arch-svg .arch-pkg-tag,
+:root[data-theme="dark"] .arch-svg .arch-legend-hint {
+  fill: color-mix(in srgb, var(--muted) 92%, var(--ink));
+}
+
+:root[data-theme="dark"] .arch-svg .arch-legend-text {
+  fill: color-mix(in srgb, var(--muted) 78%, var(--ink));
+}
+
+@container (max-width: 600px) {
+  .arch-svg-desktop {
+    display: none;
+  }
+
+  .arch-svg-mobile {
+    display: block;
+  }
+}

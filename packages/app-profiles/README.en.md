@@ -2,35 +2,96 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Install an App Profile to emulate a client’s user agent, version, bridge objects, settings, scheme routes, business responses, and container behavior. This package validates and compiles Profiles and applies setting overrides.
+An App Profile emulates a mobile app’s WebView environment inside a browser—including its User-Agent, version, JSBridge objects, adjustable settings, scheme routes, and container behavior. `@mearl/app-profiles` validates and compiles Profiles and applies setting overrides.
 
-## Develop an App Profile
+## Quick start
 
-Use [App Profile Creator](../../skills/mearl-profile-creator/SKILL.md) to build a profile from an existing definition, a sample of client behavior, or documentation. Register it under `contributions.appProfiles` in the [resource manifest](../../docs/browser-bundles.en.md), then open a fresh tab in a test browser to verify the initial page and bridge behavior.
+The fastest way to create or update a Profile is with the [App Profile Creator](../../skills/mearl-profile-creator/SKILL.md) Skill. Give your agent a client UA sample, bridge documentation, or an existing definition:
 
-## Compile a Profile
+```bash
+npx skills add https://github.com/mearlhq/mearl --skill mearl-profile-creator --global
+```
 
-```ts
-import { resolveAppProfileDefinition, type AppProfile } from '@mearl/app-profiles';
+If you prefer authoring manually or wiring generation into a build script, follow three steps: **write a Profile JSON → generate `bundle.json` → install and verify in a fresh tab**.
 
-export function compileInstalledApp(definition: AppProfile) {
-  return resolveAppProfileDefinition(definition, { os: 'android' });
+## Minimal example
+
+Save a minimal definition to `profiles/webview.json` with a name, version, and per-platform `uaTemplate` (`{v}` resolves to `defaultAppVersion`):
+
+```json
+{
+  "name": "example-reader/webview",
+  "label": "Example Reader WebView",
+  "appName": "example-reader",
+  "defaultAppVersion": "1.0.0",
+  "uaTemplate": {
+    "ios": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148 ExampleReader/{v}",
+    "android": "Mozilla/5.0 (Linux; Android 17; {deviceModel}; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/152.0.0.0 Mobile Safari/537.36 ExampleReader/{v}"
+  },
+  "uaTokens": [],
+  "globals": {},
+  "bridges": [],
+  "activeEvents": [],
+  "actions": {
+    "open": [],
+    "close": [],
+    "title": [],
+    "systemInfo": [],
+    "protocol": [],
+    "noop": []
+  },
+  "schemes": []
 }
 ```
 
-Hosts can pass validated dynamic definitions to resolveAppProfile or resolveAppProfileDefinition. The compiler preserves bridge, settings, and pageRuntime descriptors without executing capability code. Definitions and options are copied and bound to a revision; plugin upgrades do not directly alter active documents.
+Create `bundle.json` at the package root with each resource’s `sha256` and `byteLength`, and register the Profile path under `contributions.appProfiles`:
 
-resolveAppProfileUpdate, rebuildAppProfileConfig, and updateAppProfileSetting preserve the precedence of explicit options, device appearance, and method overrides. The host passes Preset defaults, and existing user selections take priority. After installing a Profile, you can apply its recommended settings as needed.
+```json
+{
+  "schemaVersion": 1,
+  "id": "example-reader",
+  "version": "1.0.0",
+  "requires": { "mearlApi": "^1" },
+  "resources": {
+    "profiles/webview.json": {
+      "sha256": "<sha256 of profiles/webview.json>",
+      "byteLength": 742
+    }
+  },
+  "contributions": {
+    "appProfiles": ["profiles/webview.json"]
+  }
+}
+```
 
-Profiles declare the App behavior to emulate in controlled pages. The resource manifest links page runtimes and host handlers. See the [runtime contracts](../../docs/capability-model.en.md).
+When a page requires custom JSBridge callbacks or container interactions, map a page runtime script under `contributions.pageRuntimes` and reference it via `pageRuntime`. For full manifest fields and runtime packaging details, see the [App Profile authoring reference](../../skills/mearl-profile-creator/references/app-profile.md), [resource manifest](../../docs/browser-bundles.en.md), and [runtime contracts](../../docs/capability-model.en.md).
 
-Profiles listed in the same resource manifest can share a `settingsGroup` to appear together in the device shell's gesture-bar settings. Each environment remains selectable by its own Profile ID.
+## Install and verify
 
-## Agent capability discovery
+Standalone installation accepts a public GitHub repository (`owner/repo[@ref]`) or a direct HTTPS `bundle.json` URL:
 
-`mearl get_capabilities`, SDK `getCapabilities()`, and MCP `browser_manage` (`operation: "capabilities"`) query the target browser through the existing browser/session routing. By default they return actions, device presets, and App summaries. Pass `{ "app": "package/app" }` to expand bridge methods, adjustable settings, and default versions. A partial or unsupported catalog does not establish that an App is absent; entries with available=false cannot be enabled. Methods are grouped by declaration: responses are fixed replies, noop methods succeed without an implementation, and behaviors simulate behavior. None establishes that a real business operation is available.
+```bash
+# 1. Install the Profile into a browser running the Mearl extension (approve the source if prompted)
+npx @mearl/setup profile install 'https://example.com/example-reader/bundle.json' --browser '<browser-id>'
 
-Each Profile may declare optional `usage` metadata. Browser bundles and Node/Skill plugins use the same format:
+# 2. Confirm the Profile appears in the capability catalog
+mearl get_capabilities --browser '<browser-id>' --payload '{"app":"example-reader/webview"}'
+
+# 3. Open a fresh tab with the Profile applied before first load
+mearl tab_open --browser '<browser-id>' --payload '{"url":"https://example.com","reuse":"never","appProfile":"example-reader/webview","os":"android"}'
+```
+
+Verify the first request’s `User-Agent`, `navigator.userAgent`, and expected JSBridge calls on the test page. Clear the profile afterward with `set_app_profile` (`enabled: false`).
+
+## Agent capability discovery and usage
+
+Agents query the target browser’s catalog through `mearl get_capabilities`, SDK `getCapabilities()`, or MCP `browser_manage` (`operation: "capabilities"`):
+
+- By default, the catalog returns supported actions, device presets, and App summaries. Pass `{ "app": "package/app" }` to expand bridge methods, adjustable settings, and default versions.
+- A `partial` or `unsupported` catalog does not mean an App is absent; entries with `available=false` cannot be enabled.
+- Methods are grouped by declaration: `responses` return fixed payloads, `noop` methods succeed without side effects, and `behaviors` simulate container behavior. None implies that real native sign-in or payment flows are available.
+
+Each Profile may declare optional `usage` metadata so agents understand emulation limits and companion docs (browser bundles and Node/Skill plugins share this format):
 
 ```json
 {
@@ -43,4 +104,20 @@ Each Profile may declare optional `usage` metadata. Browser bundles and Node/Ski
 }
 ```
 
-usage is limited to 4 KiB; description to 512 characters; and limitations, skills, and documentation to 8 entries each. Documentation URLs must use HTTPS without credentials. Queries read installed metadata only: they do not refresh plugins, open documentation, install or load Skills, or expose bridge scripts, global variable values, or fixed response contents. Skill names are author-provided entry points and do not imply installation. Use set_app_profile/tab_open for general operations and consult companion instructions for specialized workflows.
+`usage` is limited to 4 KiB: `description` up to 512 characters, and `limitations`, `skills`, and `documentation` up to 8 entries each. Documentation URLs must use HTTPS without credentials. Queries read installed metadata only—they do not refresh plugins, open docs, install Skills, or expose bridge scripts or fixed response payloads.
+
+## Host compilation API
+
+Host integrators can invoke `@mearl/app-profiles` directly to validate and compile installed Profile definitions:
+
+```ts
+import { resolveAppProfileDefinition, type AppProfile } from '@mearl/app-profiles';
+
+export function compileInstalledApp(definition: AppProfile) {
+  return resolveAppProfileDefinition(definition, { os: 'android' });
+}
+```
+
+- `resolveAppProfile` and `resolveAppProfileDefinition` accept validated dynamic definitions and preserve bridge, settings, and `pageRuntime` descriptors without executing capability code. Definitions and options are copied and bound to a `revision` so plugin upgrades do not mutate active documents directly.
+- `resolveAppProfileUpdate`, `rebuildAppProfileConfig`, and `updateAppProfileSetting` preserve precedence across explicit options, device appearance, and method overrides (the host passes Preset defaults, and existing user selections take priority).
+- Profiles in the same resource manifest can share a `settingsGroup` to appear together in the device shell’s gesture-bar settings while remaining individually selectable by Profile ID.

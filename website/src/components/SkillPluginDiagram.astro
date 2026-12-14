@@ -1,0 +1,413 @@
+---
+import { sitePath, type Locale, type Page } from '../lib/site';
+import '../styles/diagrams.css';
+
+interface Props { locale: Locale }
+
+interface Copy {
+  ariaLabel: string;
+  colBundle: string;
+  colCallers: string;
+  colExec: string;
+  bundleTitle: string;
+  files: {
+    skill: { name: string; sub: string };
+    script: { name: string; sub: string };
+    toolbox: { name: string; badge: string; sub: string };
+  };
+  agent: { title: string; line1: string; line2: string };
+  human: { title: string; line1: string; line2: string };
+  service: { title: string; line1: string; line2: string; mobileSub: string };
+  worker: { title: string; badge: string; line1: string; line2: string };
+  browserCap: { title: string; line1: string; line2: string };
+  returnLabel: string;
+  legend: { invoke: string; register: string; result: string; hint: string };
+}
+
+const { locale } = Astro.props;
+const isZh = locale === 'zh-CN';
+
+const copy: Record<Locale, Copy> = {
+  'zh-CN': {
+    ariaLabel: 'Mearl Skill 插件运行架构：展示一个 Skill 目录如何同时服务 Agent 与工具箱界面，经插件服务和隔离 Worker 执行并按需回调浏览器能力',
+    colBundle: '01 · 一个 SKILL 目录',
+    colCallers: '02 · 双入口共享同一套逻辑',
+    colExec: '03 · 隔离执行与能力回调',
+    bundleTitle: 'skills/<name>/',
+    files: {
+      skill: { name: 'SKILL.md', sub: '触发场景 · 入参/结果 · 验收标准' },
+      script: { name: 'scripts/main.mjs | .py', sub: 'register(app) · app.command()' },
+      toolbox: { name: 'assets/toolbox/', badge: '可选', sub: '浏览器内可视化工具箱界面' },
+    },
+    agent: {
+      title: 'AI Agent / 脚本',
+      line1: 'CLI · SDK invokePlugin',
+      line2: '或 MCP plugin_invoke',
+    },
+    human: {
+      title: '人类用户',
+      line1: 'Chrome 扩展工具箱页面',
+      line2: '表单输入、预览与一键执行',
+    },
+    service: {
+      title: 'Plugin Service',
+      line1: '定位已注册命令并启动任务',
+      line2: '锁定代码与工具箱资源快照',
+      mobileSub: '定位已注册命令 · 锁定代码与资源快照',
+    },
+    worker: {
+      title: '隔离 Worker',
+      badge: '独立进程',
+      line1: '运行命令处理函数与业务逻辑',
+      line2: '输入输出可序列化为 JSON 或文件',
+    },
+    browserCap: {
+      title: '按需回调 Mearl 能力',
+      line1: 'page_* 页面操作 · send_request 带登录态请求',
+      line2: '状态存储 · 页面绑定 · 模型调用',
+    },
+    returnLabel: '回传结构化 JSON / 列表 / 导出文件',
+    legend: {
+      invoke: '命令调用与回调',
+      register: '目录注册与资源快照',
+      result: '执行结果回传',
+      hint: '点击卡片查看对应文档',
+    },
+  },
+  en: {
+    ariaLabel: 'Mearl Skill plugin execution architecture showing how one Skill bundle serves both agents and Toolbox users via Plugin Service, isolated workers, and browser callbacks',
+    colBundle: '01 · ONE SKILL BUNDLE',
+    colCallers: '02 · DUAL ENTRY POINTS',
+    colExec: '03 · ISOLATED EXECUTION',
+    bundleTitle: 'skills/<name>/',
+    files: {
+      skill: { name: 'SKILL.md', sub: 'When to use · inputs · verification' },
+      script: { name: 'scripts/main.mjs | .py', sub: 'register(app) · app.command()' },
+      toolbox: { name: 'assets/toolbox/', badge: 'Optional', sub: 'In-browser Toolbox UI assets' },
+    },
+    agent: {
+      title: 'AI Agent / Scripts',
+      line1: 'CLI · SDK invokePlugin',
+      line2: 'or MCP plugin_invoke',
+    },
+    human: {
+      title: 'Human user',
+      line1: 'Extension Toolbox UI',
+      line2: 'Forms, previews & quick run',
+    },
+    service: {
+      title: 'Plugin Service',
+      line1: 'Resolve registered command',
+      line2: 'Pin code & asset snapshot',
+      mobileSub: 'Resolve command · pin code & asset snapshot',
+    },
+    worker: {
+      title: 'Isolated Worker',
+      badge: 'Child process',
+      line1: 'Run command handler & business logic',
+      line2: 'JSON inputs/results or exported files',
+    },
+    browserCap: {
+      title: 'Optional Mearl callbacks',
+      line1: 'page_* actions · send_request w/ cookies',
+      line2: 'State storage · page bindings · model calls',
+    },
+    returnLabel: 'Returns structured JSON / lists / export files',
+    legend: {
+      invoke: 'Command & callback flow',
+      register: 'Bundle registration & snapshot',
+      result: 'Result payload',
+      hint: 'Click cards for related guides',
+    },
+  },
+};
+
+const d = copy[locale];
+const href = (page: Page, anchor = '') => sitePath(locale, page) + anchor;
+const links = {
+  cli: href('reference/cli-sdk'),
+  toolbox: href('extension', '#toolbox'),
+  auth: href('authenticated-requests'),
+};
+const sep = isZh ? '：' : ': ';
+---
+
+<div class="arch-diagram">
+  <figure class="arch-stage">
+    <!-- Desktop landscape diagram -->
+    <svg
+      class="arch-svg arch-svg-desktop"
+      viewBox="0 0 880 448"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="skillp-d-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <radialGradient id="skillp-d-glow" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" class="arch-glow-start" />
+          <stop offset="100%" class="arch-glow-end" />
+        </radialGradient>
+        <marker id="skillp-d-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="skillp-d-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="879" height="447" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="878" height="446" rx="13.5" fill="url(#skillp-d-grid)" />
+      <ellipse cx="712" cy="180" rx="170" ry="140" fill="url(#skillp-d-glow)" pointer-events="none" />
+
+      <!-- Column labels -->
+      <text x="20" y="30" class="arch-col-label">{d.colBundle}</text>
+      <text x="278" y="30" class="arch-col-label">{d.colCallers}</text>
+      <text x="568" y="30" class="arch-col-label">{d.colExec}</text>
+
+      <!-- Connectors -->
+      <g fill="none" aria-hidden="true">
+        <!-- Bundle registers into Plugin Service -->
+        <path
+          d="M 244 268 H 275"
+          class="arch-line-ext"
+          marker-end="url(#skillp-d-arrow-green)"
+        />
+        <circle cx="244" cy="268" r="2.8" class="arch-port-ext" />
+      </g>
+
+      <!-- 01: Skill Bundle -->
+      <g>
+        <rect x="20" y="44" width="224" height="270" rx="11" class="arch-card arch-card-ext" />
+        <g transform="translate(32, 58)" class="arch-icon-green" aria-hidden="true">
+          <path d="M2.5 5.5H5A1.7 1.7 0 1 1 8.4 5.5H11.5V11.8H2.5Z" />
+        </g>
+        <text x="52" y="70" class="arch-mono-chip">{d.bundleTitle}</text>
+
+        <rect x="32" y="86" width="200" height="66" rx="8" class="arch-cap-tile" />
+        <text x="42" y="106" class="arch-mono-blue">{d.files.skill.name}</text>
+        <text x="42" y="128" class="arch-tile-sub">{d.files.skill.sub}</text>
+
+        <rect x="32" y="162" width="200" height="66" rx="8" class="arch-cap-tile" />
+        <text x="42" y="182" class="arch-mono-blue">{d.files.script.name}</text>
+        <text x="42" y="204" class="arch-tile-sub">{d.files.script.sub}</text>
+
+        <rect x="32" y="238" width="200" height="64" rx="8" class="arch-cap-tile arch-card-dashed" />
+        <text x="42" y="258" class="arch-mono-chip">{d.files.toolbox.name}</text>
+        <rect x={isZh ? 184 : 168} y="245" width={isZh ? 38 : 54} height="18" rx="9" class="arch-pill-muted" />
+        <text x={isZh ? 203 : 195} y="257.5" text-anchor="middle" class="arch-pill-text-muted">{d.files.toolbox.badge}</text>
+        <text x="42" y="280" class="arch-tile-sub">{d.files.toolbox.sub}</text>
+      </g>
+
+      <!-- 02: Dual Entry Points + Plugin Service -->
+      <a class="arch-node" href={links.cli} aria-label={`${d.agent.title}${sep}${d.agent.line1}`}>
+        <rect x="278" y="44" width="250" height="72" rx="10" class="arch-card" />
+        <g transform="translate(290, 56)" class="arch-icon-blue" aria-hidden="true">
+          <path d="M7 1.2 8.6 5.4 12.8 7 8.6 8.6 7 12.8 5.4 8.6 1.2 7 5.4 5.4Z" />
+        </g>
+        <text x="309" y="68" class="arch-node-title">{d.agent.title}</text>
+        <text x="290" y="90" class="arch-node-sub">{d.agent.line1}</text>
+        <text x="290" y="106" class="arch-node-sub">{d.agent.line2}</text>
+      </a>
+
+      <a class="arch-node" href={links.toolbox} aria-label={`${d.human.title}${sep}${d.human.line1}`}>
+        <rect x="278" y="128" width="250" height="72" rx="10" class="arch-card" />
+        <g transform="translate(290, 140)" class="arch-icon-blue" aria-hidden="true">
+          <rect x="1.5" y="2" width="11" height="10" rx="2" />
+          <line x1="1.5" y1="5.2" x2="12.5" y2="5.2" />
+        </g>
+        <text x="309" y="152" class="arch-node-title">{d.human.title}</text>
+        <text x="290" y="174" class="arch-node-sub">{d.human.line1}</text>
+        <text x="290" y="190" class="arch-node-sub">{d.human.line2}</text>
+      </a>
+
+      <!-- Plugin Service -->
+      <rect x="278" y="228" width="250" height="86" rx="10" class="arch-session-card" />
+      <g transform="translate(290, 244) scale(0.42)" aria-hidden="true">
+        <path fill="#2969ED" d="M4 13Q3 6 11 5L34 3Q43 2 44 10L46 33Q47 42 39 43L15 46Q6 46 5 38Z" />
+        <path stroke="#79A8FF" stroke-linecap="round" stroke-width="1.5" fill="none" d="M9 42Q5 41 4 34L2.8 15Q2 5 10 4L33 2Q42 1 43 9L45 31Q46 41 39 42L15 44" />
+        <path fill="#FFF" d="M11 16Q10 10 15 12Q18 14 24 22L31 12Q34 8 36 12Q37 20 37 32Q36 36 32 34L31 19L26 27Q24 30 21 27L16 21L17 33Q16 37 12 35Q12 24 11 16Z" />
+      </g>
+      <text x="317" y="258" class="arch-node-title">{d.service.title}</text>
+      <text x="290" y="282" class="arch-node-sub">{d.service.line1}</text>
+      <text x="290" y="300" class="arch-node-sub">{d.service.line2}</text>
+
+      <!-- Connectors: Dual callers -> Plugin Service -> Worker & Return -->
+      <g fill="none" aria-hidden="true">
+        <!-- Route Agent + Human along right spine into Plugin Service -->
+        <path
+          d="M 528 80 H 540 Q 546 80 546 86 V 244 Q 546 250 540 250 H 531"
+          class="arch-line-blue"
+          marker-end="url(#skillp-d-arrow-blue)"
+        />
+        <path d="M 528 164 H 546" class="arch-line-blue" />
+        <circle cx="528" cy="80" r="2.6" class="arch-port-blue" />
+        <circle cx="528" cy="164" r="2.6" class="arch-port-blue" />
+
+        <!-- Plugin Service -> Isolated Worker (routed cleanly up to Worker height) -->
+        <path
+          d="M 528 282 H 550 Q 556 282 556 276 V 121 Q 556 115 562 115 H 579"
+          class="arch-line-blue"
+          marker-end="url(#skillp-d-arrow-blue)"
+        />
+        <circle cx="528" cy="282" r="2.8" class="arch-port-blue" />
+
+        <!-- Worker <-> Mearl Browser Capabilities -->
+        <path d="M 714 176 V 205" class="arch-line-blue" marker-end="url(#skillp-d-arrow-blue)" marker-start="url(#skillp-d-arrow-blue)" />
+
+        <!-- Return arrow along bottom back to Callers -->
+        <path
+          d="M 714 314 V 366 Q 714 374 706 374 H 410 Q 402 374 402 366 V 317"
+          class="arch-line-green-solid"
+          marker-end="url(#skillp-d-arrow-green)"
+        />
+        <circle cx="714" cy="314" r="2.8" class="arch-port-ext" />
+      </g>
+
+      <!-- Return pill -->
+      <rect x={isZh ? 426 : 408} y="361" width={isZh ? 264 : 300} height="25" rx="12.5" class="arch-inner-chip" />
+      <text x="558" y="377.5" text-anchor="middle" class="arch-wire-label arch-wire-green">{d.returnLabel}</text>
+
+      <!-- 03: Isolated Worker Hub + Mearl Callbacks -->
+      <g>
+        <rect x="568" y="44" width="292" height="270" rx="12" class="arch-hub" />
+        <rect x="582" y="58" width="264" height="114" rx="9" class="arch-session-card" />
+        <text x="594" y="80" class="arch-node-title">{d.worker.title}</text>
+        <rect x={isZh ? 772 : 750} y="66" width={isZh ? 62 : 84} height="19" rx="9.5" class="arch-pill-blue" />
+        <text x={isZh ? 803 : 792} y="79" text-anchor="middle" class="arch-pill-text-blue">{d.worker.badge}</text>
+        <text x="594" y="108" class="arch-node-sub">{d.worker.line1}</text>
+        <text x="594" y="128" class="arch-node-sub">{d.worker.line2}</text>
+        <text x="594" y="154" class="arch-pkg-tag">Node.js / Python worker</text>
+
+        <a class="arch-node" href={links.auth} aria-label={`${d.browserCap.title}${sep}${d.browserCap.line1}`}>
+          <rect x="582" y="210" width="264" height="90" rx="9" class="arch-card" />
+          <text x="594" y="233" class="arch-subcard-title">{d.browserCap.title}</text>
+          <text x="836" y="233" text-anchor="end" class="arch-strip-arrow" aria-hidden="true">↗</text>
+          <text x="594" y="257" class="arch-node-sub">{d.browserCap.line1}</text>
+          <text x="594" y="277" class="arch-node-sub">{d.browserCap.line2}</text>
+        </a>
+      </g>
+
+      <!-- Footer Legend -->
+      <line x1="20" y1="412" x2="860" y2="412" class="arch-divider" />
+      <g class="arch-legend">
+        <line x1="20" y1="430" x2="40" y2="430" class="arch-line-blue" aria-hidden="true" />
+        <text x="46" y="434" class="arch-legend-text">{d.legend.invoke}</text>
+
+        <line x1={isZh ? 162 : 196} y1="430" x2={isZh ? 182 : 216} y2="430" class="arch-line-ext" aria-hidden="true" />
+        <text x={isZh ? 188 : 222} y="434" class="arch-legend-text">{d.legend.register}</text>
+
+        <line x1={isZh ? 324 : 396} y1="430" x2={isZh ? 344 : 416} y2="430" class="arch-line-green-solid" aria-hidden="true" />
+        <text x={isZh ? 350 : 422} y="434" class="arch-legend-text">{d.legend.result}</text>
+
+        <text x="860" y="434" text-anchor="end" class="arch-legend-hint">{d.legend.hint}</text>
+      </g>
+    </svg>
+
+    <!-- Mobile portrait diagram -->
+    <svg
+      class="arch-svg arch-svg-mobile"
+      viewBox="0 0 380 794"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="skillp-m-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <marker id="skillp-m-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="skillp-m-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="379" height="793" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="378" height="792" rx="13.5" fill="url(#skillp-m-grid)" />
+
+      <!-- 01: Skill Bundle -->
+      <text x="16" y="28" class="arch-col-label">{d.colBundle}</text>
+      <rect x="16" y="38" width="348" height="162" rx="11" class="arch-card arch-card-ext" />
+      <text x="28" y="60" class="arch-mono-chip">{d.bundleTitle}</text>
+
+      <rect x="28" y="70" width="324" height="36" rx="7" class="arch-cap-tile" />
+      <text x="38" y="92" class="arch-mono-blue">{d.files.skill.name}</text>
+      <text x="342" y="92" text-anchor="end" class="arch-tile-sub">{d.files.skill.sub}</text>
+
+      <rect x="28" y="112" width="324" height="36" rx="7" class="arch-cap-tile" />
+      <text x="38" y="134" class="arch-mono-blue">{d.files.script.name}</text>
+      <text x="342" y="134" text-anchor="end" class="arch-tile-sub">{d.files.script.sub}</text>
+
+      <rect x="28" y="154" width="324" height="36" rx="7" class="arch-cap-tile arch-card-dashed" />
+      <text x="38" y="176" class="arch-mono-chip">{d.files.toolbox.name}</text>
+      <text x="342" y="176" text-anchor="end" class="arch-tile-sub">{d.files.toolbox.sub}</text>
+
+      <!-- Arrow 01 -> 02 -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 204 V 230" class="arch-line-ext" marker-end="url(#skillp-m-arrow-green)" />
+      </g>
+
+      <!-- 02: Dual Entry Points -->
+      <text x="16" y="250" class="arch-col-label">{d.colCallers}</text>
+
+      <a class="arch-node" href={links.cli} aria-label={`${d.agent.title}${sep}${d.agent.line1}`}>
+        <rect x="16" y="260" width="169" height="78" rx="10" class="arch-card" />
+        <text x="26" y="282" class="arch-subcard-title">{d.agent.title}</text>
+        <text x="26" y="303" class="arch-tile-sub">{d.agent.line1}</text>
+        <text x="26" y="320" class="arch-tile-sub">{d.agent.line2}</text>
+      </a>
+
+      <a class="arch-node" href={links.toolbox} aria-label={`${d.human.title}${sep}${d.human.line1}`}>
+        <rect x="195" y="260" width="169" height="78" rx="10" class="arch-card" />
+        <text x="205" y="282" class="arch-subcard-title">{d.human.title}</text>
+        <text x="205" y="303" class="arch-tile-sub">{d.human.line1}</text>
+        <text x="205" y="320" class="arch-tile-sub">{d.human.line2}</text>
+      </a>
+
+      <g fill="none" aria-hidden="true">
+        <path d="M 100 342 V 366" class="arch-line-blue" marker-end="url(#skillp-m-arrow-blue)" />
+        <path d="M 280 342 V 366" class="arch-line-blue" marker-end="url(#skillp-m-arrow-blue)" />
+      </g>
+
+      <rect x="16" y="370" width="348" height="60" rx="10" class="arch-session-card" />
+      <text x="28" y="394" class="arch-node-title">{d.service.title}</text>
+      <text x="28" y="416" class="arch-node-sub">{d.service.mobileSub}</text>
+
+      <!-- Arrow 02 -> 03 -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 434 V 460" class="arch-line-blue" marker-end="url(#skillp-m-arrow-blue)" />
+      </g>
+
+      <!-- 03: Isolated Execution -->
+      <text x="16" y="480" class="arch-col-label">{d.colExec}</text>
+
+      <rect x="16" y="490" width="348" height="252" rx="12" class="arch-hub" />
+      <rect x="28" y="502" width="324" height="94" rx="9" class="arch-session-card" />
+      <text x="38" y="524" class="arch-node-title">{d.worker.title}</text>
+      <rect x={isZh ? 280 : 258} y="510" width={isZh ? 62 : 84} height="19" rx="9.5" class="arch-pill-blue" />
+      <text x={isZh ? 311 : 300} y="523" text-anchor="middle" class="arch-pill-text-blue">{d.worker.badge}</text>
+      <text x="38" y="548" class="arch-node-sub">{d.worker.line1}</text>
+      <text x="38" y="568" class="arch-node-sub">{d.worker.line2}</text>
+      <text x="38" y="586" class="arch-pkg-tag">Node.js / Python worker</text>
+
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 600 V 628" class="arch-line-blue" marker-end="url(#skillp-m-arrow-blue)" marker-start="url(#skillp-m-arrow-blue)" />
+      </g>
+
+      <a class="arch-node" href={links.auth} aria-label={`${d.browserCap.title}${sep}${d.browserCap.line1}`}>
+        <rect x="28" y="632" width="324" height="72" rx="9" class="arch-card" />
+        <text x="38" y="654" class="arch-subcard-title">{d.browserCap.title}</text>
+        <text x="342" y="654" text-anchor="end" class="arch-strip-arrow" aria-hidden="true">↗</text>
+        <text x="38" y="675" class="arch-node-sub">{d.browserCap.line1}</text>
+        <text x="38" y="693" class="arch-node-sub">{d.browserCap.line2}</text>
+      </a>
+
+      <rect x="28" y="712" width="324" height="22" rx="6" class="arch-pill-green" />
+      <text x="190" y="726.5" text-anchor="middle" class="arch-pill-text-green">{d.returnLabel}</text>
+    </svg>
+  </figure>
+</div>

@@ -2,7 +2,13 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Select a card title for instructions. To install a Skill, use the ID at the bottom of its card as the `--skill` value in the example below.
+Select a card title for instructions. Install the core `mearl` Skill with `npx @mearl/setup`; for other standalone Skill plugins, use the ID at the bottom of each card as the `--skill` value in the example below.
+
+- [Mearl (Core Skill)](mearl/SKILL.md)
+
+  Guides agents to automate and debug web pages, inspect requests and logs, mock responses, and control native desktop apps and phones through Mearl.
+
+  `mearl`
 
 - [Format converter](format-converter/SKILL.md)
 
@@ -48,7 +54,13 @@ Select a card title for instructions. To install a Skill, use the ID at the bott
 
 ## Install Skills
 
-Use Mearl setup to install a Skill and register its plugin. This example installs Format Converter:
+Install the core `mearl` Skill and local components:
+
+```bash
+npx @mearl/setup
+```
+
+Use Mearl setup to install other standalone Skills and register their plugins. This example installs Format Converter:
 
 ```bash
 npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
@@ -56,17 +68,20 @@ npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
 
 The Toolbox and Node plugins require compatible local Mearl components. Image compression uploads images to TinyPNG. You can pin a Skill version by specifying a release tag in the installation source.
 
-## Use a web terminal
+## How to use installed Skills
 
-Open the terminal page in a connected browser. After installation, use `mearl tab_list` to find the tab ID, then discover terminal panes on the page and in iframes.
+Depending on what a Skill ships, you can use it through one or more of the following entry points (select any card above to open its `SKILL.md` for full examples):
+
+- **Through an AI agent**: Describe the task in chat (for example, opening a page and inspecting requests with Mearl, or organizing browser tabs). Your agent follows the installed `SKILL.md` automatically.
+- **From the CLI**: Skills that include a plugin register as `mearl` subcommands. Run `--help` on any registered command to inspect its actions:
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --skill web-terminal --yes
-mearl tab_list
-mearl terminal discover 12345
+mearl terminal --help
+mearl convert --help
+mearl notes --help
 ```
 
-Replace `12345` with the tab ID. `discover` reports whether each pane supports reading, input, and command execution. Use `--paneId` to select a pane when several are present.
+- **In the Chrome extension Toolbox**: Skills with a Toolbox UI (such as Format Converter, Notes, Image Compression, and Design Overlay) appear in the Mearl extension popup under Toolbox so you can run them visually.
 
 ## Find more Skills
 

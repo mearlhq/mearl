@@ -1,0 +1,431 @@
+---
+import { sitePath, type Locale, type Page } from '../lib/site';
+import '../styles/diagrams.css';
+
+interface Props { locale: Locale }
+
+interface Copy {
+  ariaLabel: string;
+  colCaller: string;
+  colHost: string;
+  colBrowser: string;
+  colApi: string;
+  caller: { title: string; cmd: string; line1: string; line2: string };
+  host: { title: string; line1: string; badge: string };
+  browser: {
+    title: string;
+    badge: string;
+    boxTitle: string;
+    boxLine1: string;
+    boxLine2: string;
+    permTitle: string;
+    permLine: string;
+  };
+  api: { title: string; endpoint: string; line1: string; line2: string };
+  responseLabel: string;
+  altSection: string;
+  discover: { title: string; badge: string; line1: string; line2: string; mobileSub: string };
+  adapter: { title: string; badge: string; line1: string; line2: string; mobileSub: string };
+  legend: { request: string; response: string; permission: string; hint: string; mobileHint: string };
+}
+
+const { locale } = Astro.props;
+const isZh = locale === 'zh-CN';
+
+const copy: Record<Locale, Copy> = {
+  'zh-CN': {
+    ariaLabel: 'send_request 工作流程：展示如何复用已登录浏览器 Cookie 发送 HTTP 请求、按需域名授权及响应回传',
+    colCaller: '01 · 发起调用',
+    colHost: '02 · MEARL 路由',
+    colBrowser: '03 · 已登录浏览器内发包',
+    colApi: '04 · 目标服务',
+    caller: {
+      title: 'Agent / CLI / SDK',
+      cmd: 'mearl send_request',
+      line1: '指定 browserId 与 URL',
+      line2: '无需打开或切换标签页',
+    },
+    host: {
+      title: 'Native Host',
+      line1: '路由到选定浏览器',
+      badge: '不抢占当前页',
+    },
+    browser: {
+      title: '已登录浏览器',
+      badge: '本机 Cookie',
+      boxTitle: '扩展 / 浏览器上下文',
+      boxLine1: '自动匹配目标域名与分区 Cookie',
+      boxLine2: '浏览器内发包，不向调用方暴露 Cookie',
+      permTitle: '缺少域名权限时',
+      permLine: 'request_permission → 弹窗授权后重试',
+    },
+    api: {
+      title: '目标接口',
+      endpoint: 'GET /api/me',
+      line1: '校验登录 Cookie',
+      line2: '返回业务响应',
+    },
+    responseLabel: '返回 status · body · attachedCookieCount（二进制按 base64）',
+    altSection: '从发现接口到长期复用的完整闭环',
+    discover: {
+      title: '先抓包再重放',
+      badge: '未知接口',
+      line1: '在 DevTools 或 get_requests 里观察页面请求',
+      line2: '确认真实接口和参数后，再用 send_request 复现',
+      mobileSub: '先用 DevTools / get_requests 抓包再重放',
+    },
+    adapter: {
+      title: '封装为可复用 Skill',
+      badge: '沉淀流程',
+      line1: '把已验证的接口与筛选条件参数化封装成 Skill',
+      line2: '同时校验响应格式，避免会话过期误读登录页',
+      mobileSub: '将已验证接口参数化封装为可复用 Skill',
+    },
+    legend: {
+      request: '带登录态请求',
+      response: '响应结果回传',
+      permission: '按需域名授权',
+      hint: '点击底部卡片查看关联指南',
+      mobileHint: '点击底部卡片查看关联指南',
+    },
+  },
+  en: {
+    ariaLabel: 'How send_request reuses browser cookies to call HTTP endpoints, prompts for host access when needed, and returns the response',
+    colCaller: '01 · CALLER',
+    colHost: '02 · MEARL HOST',
+    colBrowser: '03 · SIGNED-IN BROWSER',
+    colApi: '04 · TARGET API',
+    caller: {
+      title: 'Agent / CLI / SDK',
+      cmd: 'mearl send_request',
+      line1: 'Pass browserId and URL',
+      line2: 'No tab open or focus change',
+    },
+    host: {
+      title: 'Native Host',
+      line1: 'Route by browserId',
+      badge: 'Tabs stay idle',
+    },
+    browser: {
+      title: 'Target browser',
+      badge: 'Local cookies',
+      boxTitle: 'Extension / browser context',
+      boxLine1: 'Attach matching & partitioned cookies',
+      boxLine2: 'Sent locally; cookies stay private',
+      permTitle: 'Missing host access?',
+      permLine: 'request_permission → approve → retry',
+    },
+    api: {
+      title: 'Target endpoint',
+      endpoint: 'GET /api/me',
+      line1: 'Validate session cookies',
+      line2: 'Return API payload',
+    },
+    responseLabel: 'Returns status · body · attachedCookieCount (base64 binary)',
+    altSection: 'From endpoint discovery to repeatable workflows',
+    discover: {
+      title: 'Inspect first, then replay',
+      badge: 'Unknown API',
+      line1: 'Capture requests in DevTools or get_requests',
+      line2: 'Verify URL and params, then replay via send_request',
+      mobileSub: 'Capture with DevTools / get_requests first',
+    },
+    adapter: {
+      title: 'Package as a reusable Skill',
+      badge: 'Repeatable',
+      line1: 'Parameterize verified endpoints as a Skill',
+      line2: 'Validate response shape to catch expired sessions',
+      mobileSub: 'Turn verified requests into a reusable Skill',
+    },
+    legend: {
+      request: 'Authenticated request',
+      response: 'Response payload',
+      permission: 'On-demand permission',
+      hint: 'Click bottom cards for related guides',
+      mobileHint: 'Tap bottom cards for related guides',
+    },
+  },
+};
+
+const d = copy[locale];
+const href = (page: Page, anchor = '') => sitePath(locale, page) + anchor;
+const links = {
+  discover: href('web-debugging'),
+  adapter: href('skill-plugins'),
+};
+const sep = isZh ? '：' : ': ';
+---
+
+<div class="arch-diagram">
+  <figure class="arch-stage">
+    <!-- Desktop landscape diagram -->
+    <svg
+      class="arch-svg arch-svg-desktop"
+      viewBox="0 0 880 444"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="authreq-d-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <radialGradient id="authreq-d-glow" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" class="arch-glow-start" />
+          <stop offset="100%" class="arch-glow-end" />
+        </radialGradient>
+        <marker id="authreq-d-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="authreq-d-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="879" height="443" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="878" height="442" rx="13.5" fill="url(#authreq-d-grid)" />
+      <ellipse cx="536" cy="136" rx="180" ry="120" fill="url(#authreq-d-glow)" pointer-events="none" />
+
+      <!-- Column labels -->
+      <text x="20" y="30" class="arch-col-label">{d.colCaller}</text>
+      <text x="234" y="30" class="arch-col-label">{d.colHost}</text>
+      <text x="414" y="30" class="arch-col-label">{d.colBrowser}</text>
+      <text x="706" y="30" class="arch-col-label">{d.colApi}</text>
+
+      <!-- Main request arrows -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 196 112 H 231" class="arch-line-blue" marker-end="url(#authreq-d-arrow-blue)" />
+        <circle cx="196" cy="112" r="2.8" class="arch-port-blue" />
+        <text x="213" y="103" text-anchor="middle" class="arch-wire-label">IPC</text>
+
+        <path d="M 378 112 H 411" class="arch-line-blue" marker-end="url(#authreq-d-arrow-blue)" />
+        <circle cx="378" cy="112" r="2.8" class="arch-port-blue" />
+
+        <path d="M 664 112 H 703" class="arch-line-blue" marker-end="url(#authreq-d-arrow-blue)" />
+        <circle cx="664" cy="112" r="2.8" class="arch-port-blue" />
+        <text x="683" y="103" text-anchor="middle" class="arch-wire-label">HTTP</text>
+
+        <!-- Response return loop -->
+        <path
+          d="M 783 184 V 238 Q 783 246 775 246 H 116 Q 108 246 108 238 V 187"
+          class="arch-line-green-solid"
+          marker-end="url(#authreq-d-arrow-green)"
+        />
+        <circle cx="783" cy="184" r="2.8" class="arch-port-ext" />
+      </g>
+
+      <!-- Response pill centered on return loop -->
+      <rect x={isZh ? 236 : 230} y="233" width={isZh ? 408 : 420} height="25" rx="12.5" class="arch-inner-chip" />
+      <text x="440" y="249.5" text-anchor="middle" class="arch-wire-label arch-wire-green">{d.responseLabel}</text>
+
+      <!-- 01: Caller -->
+      <g>
+        <rect x="20" y="44" width="176" height="140" rx="11" class="arch-card" />
+        <g transform="translate(32, 58)" class="arch-icon-blue" aria-hidden="true">
+          <polyline points="2.5 4 6.5 7.5 2.5 11" />
+          <line x1="7.5" y1="11" x2="12.5" y2="11" />
+        </g>
+        <text x="51" y="70" class="arch-node-title">{d.caller.title}</text>
+        <rect x="32" y="84" width="152" height="28" rx="6" class="arch-inner-chip" />
+        <text x="108" y="102" text-anchor="middle" class="arch-mono-blue">{d.caller.cmd}</text>
+        <text x="32" y="136" class="arch-node-sub">{d.caller.line1}</text>
+        <text x="32" y="156" class="arch-node-sub">{d.caller.line2}</text>
+      </g>
+
+      <!-- 02: Mearl Native Host -->
+      <g>
+        <rect x="234" y="44" width="144" height="140" rx="11" class="arch-card" />
+        <g transform="translate(246, 58) scale(0.42)" aria-hidden="true">
+          <path fill="#2969ED" d="M4 13Q3 6 11 5L34 3Q43 2 44 10L46 33Q47 42 39 43L15 46Q6 46 5 38Z" />
+          <path stroke="#79A8FF" stroke-linecap="round" stroke-width="1.5" fill="none" d="M9 42Q5 41 4 34L2.8 15Q2 5 10 4L33 2Q42 1 43 9L45 31Q46 41 39 42L15 44" />
+          <path fill="#FFF" d="M11 16Q10 10 15 12Q18 14 24 22L31 12Q34 8 36 12Q37 20 37 32Q36 36 32 34L31 19L26 27Q24 30 21 27L16 21L17 33Q16 37 12 35Q12 24 11 16Z" />
+        </g>
+        <text x="273" y="72" class="arch-node-title">{d.host.title}</text>
+        <text x="246" y="104" class="arch-node-sub">{d.host.line1}</text>
+        <rect x="246" y="124" width="120" height="24" rx="12" class="arch-pill-blue" />
+        <text x="306" y="139.5" text-anchor="middle" class="arch-pill-text-blue">{d.host.badge}</text>
+      </g>
+
+      <!-- 03: Signed-in Browser Hub -->
+      <g>
+        <rect x="414" y="44" width="250" height="176" rx="12" class="arch-hub" />
+        <g transform="translate(426, 57)" class="arch-icon-blue" aria-hidden="true">
+          <circle cx="4.8" cy="7.5" r="2.7" />
+          <path d="M7.5 7.5H12.5M10.5 7.5V9.8" />
+        </g>
+        <text x="445" y="69" class="arch-node-title">{d.browser.title}</text>
+        <rect x={isZh ? 566 : 568} y="55" width={isZh ? 86 : 84} height="19" rx="9.5" class="arch-pill-green" />
+        <text x={isZh ? 609 : 610} y="68" text-anchor="middle" class="arch-pill-text-green">{d.browser.badge}</text>
+
+        <!-- Primary Cookie context box -->
+        <rect x="426" y="84" width="226" height="66" rx="8" class="arch-session-card" />
+        <text x="436" y="102" class="arch-session-title">{d.browser.boxTitle}</text>
+        <text x="436" y="121" class="arch-session-sub">{d.browser.boxLine1}</text>
+        <text x="436" y="138" class="arch-session-sub">{d.browser.boxLine2}</text>
+
+        <!-- On-demand permission callout -->
+        <rect x="426" y="158" width="226" height="50" rx="8" class="arch-card-amber" />
+        <circle cx="438" cy="174" r="3" class="arch-amber-dot" aria-hidden="true" />
+        <text x="448" y="178" class="arch-pill-text-amber">{d.browser.permTitle}</text>
+        <text x="436" y="196" class="arch-pkg-tag">{d.browser.permLine}</text>
+      </g>
+
+      <!-- 04: Target API -->
+      <g>
+        <rect x="706" y="44" width="154" height="140" rx="11" class="arch-card" />
+        <g transform="translate(718, 58)" class="arch-icon-blue" aria-hidden="true">
+          <circle cx="7" cy="7" r="5.3" />
+          <ellipse cx="7" cy="7" rx="2.3" ry="5.3" />
+          <line x1="1.8" y1="7" x2="12.2" y2="7" />
+        </g>
+        <text x="738" y="70" class="arch-node-title">{d.api.title}</text>
+        <rect x="718" y="84" width="130" height="28" rx="6" class="arch-inner-chip" />
+        <text x="783" y="102" text-anchor="middle" class="arch-mono-chip">{d.api.endpoint}</text>
+        <text x="718" y="136" class="arch-node-sub">{d.api.line1}</text>
+        <text x="718" y="156" class="arch-node-sub">{d.api.line2}</text>
+      </g>
+
+      <!-- Bottom Decision Companion Strip -->
+      <text x="20" y="294" class="arch-col-label">{d.altSection}</text>
+
+      <a class="arch-node" href={links.discover} aria-label={`${d.discover.title}${sep}${d.discover.line1}`}>
+        <rect x="20" y="306" width="412" height="86" rx="10" class="arch-card arch-card-dashed" />
+        <text x="34" y="330" class="arch-node-title">{d.discover.title}</text>
+        <rect x={isZh ? 356 : 334} y="316" width={isZh ? 62 : 84} height="19" rx="9.5" class="arch-pill-blue" />
+        <text x={isZh ? 387 : 376} y="329" text-anchor="middle" class="arch-pill-text-blue">{d.discover.badge}</text>
+        <text x="34" y="354" class="arch-node-sub">{d.discover.line1}</text>
+        <text x="34" y="374" class="arch-node-sub">{d.discover.line2}</text>
+      </a>
+
+      <a class="arch-node" href={links.adapter} aria-label={`${d.adapter.title}${sep}${d.adapter.line1}`}>
+        <rect x="448" y="306" width="412" height="86" rx="10" class="arch-card arch-card-dashed" />
+        <text x="462" y="330" class="arch-node-title">{d.adapter.title}</text>
+        <rect x={isZh ? 784 : 768} y="316" width={isZh ? 62 : 78} height="19" rx="9.5" class="arch-pill-green" />
+        <text x={isZh ? 815 : 807} y="329" text-anchor="middle" class="arch-pill-text-green">{d.adapter.badge}</text>
+        <text x="462" y="354" class="arch-node-sub">{d.adapter.line1}</text>
+        <text x="462" y="374" class="arch-node-sub">{d.adapter.line2}</text>
+      </a>
+
+      <!-- Footer Legend -->
+      <line x1="20" y1="408" x2="860" y2="408" class="arch-divider" />
+      <g class="arch-legend">
+        <line x1="20" y1="426" x2="40" y2="426" class="arch-line-blue" aria-hidden="true" />
+        <text x="46" y="430" class="arch-legend-text">{d.legend.request}</text>
+
+        <line x1={isZh ? 140 : 178} y1="426" x2={isZh ? 160 : 198} y2="426" class="arch-line-green-solid" aria-hidden="true" />
+        <text x={isZh ? 166 : 204} y="430" class="arch-legend-text">{d.legend.response}</text>
+
+        <line x1={isZh ? 258 : 316} y1="426" x2={isZh ? 278 : 336} y2="426" class="arch-line-cloud" aria-hidden="true" />
+        <text x={isZh ? 284 : 342} y="430" class="arch-legend-text">{d.legend.permission}</text>
+
+        <text x="860" y="430" text-anchor="end" class="arch-legend-hint">{d.legend.hint}</text>
+      </g>
+    </svg>
+
+    <!-- Mobile portrait diagram -->
+    <svg
+      class="arch-svg arch-svg-mobile"
+      viewBox="0 0 380 834"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="authreq-m-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <marker id="authreq-m-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="authreq-m-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="379" height="833" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="378" height="832" rx="13.5" fill="url(#authreq-m-grid)" />
+
+      <!-- 01: Caller -->
+      <text x="16" y="28" class="arch-col-label">{d.colCaller}</text>
+      <rect x="16" y="38" width="348" height="78" rx="10" class="arch-card" />
+      <text x="28" y="61" class="arch-node-title">{d.caller.title}</text>
+      <rect x="208" y="47" width="144" height="22" rx="6" class="arch-inner-chip" />
+      <text x="280" y="62" text-anchor="middle" class="arch-mono-blue">{d.caller.cmd}</text>
+      <text x="28" y="86" class="arch-node-sub">{d.caller.line1} · {d.caller.line2}</text>
+
+      <!-- Arrow 1 -> 2 -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 120 V 146" class="arch-line-blue" marker-end="url(#authreq-m-arrow-blue)" />
+        <text x="200" y="137" class="arch-wire-label">IPC</text>
+      </g>
+
+      <!-- 02: Native Host -->
+      <text x="16" y="166" class="arch-col-label">{d.colHost}</text>
+      <rect x="16" y="176" width="348" height="58" rx="10" class="arch-card" />
+      <text x="28" y="199" class="arch-node-title">{d.host.title}</text>
+      <rect x="242" y="185" width="110" height="20" rx="10" class="arch-pill-blue" />
+      <text x="297" y="199" text-anchor="middle" class="arch-pill-text-blue">{d.host.badge}</text>
+      <text x="28" y="220" class="arch-node-sub">{d.host.line1}</text>
+
+      <!-- Arrow 2 -> 3 -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 238 V 264" class="arch-line-blue" marker-end="url(#authreq-m-arrow-blue)" />
+      </g>
+
+      <!-- 03: Signed-in Browser -->
+      <text x="16" y="284" class="arch-col-label">{d.colBrowser}</text>
+      <rect x="16" y="294" width="348" height="172" rx="12" class="arch-hub" />
+      <text x="28" y="318" class="arch-node-title">{d.browser.title}</text>
+      <rect x={isZh ? 264 : 250} y="304" width={isZh ? 88 : 102} height="19" rx="9.5" class="arch-pill-green" />
+      <text x={isZh ? 308 : 301} y="317" text-anchor="middle" class="arch-pill-text-green">{d.browser.badge}</text>
+
+      <rect x="28" y="332" width="324" height="64" rx="8" class="arch-session-card" />
+      <text x="38" y="350" class="arch-session-title">{d.browser.boxTitle}</text>
+      <text x="38" y="369" class="arch-session-sub">{d.browser.boxLine1}</text>
+      <text x="38" y="386" class="arch-session-sub">{d.browser.boxLine2}</text>
+
+      <rect x="28" y="404" width="324" height="50" rx="8" class="arch-card-amber" />
+      <circle cx="40" cy="420" r="3" class="arch-amber-dot" aria-hidden="true" />
+      <text x="50" y="424" class="arch-pill-text-amber">{d.browser.permTitle}</text>
+      <text x="38" y="442" class="arch-pkg-tag">{d.browser.permLine}</text>
+
+      <!-- Arrow 3 -> 4 -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 470 V 496" class="arch-line-blue" marker-end="url(#authreq-m-arrow-blue)" />
+        <text x="200" y="487" class="arch-wire-label">HTTP</text>
+      </g>
+
+      <!-- 04: Target API -->
+      <text x="16" y="516" class="arch-col-label">{d.colApi}</text>
+      <rect x="16" y="526" width="348" height="86" rx="10" class="arch-card" />
+      <text x="28" y="549" class="arch-node-title">{d.api.title}</text>
+      <rect x="234" y="535" width="118" height="22" rx="6" class="arch-inner-chip" />
+      <text x="293" y="550" text-anchor="middle" class="arch-mono-chip">{d.api.endpoint}</text>
+      <text x="28" y="572" class="arch-node-sub">{d.api.line1} · {d.api.line2}</text>
+      <rect x="28" y="582" width="324" height="22" rx="6" class="arch-pill-green" />
+      <text x="190" y="596.5" text-anchor="middle" class="arch-pill-text-green">{isZh ? '← 返回 status / body / attachedCookieCount' : '← Returns status / body / attachedCookieCount'}</text>
+
+      <!-- Bottom workflow loop -->
+      <text x="16" y="644" class="arch-col-label">{isZh ? '发现与复用闭环' : 'DISCOVER & REUSE'}</text>
+
+      <a class="arch-node" href={links.discover} aria-label={`${d.discover.title}${sep}${d.discover.mobileSub}`}>
+        <rect x="16" y="654" width="348" height="58" rx="10" class="arch-card arch-card-dashed" />
+        <text x="28" y="677" class="arch-node-title">{d.discover.title}</text>
+        <rect x={isZh ? 290 : 268} y="663" width={isZh ? 62 : 84} height="19" rx="9.5" class="arch-pill-blue" />
+        <text x={isZh ? 321 : 310} y="676" text-anchor="middle" class="arch-pill-text-blue">{d.discover.badge}</text>
+        <text x="28" y="699" class="arch-node-sub">{d.discover.mobileSub}</text>
+      </a>
+
+      <a class="arch-node" href={links.adapter} aria-label={`${d.adapter.title}${sep}${d.adapter.mobileSub}`}>
+        <rect x="16" y="722" width="348" height="58" rx="10" class="arch-card arch-card-dashed" />
+        <text x="28" y="745" class="arch-node-title">{d.adapter.title}</text>
+        <rect x={isZh ? 290 : 274} y="731" width={isZh ? 62 : 78} height="19" rx="9.5" class="arch-pill-green" />
+        <text x={isZh ? 321 : 313} y="744" text-anchor="middle" class="arch-pill-text-green">{d.adapter.badge}</text>
+        <text x="28" y="767" class="arch-node-sub">{d.adapter.mobileSub}</text>
+      </a>
+
+      <line x1="16" y1="796" x2="364" y2="796" class="arch-divider" />
+      <text x="190" y="816" text-anchor="middle" class="arch-legend-hint">{d.legend.mobileHint}</text>
+    </svg>
+  </figure>
+</div>

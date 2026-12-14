@@ -1,0 +1,405 @@
+---
+import { sitePath, type Locale, type Page } from '../lib/site';
+import '../styles/diagrams.css';
+
+interface Props { locale: Locale }
+
+interface Copy {
+  ariaLabel: string;
+  layerRouting: string;
+  callerLocal: { title: string; sub: string; mobileSub: string };
+  callerCloud: { title: string; sub: string };
+  host: { title: string; sub1: string; sub2: string };
+  ext: { title: string; badge: string; sub: string };
+  cdp: { title: string; badge: string; sub: string };
+  provider: { title: string; badge: string; sub: string };
+  layerSession: string;
+  loopCue: string;
+  steps: {
+    start: { title: string; cmd: string; sub: string };
+    run: { title: string; cmd: string; sub: string };
+    handoff: { title: string; cmd: string; sub: string };
+    resume: { title: string; cmd: string; sub: string };
+    end: { title: string; cmd: string; sub: string };
+  };
+  legend: { local: string; cloud: string; handoff: string; hint: string };
+}
+
+const { locale } = Astro.props;
+const isZh = locale === 'zh-CN';
+
+const copy: Record<Locale, Copy> = {
+  'zh-CN': {
+    ariaLabel: '命令路由与控制会话生命周期图：展示本地和云端命令经 Native Host 路由到扩展、CDP 或 Provider，以及人工接管和恢复流程',
+    layerRouting: '01 · 一条命令怎样到达目标环境',
+    callerLocal: { title: 'CLI / SDK / MCP', sub: '提交动作、browserId 与 session', mobileSub: '动作 · browserId · session' },
+    callerCloud: { title: '云端调用', sub: 'Cloud Server → Connector' },
+    host: { title: 'Mearl Native Host', sub1: '解析目标实例与控制会话', sub2: '同一套命令按连接分发' },
+    ext: { title: 'Chrome 扩展', badge: 'Native Messaging', sub: '复用当前浏览器的标签页与登录态' },
+    cdp: { title: '内置 CDP', badge: 'Local / wss://', sub: '独立 Chrome · Electron · 远程浏览器' },
+    provider: { title: '外部 Provider', badge: 'Provider API', sub: '桌面 App · 手机 · Firefox · EgoLite' },
+    layerSession: '02 · 控制会话与人工接管闭环',
+    loopCue: '可多次暂停与交还',
+    steps: {
+      start: { title: '创建会话', cmd: '--session new', sub: '绑定目标浏览器与页面' },
+      run: { title: 'Agent 执行', cmd: 'snapshot / click', sub: '沿用该配置登录态操作' },
+      handoff: { title: '人工接管', cmd: 'handoff', sub: '暂停任务，处理登录或确认' },
+      resume: { title: '交还恢复', cmd: 'resume', sub: '重新快照后再继续下一步' },
+      end: { title: '释放结束', cmd: 'end', sub: '关闭新建页，按需保留' },
+    },
+    legend: {
+      local: '本机命令与会话流',
+      cloud: '云端中转路径',
+      handoff: '人工接管节点',
+      hint: '点击卡片查看对应指南',
+    },
+  },
+  en: {
+    ariaLabel: 'Command routing and control session lifecycle showing local and cloud calls routed via Native Host to extension, CDP, or Providers, plus human handoff',
+    layerRouting: '01 · HOW A COMMAND REACHES ITS TARGET',
+    callerLocal: { title: 'CLI / SDK / MCP', sub: 'Send action, browserId & session', mobileSub: 'Action · browserId · session' },
+    callerCloud: { title: 'Cloud access', sub: 'Cloud Server → Connector' },
+    host: { title: 'Mearl Native Host', sub1: 'Resolve browser & session lock', sub2: 'Dispatch through target route' },
+    ext: { title: 'Chrome extension', badge: 'Native Messaging', sub: 'Reuse current profile tabs & sign-in' },
+    cdp: { title: 'Direct CDP', badge: 'Local / wss://', sub: 'Isolated Chrome · Electron · remote' },
+    provider: { title: 'External Provider', badge: 'Provider API', sub: 'Desktop · mobile · Firefox · EgoLite' },
+    layerSession: '02 · CONTROL SESSION & HUMAN HANDOFF',
+    loopCue: 'Pause & hand back anytime',
+    steps: {
+      start: { title: 'Start session', cmd: '--session new', sub: 'Pin browser & session tabs' },
+      run: { title: 'Agent runs', cmd: 'snapshot / click', sub: 'Reuse profile cookies' },
+      handoff: { title: 'Human handoff', cmd: 'handoff', sub: 'Pause for login / confirm' },
+      resume: { title: 'Resume', cmd: 'resume', sub: 'Read fresh snapshot first' },
+      end: { title: 'Release', cmd: 'end', sub: 'Close new; keep selected' },
+    },
+    legend: {
+      local: 'Local routing & session flow',
+      cloud: 'Cloud relay path',
+      handoff: 'Human takeover step',
+      hint: 'Click cards for related sections',
+    },
+  },
+};
+
+const d = copy[locale];
+const href = (page: Page, anchor = '') => sitePath(locale, page) + anchor;
+const links = {
+  ext: href('extension'),
+  cdp: href('browsers', '#remote-cdp'),
+  provider: href('desktop-and-mobile'),
+  sessions: href('browsers', '#sessions'),
+  handoff: href('browsers', '#handoff'),
+};
+const sep = isZh ? '：' : ': ';
+---
+
+<div class="arch-diagram">
+  <figure class="arch-stage">
+    <!-- Desktop landscape diagram -->
+    <svg
+      class="arch-svg arch-svg-desktop"
+      viewBox="0 0 880 486"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="broute-d-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <radialGradient id="broute-d-glow" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" class="arch-glow-start" />
+          <stop offset="100%" class="arch-glow-end" />
+        </radialGradient>
+        <marker id="broute-d-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="broute-d-arrow-cloud" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-cloud" />
+        </marker>
+        <marker id="broute-d-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="879" height="485" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="878" height="484" rx="13.5" fill="url(#broute-d-grid)" />
+      <ellipse cx="386" cy="134" rx="160" ry="110" fill="url(#broute-d-glow)" pointer-events="none" />
+
+      <!-- LAYER 01: COMMAND ROUTING -->
+      <text x="20" y="30" class="arch-col-label">{d.layerRouting}</text>
+
+      <!-- Routing connectors -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 224 88 H 271" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <circle cx="224" cy="88" r="2.8" class="arch-port-blue" />
+        <text x="247" y="79" text-anchor="middle" class="arch-wire-label">IPC</text>
+
+        <path d="M 224 180 H 271" class="arch-line-cloud" marker-end="url(#broute-d-arrow-cloud)" />
+        <circle cx="224" cy="180" r="2.8" class="arch-port-cloud" />
+        <text x="247" y="171" text-anchor="middle" class="arch-wire-label arch-wire-cloud">Relay</text>
+
+        <!-- Fan-out from Native Host to 3 routes -->
+        <path d="M 498 134 H 524 Q 530 134 530 128 V 78 Q 530 72 536 72 H 561" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <path d="M 498 134 H 561" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <path d="M 498 134 H 524 Q 530 134 530 140 V 190 Q 530 196 536 196 H 561" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <circle cx="498" cy="134" r="2.8" class="arch-port-blue" />
+      </g>
+
+      <!-- Left: Local & Cloud Callers -->
+      <rect x="20" y="44" width="204" height="86" rx="10" class="arch-card" />
+      <g transform="translate(32, 57)" class="arch-icon-blue" aria-hidden="true">
+        <polyline points="2.5 4 6.5 7.5 2.5 11" />
+        <line x1="7.5" y1="11" x2="12.5" y2="11" />
+      </g>
+      <text x="52" y="69" class="arch-node-title">{d.callerLocal.title}</text>
+      <text x="32" y="96" class="arch-node-sub">{d.callerLocal.sub}</text>
+
+      <rect x="20" y="142" width="204" height="80" rx="10" class="arch-card arch-card-dashed" />
+      <g transform="translate(32, 155)" class="arch-icon-amber" aria-hidden="true">
+        <path d="M10.8 11.2H4.2a2.7 2.7 0 0 1-.4-5.4 3.7 3.7 0 0 1 7.1-.7 2.5 2.5 0 0 1-.1 6.1Z" />
+      </g>
+      <text x="52" y="167" class="arch-node-title">{d.callerCloud.title}</text>
+      <rect x="32" y="180" width="180" height="28" rx="6" class="arch-inner-chip" />
+      <text x="122" y="198" text-anchor="middle" class="arch-mono-chip">{d.callerCloud.sub}</text>
+
+      <!-- Center: Mearl Native Host -->
+      <rect x="274" y="44" width="224" height="178" rx="12" class="arch-hub" />
+      <g transform="translate(290, 62) scale(0.48)" aria-hidden="true">
+        <path fill="#2969ED" d="M4 13Q3 6 11 5L34 3Q43 2 44 10L46 33Q47 42 39 43L15 46Q6 46 5 38Z" />
+        <path stroke="#79A8FF" stroke-linecap="round" stroke-width="1.5" fill="none" d="M9 42Q5 41 4 34L2.8 15Q2 5 10 4L33 2Q42 1 43 9L45 31Q46 41 39 42L15 44" />
+        <path fill="#FFF" d="M11 16Q10 10 15 12Q18 14 24 22L31 12Q34 8 36 12Q37 20 37 32Q36 36 32 34L31 19L26 27Q24 30 21 27L16 21L17 33Q16 37 12 35Q12 24 11 16Z" />
+      </g>
+      <text x="322" y="79" class="arch-node-title">{d.host.title}</text>
+      <rect x="290" y="98" width="192" height="48" rx="8" class="arch-session-card" />
+      <text x="386" y="118" text-anchor="middle" class="arch-session-title">{d.host.sub1}</text>
+      <text x="386" y="136" text-anchor="middle" class="arch-session-sub">browserId · tabId · sessionId</text>
+      <rect x="290" y="160" width="192" height="40" rx="7" class="arch-hub-footer" />
+      <text x="386" y="184" text-anchor="middle" class="arch-hub-footer-text">{d.host.sub2}</text>
+
+      <!-- Right: 3 Routes -->
+      <a class="arch-node" href={links.ext} aria-label={`${d.ext.title}${sep}${d.ext.sub}`}>
+        <rect x="564" y="44" width="296" height="54" rx="9" class="arch-card" />
+        <text x="578" y="66" class="arch-subcard-title">{d.ext.title}</text>
+        <text x="848" y="65" text-anchor="end" class="arch-pkg-tag">{d.ext.badge}</text>
+        <text x="578" y="86" class="arch-node-sub">{d.ext.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.cdp} aria-label={`${d.cdp.title}${sep}${d.cdp.sub}`}>
+        <rect x="564" y="106" width="296" height="54" rx="9" class="arch-card" />
+        <text x="578" y="128" class="arch-subcard-title">{d.cdp.title}</text>
+        <text x="848" y="127" text-anchor="end" class="arch-pkg-tag">{d.cdp.badge}</text>
+        <text x="578" y="148" class="arch-node-sub">{d.cdp.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.provider} aria-label={`${d.provider.title}${sep}${d.provider.sub}`}>
+        <rect x="564" y="168" width="296" height="54" rx="9" class="arch-card" />
+        <text x="578" y="190" class="arch-subcard-title">{d.provider.title}</text>
+        <text x="848" y="189" text-anchor="end" class="arch-pkg-tag">{d.provider.badge}</text>
+        <text x="578" y="210" class="arch-node-sub">{d.provider.sub}</text>
+      </a>
+
+      <!-- Horizontal divider between Layer 01 and Layer 02 -->
+      <line x1="20" y1="246" x2="860" y2="246" class="arch-divider" />
+
+      <!-- LAYER 02: CONTROL SESSION & HANDOFF -->
+      <text x="20" y="274" class="arch-col-label">{d.layerSession}</text>
+      <text x="860" y="274" text-anchor="end" class="arch-ext-cue">{d.loopCue}</text>
+
+      <!-- Session arrows -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 174 342 H 191" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <path d="M 346 342 H 363" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <path d="M 518 342 H 535" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+        <path d="M 690 342 H 707" class="arch-line-blue" marker-end="url(#broute-d-arrow-blue)" />
+
+        <!-- Loop-back from Resume -> Agent Run -->
+        <path
+          d="M 613 394 V 414 Q 613 422 605 422 H 277 Q 269 422 269 414 V 397"
+          class="arch-line-ext"
+          marker-end="url(#broute-d-arrow-green)"
+        />
+        <circle cx="613" cy="394" r="2.6" class="arch-port-ext" />
+      </g>
+
+      <!-- 5 Session Stage Cards (each w=154, gap=18 -> 5*154 + 4*18 = 842, x: 20..862) -->
+      <a class="arch-node" href={links.sessions} aria-label={`${d.steps.start.title}${sep}${d.steps.start.sub}`}>
+        <rect x="20" y="292" width="154" height="102" rx="10" class="arch-card" />
+        <text x="32" y="314" class="arch-tile-title">{d.steps.start.title}</text>
+        <rect x="32" y="326" width="130" height="24" rx="5" class="arch-inner-chip" />
+        <text x="97" y="342" text-anchor="middle" class="arch-mono-blue">{d.steps.start.cmd}</text>
+        <text x="32" y="374" class="arch-tile-sub">{d.steps.start.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.sessions} aria-label={`${d.steps.run.title}${sep}${d.steps.run.sub}`}>
+        <rect x="192" y="292" width="154" height="102" rx="10" class="arch-card" />
+        <text x="204" y="314" class="arch-tile-title">{d.steps.run.title}</text>
+        <rect x="204" y="326" width="130" height="24" rx="5" class="arch-inner-chip" />
+        <text x="269" y="342" text-anchor="middle" class="arch-mono-chip">{d.steps.run.cmd}</text>
+        <text x="204" y="374" class="arch-tile-sub">{d.steps.run.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.handoff} aria-label={`${d.steps.handoff.title}${sep}${d.steps.handoff.sub}`}>
+        <rect x="364" y="292" width="154" height="102" rx="10" class="arch-card arch-card-amber" />
+        <circle cx="378" cy="310" r="3.2" class="arch-amber-dot" aria-hidden="true" />
+        <text x="388" y="314" class="arch-tile-title">{d.steps.handoff.title}</text>
+        <rect x="376" y="326" width="130" height="24" rx="5" class="arch-inner-chip" />
+        <text x="441" y="342" text-anchor="middle" class="arch-wire-label arch-wire-cloud">{d.steps.handoff.cmd}</text>
+        <text x="376" y="374" class="arch-tile-sub">{d.steps.handoff.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.handoff} aria-label={`${d.steps.resume.title}${sep}${d.steps.resume.sub}`}>
+        <rect x="536" y="292" width="154" height="102" rx="10" class="arch-card" />
+        <text x="548" y="314" class="arch-tile-title">{d.steps.resume.title}</text>
+        <rect x="548" y="326" width="130" height="24" rx="5" class="arch-inner-chip" />
+        <text x="613" y="342" text-anchor="middle" class="arch-wire-label arch-wire-green">{d.steps.resume.cmd}</text>
+        <text x="548" y="374" class="arch-tile-sub">{d.steps.resume.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.handoff} aria-label={`${d.steps.end.title}${sep}${d.steps.end.sub}`}>
+        <rect x="708" y="292" width="152" height="102" rx="10" class="arch-card" />
+        <text x="720" y="314" class="arch-tile-title">{d.steps.end.title}</text>
+        <rect x="720" y="326" width="128" height="24" rx="5" class="arch-inner-chip" />
+        <text x="784" y="342" text-anchor="middle" class="arch-mono-chip">{d.steps.end.cmd}</text>
+        <text x="720" y="374" class="arch-tile-sub">{d.steps.end.sub}</text>
+      </a>
+
+      <!-- Footer Legend -->
+      <line x1="20" y1="450" x2="860" y2="450" class="arch-divider" />
+      <g class="arch-legend">
+        <line x1="20" y1="468" x2="40" y2="468" class="arch-line-blue" aria-hidden="true" />
+        <text x="46" y="472" class="arch-legend-text">{d.legend.local}</text>
+
+        <line x1={isZh ? 162 : 198} y1="468" x2={isZh ? 182 : 218} y2="468" class="arch-line-cloud" aria-hidden="true" />
+        <text x={isZh ? 188 : 224} y="472" class="arch-legend-text">{d.legend.cloud}</text>
+
+        <circle cx={isZh ? 286 : 332} cy="468" r="3.5" class="arch-amber-dot" aria-hidden="true" />
+        <text x={isZh ? 296 : 342} y="472" class="arch-legend-text">{d.legend.handoff}</text>
+
+        <text x="860" y="472" text-anchor="end" class="arch-legend-hint">{d.legend.hint}</text>
+      </g>
+    </svg>
+
+    <!-- Mobile portrait diagram -->
+    <svg
+      class="arch-svg arch-svg-mobile"
+      viewBox="0 0 380 894"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="broute-m-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <marker id="broute-m-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="broute-m-arrow-cloud" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-cloud" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="379" height="893" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="378" height="892" rx="13.5" fill="url(#broute-m-grid)" />
+
+      <!-- 01: Routing -->
+      <text x="16" y="28" class="arch-col-label">{d.layerRouting}</text>
+
+      <rect x="16" y="38" width="169" height="68" rx="10" class="arch-card" />
+      <text x="26" y="61" class="arch-subcard-title">{d.callerLocal.title}</text>
+      <text x="26" y="83" class="arch-tile-sub">{d.callerLocal.mobileSub}</text>
+
+      <rect x="195" y="38" width="169" height="68" rx="10" class="arch-card arch-card-dashed" />
+      <text x="205" y="61" class="arch-subcard-title">{d.callerCloud.title}</text>
+      <text x="205" y="83" class="arch-pkg-tag">{d.callerCloud.sub}</text>
+
+      <g fill="none" aria-hidden="true">
+        <path d="M 100 110 V 136" class="arch-line-blue" marker-end="url(#broute-m-arrow-blue)" />
+        <text x="110" y="127" class="arch-wire-label">IPC</text>
+        <path d="M 280 110 V 136" class="arch-line-cloud" marker-end="url(#broute-m-arrow-cloud)" />
+        <text x="290" y="127" class="arch-wire-label arch-wire-cloud">Relay</text>
+      </g>
+
+      <rect x="16" y="140" width="348" height="72" rx="11" class="arch-hub" />
+      <text x="28" y="164" class="arch-node-title">{d.host.title}</text>
+      <text x="28" y="185" class="arch-node-sub">{d.host.sub1}</text>
+      <text x="28" y="202" class="arch-pkg-tag">browserId · tabId · sessionId</text>
+
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 216 V 242" class="arch-line-blue" marker-end="url(#broute-m-arrow-blue)" />
+      </g>
+
+      <a class="arch-node" href={links.ext} aria-label={`${d.ext.title}${sep}${d.ext.sub}`}>
+        <rect x="16" y="246" width="348" height="54" rx="9" class="arch-card" />
+        <text x="28" y="268" class="arch-subcard-title">{d.ext.title}</text>
+        <text x="352" y="267" text-anchor="end" class="arch-pkg-tag">{d.ext.badge}</text>
+        <text x="28" y="288" class="arch-node-sub">{d.ext.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.cdp} aria-label={`${d.cdp.title}${sep}${d.cdp.sub}`}>
+        <rect x="16" y="308" width="348" height="54" rx="9" class="arch-card" />
+        <text x="28" y="330" class="arch-subcard-title">{d.cdp.title}</text>
+        <text x="352" y="329" text-anchor="end" class="arch-pkg-tag">{d.cdp.badge}</text>
+        <text x="28" y="350" class="arch-node-sub">{d.cdp.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.provider} aria-label={`${d.provider.title}${sep}${d.provider.sub}`}>
+        <rect x="16" y="370" width="348" height="54" rx="9" class="arch-card" />
+        <text x="28" y="392" class="arch-subcard-title">{d.provider.title}</text>
+        <text x="352" y="391" text-anchor="end" class="arch-pkg-tag">{d.provider.badge}</text>
+        <text x="28" y="412" class="arch-node-sub">{d.provider.sub}</text>
+      </a>
+
+      <!-- 02: Control session -->
+      <line x1="16" y1="444" x2="364" y2="444" class="arch-divider" />
+      <text x="16" y="468" class="arch-col-label">{d.layerSession}</text>
+
+      <!-- 5 stacked session steps -->
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 536 V 554" class="arch-line-blue" marker-end="url(#broute-m-arrow-blue)" />
+        <path d="M 190 618 V 636" class="arch-line-blue" marker-end="url(#broute-m-arrow-blue)" />
+        <path d="M 190 700 V 718" class="arch-line-blue" marker-end="url(#broute-m-arrow-blue)" />
+        <path d="M 190 782 V 800" class="arch-line-blue" marker-end="url(#broute-m-arrow-blue)" />
+      </g>
+
+      <a class="arch-node" href={links.sessions} aria-label={`${d.steps.start.title}${sep}${d.steps.start.sub}`}>
+        <rect x="16" y="480" width="348" height="56" rx="9" class="arch-card" />
+        <text x="28" y="502" class="arch-subcard-title">{d.steps.start.title}</text>
+        <text x="352" y="502" text-anchor="end" class="arch-mono-blue">{d.steps.start.cmd}</text>
+        <text x="28" y="523" class="arch-node-sub">{d.steps.start.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.sessions} aria-label={`${d.steps.run.title}${sep}${d.steps.run.sub}`}>
+        <rect x="16" y="562" width="348" height="56" rx="9" class="arch-card" />
+        <text x="28" y="584" class="arch-subcard-title">{d.steps.run.title}</text>
+        <text x="352" y="584" text-anchor="end" class="arch-mono-chip">{d.steps.run.cmd}</text>
+        <text x="28" y="605" class="arch-node-sub">{d.steps.run.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.handoff} aria-label={`${d.steps.handoff.title}${sep}${d.steps.handoff.sub}`}>
+        <rect x="16" y="644" width="348" height="56" rx="9" class="arch-card arch-card-amber" />
+        <circle cx="30" cy="662" r="3" class="arch-amber-dot" aria-hidden="true" />
+        <text x="40" y="666" class="arch-subcard-title">{d.steps.handoff.title}</text>
+        <text x="352" y="666" text-anchor="end" class="arch-wire-label arch-wire-cloud">{d.steps.handoff.cmd}</text>
+        <text x="28" y="687" class="arch-node-sub">{d.steps.handoff.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.handoff} aria-label={`${d.steps.resume.title}${sep}${d.steps.resume.sub}`}>
+        <rect x="16" y="726" width="348" height="56" rx="9" class="arch-card" />
+        <text x="28" y="748" class="arch-subcard-title">{d.steps.resume.title}</text>
+        <text x="352" y="748" text-anchor="end" class="arch-wire-label arch-wire-green">{d.steps.resume.cmd}</text>
+        <text x="28" y="769" class="arch-node-sub">{d.steps.resume.sub}</text>
+      </a>
+
+      <a class="arch-node" href={links.handoff} aria-label={`${d.steps.end.title}${sep}${d.steps.end.sub}`}>
+        <rect x="16" y="808" width="348" height="56" rx="9" class="arch-card" />
+        <text x="28" y="830" class="arch-subcard-title">{d.steps.end.title}</text>
+        <text x="352" y="830" text-anchor="end" class="arch-mono-chip">{d.steps.end.cmd}</text>
+        <text x="28" y="851" class="arch-node-sub">{d.steps.end.sub}</text>
+      </a>
+
+      <text x="190" y="882" text-anchor="middle" class="arch-ext-cue">{d.loopCue}</text>
+    </svg>
+  </figure>
+</div>

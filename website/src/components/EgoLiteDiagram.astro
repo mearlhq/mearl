@@ -1,0 +1,407 @@
+---
+import { sitePath, type Locale, type Page } from '../lib/site';
+import '../styles/diagrams.css';
+
+interface Props { locale: Locale }
+
+interface Copy {
+  ariaLabel: string;
+  colSession: string;
+  colDispatch: string;
+  colEgo: string;
+  session: {
+    title: string;
+    cmd: string;
+    badge: string;
+    line1: string;
+    line2: string;
+    line3: string;
+  };
+  lifecycle: {
+    title: string;
+    badge: string;
+    line1: string;
+    line2: string;
+  };
+  pageRoute: {
+    title: string;
+    tag: string;
+    extTitle: string;
+    extBadge: string;
+    extSub: string;
+    provTitle: string;
+    provBadge: string;
+    provSub: string;
+  };
+  ego: {
+    title: string;
+    spaceTitle: string;
+    spaceLine1: string;
+    spaceLine2: string;
+    spaceLine3: string;
+    protectedTitle: string;
+    protectedSub: string;
+  };
+  legend: { native: string; ext: string; fallback: string; hint: string; mobileHint: string };
+}
+
+const { locale } = Astro.props;
+const isZh = locale === 'zh-CN';
+
+const copy: Record<Locale, Copy> = {
+  'zh-CN': {
+    ariaLabel: 'Mearl 与 EgoLite 双通道协作图：展示 Space 生命周期走 Ego 原生通道，页面操作在匹配扩展通道与 Provider 通道间自动选择，同时保护用户原有页面',
+    colSession: '01 · 绑定任务会话',
+    colDispatch: '02 · 双通道自动协作',
+    colEgo: '03 · EGO LITE 浏览器',
+    session: {
+      title: 'Mearl 会话',
+      cmd: 'session_manage new',
+      badge: '选 provider 对应 browserId',
+      line1: '传 name 新建任务 Space',
+      line2: '或传 spaceId 关联已有 Space',
+      line3: '同时装扩展时，别选扩展条目',
+    },
+    lifecycle: {
+      title: 'Space 生命周期',
+      badge: '固定走 Ego 原生通道',
+      line1: '创建 / 关联 Space · handoff 交接与 resume 恢复',
+      line2: 'end 默认关闭新建页，可用 keepTabIds 保留结果页',
+    },
+    pageRoute: {
+      title: '页面操作通道',
+      tag: 'session.task.pageTransport',
+      extTitle: 'Mearl 扩展通道',
+      extBadge: '优先',
+      extSub: '已启用 Agent 服务且匹配到同一物理页面',
+      provTitle: 'Provider 页面通道',
+      provBadge: '免扩展 / 备选',
+      provSub: '未装扩展、未启用或未匹配时选用',
+    },
+    ego: {
+      title: 'Ego Lite',
+      spaceTitle: '独立 Agent Space',
+      spaceLine1: '按任务隔离 · 复用 sessionId / tabId',
+      spaceLine2: '页面快照、交互、设备外壳与 App 模拟',
+      spaceLine3: '接管后自动取消待授权请求',
+      protectedTitle: '用户页面受 Ego 保护',
+      protectedSub: '与任务 Space 隔离，互不干扰',
+    },
+    legend: {
+      native: 'Ego 原生控制通道',
+      ext: '优先扩展页面通道',
+      fallback: '无扩展 / 备选通道',
+      hint: '点击模块跳转本页对应章节',
+      mobileHint: '点击模块跳转本页对应章节',
+    },
+  },
+  en: {
+    ariaLabel: 'Mearl and EgoLite dual-route architecture showing Space lifecycle on the native Ego route, automatic pageTransport selection between extension and Provider, and protected user tabs',
+    colSession: '01 · TASK SESSION',
+    colDispatch: '02 · DUAL-ROUTE DISPATCH',
+    colEgo: '03 · EGO LITE BROWSER',
+    session: {
+      title: 'Mearl Session',
+      cmd: 'session_manage new',
+      badge: 'Use provider browserId',
+      line1: 'Pass name for a new Space',
+      line2: 'or spaceId to reattach',
+      line3: 'Skip extension entry if both appear',
+    },
+    lifecycle: {
+      title: 'Space lifecycle',
+      badge: 'Always Ego native',
+      line1: 'Create / attach Space · handoff & resume',
+      line2: 'end closes new tabs unless listed in keepTabIds',
+    },
+    pageRoute: {
+      title: 'Page action route',
+      tag: 'session.task.pageTransport',
+      extTitle: 'Mearl extension route',
+      extBadge: 'Preferred',
+      extSub: 'Agent enabled & matched to the same tab',
+      provTitle: 'Provider page route',
+      provBadge: 'No ext / alternate',
+      provSub: 'Selected when extension is off or unmatched',
+    },
+    ego: {
+      title: 'Ego Lite',
+      spaceTitle: 'Isolated Agent Space',
+      spaceLine1: 'One Space per task · reuse tabId',
+      spaceLine2: 'Snapshots, actions & emulation',
+      spaceLine3: 'Takeover cancels pending auth',
+      protectedTitle: 'User tabs stay protected',
+      protectedSub: 'Isolated from Agent Space by Ego',
+    },
+    legend: {
+      native: 'Ego native route',
+      ext: 'Preferred extension route',
+      fallback: 'No-ext / alternate route',
+      hint: 'Click a node to jump to its section',
+      mobileHint: 'Tap a node to jump to its section',
+    },
+  },
+};
+
+const d = copy[locale];
+const href = (page: Page, anchor = '') => sitePath(locale, page) + anchor;
+const links = {
+  identify: href('ego-lite', '#identify'),
+  control: href('ego-lite', '#control'),
+  emulation: href('ego-lite', '#emulation'),
+};
+const sep = isZh ? '：' : ': ';
+---
+
+<div class="arch-diagram">
+  <figure class="arch-stage">
+    <!-- Desktop landscape diagram -->
+    <svg
+      class="arch-svg arch-svg-desktop"
+      viewBox="0 0 880 430"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="ego-d-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <radialGradient id="ego-d-glow" cx="50%" cy="50%" r="55%">
+          <stop offset="0%" class="arch-glow-start" />
+          <stop offset="100%" class="arch-glow-end" />
+        </radialGradient>
+        <marker id="ego-d-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="ego-d-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+        <marker id="ego-d-arrow-cloud" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-cloud" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="879" height="429" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="878" height="428" rx="13.5" fill="url(#ego-d-grid)" />
+      <ellipse cx="424" cy="200" rx="190" ry="155" fill="url(#ego-d-glow)" pointer-events="none" />
+
+      <!-- Column labels -->
+      <text x="20" y="30" class="arch-col-label">{d.colSession}</text>
+      <text x="256" y="30" class="arch-col-label">{d.colDispatch}</text>
+      <text x="614" y="30" class="arch-col-label">{d.colEgo}</text>
+
+      <!-- Connectors -->
+      <g fill="none" aria-hidden="true">
+        <!-- Session -> Lifecycle & Page Route -->
+        <path d="M 224 166 H 236 Q 242 166 242 160 V 96 Q 242 90 248 90 H 253" class="arch-line-blue" marker-end="url(#ego-d-arrow-blue)" />
+        <path d="M 224 166 H 236 Q 242 166 242 172 V 248 Q 242 254 248 254 H 253" class="arch-line-blue" marker-end="url(#ego-d-arrow-blue)" />
+        <circle cx="224" cy="166" r="2.8" class="arch-port-blue" />
+
+        <!-- Lifecycle -> Ego Agent Space -->
+        <path d="M 580 92 H 611" class="arch-line-blue" marker-end="url(#ego-d-arrow-blue)" />
+        <circle cx="580" cy="92" r="2.8" class="arch-port-blue" />
+
+        <!-- Extension route -> Ego Agent Space -->
+        <path d="M 580 220 H 611" class="arch-line-green-solid" marker-end="url(#ego-d-arrow-green)" />
+        <circle cx="580" cy="220" r="2.8" class="arch-port-ext" />
+
+        <!-- Fallback Provider route -> Ego Agent Space -->
+        <path d="M 580 302 H 592 Q 598 302 598 296 V 256 Q 598 250 604 250 H 611" class="arch-line-cloud" marker-end="url(#ego-d-arrow-cloud)" />
+        <circle cx="580" cy="302" r="2.8" class="arch-port-cloud" />
+      </g>
+
+      <!-- 01: Session -->
+      <a class="arch-node" href={links.identify} aria-label={`${d.session.title}${sep}${d.session.line1}`}>
+        <rect x="20" y="44" width="204" height="316" rx="11" class="arch-card" />
+        <g transform="translate(32, 58) scale(0.42)" aria-hidden="true">
+          <path fill="#2969ED" d="M4 13Q3 6 11 5L34 3Q43 2 44 10L46 33Q47 42 39 43L15 46Q6 46 5 38Z" />
+          <path stroke="#79A8FF" stroke-linecap="round" stroke-width="1.5" fill="none" d="M9 42Q5 41 4 34L2.8 15Q2 5 10 4L33 2Q42 1 43 9L45 31Q46 41 39 42L15 44" />
+          <path fill="#FFF" d="M11 16Q10 10 15 12Q18 14 24 22L31 12Q34 8 36 12Q37 20 37 32Q36 36 32 34L31 19L26 27Q24 30 21 27L16 21L17 33Q16 37 12 35Q12 24 11 16Z" />
+        </g>
+        <text x="58" y="72" class="arch-node-title">{d.session.title}</text>
+
+        <rect x="32" y="90" width="180" height="30" rx="6" class="arch-inner-chip" />
+        <text x="122" y="109" text-anchor="middle" class="arch-mono-blue">{d.session.cmd}</text>
+
+        <rect x="32" y="130" width="180" height="26" rx="6" class="arch-pill-amber" />
+        <text x="122" y="147" text-anchor="middle" class="arch-pkg-tag">{d.session.badge}</text>
+
+        <text x="32" y="186" class="arch-node-sub">{d.session.line1}</text>
+        <text x="32" y="208" class="arch-node-sub">{d.session.line2}</text>
+        <text x="32" y="236" class="arch-tile-sub">{d.session.line3}</text>
+
+        <rect x="32" y="274" width="180" height="68" rx="8" class="arch-sub-strip" />
+        <text x="122" y="298" text-anchor="middle" class="arch-pkg-tag">sessionId · pageTransport</text>
+        <text x="122" y="320" text-anchor="middle" class="arch-tile-sub">{isZh ? '后续复用同一会话与 tabId' : 'Reuse sessionId & tabId'}</text>
+      </a>
+
+      <!-- 02: Dual-Route Dispatch -->
+      <!-- Top: Space lifecycle -->
+      <a class="arch-node" href={links.control} aria-label={`${d.lifecycle.title}${sep}${d.lifecycle.line1}`}>
+        <rect x="256" y="44" width="324" height="96" rx="11" class="arch-card" />
+        <text x="270" y="68" class="arch-node-title">{d.lifecycle.title}</text>
+        <rect x={isZh ? 446 : 458} y="54" width={isZh ? 120 : 108} height="19" rx="9.5" class="arch-pill-blue" />
+        <text x={isZh ? 506 : 512} y="67" text-anchor="middle" class="arch-pill-text-blue">{d.lifecycle.badge}</text>
+        <text x="270" y="96" class="arch-node-sub">{d.lifecycle.line1}</text>
+        <text x="270" y="118" class="arch-node-sub">{d.lifecycle.line2}</text>
+      </a>
+
+      <!-- Bottom: Page action route selection hub -->
+      <g>
+        <rect x="256" y="154" width="324" height="206" rx="12" class="arch-hub" />
+        <text x="270" y="177" class="arch-session-title">{d.pageRoute.title}</text>
+        <text x="568" y="176" text-anchor="end" class="arch-pkg-tag">{d.pageRoute.tag}</text>
+
+        <!-- Branch A: Preferred Extension Route -->
+        <rect x="268" y="190" width="300" height="72" rx="9" class="arch-session-card" />
+        <circle cx="282" cy="210" r="3.4" class="arch-live-dot" aria-hidden="true" />
+        <text x="292" y="214" class="arch-subcard-title">{d.pageRoute.extTitle}</text>
+        <rect x={isZh ? 514 : 494} y="200" width={isZh ? 44 : 64} height="19" rx="9.5" class="arch-pill-green" />
+        <text x={isZh ? 536 : 526} y="213" text-anchor="middle" class="arch-pill-text-green">{d.pageRoute.extBadge}</text>
+        <text x="280" y="242" class="arch-node-sub">{d.pageRoute.extSub}</text>
+
+        <!-- Branch B: Fallback Provider Route -->
+        <rect x="268" y="274" width="300" height="72" rx="9" class="arch-card arch-card-dashed" />
+        <circle cx="282" cy="294" r="3.4" class="arch-amber-dot" aria-hidden="true" />
+        <text x="292" y="298" class="arch-subcard-title">{d.pageRoute.provTitle}</text>
+        <rect x={isZh ? 474 : 458} y="284" width={isZh ? 84 : 100} height="19" rx="9.5" class="arch-pill-amber" />
+        <text x={isZh ? 516 : 508} y="297" text-anchor="middle" class="arch-pill-text-amber">{d.pageRoute.provBadge}</text>
+        <text x="280" y="326" class="arch-node-sub">{d.pageRoute.provSub}</text>
+      </g>
+
+      <!-- 03: Ego Lite Browser -->
+      <g>
+        <rect x="614" y="44" width="246" height="316" rx="12" class="arch-group-box" />
+        <text x="628" y="68" class="arch-node-title">{d.ego.title}</text>
+
+        <!-- Agent Space Card -->
+        <a class="arch-node" href={links.emulation} aria-label={`${d.ego.spaceTitle}${sep}${d.ego.spaceLine2}`}>
+          <rect x="626" y="82" width="222" height="184" rx="10" class="arch-card" />
+          <text x="638" y="106" class="arch-subcard-title">{d.ego.spaceTitle}</text>
+          <text x="838" y="106" text-anchor="end" class="arch-strip-arrow" aria-hidden="true">↗</text>
+          <text x="638" y="136" class="arch-node-sub">{d.ego.spaceLine1}</text>
+          <text x="638" y="160" class="arch-node-sub">{d.ego.spaceLine2}</text>
+          <text x="638" y="184" class="arch-node-sub">{d.ego.spaceLine3}</text>
+          <rect x="638" y="206" width="198" height="44" rx="7" class="arch-sub-strip" />
+          <text x="737" y="224" text-anchor="middle" class="arch-pkg-tag">deviceShell · App Profile</text>
+          <text x="737" y="241" text-anchor="middle" class="arch-tile-sub">{isZh ? '设备外壳、WebView 与宿主服务' : 'Device shell, WebView & host'}</text>
+        </a>
+
+        <!-- Protected User Tabs Strip -->
+        <rect x="626" y="278" width="222" height="68" rx="9" class="arch-card-amber" />
+        <circle cx="639" cy="298" r="3.2" class="arch-amber-dot" aria-hidden="true" />
+        <text x="649" y="302" class="arch-pill-text-amber">{d.ego.protectedTitle}</text>
+        <text x="638" y="326" class="arch-tile-sub">{d.ego.protectedSub}</text>
+      </g>
+
+      <!-- Footer Legend -->
+      <line x1="20" y1="392" x2="860" y2="392" class="arch-divider" />
+      <g class="arch-legend">
+        <line x1="20" y1="410" x2="40" y2="410" class="arch-line-blue" aria-hidden="true" />
+        <text x="46" y="414" class="arch-legend-text">{d.legend.native}</text>
+
+        <line x1={isZh ? 160 : 158} y1="410" x2={isZh ? 180 : 178} y2="410" class="arch-line-green-solid" aria-hidden="true" />
+        <text x={isZh ? 186 : 184} y="414" class="arch-legend-text">{d.legend.ext}</text>
+
+        <line x1={isZh ? 304 : 334} y1="410" x2={isZh ? 324 : 354} y2="410" class="arch-line-cloud" aria-hidden="true" />
+        <text x={isZh ? 330 : 360} y="414" class="arch-legend-text">{d.legend.fallback}</text>
+
+        <text x="860" y="414" text-anchor="end" class="arch-legend-hint">{d.legend.hint}</text>
+      </g>
+    </svg>
+
+    <!-- Mobile portrait diagram -->
+    <svg
+      class="arch-svg arch-svg-mobile"
+      viewBox="0 0 380 760"
+      role="group"
+      aria-label={d.ariaLabel}
+    >
+      <title>{d.ariaLabel}</title>
+      <defs>
+        <pattern id="ego-m-grid" width="20" height="20" patternUnits="userSpaceOnUse">
+          <circle cx="1.5" cy="1.5" r="0.95" class="arch-grid-dot" />
+        </pattern>
+        <marker id="ego-m-arrow-blue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-blue" />
+        </marker>
+        <marker id="ego-m-arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1.5 1.5 L 8.5 5 L 1.5 8.5" class="arch-marker-ext" />
+        </marker>
+      </defs>
+
+      <rect x="0.5" y="0.5" width="379" height="759" rx="14" class="arch-frame" />
+      <rect x="1" y="1" width="378" height="758" rx="13.5" fill="url(#ego-m-grid)" />
+
+      <!-- 01: Session -->
+      <text x="16" y="28" class="arch-col-label">{d.colSession}</text>
+      <a class="arch-node" href={links.identify} aria-label={`${d.session.title}${sep}${d.session.line1}`}>
+        <rect x="16" y="38" width="348" height="86" rx="10" class="arch-card" />
+        <text x="28" y="61" class="arch-node-title">{d.session.title}</text>
+        <rect x="208" y="47" width="144" height="22" rx="6" class="arch-inner-chip" />
+        <text x="280" y="62" text-anchor="middle" class="arch-mono-blue">{d.session.cmd}</text>
+        <text x="28" y="86" class="arch-node-sub">{d.session.line1} · {d.session.line2}</text>
+        <text x="28" y="108" class="arch-pkg-tag">{d.session.badge} · sessionId / pageTransport</text>
+      </a>
+
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 128 V 154" class="arch-line-blue" marker-end="url(#ego-m-arrow-blue)" />
+      </g>
+
+      <!-- 02: Dual-Route Dispatch -->
+      <text x="16" y="174" class="arch-col-label">{d.colDispatch}</text>
+
+      <a class="arch-node" href={links.control} aria-label={`${d.lifecycle.title}${sep}${d.lifecycle.line1}`}>
+        <rect x="16" y="184" width="348" height="86" rx="10" class="arch-card" />
+        <text x="28" y="207" class="arch-node-title">{d.lifecycle.title}</text>
+        <rect x={isZh ? 232 : 244} y="193" width={isZh ? 120 : 108} height="19" rx="9.5" class="arch-pill-blue" />
+        <text x={isZh ? 292 : 298} y="206" text-anchor="middle" class="arch-pill-text-blue">{d.lifecycle.badge}</text>
+        <text x="28" y="232" class="arch-node-sub">{d.lifecycle.line1}</text>
+        <text x="28" y="252" class="arch-node-sub">{d.lifecycle.line2}</text>
+      </a>
+
+      <rect x="16" y="280" width="348" height="176" rx="12" class="arch-hub" />
+      <text x="28" y="302" class="arch-session-title">{d.pageRoute.title}</text>
+
+      <rect x="28" y="314" width="324" height="62" rx="8" class="arch-session-card" />
+      <circle cx="42" cy="333" r="3.2" class="arch-live-dot" aria-hidden="true" />
+      <text x="52" y="337" class="arch-subcard-title">{d.pageRoute.extTitle}</text>
+      <rect x={isZh ? 298 : 278} y="323" width={isZh ? 44 : 64} height="19" rx="9.5" class="arch-pill-green" />
+      <text x={isZh ? 320 : 310} y="336" text-anchor="middle" class="arch-pill-text-green">{d.pageRoute.extBadge}</text>
+      <text x="38" y="361" class="arch-node-sub">{d.pageRoute.extSub}</text>
+
+      <rect x="28" y="384" width="324" height="62" rx="8" class="arch-card arch-card-dashed" />
+      <circle cx="42" cy="403" r="3.2" class="arch-amber-dot" aria-hidden="true" />
+      <text x="52" y="407" class="arch-subcard-title">{d.pageRoute.provTitle}</text>
+      <rect x={isZh ? 258 : 242} y="393" width={isZh ? 84 : 100} height="19" rx="9.5" class="arch-pill-amber" />
+      <text x={isZh ? 300 : 292} y="406" text-anchor="middle" class="arch-pill-text-amber">{d.pageRoute.provBadge}</text>
+      <text x="38" y="431" class="arch-node-sub">{d.pageRoute.provSub}</text>
+
+      <g fill="none" aria-hidden="true">
+        <path d="M 190 460 V 486" class="arch-line-green-solid" marker-end="url(#ego-m-arrow-green)" />
+      </g>
+
+      <!-- 03: Ego Lite -->
+      <text x="16" y="506" class="arch-col-label">{d.colEgo}</text>
+      <rect x="16" y="516" width="348" height="196" rx="12" class="arch-group-box" />
+
+      <a class="arch-node" href={links.emulation} aria-label={`${d.ego.spaceTitle}${sep}${d.ego.spaceLine2}`}>
+        <rect x="28" y="528" width="324" height="108" rx="9" class="arch-card" />
+        <text x="38" y="551" class="arch-node-title">{d.ego.spaceTitle}</text>
+        <text x="342" y="551" text-anchor="end" class="arch-strip-arrow" aria-hidden="true">↗</text>
+        <text x="38" y="575" class="arch-node-sub">{d.ego.spaceLine1}</text>
+        <text x="38" y="595" class="arch-node-sub">{d.ego.spaceLine2}</text>
+        <text x="38" y="616" class="arch-node-sub">{d.ego.spaceLine3}</text>
+      </a>
+
+      <rect x="28" y="644" width="324" height="56" rx="9" class="arch-card-amber" />
+      <circle cx="42" cy="663" r="3" class="arch-amber-dot" aria-hidden="true" />
+      <text x="52" y="667" class="arch-pill-text-amber">{d.ego.protectedTitle}</text>
+      <text x="38" y="688" class="arch-tile-sub">{d.ego.protectedSub}</text>
+
+      <line x1="16" y1="726" x2="364" y2="726" class="arch-divider" />
+      <text x="190" y="746" text-anchor="middle" class="arch-legend-hint">{d.legend.mobileHint}</text>
+    </svg>
+  </figure>
+</div>

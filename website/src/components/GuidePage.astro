@@ -1,13 +1,17 @@
 ---
 import { ArrowRight, ArrowUpRight } from '@lucide/astro';
 import DocsLayout from '../layouts/DocsLayout.astro';
-import ArchitectureFlow from './ArchitectureFlow.astro';
+import AuthenticatedRequestDiagram from './AuthenticatedRequestDiagram.astro';
+import BrowserRoutingDiagram from './BrowserRoutingDiagram.astro';
 import CodeBlock from './CodeBlock.astro';
+import DesktopMobileDiagram from './DesktopMobileDiagram.astro';
+import EgoLiteDiagram from './EgoLiteDiagram.astro';
 import ExtensionInstallLinks from './ExtensionInstallLinks.astro';
 import InkDrawing from './InkDrawing.astro';
 import MockExample from './MockExample.astro';
 import ProductCapabilityMap from './ProductCapabilityMap.astro';
 import QuickStart from './QuickStart.astro';
+import SkillPluginDiagram from './SkillPluginDiagram.astro';
 import { guideContent } from '../lib/guides';
 import { docPath, repositoryUrl, setupCommand, sitePath, type Guide, type Locale } from '../lib/site';
 import { siteCopy } from '../lib/site-copy';
@@ -91,8 +95,12 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
       </div>
       {(Array.isArray(section.text) ? section.text : [section.text]).map(text => <p>{text}</p>)}
       {page === 'introduction' && section.id === 'capabilities' && <ProductCapabilityMap {locale} />}
+      {page === 'authenticated-requests' && section.id === 'replay' && <AuthenticatedRequestDiagram {locale} />}
+      {page === 'browsers' && section.id === 'local-architecture' && <BrowserRoutingDiagram {locale} />}
+      {page === 'desktop-and-mobile' && section.id === 'workflow' && <DesktopMobileDiagram {locale} />}
+      {page === 'ego-lite' && section.id === 'extension-agent' && <EgoLiteDiagram {locale} />}
+      {page === 'skill-plugins' && section.id === 'plugin-architecture' && <SkillPluginDiagram {locale} />}
       {section.items && <ul class="docs-guide-list">{section.items.map(item => <li>{item}</li>)}</ul>}
-      {section.flow && <ArchitectureFlow flow={section.flow} />}
       {section.steps && <ol class="docs-guide-list">{section.steps.map(step => <li>{step}</li>)}</ol>}
       {section.command && <CodeBlock {locale} id={`${section.id}-command`} command={section.command} label="Shell" />}
       {page === 'web-debugging' && section.id === 'change' && <MockExample {locale} />}
