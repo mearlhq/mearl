@@ -45,9 +45,13 @@ const PROVIDER_TASK_EXTENSION_BROWSER_ACTIONS = [
   'request_permission',
 ] as const;
 
+/** Session-scoped request rules isolated to the task's matched extension tabs. */
+const PROVIDER_TASK_EXTENSION_SESSION_RULE_ACTIONS = ['set_rule', 'get_rules'] as const;
+
 export const PROVIDER_TASK_EXTENSION_ACTIONS = [
   ...PROVIDER_TASK_EXTENSION_PAGE_ACTIONS,
   ...PROVIDER_TASK_EXTENSION_BROWSER_ACTIONS,
+  ...PROVIDER_TASK_EXTENSION_SESSION_RULE_ACTIONS,
 ] as const;
 
 export type ProviderTaskExtensionAction = (typeof PROVIDER_TASK_EXTENSION_ACTIONS)[number];
@@ -59,6 +63,10 @@ export function isProviderTaskExtensionAction(
 
 export function isProviderTaskExtensionBrowserAction(action: string): boolean {
   return (PROVIDER_TASK_EXTENSION_BROWSER_ACTIONS as readonly string[]).includes(action);
+}
+
+export function isProviderTaskExtensionSessionRuleAction(action: string): boolean {
+  return (PROVIDER_TASK_EXTENSION_SESSION_RULE_ACTIONS as readonly string[]).includes(action);
 }
 /** Task handles are addressed by session ID. Each ordinary browser route remains selectable. */
 export function isDiscoverableBrowser(browser: { details?: BrowserDetails }): boolean {

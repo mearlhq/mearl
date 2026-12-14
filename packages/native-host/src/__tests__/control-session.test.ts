@@ -1372,3 +1372,128 @@ describe('read-only capability targets', () => {
     }
   });
 });
+
+describe('session-isolated request rules', () => {
+  it('allows concurrent extension sessions to manage isolated rules, syncs tab membership, and cleans up on end', async () => {
+    let nextTab = 10;
+    const set = vi.fn(async () => ({ success: true, ruleId: 999000, scope: 'session' }));
+    const get = vi.fn(async () => ({ enabled: true, scope: 'session' as const, rules: [] }));
+    const sync = vi.fn(async () => ({ updated: true }));
+    const cleanupRules = vi.fn(async () => ({ removed: 1 }));
+    const manager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      supportsSessionRules: () => true,
+      sessionRules: { set, get, sync, cleanup: cleanupRules },
+      invoke: vi.fn(async action => {
+        if (action === 'tab_open') return { tabId: nextTab++, opened: true };
+        if (action === 'tab_close') return { closed: true };
+        return {};
+      }),
+      cleanup: vi.fn(async () => {}),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const first = (await manager.invoke('tab_open', { url: 'https://a.test' }, 'new')).session;
+      const second = (await manager.invoke('tab_open', { url: 'https://b.test' }, 'new')).session;
+
+      await manager.invoke(
+        'set_rule',
+        { actionType: 'block', filter: '^https://a\\.test/ad' },
+        first.sessionId,
+      );
+      await manager.invoke(
+        'set_rule',
+        { actionType: 'block', filter: '^https://b\\.test/ad' },
+        second.sessionId,
+      );
+      expect(set).toHaveBeenNthCalledWith(
+        1,
+        first.sessionId,
+        [10],
+        { actionType: 'block', filter: '^https://a\\.test/ad' },
+        'local',
+        undefined,
+      );
+      expect(set).toHaveBeenNthCalledWith(
+        2,
+        second.sessionId,
+        [11],
+        { actionType: 'block', filter: '^https://b\\.test/ad' },
+        'local',
+        undefined,
+      );
+
+      // Unscoped global set_rule still conflicts while sessions are active.
+      await expect(
+        manager.invoke('set_rule', { actionType: 'block', filter: '^https://global\\.test/' }),
+      ).rejects.toThrow('BROWSER_RESOURCE_CONFLICT');
+
+      // Opening another tab in session 1 syncs its tabIds automatically.
+      await manager.invoke('tab_open', { url: 'https://a.test/2' }, first.sessionId);
+      expect(sync).toHaveBeenCalledWith(first.sessionId, [10, 12], undefined);
+
+      // Ending with preserveEnvironment:false clears all session rules.
+      await manager.manageSession(
+        { operation: 'end', preserveEnvironment: false },
+        first.sessionId,
+      );
+      expect(cleanupRules).toHaveBeenCalledWith(first.sessionId, []);
+
+      // Ending with keepTabIds + preserveEnvironment:true retains rules only for kept tabs.
+      await manager.manageSession(
+        { operation: 'end', keepTabIds: [11], preserveEnvironment: true },
+        second.sessionId,
+      );
+      expect(cleanupRules).toHaveBeenCalledWith(second.sessionId, [11]);
+    } finally {
+      await manager.artifacts.dispose();
+    }
+  });
+
+  it('syncs newly attached tabs before dispatching page actions and syncs when tabs are removed', async () => {
+    const order: string[] = [];
+    const set = vi.fn(async () => ({ success: true, ruleId: 999000, scope: 'session' }));
+    const sync = vi.fn(async (_id: string, tabIds: number[]) => {
+      order.push(`sync:${tabIds.join(',')}`);
+      return { updated: true };
+    });
+    const manager = new ControlSessionManager({
+      browserId: () => 'browser',
+      transport: () => 'extension',
+      supportsSessionRules: () => true,
+      sessionRules: {
+        set,
+        get: vi.fn(async () => ({ enabled: true, scope: 'session' as const, rules: [] })),
+        sync,
+        cleanup: vi.fn(async () => ({ removed: 1 })),
+      },
+      invoke: vi.fn(async (action, data) => {
+        order.push(`${action}:${data.tabId}`);
+        return { url: data.url };
+      }),
+      cleanup: vi.fn(async () => {}),
+      download: vi.fn(),
+      notify: vi.fn(),
+    });
+    try {
+      const session = manager.registry.create('extension');
+      await manager.invoke(
+        'set_rule',
+        { actionType: 'block', filter: '^https://ads\\.test/' },
+        session.sessionId,
+      );
+      await manager.invoke(
+        'page_navigate',
+        { tabId: 44, url: 'https://example.test/' },
+        session.sessionId,
+      );
+      expect(order).toEqual(['sync:44', 'page_navigate:44']);
+      await manager.handleTabRemoved(44, 'extension');
+      expect(sync).toHaveBeenLastCalledWith(session.sessionId, [], undefined);
+    } finally {
+      await manager.artifacts.dispose();
+    }
+  });
+});

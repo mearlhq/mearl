@@ -308,3 +308,110 @@ it.each(['reserve', 'invoke'] as const)(
     expect(registry.internalTabs()).toEqual([]);
   },
 );
+
+it('forwards task downloads through the mapped extension tab and remaps action tabId', async () => {
+  const extension = {
+    request: vi.fn().mockResolvedValue({ tabId: 77 }),
+    download: vi.fn(async () => ({
+      filename: 'data.csv',
+      filePath: '/tmp/data.csv',
+      action: { tabId: 77, observation: { openedTabs: [{ tabId: 99 }] } },
+    })),
+  };
+  const { bridge } = createBridge(extension as unknown as ExtensionBrowserProvider);
+  const result = await bridge.dispatch({
+    ...request,
+    data: { operation: 'download', data: { tabId: 2, trigger: { selector: '#dl' } } },
+  });
+  expect(extension.download).toHaveBeenCalledWith(
+    { tabId: 77, trigger: { selector: '#dl' } },
+    'remote',
+    expect.any(Function),
+    { expectedTargetId: 'target-a', deadline: undefined },
+  );
+  expect(result).toEqual({
+    filename: 'data.csv',
+    filePath: '/tmp/data.csv',
+    action: { tabId: 2, observation: { openedTabs: [] } },
+  });
+});
+
+it('isolates task set_rule/get_rules per binding, syncs reserved tabs, detaches closed tabs, and cleans up on end/prune without conflicting with other sessions', async () => {
+  const extension = {
+    connected: true,
+    supportsSessionRules: true,
+    request: vi.fn(async (_action: string, data?: { targetId?: string }) => ({
+      tabId: data?.targetId === 'target-b' ? 88 : 77,
+    })),
+    setSessionRule: vi.fn(async () => ({ success: true, ruleId: 999000, scope: 'session' })),
+    getSessionRules: vi.fn(async () => ({ enabled: true, scope: 'session', rules: [] })),
+    syncSessionRules: vi.fn(async () => ({ updated: true })),
+    cleanupSessionRules: vi.fn(async () => ({ removed: 1 })),
+    cleanup: vi.fn(async () => {}),
+  };
+  const { bridge, registry } = createBridge(extension as unknown as ExtensionBrowserProvider);
+  // Another ordinary extension session is active concurrently.
+  registry.create('extension');
+
+  await bridge.dispatch({
+    ...request,
+    data: {
+      operation: 'invoke',
+      action: 'set_rule',
+      data: { tabId: 2, actionType: 'block', filter: '^https://ads\\.example\\.test/' },
+    },
+  });
+  expect(extension.setSessionRule).toHaveBeenCalledWith(
+    expect.stringMatching(/^s_/),
+    [77],
+    { actionType: 'block', filter: '^https://ads\\.example\\.test/' },
+    'remote',
+    undefined,
+  );
+  const internalSessionId = extension.setSessionRule.mock.calls[0]![0];
+
+  await bridge.dispatch({
+    ...request,
+    data: { operation: 'invoke', action: 'get_rules', data: { tabId: 2 } },
+  });
+  expect(extension.getSessionRules).toHaveBeenCalledWith(internalSessionId, 'remote', undefined);
+
+  socket.mockResolvedValue({ tabId: 3, ready: true, targetId: 'target-b', url: 'about:blank' });
+  await bridge.dispatch({
+    ...request,
+    providerPageId: 3,
+    data: { operation: 'reserve' },
+  });
+  expect(extension.syncSessionRules).toHaveBeenCalledWith(internalSessionId, [77, 88], undefined);
+
+  // Closing extension tab 77 removes it from the internal session so cleanup only preserves live tab 88.
+  expect(registry.detachRemovedTab(77, 'extension')).toBeUndefined();
+
+  await bridge.dispatch({
+    ...request,
+    providerPageId: undefined,
+    data: { operation: 'cleanup', preserveEnvironment: true, returningToAgent: false },
+  });
+  expect(extension.cleanupSessionRules).toHaveBeenCalledWith(internalSessionId, [88], undefined);
+});
+
+it('rejects session rules in ProviderTaskExtension when extension does not advertise supportsSessionRules', async () => {
+  const extension = {
+    connected: true,
+    supportsSessionRules: false,
+    request: vi.fn().mockResolvedValue({ tabId: 77 }),
+    setSessionRule: vi.fn(),
+  };
+  const { bridge } = createBridge(extension as unknown as ExtensionBrowserProvider);
+  await expect(
+    bridge.dispatch({
+      ...request,
+      data: {
+        operation: 'invoke',
+        action: 'set_rule',
+        data: { tabId: 2, actionType: 'block', filter: '^https://ads\\.example\\.test/' },
+      },
+    }),
+  ).rejects.toThrow('sessionRules support');
+  expect(extension.setSessionRule).not.toHaveBeenCalled();
+});

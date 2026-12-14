@@ -183,6 +183,7 @@ describe('AgentBridge native handshake', () => {
       type: 'ping',
       pageUploadTransfer: true,
       providerTaskServices: true,
+      sessionRules: true,
       timestamp: expect.any(Number),
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
@@ -207,6 +208,7 @@ describe('AgentBridge native handshake', () => {
       type: 'ping',
       pageUploadTransfer: true,
       providerTaskServices: true,
+      sessionRules: true,
       timestamp: expect.any(Number),
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
@@ -1502,5 +1504,49 @@ describe('AgentBridge native handshake', () => {
     permit(true);
     await request;
     expect(httpHandlerMocks.handleSendRequest).not.toHaveBeenCalled();
+  });
+
+  it('authorizes __session_set_rule against the session tabIds instead of an unrelated active tab, including MV3/Ego tabs without tab.url', async () => {
+    chrome.tabs.get = vi.fn(async (tabId: number) => {
+      if (tabId === 10) return { id: 10, url: 'https://allowed.example/' } as chrome.tabs.Tab;
+      if (tabId === 99) return { id: 99 } as chrome.tabs.Tab;
+      if (tabId === 100) return { id: 100 } as chrome.tabs.Tab;
+      throw new Error('Tab closed');
+    });
+    chrome.debugger = {
+      ...chrome.debugger,
+      getTargets: vi.fn(async () => [
+        { id: 't-99', tabId: 99, type: 'page', url: 'https://denied.example/' },
+      ]),
+    } as any;
+    permissionMocks.isAgentDomainAuthorized.mockImplementation(
+      async (domain: string) => domain === 'allowed.example',
+    );
+    bridge = new AgentBridge(new Map([[99, {} as chrome.runtime.Port]]));
+
+    await expect(
+      (bridge as any).assertAgentActionAuthorized(
+        '__session_set_rule',
+        { sessionId: 's_1', tabIds: [10], rule: { actionType: 'block', filter: '^https://a/' } },
+        true,
+      ),
+    ).resolves.toBeUndefined();
+
+    await expect(
+      (bridge as any).assertAgentActionAuthorized(
+        '__session_set_rule',
+        { sessionId: 's_1', tabIds: [10, 99], rule: { actionType: 'block', filter: '^https://a/' } },
+        true,
+      ),
+    ).rejects.toThrow(/denied\.example/);
+
+    // Fails closed when a live tab has neither tab.url nor a debugger target URL.
+    await expect(
+      (bridge as any).assertAgentActionAuthorized(
+        '__session_set_rule',
+        { sessionId: 's_1', tabIds: [100], rule: { actionType: 'block', filter: '^https://a/' } },
+        true,
+      ),
+    ).rejects.toThrow(/Enhancement target URL is unavailable/);
   });
 });

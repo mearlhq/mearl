@@ -97,6 +97,13 @@ import { handleSetDeviceEmulation } from './agentHandlers/emulationHandlers';
 import { handleSetAppSimulation } from './quickDeviceEmulation';
 import { handleSetTimezone } from './agentHandlers/timezoneHandlers';
 import { handleBrowserRelease } from './agentHandlers/releaseHandlers';
+import {
+  cleanupSessionRules,
+  clearAllSessionRules,
+  handleGetSessionRules,
+  handleSetSessionRule,
+  syncSessionRuleTabs,
+} from './sessionDevRules';
 import type { AgentHandlerContext } from './agentHandlers/types';
 import {
   EXTENSION_RPC_VERSION,
@@ -718,6 +725,7 @@ export class AgentBridge {
             rpcVersion: EXTENSION_RPC_VERSION,
             pageUploadTransfer: true,
             providerTaskServices: true,
+            sessionRules: true,
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
@@ -735,6 +743,7 @@ export class AgentBridge {
               rpcVersion: EXTENSION_RPC_VERSION,
               pageUploadTransfer: true,
               providerTaskServices: true,
+              sessionRules: true,
               checkForUpdates,
             });
           }
@@ -853,6 +862,25 @@ export class AgentBridge {
       } catch {
         return; // invalid URL — handler will throw
       }
+    } else if (action === '__session_set_rule') {
+      const domains = new Set<string>();
+      for (const tabId of Array.isArray(data?.tabIds) ? data.tabIds : []) {
+        if (typeof tabId !== 'number') continue;
+        let tab: chrome.tabs.Tab;
+        try {
+          tab = await chrome.tabs.get(tabId);
+        } catch {
+          // Tab is already closed; skip stale IDs.
+          continue;
+        }
+        // Without the `tabs` permission (MV3 / Ego Lite), unauthorized tabs omit tab.url.
+        // Fall back to debugger target lookup and fail closed if a live tab's URL is unavailable.
+        const url = tab.url || (await getEnhancementTabUrl(tabId));
+        const tabDomain = agentAuthorizationDomain(url);
+        if (tabDomain) domains.add(tabDomain);
+      }
+      await this.assertAgentDomainsAuthorized('set_rule', domains);
+      return;
     } else if (action === 'tab_close') {
       // tab_close: domain from the tab being closed
       if (typeof data?.tabId === 'number') {
@@ -1181,10 +1209,19 @@ export class AgentBridge {
       case '__page_record_status':
         return { active: hasPageRecording(data.recordingId) };
       case '__control_release': {
+        await clearAllSessionRules();
         const result = await handleBrowserRelease();
         if (result.released) await ungroupManagedAgentTabs(result.affectedTabIds);
         return result;
       }
+      case '__session_set_rule':
+        return handleSetSessionRule(data.sessionId, data.tabIds, data.rule);
+      case '__session_get_rules':
+        return handleGetSessionRules(data.sessionId);
+      case '__session_rules_sync':
+        return syncSessionRuleTabs(data.sessionId, data.tabIds);
+      case '__session_rules_cleanup':
+        return cleanupSessionRules(data.sessionId, { preserveTabIds: data.preserveTabIds });
       case 'request_permission':
         return handleRequestPermission(data);
       case '__export_cookies':

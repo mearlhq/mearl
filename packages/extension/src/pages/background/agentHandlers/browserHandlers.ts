@@ -12,6 +12,9 @@ import {
 } from './screenshotUtils';
 import {
   DEV_RULES_STORAGE_KEY,
+  buildDevRulePermissionWarnings,
+  buildStoredRuleFormFromAgentParams,
+  formatStoredRuleForAgent,
   getNextDevRuleId,
   storedFormToRule,
   type StoredRuleForm,
@@ -67,91 +70,18 @@ async function setRule(data: SetRuleParams) {
     return { success: true, ruleId, affectedCount: 1, message: `Rule #${ruleId} removed.` };
   }
 
-  const {
-    actionType,
-    filter,
-    redirectUrl,
-    requestHeaders,
-    responseHeaders,
-    initiatorDomains,
-    resourceTypes,
-    priority = 1,
-    description,
-  } = data;
-
-  if (
-    !actionType ||
-    !['redirect', 'block', 'allow', 'upgradeScheme', 'modifyHeaders'].includes(actionType)
-  ) {
-    throw new Error(
-      'Invalid actionType: must be one of redirect, block, allow, upgradeScheme, modifyHeaders',
-    );
-  }
-
-  if (!filter || typeof filter !== 'string' || filter.trim() === '') {
-    throw new Error('Invalid filter: filter must be a non-empty string');
-  }
-
-  if (actionType === 'redirect' && (!redirectUrl || redirectUrl.trim() === '')) {
-    throw new Error('redirectUrl is required for redirect actionType');
-  }
-
   const result = await chrome.storage.local.get(DEV_RULES_STORAGE_KEY);
   const existingRules: StoredRuleForm[] = result[DEV_RULES_STORAGE_KEY] || [];
 
   const newRuleId = getNextDevRuleId(existingRules);
-
-  const newRule: StoredRuleForm = {
-    id: newRuleId,
-    priority,
-    actionType,
-    redirectType: 'regexSubstitution',
-    regexSubstitution: actionType === 'redirect' ? redirectUrl || '' : '',
-    redirectUrl: '',
-    filterType: 'regexFilter',
-    regexFilter: filter,
-    urlFilter: '',
-    initiatorDomains: initiatorDomains || '',
-    resourceTypes: resourceTypes || ['main_frame', 'xmlhttprequest'],
-    description: description || 'Rule added via MCP/Skill',
-    enabled: true,
-  };
-
-  if (actionType === 'modifyHeaders' && requestHeaders?.length) {
-    newRule.requestHeaders = requestHeaders.map(h => ({
-      header: h.header,
-      operation: h.operation,
-      value: h.value || '',
-    }));
-  }
-
-  if (actionType === 'modifyHeaders' && responseHeaders?.length) {
-    newRule.responseHeaders = responseHeaders.map(h => ({
-      header: h.header,
-      operation: h.operation,
-      value: h.value || '',
-    }));
-  }
+  const newRule = buildStoredRuleFormFromAgentParams(
+    newRuleId,
+    data,
+    'Rule added via MCP/Skill',
+  );
 
   const permissions = await checkDevRulePermissions([newRule]);
-  const warnings: string[] = [];
-  if (permissions.missingOrigins.length) {
-    const commands = permissions.missingOrigins.map(origin => {
-      const domain = origin
-        .replace(/^[^:]+:\/\//, '')
-        .replace(/^\*\./, '')
-        .replace(/\/\*$/, '');
-      return `mearl request_permission --payload '${JSON.stringify({ domain })}'`;
-    });
-    warnings.push(
-      `Missing host permissions: ${permissions.missingOrigins.join(', ')}. The rule may not take effect. Open extension Request Rules to grant access, or request access with: ${commands.join('; ')}`,
-    );
-  }
-  if (permissions.hasUnscopedRules) {
-    warnings.push(
-      'The URL pattern has no finite domain scope. Host permissions could not be fully checked. Narrow the filter to specific domains or check the relevant site access in extension settings.',
-    );
-  }
+  const warnings = buildDevRulePermissionWarnings(permissions);
   const enabledResult = await chrome.storage.local.get('devRulesEnabled');
   const shouldApply = enabledResult.devRulesEnabled !== false;
   if (shouldApply) {
@@ -193,24 +123,7 @@ export async function handleGetRules(): Promise<RulesResult> {
   const storedRules: StoredRuleForm[] = result[DEV_RULES_STORAGE_KEY] || [];
   return {
     enabled: result.devRulesEnabled !== false,
-    rules: storedRules.map(rule => ({
-      ruleId: rule.id,
-      actionType: rule.actionType,
-      filter: rule.filterType === 'regexFilter' ? rule.regexFilter : rule.urlFilter,
-      ...(rule.actionType === 'redirect'
-        ? {
-            redirectUrl:
-              rule.redirectType === 'regexSubstitution' ? rule.regexSubstitution : rule.redirectUrl,
-          }
-        : {}),
-      ...(rule.requestHeaders?.length ? { requestHeaders: rule.requestHeaders } : {}),
-      ...(rule.responseHeaders?.length ? { responseHeaders: rule.responseHeaders } : {}),
-      ...(rule.initiatorDomains ? { initiatorDomains: rule.initiatorDomains } : {}),
-      resourceTypes: rule.resourceTypes,
-      priority: rule.priority,
-      description: rule.description,
-      enabled: rule.enabled,
-    })),
+    rules: storedRules.map(formatStoredRuleForAgent),
   };
 }
 

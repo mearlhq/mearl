@@ -2,10 +2,13 @@ import { isAbsolute } from 'node:path';
 import {
   isProviderTaskExtensionAction,
   isProviderTaskExtensionBrowserAction,
+  isProviderTaskExtensionSessionRuleAction,
   normalizeControlSource,
   PROVIDER_TASK_SESSION_VERSION,
   requireReadyProviderEnhancementTarget,
+  type PageDownloadParams,
   type ProviderTaskExtensionAction,
+  type SetRuleParams,
 } from '@mearl/browser-core';
 import { readProviderControlHost } from '@mearl/provider/host';
 import {
@@ -30,6 +33,10 @@ type Operation =
   | { operation: 'authorize_open'; url: string }
   | ProviderTaskExtensionLifecycle
   | {
+      operation: 'download';
+      data: PageDownloadParams;
+    }
+  | {
       operation: 'invoke';
       action: ProviderTaskExtensionAction;
       data: Record<string, unknown>;
@@ -53,10 +60,12 @@ function callExtension(
     providerRequestTimeoutMs(
       operation.operation === 'invoke'
         ? operation.action
-        : operation.operation === 'authorize_open'
-          ? 'tab_open'
-          : 'page_frames',
-      operation.operation === 'invoke' ? operation.data : {},
+        : operation.operation === 'download'
+          ? 'page_download'
+          : operation.operation === 'authorize_open'
+            ? 'tab_open'
+            : 'page_frames',
+      operation.operation === 'invoke' || operation.operation === 'download' ? operation.data : {},
       deadline,
     ),
     undefined,
@@ -187,6 +196,28 @@ export function invokeProviderTaskExtension(
   );
 }
 
+export function downloadProviderTaskExtension(
+  token: string,
+  task: BrowserRecord,
+  extension: BrowserRecord,
+  data: PageDownloadParams,
+  origin: string,
+  deadline?: number,
+) {
+  if (!Number.isSafeInteger(data.tabId) || Number(data.tabId) < 0)
+    throw new Error('A task tabId is required');
+  requireExtension(extension);
+  return callExtension(
+    token,
+    extension,
+    task,
+    Number(data.tabId),
+    { operation: 'download', data },
+    origin,
+    deadline,
+  );
+}
+
 interface TaskExtensionRequest {
   data?: Operation;
   providerControlToken?: string;
@@ -203,6 +234,7 @@ interface Binding {
   sourceIdentity: string;
   hostToken: string;
   activeTabs: Set<number>;
+  hasRules?: boolean;
   cleaned?: boolean;
   release?: Promise<unknown>;
 }
@@ -236,6 +268,10 @@ export class ProviderTaskExtension {
           return;
         binding.release ??= this.registry
           .release(binding.sessionId, { closeCreatedTabs: false }, async tabs => {
+            if (binding.hasRules && this.extension.connected) {
+              await this.extension.cleanupSessionRules(binding.sessionId).catch(() => {});
+              binding.hasRules = false;
+            }
             if (!binding.cleaned && tabs.length && this.extension.connected)
               await this.extension.cleanup(tabs, true).catch(() => {});
           })
@@ -297,15 +333,25 @@ export class ProviderTaskExtension {
         await extension.deactivate([...new Set([...tabs, ...binding.activeTabs])]);
         await this.registry.waitForIdle(sessionId);
       } else {
-        const cleanup = () =>
-          extension.cleanup(tabs, operation.preserveEnvironment, operation.returningToAgent);
+        const activeBinding = binding;
+        const cleanup = async () => {
+          await extension.cleanup(tabs, operation.preserveEnvironment, operation.returningToAgent);
+          if (!operation.returningToAgent && activeBinding.hasRules) {
+            await extension.cleanupSessionRules(
+              sessionId,
+              operation.preserveEnvironment ? tabs : [],
+              request.deadline,
+            );
+            activeBinding.hasRules = false;
+          }
+        };
         if (operation.returningToAgent && state.status === 'user') {
           await this.registry.resume(sessionId, cleanup);
         } else {
           await this.registry.waitForIdle(sessionId);
           await cleanup();
         }
-        binding.cleaned = !operation.returningToAgent;
+        activeBinding.cleaned = !operation.returningToAgent;
       }
       return;
     }
@@ -341,16 +387,24 @@ export class ProviderTaskExtension {
       ) as Promise<{ tabId: number } | null>;
     const mapped = await mapTarget();
     if (operation?.operation === 'identify') return mapped;
-    if (
-      operation?.operation !== 'reserve' &&
-      (operation?.operation !== 'invoke' ||
-        !isProviderTaskExtensionAction(operation.action) ||
-        operation.data?.tabId !== tabId ||
-        (operation.artifactUpload !== undefined &&
-          (operation.artifactUpload !== true || operation.action !== 'page_upload')) ||
-        Object.keys(operation.data).some(key => key.startsWith('__mearl')))
-    )
-      throw new Error('Invalid Provider task page operation');
+    const pageOp =
+      operation?.operation === 'reserve'
+        ? operation
+        : operation?.operation === 'download' &&
+            operation.data &&
+            typeof operation.data === 'object' &&
+            operation.data.tabId === tabId &&
+            !Object.keys(operation.data).some(key => key.startsWith('__mearl'))
+          ? operation
+          : operation?.operation === 'invoke' &&
+              isProviderTaskExtensionAction(operation.action) &&
+              operation.data?.tabId === tabId &&
+              (operation.artifactUpload === undefined ||
+                (operation.artifactUpload === true && operation.action === 'page_upload')) &&
+              !Object.keys(operation.data).some(key => key.startsWith('__mearl'))
+            ? operation
+            : null;
+    if (!pageOp) throw new Error('Invalid Provider task page operation');
     if (!Number.isSafeInteger(mapped?.tabId))
       throw new Error('PAGE_IDENTITY_CHANGED: no matching task page in the extension');
     binding ??= this.bindings.get(task.browserId);
@@ -363,11 +417,12 @@ export class ProviderTaskExtension {
       };
       this.bindings.set(task.browserId, binding);
     }
+    const activeBinding = binding;
     const data: Record<string, unknown> & { tabId: number } = {
-      ...(operation.operation === 'invoke' ? operation.data : {}),
+      ...(pageOp.operation === 'invoke' || pageOp.operation === 'download' ? pageOp.data : {}),
       tabId: mapped!.tabId,
     };
-    const { sessionId, activeTabs } = binding;
+    const { sessionId, activeTabs } = activeBinding;
     const generation = this.registry.info(sessionId).generation;
     const assertTaskPage = async () => {
       if (
@@ -376,42 +431,111 @@ export class ProviderTaskExtension {
       )
         throw new Error('PAGE_IDENTITY_CHANGED: task page changed before dispatch');
       this.registry.assertStep(sessionId, generation);
-      if (operation.operation === 'invoke') activeTabs.add(data.tabId);
+      if (pageOp.operation === 'invoke' || pageOp.operation === 'download')
+        activeTabs.add(data.tabId);
     };
+    const runAction =
+      pageOp.operation === 'invoke'
+        ? pageOp.action
+        : pageOp.operation === 'download'
+          ? 'page_download'
+          : 'page_frames';
+    const sessionRulesIsolated =
+      pageOp.operation === 'invoke' && isProviderTaskExtensionSessionRuleAction(pageOp.action);
     return this.registry.run(
       sessionId,
-      operation.operation === 'invoke' ? operation.action : 'page_frames',
+      runAction,
       data,
       async () => {
-        const claim = () => this.registry.claim(sessionId, data.tabId, 'attached');
-        if (operation.operation === 'reserve') {
+        const claim = () => {
+          const existed = this.registry
+            .info(sessionId)
+            .tabs.some(tab => tab.tabId === data.tabId);
+          this.registry.claim(sessionId, data.tabId, 'attached');
+          return !existed;
+        };
+        const syncIfAdded = async (added: boolean) => {
+          if (!added || !activeBinding.hasRules) return;
+          await extension.syncSessionRules(
+            sessionId,
+            this.registry.info(sessionId).tabs.map(tab => tab.tabId),
+            request.deadline,
+          );
+        };
+        if (pageOp.operation === 'reserve') {
           await assertTaskPage();
-          return claim();
+          await syncIfAdded(claim());
+          return;
         }
         let result: any;
         try {
-          if (isProviderTaskExtensionBrowserAction(operation.action)) {
+          if (pageOp.operation === 'download') {
+            await assertTaskPage();
+            const downloaded = await extension.download(
+              data as unknown as PageDownloadParams,
+              origin,
+              () => this.registry.assertStep(sessionId, generation),
+              { expectedTargetId: target.targetId, deadline: request.deadline },
+            );
+            const action =
+              downloaded?.action && typeof downloaded.action === 'object'
+                ? {
+                    ...downloaded.action,
+                    ...(downloaded.action.tabId !== undefined ? { tabId } : {}),
+                    ...(downloaded.action.observation?.openedTabs
+                      ? {
+                          observation: {
+                            ...downloaded.action.observation,
+                            openedTabs: [],
+                          },
+                        }
+                      : {}),
+                  }
+                : downloaded?.action;
+            result = { filename: downloaded.filename, filePath: downloaded.filePath, action };
+          } else if (isProviderTaskExtensionSessionRuleAction(pageOp.action)) {
+            if (!extension.supportsSessionRules)
+              throw new Error('Session rules require an extension with sessionRules support');
+            await assertTaskPage();
+            claim();
+            const extTabIds = this.registry.info(sessionId).tabs.map(tab => tab.tabId);
+            const { tabId: _anchor, ...rulePayload } = data;
+            if (pageOp.action === 'set_rule') {
+              result = await extension.setSessionRule(
+                sessionId,
+                extTabIds,
+                rulePayload as unknown as SetRuleParams,
+                origin,
+                request.deadline,
+              );
+              if (rulePayload.enabled !== false && result?.success !== false) {
+                activeBinding.hasRules = true;
+              }
+            } else {
+              result = await extension.getSessionRules(sessionId, origin, request.deadline);
+            }
+          } else if (isProviderTaskExtensionBrowserAction(pageOp.action)) {
             // Keep the regular extension's URL authorization and file transfer for browser services.
-            result = await extension.invoke(operation.action, data, origin, request.deadline, {
+            result = await extension.invoke(pageOp.action, data, origin, request.deadline, {
               beforeDispatch: assertTaskPage,
             });
           } else {
             const invoke = async (payload: Record<string, unknown>) => {
               await assertTaskPage();
               return extension.request(
-                operation.action,
+                pageOp.action,
                 { ...payload, __mearlExpectedTargetId: target.targetId },
-                timeout(operation.action, payload),
+                timeout(pageOp.action, payload),
                 true,
                 origin,
-                operation.action === 'page_upload' ? true : undefined,
+                pageOp.action === 'page_upload' ? true : undefined,
               );
             };
-            if (operation.action === 'page_upload') {
+            if (pageOp.action === 'page_upload') {
               const { filePaths, stagedUpload, ...upload } = data;
               if (stagedUpload !== undefined)
                 throw new Error('Page upload references are internal to native-host');
-              if (operation.artifactUpload) {
+              if (pageOp.artifactUpload) {
                 if (
                   !this.uploads ||
                   !Array.isArray(filePaths) ||
@@ -433,18 +557,21 @@ export class ProviderTaskExtension {
             }
           }
         } catch (error) {
-          if (!(
-            error instanceof Error &&
-            /^(PAGE_IDENTITY_CHANGED|EXTERNAL_CONTROL_PAUSED|CONTROL_SESSION_PAUSED):/.test(
-              error.message,
+          if (
+            !(
+              error instanceof Error &&
+              /^(PAGE_IDENTITY_CHANGED|EXTERNAL_CONTROL_PAUSED|CONTROL_SESSION_PAUSED):/.test(
+                error.message,
+              )
             )
-          ))
-            claim();
+          ) {
+            await syncIfAdded(claim()).catch(() => {});
+          }
           throw error;
         } finally {
           activeTabs.delete(data.tabId);
         }
-        claim();
+        await syncIfAdded(claim());
         // Extension tab IDs are local to the extension connection. The owner inventories task tabs.
         if (result?.tabId !== undefined) result.tabId = tabId;
         if (result?.observation?.openedTabs) result.observation.openedTabs = [];
@@ -452,6 +579,7 @@ export class ProviderTaskExtension {
       },
       'extension',
       request.deadline,
+      sessionRulesIsolated ? { sessionRulesIsolated: true } : undefined,
     );
   }
 }

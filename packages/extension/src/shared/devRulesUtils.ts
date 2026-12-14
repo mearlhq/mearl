@@ -171,3 +171,153 @@ export function resolveAlphaPlaceholders(
   }
   return { resolved: form, matched: false };
 }
+
+const VALID_RULE_ACTION_TYPES = [
+  'redirect',
+  'block',
+  'allow',
+  'upgradeScheme',
+  'modifyHeaders',
+] as const;
+
+export function buildStoredRuleFormFromAgentParams(
+  id: number,
+  data: {
+    actionType?: string;
+    filter?: string;
+    redirectUrl?: string;
+    requestHeaders?: Array<{ header: string; operation: 'set' | 'append' | 'remove'; value?: string }>;
+    responseHeaders?: Array<{ header: string; operation: 'set' | 'append' | 'remove'; value?: string }>;
+    initiatorDomains?: string;
+    resourceTypes?: string[];
+    priority?: number;
+    description?: string;
+  },
+  defaultDescription: string,
+  options?: { validateRegex?: boolean },
+): StoredRuleForm {
+  const {
+    actionType,
+    filter,
+    redirectUrl,
+    requestHeaders,
+    responseHeaders,
+    initiatorDomains,
+    resourceTypes,
+    priority = 1,
+    description,
+  } = data;
+
+  if (!actionType || !(VALID_RULE_ACTION_TYPES as readonly string[]).includes(actionType)) {
+    throw new Error(
+      'Invalid actionType: must be one of redirect, block, allow, upgradeScheme, modifyHeaders',
+    );
+  }
+  if (!filter || typeof filter !== 'string' || filter.trim() === '') {
+    throw new Error('Invalid filter: filter must be a non-empty string');
+  }
+  if (options?.validateRegex) {
+    try {
+      new RegExp(filter);
+    } catch {
+      throw new Error('Invalid filter: filter must be a valid regular expression');
+    }
+  }
+  if (!Number.isSafeInteger(priority) || priority < 1) {
+    throw new Error('Invalid priority: must be a positive integer');
+  }
+  if (actionType === 'redirect' && (!redirectUrl || redirectUrl.trim() === '')) {
+    throw new Error('redirectUrl is required for redirect actionType');
+  }
+
+  const normalizedRequestHeaders =
+    actionType === 'modifyHeaders' && requestHeaders?.length
+      ? requestHeaders.map(h => ({
+          header: h.header,
+          operation: h.operation,
+          value: h.value || '',
+        }))
+      : undefined;
+  const normalizedResponseHeaders =
+    actionType === 'modifyHeaders' && responseHeaders?.length
+      ? responseHeaders.map(h => ({
+          header: h.header,
+          operation: h.operation,
+          value: h.value || '',
+        }))
+      : undefined;
+  if (
+    actionType === 'modifyHeaders' &&
+    !normalizedRequestHeaders?.some(h => h.header) &&
+    !normalizedResponseHeaders?.some(h => h.header)
+  ) {
+    throw new Error(
+      'modifyHeaders requires at least one requestHeaders or responseHeaders entry with a header name',
+    );
+  }
+
+  const form: StoredRuleForm = {
+    id,
+    priority,
+    actionType: actionType as ActionType,
+    redirectType: 'regexSubstitution',
+    regexSubstitution: actionType === 'redirect' ? redirectUrl || '' : '',
+    redirectUrl: '',
+    filterType: 'regexFilter',
+    regexFilter: filter,
+    urlFilter: '',
+    initiatorDomains: initiatorDomains || '',
+    resourceTypes: resourceTypes || ['main_frame', 'xmlhttprequest'],
+    description: description || defaultDescription,
+    enabled: true,
+  };
+  if (normalizedRequestHeaders) form.requestHeaders = normalizedRequestHeaders;
+  if (normalizedResponseHeaders) form.responseHeaders = normalizedResponseHeaders;
+  return form;
+}
+
+export function buildDevRulePermissionWarnings(permissions: {
+  missingOrigins: string[];
+  hasUnscopedRules: boolean;
+}): string[] {
+  const warnings: string[] = [];
+  if (permissions.missingOrigins.length) {
+    const commands = permissions.missingOrigins.map(origin => {
+      const domain = origin
+        .replace(/^[^:]+:\/\//, '')
+        .replace(/^\*\./, '')
+        .replace(/\/\*$/, '');
+      return `mearl request_permission --payload '${JSON.stringify({ domain })}'`;
+    });
+    warnings.push(
+      `Missing host permissions: ${permissions.missingOrigins.join(', ')}. The rule may not take effect. Open extension Request Rules to grant access, or request access with: ${commands.join('; ')}`,
+    );
+  }
+  if (permissions.hasUnscopedRules) {
+    warnings.push(
+      'The URL pattern has no finite domain scope. Host permissions could not be fully checked. Narrow the filter to specific domains or check the relevant site access in extension settings.',
+    );
+  }
+  return warnings;
+}
+
+export function formatStoredRuleForAgent(rule: StoredRuleForm): Record<string, unknown> {
+  return {
+    ruleId: rule.id,
+    actionType: rule.actionType,
+    filter: rule.filterType === 'regexFilter' ? rule.regexFilter : rule.urlFilter,
+    ...(rule.actionType === 'redirect'
+      ? {
+          redirectUrl:
+            rule.redirectType === 'regexSubstitution' ? rule.regexSubstitution : rule.redirectUrl,
+        }
+      : {}),
+    ...(rule.requestHeaders?.length ? { requestHeaders: rule.requestHeaders } : {}),
+    ...(rule.responseHeaders?.length ? { responseHeaders: rule.responseHeaders } : {}),
+    ...(rule.initiatorDomains ? { initiatorDomains: rule.initiatorDomains } : {}),
+    resourceTypes: rule.resourceTypes,
+    priority: rule.priority,
+    description: rule.description,
+    enabled: rule.enabled,
+  };
+}

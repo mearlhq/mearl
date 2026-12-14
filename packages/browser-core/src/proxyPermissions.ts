@@ -146,6 +146,9 @@ export const ACTIONS_SKIP_DOMAIN_CHECK = new Set([
   '__control_release',
   '__control_cleanup',
   '__control_deactivate',
+  '__session_get_rules',
+  '__session_rules_sync',
+  '__session_rules_cleanup',
   '__provider_task_target',
   // The task open preflight checks its destination in the handler.
   '__provider_task_authorize_open',

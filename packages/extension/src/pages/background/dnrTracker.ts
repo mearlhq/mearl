@@ -5,6 +5,7 @@ import { networkControlStorageKey } from '../../shared/browserControl';
 import { browserUiText, type BrowserUiText } from '@mearl/preset/bundles';
 import { isBrowserRequestLoginRule } from '../../shared/browserRequestUi';
 import { getTabPageOverrides, isTabPageOverrideRuleId } from './tabPageOverrides';
+import { listSessionDevRuleForms } from './sessionDevRules';
 
 export interface DnrDisplayRule {
   label: string;
@@ -55,16 +56,21 @@ function resolveDnrRuleLabel(
 export async function buildDnrDisplayData(tabId: number): Promise<DnrDisplayRule[]> {
   const tabMatches = dnrTabMatches.get(tabId);
 
-  const [dynamicRules, localStorage, pageOverrides, controlStorage] = await Promise.all([
-    Promise.all([
-      chrome.declarativeNetRequest.getDynamicRules(),
-      chrome.declarativeNetRequest.getSessionRules(),
-    ]).then(([dynamic, session]) => [...dynamic, ...session]),
-    chrome.storage.local.get([DEV_RULES_STORAGE_KEY]),
-    getTabPageOverrides(tabId),
-    chrome.storage.session.get(networkControlStorageKey(tabId)),
-  ]);
-  const storedForms: StoredRuleForm[] = localStorage[DEV_RULES_STORAGE_KEY] || [];
+  const [dynamicRules, localStorage, pageOverrides, controlStorage, sessionRuleForms] =
+    await Promise.all([
+      Promise.all([
+        chrome.declarativeNetRequest.getDynamicRules(),
+        chrome.declarativeNetRequest.getSessionRules(),
+      ]).then(([dynamic, session]) => [...dynamic, ...session]),
+      chrome.storage.local.get([DEV_RULES_STORAGE_KEY]),
+      getTabPageOverrides(tabId),
+      chrome.storage.session.get(networkControlStorageKey(tabId)),
+      listSessionDevRuleForms(),
+    ]);
+  const storedForms: StoredRuleForm[] = [
+    ...(localStorage[DEV_RULES_STORAGE_KEY] || []),
+    ...sessionRuleForms,
+  ];
 
   const result: DnrDisplayRule[] = [];
   const customUserAgent =

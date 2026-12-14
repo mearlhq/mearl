@@ -11,6 +11,8 @@ import type {
   BrowserReleaseResult,
   PageDownloadParams,
   PageRecordingOptions,
+  RulesResult,
+  SetRuleParams,
 } from './browserActionProtocol.js';
 import { isAgentServiceAction, type AgentServiceActionMap } from './agentServiceProtocol.js';
 import type {
@@ -307,6 +309,19 @@ export interface HostToExtensionActionMap {
   };
   __control_release: { request: BrowserReleaseParams; response: BrowserReleaseResult };
   __control_deactivate: { request: { tabIds: number[] }; response: { updated: true } };
+  __session_set_rule: {
+    request: { sessionId: string; tabIds: number[]; rule: SetRuleParams };
+    response: unknown;
+  };
+  __session_get_rules: { request: { sessionId: string }; response: RulesResult };
+  __session_rules_sync: {
+    request: { sessionId: string; tabIds: number[] };
+    response: { updated: boolean };
+  };
+  __session_rules_cleanup: {
+    request: { sessionId: string; preserveTabIds?: number[] };
+    response: { removed: number };
+  };
   __send_request_files: {
     request:
       | {
@@ -346,6 +361,10 @@ export const HOST_TO_EXTENSION_ACTIONS = {
   __control_cleanup: true,
   __control_release: true,
   __control_deactivate: true,
+  __session_set_rule: true,
+  __session_get_rules: true,
+  __session_rules_sync: true,
+  __session_rules_cleanup: true,
   __send_request_files: true,
 } as const satisfies Record<keyof HostToExtensionActionMap, true>;
 export function isHostToExtensionAction(value: unknown): value is keyof HostToExtensionActionMap {

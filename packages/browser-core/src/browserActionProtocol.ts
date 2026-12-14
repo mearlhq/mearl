@@ -187,6 +187,8 @@ export type BrowserDetails = Record<string, BrowserJsonValue> & {
   taskSessionScope?: 'browser' | 'session';
   taskSessionCreated?: true;
   taskSessionBrowserId?: string;
+  providerTaskServices?: boolean;
+  sessionRules?: boolean;
 };
 
 export interface BrowserReference extends BrowserProviderLocales<'label'> {
@@ -599,6 +601,7 @@ export type SetRuleParams = AddRuleParams | DeleteRuleParams;
 
 export interface RulesResult {
   enabled: boolean;
+  scope?: 'global' | 'session';
   rules: Array<Record<string, unknown>>;
 }
 

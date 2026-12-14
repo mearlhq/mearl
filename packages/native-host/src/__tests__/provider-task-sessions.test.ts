@@ -1,3 +1,6 @@
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { ProviderTaskSessions } from '../provider-task-sessions.js';
 import type { BrowserRecord } from '../browser-registry.js';
@@ -31,13 +34,23 @@ const extension: BrowserRecord = {
   details: { providerTaskServices: true },
 };
 
-function fixture(withExtension = true, created = false, taskServices = true) {
+function fixture(
+  withExtension = true,
+  created = false,
+  taskServices = true,
+  sessionRules = false,
+) {
   const tabs = [{ tabId: 1, url: 'about:blank' }];
   const request = vi.fn(async (_target, action, data) => {
     if (action === 'tab_list') return { tabs };
     if (action === 'tab_open') {
       tabs.push({ tabId: 2, url: data.url });
       return { tabId: 2, opened: true };
+    }
+    if (action === 'tab_close') {
+      const index = tabs.findIndex(tab => tab.tabId === data.tabId);
+      if (index >= 0) tabs.splice(index, 1);
+      return { closed: true };
     }
     if (action === 'get_capabilities')
       return { actions: ['tab_list', 'tab_open', 'page_inspect', 'page_upload'] };
@@ -49,6 +62,11 @@ function fixture(withExtension = true, created = false, taskServices = true) {
     extension,
   ];
   const invokeExtension = vi.fn(async () => ({ snapshot: 'from extension' }));
+  const downloadExtension = vi.fn(async () => ({
+    filename: 'report.txt',
+    filePath: '/tmp/report.txt',
+    action: { tabId: 1, action: { success: true } },
+  }));
   const authorizeOpen = vi.fn(async () => {});
   const reserveExtensionPage = vi.fn(async () => {});
   const updateExtension = vi.fn(async () => {});
@@ -58,11 +76,20 @@ function fixture(withExtension = true, created = false, taskServices = true) {
     open,
     request,
     invokeExtension,
+    downloadExtension,
     authorizeOpen,
     reserveExtensionPage,
     updateExtension,
     findExtension: vi.fn(async () =>
-      withExtension ? { ...extension, details: { providerTaskServices: taskServices } } : undefined,
+      withExtension
+        ? {
+            ...extension,
+            details: {
+              providerTaskServices: taskServices,
+              ...(sessionRules ? { sessionRules: true } : {}),
+            },
+          }
+        : undefined,
     ),
     notify: vi.fn(),
   });
@@ -72,6 +99,7 @@ function fixture(withExtension = true, created = false, taskServices = true) {
     invoke,
     request,
     invokeExtension,
+    downloadExtension,
     authorizeOpen,
     reserveExtensionPage,
     updateExtension,
@@ -188,8 +216,8 @@ describe('Provider task sessions', () => {
     },
   );
 
-  it('authorizes the first destination before the Provider creates a tab', async () => {
-    const { invoke, request, authorizeOpen } = fixture();
+  it('authorizes the first destination before the Provider creates a tab and supports pre-navigation emulation on extension route', async () => {
+    const { invoke, request, authorizeOpen, invokeExtension } = fixture();
     const { session } = await invoke('session_manage', { operation: 'new' });
     authorizeOpen.mockRejectedValueOnce(new Error('Agent domain denied'));
     const url = 'https://example.test';
@@ -198,10 +226,139 @@ describe('Provider task sessions', () => {
     );
     expect(authorizeOpen).toHaveBeenCalledWith(task, extension, url, 'remote', undefined);
     expect(request.mock.calls.map(([, action]) => action)).toEqual(['tab_list']);
+
+    invokeExtension
+      .mockResolvedValueOnce({ enabled: true, reloaded: false })
+      .mockResolvedValueOnce({ url, title: 'Emulated' });
+    const opened = await invoke(
+      'tab_open',
+      { url, emulation: { preset: 'iphone-17-pro' }, reuse: 'never' },
+      session.sessionId,
+    );
+    expect(opened).toMatchObject({
+      tabId: 2,
+      url,
+      title: 'Emulated',
+      opened: true,
+      emulation: { enabled: true, reloaded: false },
+    });
+    expect(request).toHaveBeenCalledWith(
+      task,
+      'tab_open',
+      { url: 'about:blank', reuse: 'never' },
+      'remote',
+      undefined,
+    );
+    expect(invokeExtension).toHaveBeenNthCalledWith(
+      1,
+      task,
+      expect.objectContaining({ browserId: 'extension' }),
+      'set_device_emulation',
+      { tabId: 2, preset: 'iphone-17-pro', deviceShell: false, enabled: true, reload: false },
+      'remote',
+      undefined,
+      undefined,
+    );
+    expect(invokeExtension).toHaveBeenNthCalledWith(
+      2,
+      task,
+      expect.objectContaining({ browserId: 'extension' }),
+      'page_navigate',
+      { tabId: 2, url },
+      'remote',
+      undefined,
+      undefined,
+    );
+  });
+
+  it('closes a newly opened blank tab when pre-navigation emulation fails and rejects emulation on a reused tab', async () => {
+    const { invoke, request, invokeExtension, tabs } = fixture();
+    const { session } = await invoke('session_manage', { operation: 'new' });
+    invokeExtension.mockRejectedValueOnce(new Error('Emulation setup failed'));
     await expect(
-      invoke('tab_open', { url, emulation: { preset: 'iphone-17-pro' } }, session.sessionId),
-    ).rejects.toThrow('Set device or App emulation after opening the task page');
-    expect(authorizeOpen).toHaveBeenCalledOnce();
+      invoke(
+        'tab_open',
+        { url: 'https://example.test', appProfile: 'demo', reuse: 'never' },
+        session.sessionId,
+      ),
+    ).rejects.toThrow('Emulation setup failed');
+    expect(request).toHaveBeenLastCalledWith(task, 'tab_close', { tabId: 2 }, 'remote', undefined);
+
+    tabs.push({ tabId: 3, url: 'https://example.test' });
+    await expect(
+      invoke(
+        'tab_open',
+        { url: 'https://example.test', emulation: { preset: 'iphone-17-pro' } },
+        session.sessionId,
+      ),
+    ).rejects.toThrow('cannot apply pre-navigation emulation or appProfile to a reused tab');
+  });
+
+  it('applies appProfile and emulation separately preserving explicit os/deviceShell and rolls back reused blank tab on failure', async () => {
+    const { invoke, request, invokeExtension } = fixture();
+    const { session } = await invoke('session_manage', { operation: 'new' });
+    request.mockImplementationOnce(async (_target, action) => {
+      if (action === 'tab_open') return { tabId: 1, opened: false, reused: true };
+      return {};
+    });
+    invokeExtension
+      .mockResolvedValueOnce({ enabled: true, reloaded: false })
+      .mockResolvedValueOnce({ enabled: true, reloaded: false })
+      .mockRejectedValueOnce(new Error('Navigation failed'))
+      .mockResolvedValue({ enabled: false, reloaded: false });
+    await expect(
+      invoke(
+        'tab_open',
+        {
+          url: 'https://example.test/app',
+          appProfile: 'demo',
+          os: 'ios',
+          emulation: { preset: 'iphone-17-pro' },
+          reuse: 'never',
+        },
+        session.sessionId,
+      ),
+    ).rejects.toThrow('Navigation failed');
+    expect(invokeExtension).toHaveBeenNthCalledWith(
+      1,
+      task,
+      expect.objectContaining({ browserId: 'extension' }),
+      'set_app_profile',
+      { tabId: 1, enabled: true, profile: 'demo', os: 'ios', reload: false },
+      'remote',
+      undefined,
+      undefined,
+    );
+    expect(invokeExtension).toHaveBeenNthCalledWith(
+      2,
+      task,
+      expect.objectContaining({ browserId: 'extension' }),
+      'set_device_emulation',
+      { tabId: 1, preset: 'iphone-17-pro', deviceShell: false, enabled: true, reload: false },
+      'remote',
+      undefined,
+      undefined,
+    );
+    expect(invokeExtension).toHaveBeenNthCalledWith(
+      4,
+      task,
+      expect.objectContaining({ browserId: 'extension' }),
+      'set_device_emulation',
+      { tabId: 1, enabled: false, reload: false },
+      'remote',
+      undefined,
+      undefined,
+    );
+    expect(invokeExtension).toHaveBeenNthCalledWith(
+      5,
+      task,
+      expect.objectContaining({ browserId: 'extension' }),
+      'set_app_profile',
+      { tabId: 1, enabled: false, reload: false },
+      'remote',
+      undefined,
+      undefined,
+    );
   });
 
   it.each([true, false])(
@@ -361,5 +518,73 @@ describe('Provider task sessions', () => {
         ([, action, data]) => action === 'browser_control' && data.operation === 'resume',
       ),
     ).toHaveLength(2);
+  });
+
+  it('routes page_download and session-isolated set_rule/get_rules when supported by the matched extension', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'mearl-task-download-'));
+    const filePath = join(dir, 'report.txt');
+    await writeFile(filePath, 'downloaded');
+    const { invoke, invokeExtension, downloadExtension, reserveExtensionPage, tabs, service } =
+      fixture(true, false, true, true);
+    downloadExtension.mockResolvedValueOnce({
+      filename: 'report.txt',
+      filePath,
+      action: { tabId: 1, action: { success: true } },
+    });
+    try {
+      const { session } = await invoke('session_manage', { operation: 'new' });
+      const capabilities = await invoke('get_capabilities', {}, session.sessionId);
+      expect(capabilities.actions).toEqual(
+        expect.arrayContaining(['page_download', 'set_rule', 'get_rules']),
+      );
+
+      const downloaded = await invoke(
+        'page_download',
+        { tabId: 1, trigger: { selector: '#export' } },
+        session.sessionId,
+      );
+      expect(downloadExtension).toHaveBeenCalledWith(
+        task,
+        expect.objectContaining({ browserId: 'extension' }),
+        { tabId: 1, trigger: { selector: '#export' } },
+        'remote',
+        undefined,
+      );
+      expect(downloaded.download).toMatchObject({
+        filename: 'report.txt',
+        bytes: 10,
+        browserId: browser.browserId,
+      });
+
+      tabs.push({ tabId: 4, url: 'https://example.test/second' });
+      await invoke(
+        'set_rule',
+        { actionType: 'block', filter: '^https://ads\\.example\\.test/' },
+        session.sessionId,
+      );
+      expect(reserveExtensionPage.mock.calls.map(call => call[2])).toEqual([1, 1, 4]);
+      expect(invokeExtension).toHaveBeenCalledWith(
+        task,
+        expect.objectContaining({ browserId: 'extension' }),
+        'set_rule',
+        { actionType: 'block', filter: '^https://ads\\.example\\.test/', tabId: 1 },
+        'remote',
+        undefined,
+        undefined,
+      );
+      await invoke('get_rules', {}, session.sessionId);
+      expect(invokeExtension).toHaveBeenLastCalledWith(
+        task,
+        expect.objectContaining({ browserId: 'extension' }),
+        'get_rules',
+        { tabId: 1 },
+        'remote',
+        undefined,
+        undefined,
+      );
+    } finally {
+      await service.dispose();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

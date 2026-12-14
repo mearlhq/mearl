@@ -2,10 +2,12 @@ import {
   selectMatchingTab,
   isProviderTaskExtensionAction,
   isProviderTaskExtensionBrowserAction,
+  isProviderTaskExtensionSessionRuleAction,
   PROVIDER_TASK_EXTENSION_ACTIONS,
   parseSessionManageParams,
   resolveSessionManageId,
   type ControlSessionInfo,
+  type PageDownloadParams,
   type ProviderTaskExtensionAction,
 } from '@mearl/browser-core';
 import type { JsonObject } from '@mearl/provider';
@@ -44,6 +46,17 @@ export interface ProviderTaskRoutes {
     deadline?: number,
     artifactUpload?: true,
   ) => Promise<any>;
+  downloadExtension?: (
+    target: BrowserRecord,
+    extension: BrowserRecord,
+    data: PageDownloadParams,
+    origin: string,
+    deadline?: number,
+  ) => Promise<{
+    filename: string;
+    filePath: string;
+    action: unknown;
+  }>;
   updateExtension: (
     target: BrowserRecord,
     extension: BrowserRecord,
@@ -214,10 +227,13 @@ export class ProviderTaskSessions {
       }
       assertBrowserRequestDeadline(deadline);
       const taskServices = extension?.details?.providerTaskServices === true;
+      const sessionRules = taskServices && extension?.details?.sessionRules === true;
       const usesExtension = (action: string): action is ProviderTaskExtensionAction =>
         isProviderTaskExtensionAction(action) &&
-        (taskServices ||
-          (action !== 'page_upload' && !isProviderTaskExtensionBrowserAction(action)));
+        (isProviderTaskExtensionSessionRuleAction(action)
+          ? sessionRules
+          : taskServices ||
+            (action !== 'page_upload' && !isProviderTaskExtensionBrowserAction(action)));
       const invokePage = async (
         action: string,
         data: Record<string, any>,
@@ -227,12 +243,27 @@ export class ProviderTaskSessions {
         const ctx = this.context.getStore();
         try {
           // Browser services without a tab still need a live page to prove the task's ownership.
-          if (isProviderTaskExtensionBrowserAction(action) && data.tabId === undefined) {
+          if (
+            (isProviderTaskExtensionBrowserAction(action) ||
+              isProviderTaskExtensionSessionRuleAction(action)) &&
+            data.tabId === undefined
+          ) {
             const { tabs: current } = await request('tab_list');
-            const anchor = current.find((page: { tabId: number }) =>
+            const openTabs = current.filter((page: { tabId: number }) =>
               Number.isSafeInteger(page.tabId),
             );
+            const anchor = openTabs[0];
             if (!anchor) throw new Error(`${action} requires an open task page`);
+            if (action === 'set_rule') {
+              for (const page of openTabs) {
+                await this.dependencies.reserveExtensionPage(
+                  target,
+                  extension,
+                  page.tabId,
+                  ctx?.deadline,
+                );
+              }
+            }
             data = { ...data, tabId: anchor.tabId };
           }
           return await this.dependencies.invokeExtension(
@@ -261,9 +292,13 @@ export class ProviderTaskSessions {
             ...data
           } = payload;
           if (action === 'tab_open') {
+            if (data.os !== undefined && !data.appProfile)
+              throw new Error('tab_open os requires appProfile.');
+            if (data.bridgeConfig !== undefined && !data.appProfile)
+              throw new Error('tab_open bridgeConfig requires appProfile.');
+            const hasPreNavEnvironment =
+              data.emulation !== undefined || data.appProfile !== undefined;
             if (extension) {
-              if (data.emulation !== undefined || data.appProfile !== undefined)
-                throw new Error('Set device or App emulation after opening the task page');
               const ctx = this.context.getStore();
               await this.dependencies.authorizeOpen(
                 target,
@@ -278,6 +313,10 @@ export class ProviderTaskSessions {
                 await request('tab_list');
               const match = selectMatchingTab(current, data.url, data.match);
               if (match) {
+                if (hasPreNavEnvironment)
+                  throw new Error(
+                    'tab_open cannot apply pre-navigation emulation or appProfile to a reused tab.',
+                  );
                 if (extension)
                   await this.dependencies.reserveExtensionPage(
                     target,
@@ -289,8 +328,109 @@ export class ProviderTaskSessions {
               }
               if (data.reuse === 'require') throw new Error('No matching page in the task');
             }
-            const { match: _match, closeExisting: _close, ...open } = data;
-            const result = await request(action, { ...open, reuse: 'never' });
+            const {
+              match: _match,
+              closeExisting: _close,
+              emulation,
+              appProfile,
+              os,
+              bridgeConfig,
+              ...open
+            } = data;
+            if (extension && hasPreNavEnvironment) {
+              const opened = await request(action, { ...open, url: 'about:blank', reuse: 'never' });
+              if (!Number.isSafeInteger(opened.tabId))
+                throw new Error('Provider did not return a valid tabId');
+              manager.registry.claim(
+                session.sessionId,
+                opened.tabId,
+                opened.opened ? 'created' : 'attached',
+              );
+              let appliedAppProfile = false;
+              let appliedEmulation = false;
+              try {
+                await this.dependencies.reserveExtensionPage(
+                  target,
+                  extension,
+                  opened.tabId,
+                  this.context.getStore()?.deadline,
+                );
+                let emulationResult: unknown;
+                let appProfileResult: unknown;
+                if (appProfile) {
+                  appProfileResult = await invokePage('set_app_profile', {
+                    tabId: opened.tabId,
+                    enabled: true,
+                    profile: appProfile,
+                    ...(os !== undefined ? { os } : {}),
+                    ...(bridgeConfig !== undefined ? { bridgeConfig } : {}),
+                    reload: false,
+                  });
+                  appliedAppProfile = true;
+                }
+                if (emulation) {
+                  emulationResult = await invokePage('set_device_emulation', {
+                    ...emulation,
+                    deviceShell: emulation.deviceShell ?? false,
+                    tabId: opened.tabId,
+                    enabled: true,
+                    reload: false,
+                  });
+                  appliedEmulation = true;
+                }
+                const navigated = await invokePage('page_navigate', {
+                  tabId: opened.tabId,
+                  url: data.url,
+                });
+                return {
+                  tabId: opened.tabId,
+                  url: navigated?.url ?? data.url,
+                  title: navigated?.title ?? '',
+                  opened: opened.opened,
+                  reused: opened.reused,
+                  ...(emulationResult ? { emulation: emulationResult } : {}),
+                  ...(appProfileResult ? { appProfile: appProfileResult } : {}),
+                };
+              } catch (error) {
+                if (opened.opened) {
+                  try {
+                    await request('tab_close', { tabId: opened.tabId });
+                    manager.registry.recordResult(
+                      session.sessionId,
+                      'tab_close',
+                      { closed: true },
+                      { tabId: opened.tabId },
+                    );
+                  } catch {
+                    // Best-effort cleanup; keep original failure and avoid desyncing tab ownership.
+                  }
+                } else {
+                  if (appliedEmulation) {
+                    await invokePage('set_device_emulation', {
+                      tabId: opened.tabId,
+                      enabled: false,
+                      reload: false,
+                    }).catch(() => {});
+                  }
+                  if (appliedAppProfile) {
+                    await invokePage('set_app_profile', {
+                      tabId: opened.tabId,
+                      enabled: false,
+                      reload: false,
+                    }).catch(() => {});
+                  }
+                }
+                throw error;
+              }
+            }
+            const result = await request(action, {
+              ...open,
+              ...(emulation !== undefined ? { emulation } : {}),
+              ...(appProfile !== undefined ? { appProfile } : {}),
+              ...(os !== undefined ? { os } : {}),
+              ...(bridgeConfig !== undefined ? { bridgeConfig } : {}),
+              reuse: 'never',
+            });
             if (extension && Number.isSafeInteger(result.tabId)) {
               manager.registry.claim(
                 session.sessionId,
@@ -326,6 +466,7 @@ export class ProviderTaskSessions {
                     PROVIDER_TASK_LIFECYCLE_ACTIONS.includes(name),
                   ),
                   ...PROVIDER_TASK_EXTENSION_ACTIONS.filter(usesExtension),
+                  ...(taskServices && this.dependencies.downloadExtension ? ['page_download'] : []),
                   'run_actions',
                 ]),
               ],
@@ -383,8 +524,23 @@ export class ProviderTaskSessions {
               .filter((id: number) => !closeTabIds.includes(id)),
           });
         },
-        download: async () => {
-          throw new Error('File download is unavailable on this task route');
+        download: async (data, _transport, reqOrigin) => {
+          if (!extension || !taskServices || !this.dependencies.downloadExtension)
+            throw new Error('File download is unavailable on this task route');
+          const ctx = this.context.getStore();
+          try {
+            const downloaded = await this.dependencies.downloadExtension(
+              target,
+              extension,
+              data,
+              ctx?.origin ?? reqOrigin,
+              ctx?.deadline,
+            );
+            return { ...downloaded, owned: false };
+          } catch (error) {
+            this.pauseOnNativeHandoff(activeTask, error);
+            throw error;
+          }
         },
         notify: this.dependencies.notify,
       });

@@ -45,6 +45,7 @@ export class ControlSessionRegistry {
   private internalSessions = new Set<string>();
   private owners = new Map<number, string>();
   private queues = new Map<number, Promise<void>>();
+  private sessionQueues = new Map<string, Promise<void>>();
   private openingUrls = new Map<string, Promise<void>>();
   private pending = new Map<string | undefined, Set<Promise<unknown>>>();
   private browserReleasing = false;
@@ -182,6 +183,7 @@ export class ControlSessionRegistry {
     operation: () => Promise<T>,
     transport: ControlSessionInfo['transport'] = 'extension',
     deadline?: number,
+    options?: { sessionRulesIsolated?: boolean },
   ): Promise<T> {
     assertBrowserRequestDeadline(deadline);
     if (this.browserReleasing) throw new Error('BROWSER_CONTROL_RELEASING');
@@ -211,7 +213,8 @@ export class ControlSessionRegistry {
         : undefined;
     const changesSharedSettings = steps.some(
       (step: any) =>
-        ['set_rule', 'set_cookie'].includes(step.action) ||
+        step.action === 'set_cookie' ||
+        (step.action === 'set_rule' && !(id && options?.sessionRulesIsolated)) ||
         (step.action === 'set_app_profile' &&
           transport !== 'cdp' &&
           step.data?.networkControl !== undefined),
@@ -249,11 +252,24 @@ export class ControlSessionRegistry {
     // Runtime messages can await events whose acknowledgement needs a call back into the same tab.
     // They keep ownership checks and pending-operation tracking, while the runtime owns ordering.
     const runtimeTransport = action === 'page_runtime';
+    const changesSessionRules =
+      Boolean(id) &&
+      options?.sessionRulesIsolated === true &&
+      steps.some((step: any) => step.action === 'set_rule');
     const predecessors = runtimeTransport
       ? []
       : [...tabs].map(tab => this.queues.get(tab)).filter(Boolean);
     if (!runtimeTransport && this.queues.has(BROWSER_QUEUE))
       predecessors.push(this.queues.get(BROWSER_QUEUE));
+    if (!runtimeTransport && id && this.sessionQueues.has(id))
+      predecessors.push(this.sessionQueues.get(id));
+    if (changesSessionRules && id) {
+      for (const sessionTab of this.require(id).tabs) {
+        const queued = this.queues.get(sessionTab.tabId);
+        if (queued) predecessors.push(queued);
+      }
+      this.sessionQueues.set(id, tail);
+    }
     if (openUrl) {
       const previous = this.openingUrls.get(openUrl);
       if (previous) predecessors.push(previous);
@@ -299,6 +315,8 @@ export class ControlSessionRegistry {
         void ready.then(() => {
           unlock();
           if (openUrl && this.openingUrls.get(openUrl) === tail) this.openingUrls.delete(openUrl);
+          if (changesSessionRules && id && this.sessionQueues.get(id) === tail)
+            this.sessionQueues.delete(id);
           for (const tab of tabs) if (this.queues.get(tab) === tail) this.queues.delete(tab);
         });
       }
@@ -340,7 +358,7 @@ export class ControlSessionRegistry {
       }
     | undefined {
     const sessionId = this.owners.get(tabId);
-    if (!sessionId || this.internalSessions.has(sessionId)) return undefined;
+    if (!sessionId) return undefined;
     const record = this.sessions.get(sessionId);
     if (!record || record.browserId !== this.browserId()) {
       this.owners.delete(tabId);
@@ -350,6 +368,7 @@ export class ControlSessionRegistry {
     if (record.status === 'releasing' || record.status === 'released') return undefined;
     this.owners.delete(tabId);
     record.tabs = record.tabs.filter(tab => tab.tabId !== tabId);
+    if (this.internalSessions.has(sessionId)) return undefined;
     return {
       sessionId,
       transport: record.transport,

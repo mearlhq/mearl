@@ -69,6 +69,7 @@ import {
   resolveSimulationSitePermission,
 } from './simulationSitePermission';
 import { clearPageOverlayForTab, reconcilePageOverlays } from './pageOverlay';
+import { cleanupClosedTabSessionRules } from './sessionDevRules';
 import { sendTabMessageToFramesSafe } from './frameMessaging';
 import { ensureFrameVisualRuntimeForFrames } from './frameVisualRuntime';
 import {
@@ -1267,6 +1268,7 @@ chrome.tabs.onRemoved.addListener(tabId => {
   void cleanupTimeForTab(tabId).catch(() => {});
   void cleanupTabPageOverrides(tabId).catch(() => {});
   void cleanupNetworkControlForTab(tabId).catch(() => {});
+  void cleanupClosedTabSessionRules(tabId).catch(() => {});
   void getSettingsContextTabId()
     .then(contextTabId => (contextTabId === tabId ? setSettingsContextTabId(null) : undefined))
     .catch(() => {});

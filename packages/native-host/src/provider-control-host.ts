@@ -17,6 +17,7 @@ import { requestBrowserSocket } from './browser-socket-request.js';
 import { ProviderControlService } from './provider-control.js';
 import {
   authorizeProviderTaskOpen,
+  downloadProviderTaskExtension,
   findProviderTaskExtension,
   invokeProviderTaskExtension,
   reserveProviderTaskPage,
@@ -113,6 +114,8 @@ export async function runProviderControlHost(token: string): Promise<void> {
           deadline,
           artifactUpload,
         ),
+      downloadExtension: (task, extension, data, origin, deadline) =>
+        downloadProviderTaskExtension(token, task, extension, data, origin, deadline),
       updateExtension: (task, extension, operation, deadline) =>
         updateProviderTaskExtension(token, task, extension, operation, deadline),
     },

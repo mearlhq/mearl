@@ -30,6 +30,10 @@ export function toTimeoutMs(action: string, data: any): number {
     const timeoutMs = Number(data?.time ?? data?.timeout ?? 10000);
     return timeoutMs + 5000;
   }
+  if (action === 'page_download') {
+    const timeoutMs = Number(data?.timeout ?? 30000);
+    return timeoutMs + 10000;
+  }
   if (action === 'tab_open') {
     return 40000;
   }

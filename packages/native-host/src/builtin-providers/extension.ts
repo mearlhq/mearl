@@ -12,6 +12,8 @@ import {
   type ExtensionAgentPolicy,
   type PageDownloadParams,
   type PageRecordingOptions,
+  type RulesResult,
+  type SetRuleParams,
 } from '@mearl/browser-core';
 import {
   browserNameForBundle,
@@ -31,6 +33,7 @@ import { createExtensionRequestMessage } from '../internal-extension-actions.js'
 import { PRESET_INSTALLATION_PROTOCOL } from '../preset-installation.js';
 import { createToolboxExtensionInvoker, extensionResponseError } from '../toolbox-permissions.js';
 import { NATIVE_HOST_VERSION } from '../version.js';
+import { providerRequestTimeoutMs } from '../provider-request-timeout.js';
 import { toTimeoutMs } from './action-timeout.js';
 import type { HostBrowserProvider, ManagedBrowserActionOptions } from './host-browser-provider.js';
 
@@ -59,6 +62,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   private extensionVersion: string | null = null;
   private rpcVersion: number | null = null;
   private uploadTransfer = false;
+  private sessionRules = false;
   private record?: Parameters<typeof registerBrowser>[0];
   private agentAllowed = false;
   private messaging?: ReturnType<typeof startExtensionNativeMessaging>;
@@ -98,6 +102,10 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
 
   get supportsUploadTransfer(): boolean {
     return this.protocolReady && this.uploadTransfer;
+  }
+
+  get supportsSessionRules(): boolean {
+    return this.protocolReady && this.sessionRules;
   }
 
   get browserId(): string {
@@ -269,14 +277,71 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       throw new Error('Session cleanup failed: ' + JSON.stringify(result.failures));
   }
 
-  download(data: PageDownloadParams, source: ControlSource, assertSessionActive?: () => void) {
+  download(
+    data: PageDownloadParams,
+    source: ControlSource,
+    assertSessionActive?: () => void,
+    options?: { expectedTargetId?: string; deadline?: number },
+  ) {
+    const payload =
+      options?.expectedTargetId !== undefined
+        ? { ...data, __mearlExpectedTargetId: options.expectedTargetId }
+        : data;
     return this.request(
       '__capture_download',
-      data,
-      Number(data.timeout ?? 30000) + 10000,
+      payload,
+      providerRequestTimeoutMs('page_download', data, options?.deadline),
       true,
       source,
       assertSessionActive ? true : undefined,
+    );
+  }
+
+  setSessionRule(
+    sessionId: string,
+    tabIds: number[],
+    rule: SetRuleParams,
+    source: ControlSource = 'local',
+    deadline?: number,
+  ) {
+    return this.request(
+      '__session_set_rule',
+      { sessionId, tabIds, rule },
+      providerRequestTimeoutMs('set_rule', rule, deadline),
+      true,
+      source,
+    );
+  }
+
+  getSessionRules(
+    sessionId: string,
+    source: ControlSource = 'local',
+    deadline?: number,
+  ): Promise<RulesResult> {
+    return this.request(
+      '__session_get_rules',
+      { sessionId },
+      providerRequestTimeoutMs('get_rules', {}, deadline),
+      true,
+      source,
+    );
+  }
+
+  syncSessionRules(sessionId: string, tabIds: number[], deadline?: number) {
+    return this.request(
+      '__session_rules_sync',
+      { sessionId, tabIds },
+      providerRequestTimeoutMs('set_rule', {}, deadline),
+      true,
+    );
+  }
+
+  cleanupSessionRules(sessionId: string, preserveTabIds?: number[], deadline?: number) {
+    return this.request(
+      '__session_rules_cleanup',
+      { sessionId, ...(preserveTabIds?.length ? { preserveTabIds } : {}) },
+      providerRequestTimeoutMs('set_rule', {}, deadline),
+      true,
     );
   }
 
@@ -340,12 +405,23 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   private handlePing(message: any): void {
     this.rpcVersion = typeof message.rpcVersion === 'number' ? message.rpcVersion : null;
     this.uploadTransfer = message.pageUploadTransfer === true;
+    this.sessionRules = message.sessionRules === true;
     if (message.version) {
       this.extensionVersion = message.version;
       this.options.log(
         `Extension version: ${this.version}, Native Host version: ${NATIVE_HOST_VERSION}`,
       );
     }
+    const details = {
+      ...(message.providerTaskServices === true &&
+        this.rpcVersion === EXTENSION_RPC_VERSION && {
+          providerTaskServices: true,
+        }),
+      ...(message.sessionRules === true &&
+        this.rpcVersion === EXTENSION_RPC_VERSION && {
+          sessionRules: true,
+        }),
+    };
     // Older extensions omit the browser ID. Keep their shared identity discoverable.
     this.record = {
       browserId: typeof message.browserId === 'string' ? message.browserId : 'default',
@@ -356,10 +432,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
       nativeHostVersion: NATIVE_HOST_VERSION,
       transport: 'extension',
       extensionVersion: this.version ?? undefined,
-      ...(message.providerTaskServices === true &&
-        this.rpcVersion === EXTENSION_RPC_VERSION && {
-          details: { providerTaskServices: true },
-        }),
+      ...(Object.keys(details).length > 0 && { details }),
     };
     this.agentAllowed = message.agentAccessProtocol !== 1;
     this.publishBrowser();

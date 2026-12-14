@@ -11,7 +11,9 @@ import {
   type PageDownloadParams,
   type PageUploadChunkRequest,
   type PageUploadTransfer,
+  type RulesResult,
   type SessionManageParams,
+  type SetRuleParams,
 } from '@mearl/browser-core';
 import {
   assertBrowserRequestDeadline,
@@ -56,6 +58,23 @@ interface Dependencies {
   openRecording?: OpenRecording;
   supportsTabClose?: () => boolean;
   supportsUploadTransfer?: () => boolean;
+  supportsSessionRules?: () => boolean;
+  sessionRules?: {
+    set: (
+      sessionId: string,
+      tabIds: number[],
+      rule: SetRuleParams,
+      origin: string,
+      deadline?: number,
+    ) => Promise<any>;
+    get: (sessionId: string, origin: string, deadline?: number) => Promise<RulesResult>;
+    sync: (sessionId: string, tabIds: number[], deadline?: number) => Promise<unknown>;
+    cleanup: (
+      sessionId: string,
+      preserveTabIds?: number[],
+      deadline?: number,
+    ) => Promise<unknown>;
+  };
   forwardUploadArtifacts?: boolean;
   finishTask?: (closeTabIds: number[]) => Promise<void>;
 }
@@ -66,6 +85,32 @@ export class ControlSessionManager {
   private recordings?: PageRecordings;
   private activityQueues = new Map<string, Promise<unknown>>();
   private closingTabs = new Map<string, { removed: boolean }>();
+  private sessionsWithRules = new Set<string>();
+  private syncedRuleTabs = new Map<string, number[]>();
+
+  private async syncSessionRules(
+    sessionId: string,
+    deadline?: number,
+    options?: { swallowErrors?: boolean },
+  ): Promise<void> {
+    if (!this.sessionsWithRules.has(sessionId) || !this.dependencies.sessionRules) return;
+    const tabs = [...new Set((this.registry.find(sessionId)?.tabs ?? []).map(tab => tab.tabId))].sort(
+      (a, b) => a - b,
+    );
+    const previous = this.syncedRuleTabs.get(sessionId);
+    if (
+      previous &&
+      previous.length === tabs.length &&
+      previous.every((tabId, index) => tabId === tabs[index])
+    )
+      return;
+    try {
+      await this.dependencies.sessionRules.sync(sessionId, tabs, deadline);
+      this.syncedRuleTabs.set(sessionId, tabs);
+    } catch (error) {
+      if (!options?.swallowErrors) throw error;
+    }
+  }
 
   private closingTabKey(transport: ControlSessionInfo['transport'], tabId: number): string {
     return `${transport}:${tabId}`;
@@ -230,6 +275,9 @@ export class ControlSessionManager {
     const detached = this.registry.detachRemovedTab(tabId, transport);
     if (!detached) return;
     await this.recordings?.discard(detached.transport, { tabIds: [tabId] }).catch(() => {});
+    if (detached.transport === 'extension') {
+      await this.syncSessionRules(detached.sessionId, undefined, { swallowErrors: true });
+    }
     this.dependencies.notify();
     if (!detached.empty) return;
     while (true) {
@@ -335,6 +383,17 @@ export class ControlSessionManager {
       if (tabs.length > 0 || this.dependencies.finishTask) {
         await this.dependencies.cleanup(tabs, transport, params.preserveEnvironment !== false);
       }
+      if (
+        transport === 'extension' &&
+        this.sessionsWithRules.has(id) &&
+        this.dependencies.sessionRules
+      ) {
+        const preserveTabIds =
+          params.preserveEnvironment === false ? [] : tabs.filter(tabId => !close.includes(tabId));
+        await this.dependencies.sessionRules.cleanup(id, preserveTabIds);
+        this.sessionsWithRules.delete(id);
+        this.syncedRuleTabs.delete(id);
+      }
       if (this.dependencies.finishTask) await this.dependencies.finishTask(close);
       else await this.closeTabs(close, transport, id);
       await this.artifacts.release(id, params.keepArtifactIds);
@@ -415,6 +474,11 @@ export class ControlSessionManager {
         ? this.dependencies.invoke(name, payload, transport)
         : this.dependencies.invoke(name, payload, transport, deadline);
     };
+    const useIsolatedSessionRules =
+      Boolean(sessionId) &&
+      transport === 'extension' &&
+      this.dependencies.supportsSessionRules?.() === true &&
+      this.dependencies.sessionRules !== undefined;
     const dispatchStep = async (
       name: string,
       payload: any,
@@ -422,7 +486,36 @@ export class ControlSessionManager {
       trustedUpload?: true,
     ): Promise<any> => {
       assertBrowserRequestDeadline(deadline);
+      if (useIsolatedSessionRules && (name === 'set_rule' || name === 'get_rules')) {
+        const currentTabIds = [...new Set(this.registry.info(sessionId!).tabs.map(tab => tab.tabId))].sort(
+          (a, b) => a - b,
+        );
+        const ruleResult =
+          name === 'set_rule'
+            ? await this.dependencies.sessionRules!.set(
+                sessionId!,
+                currentTabIds,
+                payload,
+                origin,
+                deadline,
+              )
+            : await this.dependencies.sessionRules!.get(sessionId!, origin, deadline);
+        if (name === 'set_rule' && payload?.enabled !== false && ruleResult?.success !== false) {
+          this.sessionsWithRules.add(sessionId!);
+          this.syncedRuleTabs.set(sessionId!, currentTabIds);
+        }
+        if (batch) {
+          if (ruleResult?.success === false) return { ...ruleResult, success: false };
+          return { success: true, data: ruleResult };
+        }
+        return ruleResult;
+      }
       if (name === 'tab_open') {
+        if (payload.closeExisting && payload.reuse && payload.reuse !== 'never') {
+          throw new PageActionPreconditionError(
+            'tab_open closeExisting cannot be combined with tab reuse.',
+          );
+        }
         if (sessionId && payload.closeExisting) {
           await this.closeTabs(
             this.registry
@@ -432,6 +525,7 @@ export class ControlSessionManager {
             transport,
             sessionId,
           );
+          if (useIsolatedSessionRules) await this.syncSessionRules(sessionId, deadline);
           payload = { ...payload, closeExisting: false };
         }
         payload = { ...payload, __mearlBlockedTabIds: this.registry.blockedTabs(sessionId) };
@@ -477,6 +571,7 @@ export class ControlSessionManager {
           if (sessionId && outcome.success) {
             this.registry.recordResult(sessionId, name, outcome.data, payload);
             if (closingTabId !== undefined) recordedClose = true;
+            if (useIsolatedSessionRules) await this.syncSessionRules(sessionId, deadline);
           }
           return outcome;
         }
@@ -490,6 +585,7 @@ export class ControlSessionManager {
         if (sessionId) {
           this.registry.recordResult(sessionId, name, result, payload);
           if (closingTabId !== undefined) recordedClose = true;
+          if (useIsolatedSessionRules) await this.syncSessionRules(sessionId, deadline);
         }
         return result;
       } finally {
@@ -561,6 +657,10 @@ export class ControlSessionManager {
           if (transport === 'extension' && this.dependencies.transport() !== 'extension') {
             throw new Error('CONTROL_SESSION_TRANSPORT_UNAVAILABLE: extension is disconnected');
           }
+          // Sync any tabs newly attached by registry.run() before dispatching page actions.
+          if (sessionId && useIsolatedSessionRules && action !== 'set_rule') {
+            await this.syncSessionRules(sessionId, deadline);
+          }
           if (action.startsWith('__artifact_')) {
             const store = this.artifacts;
             switch (action) {
@@ -590,8 +690,10 @@ export class ControlSessionManager {
               assertSessionActive,
             );
             try {
-              if (sessionId)
+              if (sessionId) {
                 this.registry.recordResult(sessionId, 'page_click', downloaded.action, data);
+                if (useIsolatedSessionRules) await this.syncSessionRules(sessionId, deadline);
+              }
               const artifact = await this.artifacts.importFile(
                 downloaded.filename,
                 downloaded.filePath,
@@ -630,6 +732,7 @@ export class ControlSessionManager {
         },
         transport,
         deadline,
+        useIsolatedSessionRules ? { sessionRulesIsolated: true } : undefined,
       );
       if (created && deadline !== undefined && Date.now() >= deadline) {
         throw new Error('Browser request deadline exceeded before returning the control session');

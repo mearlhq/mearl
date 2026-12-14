@@ -524,6 +524,9 @@ export function invoke(
             listLiveBrowsers().filter(browser => browser.provider?.id === query.provider),
           );
         if (!query.launchForm) {
+          if (!readLiveProvider(query.provider)) {
+            await ensureInstalledProvidersRunning([query.provider]).catch(() => {});
+          }
           const {
             name,
             help,

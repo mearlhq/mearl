@@ -499,6 +499,23 @@ function getControlSessionManager(): ControlSessionManager {
     browserId: () => (isDaemonMode ? cdpProvider : extensionProvider).browserId,
     transport: defaultBrowserTransport,
     supportsUploadTransfer: () => extensionProvider.supportsUploadTransfer,
+    supportsSessionRules: () => extensionProvider.supportsSessionRules,
+    sessionRules: {
+      set: (sessionId, tabIds, rule, origin, deadline) =>
+        extensionProvider.setSessionRule(
+          sessionId,
+          tabIds,
+          rule,
+          normalizeControlSource(origin),
+          deadline,
+        ),
+      get: (sessionId, origin, deadline) =>
+        extensionProvider.getSessionRules(sessionId, normalizeControlSource(origin), deadline),
+      sync: (sessionId, tabIds, deadline) =>
+        extensionProvider.syncSessionRules(sessionId, tabIds, deadline),
+      cleanup: (sessionId, preserveTabIds, deadline) =>
+        extensionProvider.cleanupSessionRules(sessionId, preserveTabIds, deadline),
+    },
     invoke: async (action, data, transport, deadline, trustedUpload, assertSessionActive) => {
       const { __mearlControlSource: origin, ...payload } = data;
       return (
