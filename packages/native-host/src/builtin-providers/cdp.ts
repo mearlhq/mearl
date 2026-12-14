@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { keyedConfigFile } from '@mearl/daemon-core';
 import {
   shouldObservePageAction,
@@ -14,6 +13,7 @@ import { cdpObservedPageAction } from '../cdp-backend/composite-handlers.js';
 import { releaseControlledIndicator } from '../cdp-backend/controlled-indicator.js';
 import { cdpExportCookies } from '../cdp-backend/cookie-transfer.js';
 import { captureCdpDownload } from '../cdp-backend/download-handlers.js';
+import { readCdpEndpointFile } from '../cdp-backend/endpoint.js';
 import { dispatchCdpAction, getRegisteredActionNames } from '../cdp-backend/handlers.js';
 import { clearCdpPageMocks } from '../cdp-backend/mock-handlers.js';
 import { clearPageRefsForNavigation } from '../cdp-backend/page-refs.js';
@@ -271,14 +271,7 @@ export class CdpBrowserProvider implements HostBrowserProvider {
         ? new CdpSession({
             targetRegistryFile,
             onTabRemoved: this.options.onTabRemoved,
-            endpointResolver: async () => {
-              const endpoint = fs.readFileSync(cdpEndpointFile, 'utf8').trim();
-              const url = new URL(endpoint);
-              if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
-                throw new Error(`Unsupported CDP WebSocket protocol: ${url.protocol}`);
-              }
-              return url.toString();
-            },
+            endpointResolver: async () => readCdpEndpointFile(cdpEndpointFile),
           })
         : new CdpSession({
             port: cdpPort,

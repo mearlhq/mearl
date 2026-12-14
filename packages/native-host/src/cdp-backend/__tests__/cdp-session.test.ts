@@ -454,3 +454,101 @@ it('does not publish the browser connection before asynchronous reference initia
   expect(client.on).toHaveBeenCalledWith('Target.targetDestroyed', expect.any(Function));
   session.close();
 });
+
+describe('CdpSession remote endpoint config', () => {
+  it('forwards resolved headers and handshake timeout to CdpClient.connect', async () => {
+    const client = {
+      identity: 'b'.repeat(64),
+      closed: false,
+      close: vi.fn(),
+      on: vi.fn(),
+      sendCommand: vi.fn().mockResolvedValue({ targetInfos: [] }),
+    };
+    const connectSpy = vi
+      .spyOn(CdpClient, 'connect')
+      .mockResolvedValue(client as unknown as CdpClient);
+    const session = new CdpSession({
+      endpointResolver: async () => ({
+        url: 'wss://browser.example.test/devtools/browser/session-1',
+        headers: { Authorization: 'Bearer test-token' },
+        handshakeTimeoutMs: 25000,
+      }),
+    });
+
+    await expect(session.probeAvailability()).resolves.toEqual({ available: true });
+    expect(connectSpy).toHaveBeenCalledWith(
+      'wss://browser.example.test/devtools/browser/session-1',
+      {
+        handshakeTimeoutMs: 25000,
+        headers: { Authorization: 'Bearer test-token' },
+      },
+    );
+    expect(client.sendCommand).toHaveBeenCalledWith('Target.getTargets', {}, 10000);
+    session.close();
+  });
+
+  it('uses extended handshake timeout by default for remote endpoints', async () => {
+    const client = {
+      identity: 'c'.repeat(64),
+      closed: false,
+      close: vi.fn(),
+      on: vi.fn(),
+      sendCommand: vi.fn().mockResolvedValue({ targetInfos: [] }),
+    };
+    const connectSpy = vi
+      .spyOn(CdpClient, 'connect')
+      .mockResolvedValue(client as unknown as CdpClient);
+    const session = new CdpSession({
+      endpointUrl: 'wss://browser.example.test/devtools/browser/session-2',
+      endpointHeaders: { 'X-Api-Key': 'key-1' },
+    });
+
+    await session.getBrowserClient();
+    expect(connectSpy).toHaveBeenCalledWith(
+      'wss://browser.example.test/devtools/browser/session-2',
+      {
+        handshakeTimeoutMs: 15000,
+        headers: { 'X-Api-Key': 'key-1' },
+      },
+    );
+    session.close();
+  });
+
+  it('fails instead of falling back to local discovery when endpointResolver returns empty string', async () => {
+    const connectSpy = vi.spyOn(CdpClient, 'connect');
+    const session = new CdpSession({
+      endpointResolver: async () => '',
+    });
+
+    await expect(session.getBrowserClient()).rejects.toThrow(/Invalid CDP WebSocket URL/);
+    expect(connectSpy).not.toHaveBeenCalled();
+    session.close();
+  });
+
+  it('preserves local handshake and probe timeouts for non-remote endpoints', async () => {
+    const client = {
+      identity: 'd'.repeat(64),
+      closed: false,
+      close: vi.fn(),
+      on: vi.fn(),
+      sendCommand: vi.fn().mockResolvedValue({ targetInfos: [] }),
+    };
+    const connectSpy = vi
+      .spyOn(CdpClient, 'connect')
+      .mockResolvedValue(client as unknown as CdpClient);
+    const session = new CdpSession({ port: 9222, useActivePortFile: false });
+    vi.spyOn(
+      session as unknown as { fetchVersionInfo(): Promise<{ webSocketDebuggerUrl: string }> },
+      'fetchVersionInfo',
+    ).mockResolvedValue({
+      webSocketDebuggerUrl: 'ws://127.0.0.1:9222/devtools/browser/local',
+    });
+
+    await expect(session.probeAvailability()).resolves.toEqual({ available: true });
+    expect(connectSpy).toHaveBeenCalledWith('ws://127.0.0.1:9222/devtools/browser/local', {
+      handshakeTimeoutMs: 5000,
+    });
+    expect(client.sendCommand).toHaveBeenCalledWith('Target.getTargets', {}, 3000);
+    session.close();
+  });
+});

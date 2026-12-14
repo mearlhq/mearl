@@ -61,7 +61,7 @@ mearl-native-host [options]
   --daemon                                                   Standalone CDP daemon
   --cdp-port <port>                                          Specify CDP port
   --cdp-user-data-dir <dir>                                  Specify Chrome Profile
-  --cdp-endpoint-file <path>                                 Read private remote CDP WebSocket URL from file
+  --cdp-endpoint-file <path>                                 Read private remote CDP WebSocket URL or JSON config (url/headers/handshakeTimeoutMs) from file
   --skip-browser-registration                                Do not register a Provider's private CDP runtime as a standalone browser
   --browser-id <id>                                          Specify browser registration ID
   --browser-name <name>                                      Specify browser display name
@@ -70,6 +70,16 @@ mearl-native-host [options]
 ```
 
 Daemon flags apply only to the current process. The built-in CDP Provider reads `DevToolsActivePort` from the default Chrome profile (probing port 9222 when needed); when `chrome://inspect/#remote-debugging` disables HTTP discovery (returning 404), it connects to `/devtools/browser` over WebSocket and waits for Chrome's approval prompt. Electron apps specify their debugging port via `providerOptions.port` (see `mearl guide browsers`).
+
+When connecting to a remote or cloud CDP browser with `--cdp-endpoint-file`, the file can contain either a single `ws://` / `wss://` URL or a JSON object with handshake headers and timeout (set file permissions to `0600` when storing tokens):
+
+```json
+{
+  "url": "wss://browser.example.test/devtools/browser/session-id",
+  "headers": { "Authorization": "Bearer <token>" },
+  "handshakeTimeoutMs": 15000
+}
+```
 
 ## Architecture
 

@@ -61,7 +61,7 @@ mearl-native-host [options]
   --daemon                                                   独立 CDP daemon
   --cdp-port <port>                                          指定 CDP 端口
   --cdp-user-data-dir <dir>                                  指定 Chrome Profile
-  --cdp-endpoint-file <path>                                 从文件读取私有远端 CDP WebSocket URL
+  --cdp-endpoint-file <path>                                 从文件读取私有远端 CDP WebSocket URL 或 JSON 配置（url/headers/handshakeTimeoutMs）
   --skip-browser-registration                                不把 Provider 私有 CDP 运行时注册为独立浏览器
   --browser-id <id>                                          指定浏览器注册 ID
   --browser-name <name>                                      指定浏览器显示名称
@@ -70,6 +70,16 @@ mearl-native-host [options]
 ```
 
 daemon 参数只对当前进程生效。内置 CDP Provider 默认读取 Chrome 默认 Profile 的 `DevToolsActivePort`（必要时探测 9222 端口）；开启 `chrome://inspect/#remote-debugging` 授权模式导致 HTTP 发现接口返回 404 时，会直连 `/devtools/browser` WebSocket 并等待 Chrome 授权提示。Electron 通过 `providerOptions.port` 指定调试端口（详见 `mearl guide browsers`）。
+
+使用 `--cdp-endpoint-file` 接入远端或云端 CDP 时，文件内容既可以是单行 `ws://` / `wss://` URL，也可以是带握手头与超时配置的 JSON（建议将权限设为 `0600`）：
+
+```json
+{
+  "url": "wss://browser.example.test/devtools/browser/session-id",
+  "headers": { "Authorization": "Bearer <token>" },
+  "handshakeTimeoutMs": 15000
+}
+```
 
 ## 架构
 

@@ -3,6 +3,16 @@
 import WebSocket, { type RawData } from 'ws';
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
+import {
+  normalizeCdpHandshakeTimeoutMs,
+  normalizeCdpHeaders,
+  normalizeCdpWebSocketUrl,
+} from './endpoint.js';
+
+export interface CdpConnectOptions {
+  handshakeTimeoutMs?: number;
+  headers?: Record<string, string>;
+}
 
 /** External browser owners supply a control-checked native CDP channel. */
 export interface CdpTransport {
@@ -137,24 +147,30 @@ export class CdpClient {
     return client;
   }
 
-  static connect(wsUrl: string, handshakeTimeoutMs = 5000): Promise<CdpClient> {
-    return new Promise((resolve, reject) => {
-      let url: URL;
-      try {
-        url = new URL(wsUrl);
-      } catch {
-        reject(new Error('Invalid CDP WebSocket URL'));
-        return;
+  static connect(wsUrl: string, options: number | CdpConnectOptions = 5000): Promise<CdpClient> {
+    let url: URL;
+    let handshakeTimeoutMs: number;
+    let headers: Record<string, string> | undefined;
+    try {
+      url = new URL(normalizeCdpWebSocketUrl(wsUrl));
+      if (typeof options === 'number') {
+        handshakeTimeoutMs = normalizeCdpHandshakeTimeoutMs(options)!;
+      } else if (typeof options === 'object' && options !== null && !Array.isArray(options)) {
+        handshakeTimeoutMs = normalizeCdpHandshakeTimeoutMs(options.handshakeTimeoutMs) ?? 5000;
+        headers = normalizeCdpHeaders(options.headers);
+      } else {
+        throw new Error('CDP connect options must be a timeout number or object');
       }
-      if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
-        reject(new Error(`Unsupported CDP WebSocket protocol: ${url.protocol}`));
-        return;
-      }
+    } catch (error) {
+      return Promise.reject(error);
+    }
 
+    return new Promise((resolve, reject) => {
       const socket = new WebSocket(url, {
         handshakeTimeout: handshakeTimeoutMs,
         maxPayload: 64 * 1024 * 1024,
         perMessageDeflate: false,
+        ...(headers ? { headers } : {}),
       });
       let settled = false;
       const fail = (error: Error) => {

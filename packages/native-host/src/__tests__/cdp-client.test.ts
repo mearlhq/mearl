@@ -76,11 +76,69 @@ describe('CdpClient', () => {
     if (!address || typeof address === 'string') throw new Error('test server did not bind');
     const client = await CdpClient.connect(
       `ws://127.0.0.1:${address.port}/devtools/browser/test?token=signed-value`,
+      5000,
     );
     cleanups.push(async () => client.close());
     const version = await client.sendCommand('Browser.getVersion');
 
     expect(requestedPath).toBe('/devtools/browser/test?token=signed-value');
     expect(version).toEqual({ product: 'Chrome/Test' });
+  });
+
+  it('sends custom HTTP headers during the WebSocket upgrade handshake', async () => {
+    const server = http.createServer();
+    const webSocketServer = new WebSocketServer({ noServer: true });
+    let receivedHeaders: http.IncomingHttpHeaders = {};
+    server.on('upgrade', (request, socket, head) => {
+      receivedHeaders = request.headers;
+      webSocketServer.handleUpgrade(request, socket, head, ws => {
+        ws.on('message', raw => {
+          const requestMessage = JSON.parse(raw.toString()) as { id: number };
+          ws.send(JSON.stringify({ id: requestMessage.id, result: { ok: true } }));
+        });
+      });
+    });
+    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+    cleanups.push(
+      () =>
+        new Promise<void>(resolve => {
+          webSocketServer.close(() => server.close(() => resolve()));
+        }),
+    );
+
+    const address = server.address();
+    if (!address || typeof address === 'string') throw new Error('test server did not bind');
+    const client = await CdpClient.connect(
+      `ws://127.0.0.1:${address.port}/devtools/browser/header-auth`,
+      {
+        handshakeTimeoutMs: 5000,
+        headers: {
+          Authorization: 'Bearer test-token',
+          'X-Client-Id': 'client-123',
+        },
+      },
+    );
+    cleanups.push(async () => client.close());
+    const reply = await client.sendCommand('Browser.getVersion');
+
+    expect(receivedHeaders.authorization).toBe('Bearer test-token');
+    expect(receivedHeaders['x-client-id']).toBe('client-123');
+    expect(reply).toEqual({ ok: true });
+  });
+
+  it('rejects invalid custom WebSocket headers and handshake timeouts before opening a socket', async () => {
+    await expect(
+      CdpClient.connect('ws://127.0.0.1:9222/devtools/browser/test', {
+        headers: { Authorization: 'Bearer bad\r\nX-Injected: yes' },
+      }),
+    ).rejects.toThrow(/Invalid CDP WebSocket header value/);
+    await expect(CdpClient.connect('ws://127.0.0.1:9222/devtools/browser/test', 0)).rejects.toThrow(
+      /positive 32-bit integer/,
+    );
+    await expect(
+      CdpClient.connect('ws://127.0.0.1:9222/devtools/browser/test', {
+        handshakeTimeoutMs: Number.NaN,
+      }),
+    ).rejects.toThrow(/positive 32-bit integer/);
   });
 });

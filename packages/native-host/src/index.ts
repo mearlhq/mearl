@@ -156,7 +156,7 @@ Runtime options:
   --daemon                   Start as standalone CDP daemon (no extension needed)
   --cdp-port <port>          CDP port for daemon mode (default 9222)
   --cdp-user-data-dir <dir>  Read DevToolsActivePort from this Chrome profile
-  --cdp-endpoint-file <path> Read a private remote CDP WebSocket URL from a file
+  --cdp-endpoint-file <path> Read a private remote CDP WebSocket URL or JSON { url, headers?, handshakeTimeoutMs? } config from a file
   --skip-browser-registration
                              Keep this CDP runtime private to its Provider
   --browser-id <id>          Registry id for this CDP browser

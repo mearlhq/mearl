@@ -42,6 +42,12 @@ mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","
 mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron App","port":9223}}'
 ```
 
+接入远端或云端 CDP WebSocket 时，将连接信息写入本机私密文件（权限 `0600`），通过 `endpointFile` 传入。文件内容支持纯 `ws://` / `wss://` URL，或包含鉴权握手头和超时的 JSON（`{"url":"wss://...","headers":{"Authorization":"Bearer ..."},"handshakeTimeoutMs":15000}`）：
+
+```bash
+mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Remote CDP","endpointFile":"/path/to/cdp-endpoint.json","headless":true}}'
+```
+
 使用响应里的 `browserId`，也可在 `browser_list` 中查找：
 
 ```bash

@@ -15,6 +15,7 @@ import { dirname } from 'node:path';
 import { ensureDir, readRecord, writeRecord, processIdentity } from '@mearl/daemon-core';
 import type { ControlSource, ResolvedEmulationConfig } from '@mearl/browser-core';
 import { CdpClient, type CdpChildSession } from './client.js';
+import { normalizeCdpEndpointConfig, type CdpEndpointConfig } from './endpoint.js';
 import type { CdpBuffers } from './buffers.js';
 import { discoverTargets, readDevToolsActivePort, type CdpTarget } from './discover.js';
 import type { PageAction } from './action-registry.js';
@@ -53,7 +54,9 @@ export interface CdpSessionOptions {
   useActivePortFile?: boolean;
   requireActivePortFile?: boolean;
   endpointUrl?: string;
-  endpointResolver?: () => Promise<string>;
+  endpointHeaders?: Record<string, string>;
+  endpointHandshakeTimeoutMs?: number;
+  endpointResolver?: () => Promise<string | CdpEndpointConfig>;
   targetRegistryFile?: string;
   onTabRemoved?: (tabId: number) => void;
 }
@@ -65,6 +68,8 @@ export interface CdpAvailabilityProbe {
 
 interface BrowserEndpoint {
   url: string;
+  headers?: Record<string, string>;
+  handshakeTimeoutMs?: number;
   approvalRequired?: boolean;
   discoveryFileError?: Error;
 }
@@ -93,9 +98,11 @@ export class CdpSession {
   readonly port: number;
   readonly userDataDir?: string;
   private readonly endpointUrl?: string;
+  private readonly endpointHeaders?: Record<string, string>;
+  private readonly endpointHandshakeTimeoutMs?: number;
   private readonly useActivePortFile: boolean = true;
   private readonly requireActivePortFile: boolean = false;
-  private readonly endpointResolver?: () => Promise<string>;
+  private readonly endpointResolver?: () => Promise<string | CdpEndpointConfig>;
   private readonly targetRegistryFile?: string;
   private readonly onTabRemoved?: (tabId: number) => void;
   private browserClient: CdpClient | null = null;
@@ -122,6 +129,8 @@ export class CdpSession {
     this.useActivePortFile = options.useActivePortFile ?? true;
     this.requireActivePortFile = options.requireActivePortFile ?? false;
     this.endpointUrl = options.endpointUrl;
+    this.endpointHeaders = options.endpointHeaders;
+    this.endpointHandshakeTimeoutMs = options.endpointHandshakeTimeoutMs;
     this.endpointResolver = options.endpointResolver;
     this.targetRegistryFile = options.targetRegistryFile;
     this.onTabRemoved = options.onTabRemoved;
@@ -359,9 +368,13 @@ export class CdpSession {
     const endpoint = await this.resolveBrowserEndpoint();
     let client: CdpClient;
     try {
-      client = endpoint.approvalRequired
-        ? await CdpClient.connect(endpoint.url, 30000)
-        : await CdpClient.connect(endpoint.url);
+      const handshakeTimeoutMs = endpoint.approvalRequired
+        ? 30000
+        : (endpoint.handshakeTimeoutMs ?? (this.isRemote() ? 15000 : 5000));
+      client = await CdpClient.connect(endpoint.url, {
+        handshakeTimeoutMs,
+        ...(endpoint.headers ? { headers: endpoint.headers } : {}),
+      });
     } catch (error) {
       if (!endpoint.approvalRequired) throw error;
       const detail = error instanceof Error ? error.message : String(error);
@@ -585,15 +598,17 @@ export class CdpSession {
    * Priority: DevToolsActivePort file → HTTP /json/version → approval-mode WebSocket.
    */
   private async resolveBrowserEndpoint(): Promise<BrowserEndpoint> {
-    const configuredEndpoint = this.endpointResolver
-      ? await this.endpointResolver()
-      : this.endpointUrl;
-    if (configuredEndpoint) {
-      const url = new URL(configuredEndpoint);
-      if (url.protocol !== 'ws:' && url.protocol !== 'wss:') {
-        throw new Error(`Unsupported CDP endpoint protocol: ${url.protocol}`);
-      }
-      return { url: url.toString() };
+    if (this.endpointResolver) {
+      return normalizeCdpEndpointConfig(await this.endpointResolver());
+    }
+    if (this.endpointUrl !== undefined) {
+      return normalizeCdpEndpointConfig({
+        url: this.endpointUrl,
+        ...(this.endpointHeaders ? { headers: this.endpointHeaders } : {}),
+        ...(this.endpointHandshakeTimeoutMs !== undefined
+          ? { handshakeTimeoutMs: this.endpointHandshakeTimeoutMs }
+          : {}),
+      });
     }
     let discoveryFileError: Error | undefined;
     const fileInfo = this.useActivePortFile
@@ -716,7 +731,7 @@ export class CdpSession {
   async probeAvailability(): Promise<CdpAvailabilityProbe> {
     try {
       const client = await this.getBrowserClient();
-      await client.sendCommand('Target.getTargets', {}, 3000);
+      await client.sendCommand('Target.getTargets', {}, this.isRemote() ? 10000 : 3000);
       return { available: true };
     } catch (error) {
       this.browserClient?.close();
