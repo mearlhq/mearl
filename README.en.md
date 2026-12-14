@@ -33,7 +33,7 @@
 
 Let your agent interact with web pages, inspect network requests and console logs, and verify results. Reuse open tabs and signed-in sessions in Chrome, and install official Providers to control native desktop apps and phones with the same workflow.
 
-https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
+<video src="https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3" width="100%" controls playsinline></video>
 
 ## What you can do
 
