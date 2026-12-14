@@ -33,6 +33,14 @@
 
 让 Agent 在浏览器里操作页面、查看网络请求和控制台日志，并验证结果。可接入日常使用的 Chrome，沿用已有标签页和登录态；安装官方 Provider 后，还能用同一套命令控制桌面原生 App 与手机。
 
+<p align="center">
+  <a href="https://cloud.video.taobao.com/vod/JYrfFGEiMonQGrkofm6e7HZTvL0lsZ0WuIeR8m-83nA.mp4">
+    <img src="https://img.alicdn.com/imgextra/i3/O1CN01znsVMC96GvD3thAe_!!6000000003077-0-tps-1920-1080.jpg" width="840" alt="Mearl 38 秒演示：浏览器排障与实时 Mock、原生桌面应用与手机验收回传" />
+  </a>
+  <br />
+  <sub>▶ <a href="https://cloud.video.taobao.com/vod/JYrfFGEiMonQGrkofm6e7HZTvL0lsZ0WuIeR8m-83nA.mp4">观看 38 秒中文演示</a> · <a href="https://cloud.video.taobao.com/vod/n_l1SssIPus9Zkn4o2QEbK6XxBVtf67XneN_DuK2BHw.mp4">English Demo</a></sub>
+</p>
+
 ## 可以做什么
 
 - **操作网页**。基于交互快照与元素引用读取页面、点击、填表、上传和下载文件，以及截取屏幕；支持静默后台交互，也可通过控制会话随时暂停交给人处理登录或确认。
