@@ -166,6 +166,20 @@ export async function verifyRelease(directory, output, channel, env = process.en
         ['preinstall', 'install', 'postinstall'].some(name => Object.hasOwn(manifest.scripts ?? {}, name))) {
       throw new Error('The Native Host tarball must install without npm installation hooks');
     }
+    if (manifest.name === '@mearl/extension') {
+      if (Object.keys(manifest.dependencies ?? {}).length > 0) {
+        throw new Error('The Extension tarball must publish without runtime dependencies');
+      }
+      let extensionManifest;
+      try {
+        extensionManifest = JSON.parse(run('tar', ['-xOf', resolve(output, item.file), 'package/dist_chrome/manifest.json'], directory).toString());
+      } catch (error) {
+        throw new Error('The Extension tarball must include dist_chrome/manifest.json', { cause: error });
+      }
+      if ((extensionManifest.version_name || extensionManifest.version) !== release.version) {
+        throw new Error('The Extension tarball manifest version differs from release');
+      }
+    }
     packed.push(manifest);
   }
   const expected = (await manifests(directory)).filter(({ value }) => !value.private).map(({ value }) => value.name).sort();

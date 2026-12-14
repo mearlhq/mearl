@@ -15,16 +15,19 @@ export {
   MEARL_EXTENSION_DIRECTORY_NAME,
   MEARL_EXTENSION_DOWNLOAD_PAGE,
   MEARL_EXTENSION_ID,
+  MEARL_EXTENSION_NPM_PACKAGE,
   MEARL_EXTENSION_REMOTE_CONFIG_URL,
   resolveChromeUserDataDirectory,
   resolveMearlExtensionDirectory,
   updateSetupManagedBrowserExtensionFiles,
 } from './browserExtension.js';
 export type {
+  BrowserExtensionArchiveFormat,
   BrowserExtensionDependencies,
   BrowserExtensionInstallOptions,
   BrowserExtensionInstallResult,
   BrowserExtensionRelease,
+  FetchBrowserExtensionReleaseOptions,
   InstalledBrowserExtension,
   SetupManagedBrowserExtensionUpdateOptions,
   SetupManagedBrowserExtensionUpdateResult,
@@ -50,8 +53,24 @@ export {
   resolveNativeHostDirectory,
   uninstallNativeHostArtifacts,
 } from './nativeHost.js';
-export { PresetInstaller, PresetInstallationStore, createNodePresetLoader, runPresetCommand } from './preset.js';
-export type { PresetInstallReceipt, PresetInstallStatus, PresetInstallerOptions, PresetApplyOptions, StagedPresetInstallation, PresetHostTarget, PresetHostStatus, PresetBrowserHostStatus, PresetComponentHostStatus, PresetComponentStatus } from './preset.js';
+export {
+  PresetInstaller,
+  PresetInstallationStore,
+  createNodePresetLoader,
+  runPresetCommand,
+} from './preset.js';
+export type {
+  PresetInstallReceipt,
+  PresetInstallStatus,
+  PresetInstallerOptions,
+  PresetApplyOptions,
+  StagedPresetInstallation,
+  PresetHostTarget,
+  PresetHostStatus,
+  PresetBrowserHostStatus,
+  PresetComponentHostStatus,
+  PresetComponentStatus,
+} from './preset.js';
 export {
   compareMearlReleaseLines,
   compareMearlReleaseVersions,

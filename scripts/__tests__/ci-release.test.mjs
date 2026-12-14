@@ -8,7 +8,7 @@ import { formatReleaseNotes, packRelease, pendingPackages, prepareRelease, relea
 const temporary = [];
 afterEach(async () => { await Promise.all(temporary.splice(0).map(path => rm(path, { recursive: true, force: true }))); });
 const git = (directory, ...args) => execFileSync('git', args, { cwd: directory, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-async function fixture(nativeHostScripts) {
+async function fixture(nativeHostScripts, extensionOverrides = {}) {
   const directory = await mkdtemp(resolve(tmpdir(), 'mearl-ci-release-'));
   temporary.push(directory);
   const source = resolve(directory, 'source');
@@ -25,7 +25,10 @@ async function fixture(nativeHostScripts) {
     }));
     await writeFile(resolve(source, folder, 'index.js'), 'export const value = true;\n');
   }
-  await writeFile(resolve(source, 'packages/extension/package.json'), JSON.stringify({ name: 'extension', private: true, version }));
+  await writeFile(resolve(source, 'packages/extension/package.json'), JSON.stringify({
+    name: '@mearl/extension', version, repository, files: ['dist_chrome'],
+    ...extensionOverrides,
+  }));
   await writeFile(resolve(source, 'packages/mcp-server/server.json'), JSON.stringify({ version, packages: [{ version }] }));
   await writeFile(resolve(source, 'skills/example/SKILL.md'), `---\nname: example\nversion: "${version}"\n---\n`);
   await writeFile(resolve(source, 'LICENSE'), 'Fixture license\n');
@@ -53,7 +56,7 @@ it.each([
   await mkdir(extension);
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ manifest_version: 3, version: chromeVersion, version_name: version }));
   const release = await packRelease(workspace, output, channel, env);
-  expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/mcp-server', '@mearl/native-host', '@mearl/plugin-tracking']);
+  expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/extension', '@mearl/mcp-server', '@mearl/native-host', '@mearl/plugin-tracking']);
   expect(release.assets.map(value => value.file).sort()).toEqual(['LICENSE', `mearl-chrome-v${version}.zip`]);
   const checked = await verifyRelease(source, output, channel, env);
   expect(checked.args).toContain(`--publish-branch=${branch}`);
@@ -74,6 +77,23 @@ it('rejects a Native Host artifact that would run a script during npm installati
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ version_name: version }));
   await packRelease(workspace, output, 'beta', env);
   await expect(verifyRelease(source, output, 'beta', env)).rejects.toThrow('without npm installation hooks');
+});
+
+it('rejects an Extension artifact with runtime dependencies or missing dist_chrome manifest', async () => {
+  const withDeps = await fixture(undefined, { dependencies: { clsx: '2.1.1' } });
+  const version = '3.0.0-beta.2';
+  await prepareRelease(withDeps.source, withDeps.workspace, version, 'beta', withDeps.env);
+  await mkdir(resolve(withDeps.workspace, 'packages/extension/dist_chrome'));
+  await writeFile(resolve(withDeps.workspace, 'packages/extension/dist_chrome/manifest.json'), JSON.stringify({ version_name: version }));
+  await packRelease(withDeps.workspace, withDeps.output, 'beta', withDeps.env);
+  await expect(verifyRelease(withDeps.source, withDeps.output, 'beta', withDeps.env)).rejects.toThrow('without runtime dependencies');
+
+  const withoutFiles = await fixture(undefined, { files: ['package.json'] });
+  await prepareRelease(withoutFiles.source, withoutFiles.workspace, version, 'beta', withoutFiles.env);
+  await mkdir(resolve(withoutFiles.workspace, 'packages/extension/dist_chrome'));
+  await writeFile(resolve(withoutFiles.workspace, 'packages/extension/dist_chrome/manifest.json'), JSON.stringify({ version_name: version }));
+  await packRelease(withoutFiles.workspace, withoutFiles.output, 'beta', withoutFiles.env);
+  await expect(verifyRelease(withoutFiles.source, withoutFiles.output, 'beta', withoutFiles.env)).rejects.toThrow('dist_chrome/manifest.json');
 });
 
 it('rejects dirty sources, nested build directories, wrong workflow identity and uncommitted stable versions', async () => {

@@ -1,10 +1,31 @@
 {
   "name": "@mearl/extension",
   "version": "3.8.0",
-  "private": true,
-  "description": "Agent 驱动的浏览器工具（Chrome 扩展）：自动化验证、调试观测、一键 Mock",
+  "description": "Mearl Chrome extension (Manifest V3) for web debugging, mocking, and AI agent browser automation",
   "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    "./package.json": "./package.json",
+    "./dist_chrome/manifest.json": "./dist_chrome/manifest.json"
+  },
+  "files": [
+    "dist_chrome",
+    "!dist_chrome/**/*.zip",
+    "!dist_chrome/**/.DS_Store",
+    "README.md",
+    "README.en.md"
+  ],
+  "keywords": [
+    "mearl",
+    "ai-agent",
+    "browser-automation",
+    "chrome-extension",
+    "devtools"
+  ],
+  "homepage": "https://mearlhq.github.io/mearl/",
+  "publishConfig": {
+    "registry": "https://registry.npmjs.org"
+  },
   "scripts": {
     "build": "vite build --config vite.config.chrome.ts",
     "package": "pnpm build && node scripts/package.js",
@@ -16,20 +37,13 @@
     "i18n:check": "node scripts/clean-i18n.js",
     "i18n:clean": "node scripts/clean-i18n.js --remove"
   },
-  "dependencies": {
-    "clsx": "2.1.1",
-    "htm": "3.1.1",
-    "lucide-react": "0.562.0",
-    "preact": "10.29.0",
-    "prismjs": "1.30.0",
-    "uqr": "0.1.2",
-    "@mearl/plugin-tracking": "workspace:*"
-  },
   "devDependencies": {
     "@crxjs/vite-plugin": "2.5.0",
     "@mearl/app-profiles": "workspace:*",
     "@mearl/browser-core": "workspace:*",
     "@mearl/cloud-types": "workspace:*",
+    "@mearl/plugin-tracking": "workspace:*",
+    "@mearl/preset": "workspace:*",
     "@preact/preset-vite": "2.10.5",
     "@tailwindcss/vite": "4.3.0",
     "@testing-library/jest-dom": "6.9.1",
@@ -44,18 +58,23 @@
     "@vitejs/plugin-react": "5.2.0",
     "@vitest/ui": "4.1.12",
     "adm-zip": "0.6.1",
+    "clsx": "2.1.1",
     "fake-indexeddb": "6.2.6",
     "fs-extra": "11.3.3",
     "happy-dom": "21.0.4",
+    "htm": "3.1.1",
+    "lucide-react": "0.562.0",
     "nodemon": "3.1.14",
+    "preact": "10.29.0",
+    "prismjs": "1.30.0",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "tailwindcss": "4.2.1",
     "ts-node": "10.9.2",
     "typescript": "5.9.3",
+    "uqr": "0.1.2",
     "vite": "8.1.6",
-    "vitest": "4.1.12",
-    "@mearl/preset": "workspace:*"
+    "vitest": "4.1.12"
   },
   "repository": {
     "type": "git",

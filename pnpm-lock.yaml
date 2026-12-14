@@ -222,28 +222,6 @@ importers:
         version: 5.9.3
 
   packages/extension:
-    dependencies:
-      '@mearl/plugin-tracking':
-        specifier: workspace:*
-        version: link:../../plugins/tracking
-      clsx:
-        specifier: 2.1.1
-        version: 2.1.1
-      htm:
-        specifier: 3.1.1
-        version: 3.1.1
-      lucide-react:
-        specifier: 0.562.0
-        version: 0.562.0(react@19.2.4)
-      preact:
-        specifier: 10.29.0
-        version: 10.29.0
-      prismjs:
-        specifier: 1.30.0
-        version: 1.30.0
-      uqr:
-        specifier: 0.1.2
-        version: 0.1.2
     devDependencies:
       '@crxjs/vite-plugin':
         specifier: 2.5.0
@@ -257,6 +235,9 @@ importers:
       '@mearl/cloud-types':
         specifier: workspace:*
         version: link:../cloud/cloud-types
+      '@mearl/plugin-tracking':
+        specifier: workspace:*
+        version: link:../../plugins/tracking
       '@mearl/preset':
         specifier: workspace:*
         version: link:../preset
@@ -302,6 +283,9 @@ importers:
       adm-zip:
         specifier: 0.6.1
         version: 0.6.1
+      clsx:
+        specifier: 2.1.1
+        version: 2.1.1
       fake-indexeddb:
         specifier: 6.2.6
         version: 6.2.6
@@ -311,9 +295,21 @@ importers:
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
+      htm:
+        specifier: 3.1.1
+        version: 3.1.1
+      lucide-react:
+        specifier: 0.562.0
+        version: 0.562.0(react@19.2.4)
       nodemon:
         specifier: 3.1.14
         version: 3.1.14
+      preact:
+        specifier: 10.29.0
+        version: 10.29.0
+      prismjs:
+        specifier: 1.30.0
+        version: 1.30.0
       react:
         specifier: 19.2.4
         version: 19.2.4
@@ -329,6 +325,9 @@ importers:
       typescript:
         specifier: 5.9.3
         version: 5.9.3
+      uqr:
+        specifier: 0.1.2
+        version: 0.1.2
       vite:
         specifier: 8.1.6
         version: 8.1.6(@types/node@24.10.9)(esbuild@0.28.2)(jiti@2.7.0)(less@4.9.1)(sass@1.99.0)(yaml@2.9.1)

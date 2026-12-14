@@ -676,11 +676,18 @@ export async function main(
     }
   }
   if (parsed.operation === 'extension') {
+    const distribution = dependencies.distribution;
+    const registry = explicitRegistry(distribution);
+    const extensionDependencies =
+      distribution || registry ? { env: distribution?.env, registry } : undefined;
     if (parsed.extract) {
       try {
-        const result = await (
-          dependencies.downloadBrowserExtension ?? downloadMearlBrowserExtension
-        )();
+        const result = extensionDependencies
+          ? await (dependencies.downloadBrowserExtension ?? downloadMearlBrowserExtension)(
+              undefined,
+              extensionDependencies,
+            )
+          : await (dependencies.downloadBrowserExtension ?? downloadMearlBrowserExtension)();
         console.log(`Mearl v${result.version} is ready to load from ${result.path}`);
         console.log(
           'Open chrome://extensions/, enable Developer mode, click Load unpacked, and select that directory.',
@@ -708,11 +715,19 @@ export async function main(
     let extensionInstalled = false;
     let extensionFailureIsTerminal = false;
     try {
-      const result = await (dependencies.installBrowserExtension ?? installMearlBrowserExtension)({
+      const installOptions = {
         force: parsed.force,
         waitForCdpMs: interactiveTerminal && !parsed.yes ? 120_000 : 0,
-        writeLine: line => console.error(line),
-      });
+        writeLine: (line: string) => console.error(line),
+      };
+      const result = extensionDependencies
+        ? await (dependencies.installBrowserExtension ?? installMearlBrowserExtension)(
+            installOptions,
+            extensionDependencies,
+          )
+        : await (dependencies.installBrowserExtension ?? installMearlBrowserExtension)(
+            installOptions,
+          );
       if (result.loaded) {
         console.error(`Mearl browser extension v${result.version} is ready in Chrome.`);
         extensionInstalled = true;

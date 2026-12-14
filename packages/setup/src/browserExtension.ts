@@ -3,16 +3,19 @@ import { readExtensionReleaseVersion } from '@mearl/browser-core';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
+import { gunzipSync } from 'node:zlib';
 import { runUnifiedCheck } from '@mearl/client/check';
 import { CLIENT_VERSION, invoke as invokeLocalMearl } from '@mearl/client/local';
 import AdmZip from 'adm-zip';
 import WebSocket, { type RawData } from 'ws';
+import { OFFICIAL_NPM_REGISTRY, packageRegistryEnvironment } from './npmRegistry.js';
 import { compareMearlReleaseVersions, isMearlReleaseVersion } from './version.js';
 
 export const MEARL_EXTENSION_DOWNLOAD_PAGE = SETUP_VERSION.includes('-beta.')
   ? `https://github.com/mearlhq/mearl/releases/tag/v${SETUP_VERSION}`
   : 'https://github.com/mearlhq/mearl/releases/latest';
+export const MEARL_EXTENSION_NPM_PACKAGE = '@mearl/extension';
 export const MEARL_EXTENSION_REMOTE_CONFIG_URL = 'https://mearlhq.github.io/mearl/config.json';
 export const MEARL_EXTENSION_DIRECTORY_NAME = 'chrome-extension';
 export const MEARL_EXTENSION_ID = 'aoehhjnofngknnjefamjbplchbolghkm';
@@ -21,11 +24,22 @@ export const MEARL_EXTENSION_SETUP_MARKER = '.mearl-setup.json';
 const ARCHIVE_PATTERN = /mearl-chrome-v(\d+\.\d+\.\d+(?:-beta\.\d+)?)\.zip/g;
 const MAX_ARCHIVE_BYTES = 64 * 1024 * 1024;
 const SHA256_PATTERN = /^[a-f\d]{64}$/i;
+const SRI_PATTERN = /^(sha256|sha384|sha512)-([A-Za-z0-9+/]+=*)$/;
+const TARBALL_DIST_PREFIX = 'package/dist_chrome/';
+
+export type BrowserExtensionArchiveFormat = 'zip' | 'npm-tarball';
 
 export interface BrowserExtensionRelease {
+  archiveFormat?: BrowserExtensionArchiveFormat;
   archiveUrl: string;
+  integrity?: string;
   sha256?: string;
   version: string;
+}
+
+export interface FetchBrowserExtensionReleaseOptions {
+  env?: NodeJS.ProcessEnv;
+  registry?: string;
 }
 
 export interface BrowserExtensionInstallOptions {
@@ -59,11 +73,13 @@ export interface BrowserExtensionInstallResult {
 
 export interface BrowserExtensionDependencies {
   connectCdp?: typeof connectBrowserExtensionViaCdp;
+  env?: NodeJS.ProcessEnv;
   extractArchive?: (archivePath: string, destination: string) => Promise<void>;
   fetch?: typeof fetch;
   inspectInstalled?: typeof inspectSetupManagedExtension;
   inspectInstallation?: typeof inspectMearlExtensionViaCdp;
   loadUnpacked?: typeof loadUnpackedViaCdp;
+  registry?: string;
   reloadInstalled?: typeof reloadInstalledExtension;
   sleep?: (milliseconds: number) => Promise<void>;
 }
@@ -140,11 +156,58 @@ export function extensionArchiveUrl(version: string): string {
   return `https://github.com/mearlhq/mearl/releases/download/v${version}/mearl-chrome-v${version}.zip`;
 }
 
-function validateExtensionRelease(release: BrowserExtensionRelease): BrowserExtensionRelease {
+function resolveExtensionRegistry(
+  env: NodeJS.ProcessEnv = process.env,
+  defaultRegistry?: string,
+): string {
+  const effectiveDefault = defaultRegistry ?? env.npm_config_registry ?? env.NPM_CONFIG_REGISTRY;
+  const resolvedEnv = packageRegistryEnvironment(
+    MEARL_EXTENSION_NPM_PACKAGE,
+    env,
+    effectiveDefault,
+  );
+  const raw = resolvedEnv.npm_config_registry || OFFICIAL_NPM_REGISTRY;
+  return raw.endsWith('/') ? raw : `${raw}/`;
+}
+
+function validateExtensionRelease(
+  release: BrowserExtensionRelease,
+  configSource = process.env.MEARL_EXTENSION_CONFIG_URL,
+): BrowserExtensionRelease {
   if (!isMearlReleaseVersion(release.version)) {
     throw new Error('Remote extension config has an invalid latestVersion');
   }
-  const configSource = process.env.MEARL_EXTENSION_CONFIG_URL;
+  if (release.integrity !== undefined && !SRI_PATTERN.test(release.integrity)) {
+    throw new Error('Remote extension metadata has an invalid integrity digest');
+  }
+  if (release.sha256 !== undefined && !SHA256_PATTERN.test(release.sha256)) {
+    throw new Error('Remote extension config has an invalid downloadSha256');
+  }
+
+  if (release.archiveFormat === 'npm-tarball') {
+    let parsedUrl: URL;
+    try {
+      parsedUrl = new URL(release.archiveUrl);
+    } catch {
+      throw new Error('Remote extension metadata has an invalid tarball URL');
+    }
+    if (
+      (parsedUrl.protocol !== 'https:' && parsedUrl.protocol !== 'http:') ||
+      parsedUrl.username ||
+      parsedUrl.password ||
+      !parsedUrl.pathname.endsWith('.tgz')
+    ) {
+      throw new Error('Remote extension tarball URL is not a valid npm package archive');
+    }
+    return {
+      archiveFormat: 'npm-tarball',
+      archiveUrl: parsedUrl.toString(),
+      ...(release.integrity ? { integrity: release.integrity } : {}),
+      ...(release.sha256 ? { sha256: release.sha256.toLowerCase() } : {}),
+      version: release.version,
+    };
+  }
+
   const expectedArchiveUrl =
     configSource && configSource !== MEARL_EXTENSION_REMOTE_CONFIG_URL
       ? new URL(`mearl-chrome-v${release.version}.zip`, configSource).toString()
@@ -158,35 +221,85 @@ function validateExtensionRelease(release: BrowserExtensionRelease): BrowserExte
   if (archiveUrl !== expectedArchiveUrl) {
     throw new Error('Remote extension downloadUrl does not match latestVersion');
   }
-  if (release.sha256 !== undefined && !SHA256_PATTERN.test(release.sha256)) {
-    throw new Error('Remote extension config has an invalid downloadSha256');
-  }
   return {
+    ...(release.archiveFormat ? { archiveFormat: release.archiveFormat } : {}),
     archiveUrl,
+    ...(release.integrity ? { integrity: release.integrity } : {}),
     ...(release.sha256 ? { sha256: release.sha256.toLowerCase() } : {}),
     version: release.version,
   };
 }
 
+async function fetchExtensionNpmRelease(
+  fetchImpl: typeof fetch,
+  env: NodeJS.ProcessEnv,
+  defaultRegistry?: string,
+): Promise<BrowserExtensionRelease | null> {
+  const isBeta = SETUP_VERSION.includes('-beta.');
+  const spec = isBeta ? encodeURIComponent(SETUP_VERSION) : 'latest';
+  const registry = resolveExtensionRegistry(env, defaultRegistry);
+  const metadataUrl = new URL(
+    `${encodeURIComponent(MEARL_EXTENSION_NPM_PACKAGE)}/${spec}`,
+    registry,
+  ).toString();
+  try {
+    const response = await fetchImpl(metadataUrl, {
+      cache: 'no-store',
+      headers: { Accept: 'application/vnd.npm.install-v1+json, application/json' },
+    });
+    if (!response.ok) return null;
+    const document = (await response.json()) as Record<string, unknown>;
+    const version = typeof document.version === 'string' ? document.version : '';
+    const dist =
+      document.dist && typeof document.dist === 'object'
+        ? (document.dist as Record<string, unknown>)
+        : null;
+    const tarball = typeof dist?.tarball === 'string' ? dist.tarball : '';
+    const integrity = typeof dist?.integrity === 'string' ? dist.integrity : undefined;
+    if (!version || !tarball) return null;
+    if (isBeta && version !== SETUP_VERSION) return null;
+    return validateExtensionRelease(
+      {
+        archiveFormat: 'npm-tarball',
+        archiveUrl: tarball,
+        ...(integrity ? { integrity } : {}),
+        version,
+      },
+      env.MEARL_EXTENSION_CONFIG_URL,
+    );
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchBrowserExtensionRelease(
   fetchImpl: typeof fetch = fetch,
+  options: FetchBrowserExtensionReleaseOptions = {},
 ): Promise<BrowserExtensionRelease> {
-  if (!process.env.MEARL_EXTENSION_CONFIG_URL && SETUP_VERSION.includes('-beta.')) {
-    return { version: SETUP_VERSION, archiveUrl: extensionArchiveUrl(SETUP_VERSION) };
+  const env = options.env ?? process.env;
+  const explicitConfigUrl = env.MEARL_EXTENSION_CONFIG_URL;
+  if (!explicitConfigUrl) {
+    const npmRelease = await fetchExtensionNpmRelease(fetchImpl, env, options.registry);
+    if (npmRelease) return npmRelease;
+    if (SETUP_VERSION.includes('-beta.')) {
+      return { version: SETUP_VERSION, archiveUrl: extensionArchiveUrl(SETUP_VERSION) };
+    }
   }
-  const response = await fetchImpl(
-    process.env.MEARL_EXTENSION_CONFIG_URL || MEARL_EXTENSION_REMOTE_CONFIG_URL,
-    { cache: 'no-store' },
-  );
+  const response = await fetchImpl(explicitConfigUrl || MEARL_EXTENSION_REMOTE_CONFIG_URL, {
+    cache: 'no-store',
+  });
   if (!response.ok) {
     throw new Error(`Extension config returned HTTP ${response.status}`);
   }
   const config = (await response.json()) as Record<string, unknown>;
-  return validateExtensionRelease({
-    archiveUrl: typeof config.downloadUrl === 'string' ? config.downloadUrl : '',
-    ...(typeof config.downloadSha256 === 'string' ? { sha256: config.downloadSha256 } : {}),
-    version: typeof config.latestVersion === 'string' ? config.latestVersion : '',
-  });
+  return validateExtensionRelease(
+    {
+      archiveUrl: typeof config.downloadUrl === 'string' ? config.downloadUrl : '',
+      ...(typeof config.downloadSha256 === 'string' ? { sha256: config.downloadSha256 } : {}),
+      version: typeof config.latestVersion === 'string' ? config.latestVersion : '',
+    },
+    explicitConfigUrl,
+  );
 }
 
 function readDevToolsActivePort(userDataDirectory: string): DevToolsActivePort | null {
@@ -576,6 +689,187 @@ function readExtensionManifest(directory: string): ExtensionManifest {
   return parsed;
 }
 
+function isSafeArchiveEntryPath(name: string): boolean {
+  return !(
+    name.includes('\\') ||
+    name.includes('\0') ||
+    path.posix.isAbsolute(name) ||
+    path.win32.isAbsolute(name) ||
+    name.split('/').some(part => part === '..' || part === '.')
+  );
+}
+
+function verifyArchiveIntegrity(archive: Buffer, integrity: string): void {
+  const match = SRI_PATTERN.exec(integrity);
+  if (!match) {
+    throw new Error('Extension archive integrity digest is invalid');
+  }
+  const [, algorithm, expectedBase64] = match;
+  const expected = Buffer.from(expectedBase64!, 'base64');
+  const actual = createHash(algorithm!).update(archive).digest();
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    throw new Error('Extension archive integrity does not match npm metadata');
+  }
+}
+
+function parseTarNumber(header: Buffer, start: number, length: number): number {
+  const first = header[start]!;
+  if ((first & 0x80) !== 0) {
+    let value = first & 0x7f;
+    for (let index = start + 1; index < start + length; index += 1) {
+      value = value * 256 + header[index]!;
+      if (!Number.isSafeInteger(value)) {
+        throw new Error('Extension tarball header number is out of range');
+      }
+    }
+    return value;
+  }
+  const text = header
+    .subarray(start, start + length)
+    .toString('ascii')
+    .replace(/\0.*$/, '')
+    .trim();
+  if (!text) return 0;
+  if (!/^[0-7]+$/.test(text)) {
+    throw new Error('Extension tarball header contains an invalid octal number');
+  }
+  return Number.parseInt(text, 8);
+}
+
+function parseTarString(header: Buffer, start: number, length: number): string {
+  const slice = header.subarray(start, start + length);
+  const zero = slice.indexOf(0);
+  return (zero === -1 ? slice : slice.subarray(0, zero)).toString('utf8');
+}
+
+function verifyTarChecksum(header: Buffer): boolean {
+  let expectedSum: number;
+  try {
+    expectedSum = parseTarNumber(header, 148, 8);
+  } catch {
+    return false;
+  }
+  let actualSum = 0;
+  for (let index = 0; index < 512; index += 1) {
+    actualSum += index >= 148 && index < 156 ? 0x20 : header[index]!;
+  }
+  return actualSum === expectedSum;
+}
+
+function parsePaxHeaders(data: Buffer): { path?: string; size?: number } {
+  const result: { path?: string; size?: number } = {};
+  let offset = 0;
+  while (offset < data.length) {
+    const spaceIndex = data.indexOf(0x20, offset);
+    if (spaceIndex === -1) break;
+    const length = Number.parseInt(data.subarray(offset, spaceIndex).toString('ascii'), 10);
+    if (!Number.isInteger(length) || length <= 0 || offset + length > data.length) {
+      throw new Error('Extension tarball contains a malformed PAX header');
+    }
+    const record = data.subarray(spaceIndex + 1, offset + length - 1).toString('utf8');
+    const equalsIndex = record.indexOf('=');
+    if (equalsIndex > 0) {
+      const key = record.slice(0, equalsIndex);
+      const value = record.slice(equalsIndex + 1);
+      if (key === 'path') result.path = value;
+      else if (key === 'size') {
+        const parsedSize = Number(value);
+        if (!Number.isSafeInteger(parsedSize) || parsedSize < 0) {
+          throw new Error('Extension tarball contains an invalid PAX size');
+        }
+        result.size = parsedSize;
+      }
+    }
+    offset += length;
+  }
+  return result;
+}
+
+async function extractExtensionTarball(archivePath: string, destination: string): Promise<void> {
+  const compressed = await fs.promises.readFile(archivePath);
+  const tar = gunzipSync(compressed, { maxOutputLength: MAX_ARCHIVE_BYTES });
+  const resolvedDestination = path.resolve(destination);
+  let offset = 0;
+  let paxNext: { path?: string; size?: number } | undefined;
+  let gnuLongName: string | undefined;
+  let extractedBytes = 0;
+  let extractedFiles = 0;
+
+  while (offset + 512 <= tar.length) {
+    const header = tar.subarray(offset, offset + 512);
+    if (header.every(byte => byte === 0)) break;
+    if (!verifyTarChecksum(header)) {
+      throw new Error('Extension tarball has an invalid tar header checksum');
+    }
+    offset += 512;
+
+    const rawName = parseTarString(header, 0, 100);
+    const prefix = parseTarString(header, 345, 155);
+    const typeFlag = String.fromCharCode(header[156]!);
+    const headerSize = parseTarNumber(header, 124, 12);
+    const entrySize = paxNext?.size ?? headerSize;
+    if (!Number.isSafeInteger(entrySize) || entrySize < 0 || offset + entrySize > tar.length) {
+      throw new Error('Extension tarball is truncated');
+    }
+    const payload = tar.subarray(offset, offset + entrySize);
+    offset += Math.ceil(entrySize / 512) * 512;
+
+    if (typeFlag === 'x') {
+      paxNext = parsePaxHeaders(payload);
+      continue;
+    }
+    if (typeFlag === 'g') {
+      continue;
+    }
+    if (typeFlag === 'L') {
+      gnuLongName = payload.toString('utf8').replace(/\0+$/, '');
+      continue;
+    }
+
+    let entryName = paxNext?.path ?? gnuLongName ?? (prefix ? `${prefix}/${rawName}` : rawName);
+    paxNext = undefined;
+    gnuLongName = undefined;
+
+    if (typeFlag !== '0' && typeFlag !== '\0' && typeFlag !== '5') {
+      throw new Error('Extension archive contains an unsafe entry');
+    }
+
+    while (entryName.startsWith('./')) entryName = entryName.slice(2);
+    const trimmed = entryName.replace(/\/+$/, '');
+    if (trimmed && !isSafeArchiveEntryPath(trimmed)) {
+      throw new Error('Extension archive contains an unsafe entry');
+    }
+    if (!trimmed.startsWith(TARBALL_DIST_PREFIX)) continue;
+
+    const relativePath = trimmed.slice(TARBALL_DIST_PREFIX.length);
+    if (!relativePath) continue;
+    const targetPath = path.resolve(resolvedDestination, relativePath);
+    if (
+      targetPath !== resolvedDestination &&
+      !targetPath.startsWith(`${resolvedDestination}${path.sep}`)
+    ) {
+      throw new Error('Extension archive contains an unsafe entry');
+    }
+
+    if (typeFlag === '5') {
+      await fs.promises.mkdir(targetPath, { recursive: true });
+      continue;
+    }
+
+    extractedBytes += payload.length;
+    if (extractedBytes > MAX_ARCHIVE_BYTES) {
+      throw new Error(`Extension archive exceeds ${MAX_ARCHIVE_BYTES} bytes`);
+    }
+    await fs.promises.mkdir(path.dirname(targetPath), { recursive: true });
+    await fs.promises.writeFile(targetPath, payload);
+    extractedFiles += 1;
+  }
+
+  if (extractedFiles === 0) {
+    throw new Error('Extension tarball does not contain dist_chrome files');
+  }
+}
+
 async function extractExtensionArchive(archivePath: string, destination: string): Promise<void> {
   const archive = new AdmZip(archivePath);
   // Extension releases contain ordinary files and directories, never symlinks.
@@ -583,14 +877,7 @@ async function extractExtensionArchive(archivePath: string, destination: string)
   for (const entry of archive.getEntries()) {
     const name = entry.entryName;
     const type = (entry.header.attr >>> 16) & 0o170000;
-    if (
-      name.includes('\\') ||
-      name.includes('\0') ||
-      path.posix.isAbsolute(name) ||
-      path.win32.isAbsolute(name) ||
-      name.split('/').some(part => part === '..' || part === '.') ||
-      (type !== 0 && type !== 0o100000 && type !== 0o040000)
-    ) {
+    if (!isSafeArchiveEntryPath(name) || (type !== 0 && type !== 0o100000 && type !== 0o040000)) {
       throw new Error('Extension archive contains an unsafe entry');
     }
   }
@@ -601,13 +888,17 @@ async function downloadAndReplaceExtension(
   releaseInput: BrowserExtensionRelease,
   targetDirectory: string,
   fetchImpl: typeof fetch,
-  extractArchive: (archivePath: string, destination: string) => Promise<void>,
-  { managed = true }: { managed?: boolean } = {},
+  extractArchive?: (archivePath: string, destination: string) => Promise<void>,
+  { configSource, managed = true }: { configSource?: string; managed?: boolean } = {},
 ): Promise<BrowserExtensionRelease> {
-  const release = validateExtensionRelease(releaseInput);
+  const release = validateExtensionRelease(releaseInput, configSource);
   const parentDirectory = path.dirname(targetDirectory);
   const stagingDirectory = `${targetDirectory}.staging-${randomUUID()}`;
-  const archivePath = path.join(parentDirectory, `.mearl-extension-${randomUUID()}.zip`);
+  const extension = release.archiveFormat === 'npm-tarball' ? '.tgz' : '.zip';
+  const archivePath = path.join(parentDirectory, `.mearl-extension-${randomUUID()}${extension}`);
+  const effectiveExtract =
+    extractArchive ??
+    (release.archiveFormat === 'npm-tarball' ? extractExtensionTarball : extractExtensionArchive);
   await fs.promises.mkdir(parentDirectory, { recursive: true });
   try {
     const response = await fetchImpl(release.archiveUrl, { redirect: 'follow' });
@@ -622,6 +913,9 @@ async function downloadAndReplaceExtension(
     if (archive.length === 0 || archive.length > MAX_ARCHIVE_BYTES) {
       throw new Error('Extension archive is empty or too large');
     }
+    if (release.integrity) {
+      verifyArchiveIntegrity(archive, release.integrity);
+    }
     if (release.sha256) {
       const actualSha256 = createHash('sha256').update(archive).digest('hex');
       if (actualSha256 !== release.sha256) {
@@ -630,7 +924,7 @@ async function downloadAndReplaceExtension(
     }
     await fs.promises.writeFile(archivePath, archive, { mode: 0o600 });
     await fs.promises.mkdir(stagingDirectory, { recursive: true });
-    await extractArchive(archivePath, stagingDirectory);
+    await effectiveExtract(archivePath, stagingDirectory);
     const manifest = readExtensionManifest(stagingDirectory);
     if (readExtensionReleaseVersion(manifest) !== release.version) {
       throw new Error(
@@ -648,21 +942,24 @@ async function downloadAndReplaceExtension(
 
 export async function downloadMearlBrowserExtension(
   directory = path.join(os.homedir(), '.mearl', 'extension-downloads'),
-  dependencies: Pick<BrowserExtensionDependencies, 'extractArchive' | 'fetch'> = {},
+  dependencies: Pick<
+    BrowserExtensionDependencies,
+    'env' | 'extractArchive' | 'fetch' | 'registry'
+  > = {},
 ): Promise<BrowserExtensionRelease & { path: string }> {
   const fetchImpl = dependencies.fetch ?? fetch;
-  const release = await fetchBrowserExtensionRelease(fetchImpl);
+  const release = await fetchBrowserExtensionRelease(fetchImpl, {
+    env: dependencies.env,
+    registry: dependencies.registry,
+  });
   const parent = path.resolve(directory);
   await fs.promises.mkdir(parent, { recursive: true });
   const target = await fs.promises.mkdtemp(path.join(parent, `mearl-v${release.version}-`));
   try {
-    await downloadAndReplaceExtension(
-      release,
-      target,
-      fetchImpl,
-      dependencies.extractArchive ?? extractExtensionArchive,
-      { managed: false },
-    );
+    await downloadAndReplaceExtension(release, target, fetchImpl, dependencies.extractArchive, {
+      configSource: dependencies.env?.MEARL_EXTENSION_CONFIG_URL,
+      managed: false,
+    });
     return { ...release, path: target };
   } catch (error) {
     await fs.promises.rm(target, { force: true, recursive: true });
@@ -672,19 +969,19 @@ export async function downloadMearlBrowserExtension(
 
 export async function updateSetupManagedBrowserExtensionFiles(
   options: SetupManagedBrowserExtensionUpdateOptions,
-  dependencies: Pick<BrowserExtensionDependencies, 'extractArchive' | 'fetch'> = {},
+  dependencies: Pick<BrowserExtensionDependencies, 'env' | 'extractArchive' | 'fetch'> = {},
 ): Promise<SetupManagedBrowserExtensionUpdateResult> {
   const targetDirectory = path.resolve(options.targetDirectory);
   if (!hasSetupMarker(targetDirectory)) {
     throw new Error('The running extension is not managed by Mearl setup');
   }
   const fetchImpl = dependencies.fetch ?? fetch;
-  const extractArchive = dependencies.extractArchive ?? extractExtensionArchive;
   const release = await downloadAndReplaceExtension(
     options.release,
     targetDirectory,
     fetchImpl,
-    extractArchive,
+    dependencies.extractArchive,
+    { configSource: dependencies.env?.MEARL_EXTENSION_CONFIG_URL },
   );
   return { ...release, path: targetDirectory };
 }
@@ -695,7 +992,6 @@ export async function installMearlBrowserExtension(
 ): Promise<BrowserExtensionInstallResult> {
   const connectCdp = dependencies.connectCdp ?? connectBrowserExtensionViaCdp;
   const fetchImpl = dependencies.fetch ?? fetch;
-  const extractArchive = dependencies.extractArchive ?? extractExtensionArchive;
   const loadUnpacked = dependencies.loadUnpacked ?? loadUnpackedViaCdp;
   const inspectInstallation = dependencies.inspectInstallation ?? inspectMearlExtensionViaCdp;
   const inspectInstalled = dependencies.inspectInstalled ?? inspectSetupManagedExtension;
@@ -706,8 +1002,11 @@ export async function installMearlBrowserExtension(
   const writeLine = options.writeLine ?? (line => console.error(line));
   const targetDirectory = path.resolve(options.targetDirectory ?? resolveMearlExtensionDirectory());
   const release = options.release
-    ? validateExtensionRelease(options.release)
-    : await fetchBrowserExtensionRelease(fetchImpl);
+    ? validateExtensionRelease(options.release, dependencies.env?.MEARL_EXTENSION_CONFIG_URL)
+    : await fetchBrowserExtensionRelease(fetchImpl, {
+        env: dependencies.env,
+        registry: dependencies.registry,
+      });
   const chromeUserDataDirectory =
     options.chromeUserDataDirectory ?? resolveChromeUserDataDirectory();
   const waitForCdpMs = Math.max(0, options.waitForCdpMs ?? 0);
@@ -794,7 +1093,15 @@ export async function installMearlBrowserExtension(
       }
     }
 
-    await downloadAndReplaceExtension(release, targetDirectory, fetchImpl, extractArchive);
+    await downloadAndReplaceExtension(
+      release,
+      targetDirectory,
+      fetchImpl,
+      dependencies.extractArchive,
+      {
+        configSource: dependencies.env?.MEARL_EXTENSION_CONFIG_URL,
+      },
+    );
 
     if (setupManagedAtStart) {
       try {
