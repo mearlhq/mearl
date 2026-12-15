@@ -41,6 +41,20 @@ export {
 } from './plugins/sdk/plugin.js';
 
 export {
+  assertVaultTargetAllowed,
+  getVaultSecretMetadata,
+  listVaultSecrets,
+  matchesVaultOrigin,
+  normalizeVaultOrigin,
+  redactSecretFromValue,
+  redactSecretString,
+  removeVaultSecret,
+  resolveVaultDir,
+  setVaultSecret,
+  validateVaultKeyName,
+} from './vault.js';
+export type { SetVaultSecretOptions, VaultEntryMetadata, VaultTargetContext } from './vault.js';
+export {
   UnifiedClient,
   UnifiedClient as MearlClient,
   decodeBrowserTarget,

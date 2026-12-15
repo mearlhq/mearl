@@ -838,7 +838,17 @@ export const COMMANDS = [
         description:
           '原生 CSS 选择器，或 page_snapshot / 页面动作 observation 返回的 @eN ref（必须带 @ 前缀）',
       },
-      { name: 'text', type: 'string', required: true, description: '要填写的文本' },
+      {
+        name: 'text',
+        type: 'string',
+        description: '要填写的文本（与 secret 二选一）',
+      },
+      {
+        name: 'secret',
+        type: 'string',
+        description:
+          '本地 vault 密钥槽名称（与 text 二选一）；运行时按域名/App 白名单校验后直填，明文不进入模型上下文',
+      },
       { name: 'clearFirst', type: 'boolean', description: '是否先清空原有内容，默认 true' },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
@@ -1192,6 +1202,12 @@ export const COMMANDS = [
         type: '"full" | "interactive" | "viewport" | "dom"',
         description:
           '默认 full；interactive/viewport 裁剪 AX 树；AX 信息缺失时可显式使用 dom 读取渲染 DOM',
+      },
+      {
+        name: 'ocr',
+        type: '"auto" | "always" | "off"',
+        description:
+          'Desktop Provider 专用：AX 树稀疏或遇到自绘窗口时启用系统 OCR 补盲并生成可点击的 @eN（默认 auto）',
       },
       {
         name: 'rootSelector',

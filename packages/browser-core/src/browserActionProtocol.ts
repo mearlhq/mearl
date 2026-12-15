@@ -825,7 +825,8 @@ export interface PageDragParams {
 export interface PageTypeParams {
   tabId: number;
   selector: string;
-  text: string;
+  text?: string;
+  secret?: string;
   clearFirst?: boolean;
   observe?: PageObservationWaitOptions | false;
   diagnostics?: PageDiagnosticsSetting;
@@ -906,6 +907,7 @@ export interface PageSnapshotParams {
   ancestorDepth?: number;
   query?: PageSnapshotQuery;
   mode?: 'full' | 'interactive' | 'viewport' | 'dom';
+  ocr?: 'auto' | 'always' | 'off';
 }
 
 export interface PageSnapshotResult {

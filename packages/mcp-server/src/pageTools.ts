@@ -112,6 +112,12 @@ export function pageTools() {
             description:
               'full 为完整 AX 树（默认）；interactive 只保留当前视口 AX 控件；viewport 为当前可视 AX 树；dom 读取实际渲染 DOM',
           },
+          ocr: {
+            type: 'string',
+            enum: ['auto', 'always', 'off'],
+            description:
+              'Desktop Provider 专用：AX 树稀疏或自绘窗口时启用系统 OCR 补盲并分配可点击的 @eN（默认 auto）',
+          },
           depth: {
             type: 'number',
             description: '无障碍树最大深度，默认 15',
@@ -316,7 +322,12 @@ export function pageTools() {
           },
           text: {
             type: 'string',
-            description: '要输入的文本内容',
+            description: '要输入的文本内容（与 secret 二选一）',
+          },
+          secret: {
+            type: 'string',
+            description:
+              '本地 vault 密钥槽名称（与 text 二选一）；运行时按域名/App 白名单校验后直填，明文不进入模型上下文',
           },
           clearFirst: {
             type: 'boolean',
@@ -326,7 +337,7 @@ export function pageTools() {
           observe: OBSERVE_INPUT_SCHEMA,
           diagnostics: DIAGNOSTICS_INPUT_SCHEMA,
         },
-        required: ['tabId', 'selector', 'text'],
+        required: ['tabId', 'selector'],
       },
     },
     {
