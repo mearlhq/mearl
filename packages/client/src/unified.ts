@@ -1,11 +1,5 @@
 import { invokePageEvalWithArgs } from './pageEvalArguments.js';
 import { stageFile, exportArtifact } from './artifacts.js';
-import {
-  assertVaultTargetAllowed,
-  getVaultSecret,
-  redactSecretFromValue,
-  redactSecretString,
-} from './vault.js';
 import type { BrowserArtifact } from '@mearl/browser-core';
 import {
   DEFAULT_CONNECT_TIMEOUT,
@@ -348,56 +342,6 @@ export class UnifiedClient {
       } finally {
         for (const id of temporary)
           await this.invoke('__artifact_remove', { artifactId: id }, options).catch(() => {});
-      }
-    }
-    if (
-      action === 'run_actions' &&
-      Array.isArray(data.actions) &&
-      data.actions.some((step: any) => step?.action === 'page_type' && step?.secret !== undefined)
-    ) {
-      throw new Error(
-        'page_type with secret must be invoked directly, not inside run_actions, so the target origin/app is verified right before typing',
-      );
-    }
-    if (action === 'page_type' && data.secret !== undefined) {
-      if (data.text !== undefined) {
-        throw new Error('page_type accepts either text or secret, not both');
-      }
-      if (typeof data.secret !== 'string' || !data.secret.trim()) {
-        throw new Error('page_type secret must be a non-empty vault key name');
-      }
-      const { metadata, value: secretValue } = getVaultSecret(data.secret);
-      const tabListing = await this.invokeRouted('tab_list', {}, options);
-      const tabs = Array.isArray(tabListing?.tabs) ? tabListing.tabs : [];
-      const targetTab = tabs.find(
-        (tab: any) => tab?.tabId === data.tabId || tab?.id === data.tabId,
-      );
-      if (!targetTab) {
-        throw new Error(
-          `Vault secret "${metadata.name}" refused: tab ${data.tabId} was not found.`,
-        );
-      }
-      assertVaultTargetAllowed(metadata, {
-        ...(typeof targetTab.url === 'string' ? { url: targetTab.url } : {}),
-        ...(typeof targetTab.appId === 'string' ? { appId: targetTab.appId } : {}),
-        ...(typeof targetTab.title === 'string' ? { title: targetTab.title } : {}),
-      });
-      const { secret: _secretKey, ...rest } = data;
-      try {
-        const result = await this.invokeRouted(
-          'page_type',
-          { ...rest, text: secretValue },
-          options,
-        );
-        const sanitized = redactSecretFromValue(result, secretValue, metadata.name);
-        if (sanitized && typeof sanitized === 'object' && !Array.isArray(sanitized)) {
-          return { ...sanitized, vault: { key: metadata.name, redacted: true } };
-        }
-        return sanitized;
-      } catch (error) {
-        const safeMessage = redactSecretString(errorMessage(error), secretValue, metadata.name);
-        // eslint-disable-next-line preserve-caught-error -- intentionally omit raw cause so secret plaintext cannot leak
-        throw new Error(safeMessage);
       }
     }
     return this.invokeRouted(action, data, options);

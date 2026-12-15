@@ -322,12 +322,7 @@ export function pageTools() {
           },
           text: {
             type: 'string',
-            description: '要输入的文本内容（与 secret 二选一）',
-          },
-          secret: {
-            type: 'string',
-            description:
-              '本地 vault 密钥槽名称（与 text 二选一）；运行时按域名/App 白名单校验后直填，明文不进入模型上下文',
+            description: '要输入的文本内容',
           },
           clearFirst: {
             type: 'boolean',
@@ -337,7 +332,7 @@ export function pageTools() {
           observe: OBSERVE_INPUT_SCHEMA,
           diagnostics: DIAGNOSTICS_INPUT_SCHEMA,
         },
-        required: ['tabId', 'selector'],
+        required: ['tabId', 'selector', 'text'],
       },
     },
     {

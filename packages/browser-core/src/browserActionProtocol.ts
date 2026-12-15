@@ -825,8 +825,7 @@ export interface PageDragParams {
 export interface PageTypeParams {
   tabId: number;
   selector: string;
-  text?: string;
-  secret?: string;
+  text: string;
   clearFirst?: boolean;
   observe?: PageObservationWaitOptions | false;
   diagnostics?: PageDiagnosticsSetting;

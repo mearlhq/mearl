@@ -102,11 +102,6 @@ const BUILTIN_COMMANDS: readonly SuggestableCommand[] = [
     description: '检查指定浏览器，未指定时检查全部已连接浏览器',
     examples: ['check'],
   },
-  {
-    name: 'vault',
-    description: '管理本地加密密钥槽，供 page_type 安全填充而不暴露明文给 Agent',
-    examples: ['vault set staging_pwd --origin https://staging.example.com', 'vault list'],
-  },
 ];
 
 const AUTO_INSTALL_PLUGIN_COMMANDS: readonly SuggestableCommand[] = listOfficialPluginNames().map(
@@ -233,7 +228,6 @@ function printUsage(commandName: string, version: string): void {
     `  ${'guide'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}读取本地核心流程或单个专题；--list 查看主题`,
     `  ${'run'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}执行 Node.js 脚本，支持浏览器 API 与 Skill 命令`,
     `  ${'check'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}检查指定浏览器，未指定时检查全部已连接浏览器`,
-    `  ${'vault'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}管理本地加密密钥槽，供 page_type 通过 secret 安全输入`,
   ];
 
   for (const category of CATEGORIES) {
@@ -853,10 +847,6 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
   if (args[0] === 'run') {
     const { runScriptCli } = await import('./scriptCli.js');
     return runScriptCli(args.slice(1), commandName);
-  }
-  if (args[0] === 'vault') {
-    const { runVaultCli } = await import('./vaultCli.js');
-    return runVaultCli(args.slice(1), commandName);
   }
   if (args[0] === 'capture_checkpoint') args = ['tab_checkpoint', ...args.slice(1)];
 
