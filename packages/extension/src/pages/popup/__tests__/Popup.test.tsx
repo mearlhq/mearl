@@ -311,6 +311,7 @@ describe('Popup Agent side panel shortcut', () => {
     vi.spyOn(window, 'close').mockImplementation(() => {});
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '3');
   });
 
   it('does not render the welcome content before the input source is resolved', () => {

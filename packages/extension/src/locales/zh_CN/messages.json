@@ -902,7 +902,7 @@
     "message": "请求规则"
   },
   "rulesConfigDesc": {
-    "message": "拦截、重定向或修改请求，自动保存并生效"
+    "message": "拦截、重定向或修改请求，也可通过 agent 进行设置"
   },
   "rulesSaveFailed": {
     "message": "保存或应用失败：$1"

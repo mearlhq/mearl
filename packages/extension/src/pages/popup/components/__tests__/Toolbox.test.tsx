@@ -261,6 +261,8 @@ describe('Toolbox', () => {
     mocks.openPlugin.mockResolvedValue(undefined);
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
+    // Most tests assume a stable 3-slot header; the default is covered separately.
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '3');
     mocks.list.mockImplementation(async (action: string) => {
       if (action === 'toolbox_tool_open') {
         return {
@@ -701,6 +703,15 @@ describe('Toolbox', () => {
     expect(reopenedButton('Image compression')).toBeEnabled();
   });
 
+  it('pins four tools in the header by default', async () => {
+    window.localStorage.removeItem('mearl.popup.toolbox.pinnedCount');
+    render(<Toolbox chatAvailable />);
+
+    await screen.findByRole('button', { name: /Workspace Notes/ });
+    expect(screen.queryByRole('button', { name: /popupToolRules/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /popupToolBrowsers/ })).toBeNull();
+  });
+
   it('lists tools from the fourth position and keeps all tools in the sort dialog', async () => {
     const onToolsChange = vi.fn();
     render(<Toolbox chatAvailable onToolsChange={onToolsChange} />);
@@ -763,8 +774,7 @@ describe('Toolbox', () => {
     const titles = [...document.querySelectorAll('ul > li > button')].map(
       button => button.textContent,
     );
-    expect(titles[0]).toContain('popupToolRules');
-    expect(titles[1]).toContain('Workspace Notes');
+    expect(titles[0]).toContain('Workspace Notes');
   });
 
   it('shows only tools after the direct navigation slots', async () => {
@@ -800,8 +810,8 @@ describe('Toolbox', () => {
     expect(screen.getByText('toolboxAllToolsInHeader')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSortReset' }));
     expect(window.localStorage.getItem('mearl.popup.toolbox.pinnedCount')).toBeNull();
-    expect(onPinnedCountChange).toHaveBeenLastCalledWith(3);
-    expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '3');
+    expect(onPinnedCountChange).toHaveBeenLastCalledWith(4);
+    expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '4');
   });
 
   it('renders cached tools immediately and applies prepared updates only on click', async () => {

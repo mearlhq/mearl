@@ -1,6 +1,6 @@
 export const TOOLBOX_ORDER_STORAGE_KEY = 'mearl.popup.toolbox.order';
 export const TOOLBOX_PINNED_COUNT_STORAGE_KEY = 'mearl.popup.toolbox.pinnedCount';
-export const DEFAULT_PINNED_TOOL_COUNT = 3;
+export const DEFAULT_PINNED_TOOL_COUNT = 4;
 
 export function readPinnedToolCount(): number {
   try {

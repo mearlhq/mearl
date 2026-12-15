@@ -909,7 +909,7 @@
     "message": "Request Rules"
   },
   "rulesConfigDesc": {
-    "message": "Intercept, redirect, or modify requests; changes are saved and applied automatically"
+    "message": "Intercept, redirect, or modify requests; can also be set via agent"
   },
   "rulesSaveFailed": {
     "message": "Failed to save or apply rules: $1"
