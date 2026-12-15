@@ -349,5 +349,5 @@ try {
   for (const cleanup of cleanups) await cleanup();
   for (const { child } of children.reverse()) await stop(child);
   fixture.close();
-  await rm(directory, { recursive: true, force: true });
+  await rm(directory, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 }
