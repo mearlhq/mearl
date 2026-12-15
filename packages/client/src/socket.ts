@@ -1,11 +1,11 @@
 /**
- * 底层 Socket 通信模块
+ * Low-level socket communication module
  *
- * 通过 Unix Domain Socket (macOS/Linux) 或 Named Pipe (Windows) 与 native host 进程通信。
- * 每次调用新建连接，收到响应后关闭，简单可靠。
+ * Talks to the native host process over a Unix domain socket (macOS/Linux) or named pipe (Windows).
+ * Each call opens a new connection and closes it after the response, which keeps things simple and reliable.
  *
- * 当 Socket 不存在，或 legacy Socket 是无人监听的残留文件时，
- * 自动尝试拉起 native host，稍后重试连接。
+ * When the socket is missing, or a legacy socket is a stale file with no listener,
+ * it tries to start the native host and retries the connection shortly after.
  */
 
 import net from 'node:net';
@@ -83,7 +83,7 @@ export interface InvokeOptions {
   controlSessionId?: string;
   /** Pin a known local endpoint for a sequence of transport requests. */
   socketPath?: string;
-  /** 超时时间（秒），默认 15 */
+  /** Timeout in seconds, default 15 */
   timeoutSec?: number;
   /** Absolute cutoff for sending this request, including any routing retries. */
   deadline?: number;
@@ -430,11 +430,11 @@ async function loadLocalBrowserList(
 }
 
 /**
- * 向 native host 发送一个 action 请求并等待响应。
+ * Send an action request to the native host and wait for the response.
  *
- * 目标解析优先级：显式 options.browser → setDefaultBrowser → 环境变量
- * MEARL_BROWSER → 自动（注册表中最近聚焦的浏览器）。注册表为空时回退到
- * legacy well-known socket，并在 socket 不存在或已残留时自动拉起 native host。
+ * Target resolution order: explicit options.browser → setDefaultBrowser → env var
+ * MEARL_BROWSER → auto (most recently focused browser in the registry). If the registry is empty,
+ * falls back to the legacy well-known socket and starts the native host when the socket is missing or stale.
  */
 export function invoke(
   action: string,
@@ -1001,7 +1001,9 @@ async function invokeOnce(
     if (process.platform !== 'win32' && fs.existsSync(socketPath) && process.getuid) {
       const ownerUid = fs.statSync(socketPath).uid;
       if (ownerUid !== process.getuid()) {
-        const error = new Error(`拒绝连接不属于当前用户的 Socket: ${socketPath}`);
+        const error = new Error(
+          `Refusing to connect to a socket not owned by the current user: ${socketPath}`,
+        );
         Object.assign(error, { code: 'EACCES' });
         reject(error);
         return;
@@ -1025,7 +1027,7 @@ async function invokeOnce(
 
     const timer = setTimeout(
       () => {
-        settle(new Error(`请求超时，已等待 ${timeoutSec} 秒`));
+        settle(new Error(`Request timed out after ${timeoutSec} seconds`));
       },
       Math.max(0, Math.min(timeoutSec * 1000, deadline - Date.now())),
     );
@@ -1054,7 +1056,7 @@ async function invokeOnce(
     socket.on('data', chunk => {
       buffer += decoder.write(chunk);
       if (Buffer.byteLength(buffer, 'utf-8') > MAX_SOCKET_BUFFER_SIZE) {
-        settle(new Error(`Socket 响应超过 ${MAX_SOCKET_BUFFER_SIZE} 字节限制`));
+        settle(new Error(`Socket response exceeded the ${MAX_SOCKET_BUFFER_SIZE}-byte limit`));
         return;
       }
 
@@ -1088,11 +1090,11 @@ async function invokeOnce(
               ),
             );
           } else {
-            settle(browserActionResponseError(response, 'Socket 服务端返回未知错误'));
+            settle(browserActionResponseError(response, 'Socket server returned an unknown error'));
           }
           return;
         } catch {
-          settle(new Error(`无效的 JSON 响应: ${line}`));
+          settle(new Error(`Invalid JSON response: ${line}`));
           return;
         }
       }
@@ -1103,7 +1105,7 @@ async function invokeOnce(
     socket.on('error', (error: NodeJS.ErrnoException) => settle(error));
 
     socket.on('end', () => {
-      if (!settled) settle(new Error('在收到响应前 Socket 已关闭'));
+      if (!settled) settle(new Error('Socket closed before a response was received'));
     });
   });
 }
@@ -1114,34 +1116,35 @@ const EXTENSION_INSTALL_URL =
 function formatConnectError(error: NodeJS.ErrnoException, socketPath: string): string {
   if (error.code === 'ENOENT') {
     return [
-      `未找到 Socket: ${socketPath}`,
-      '这是 CLI、MCP 或客户端 SDK 的桌面宿主 IPC。先运行 mearl check --local。',
-      '使用桌面 CDP 时，在 Chrome 或 Electron 开启远程调试，再按 mearl guide browsers 接入。',
-      `使用扩展时，安装 Mearl 扩展（${EXTENSION_INSTALL_URL}），运行 mearl-native-host --init 并重新打开扩展。Setup 安装和 MCP 配置也会注册扩展接入。`,
-      '如果本机缺少 CLI 或宿主命令，运行 npx @mearl/setup --local --yes。createPageRuntime 进程内直连 CDP 无需本机 IPC 或扩展注册。',
+      `Socket not found: ${socketPath}`,
+      'This is the desktop host IPC used by the CLI, MCP and client SDK. Run mearl check --local first.',
+      'For desktop CDP, enable remote debugging in Chrome or Electron, then connect following mearl guide browsers.',
+      `For the extension, install the Mearl extension (${EXTENSION_INSTALL_URL}), run mearl-native-host --init and reopen the extension. Setup installation and MCP configuration also register the extension connection.`,
+      'If the CLI or host command is missing, run npx @mearl/setup --local --yes. createPageRuntime connects to CDP in-process and needs no local IPC or extension registration.',
     ].join('\n');
   }
 
   if (error.code === 'ECONNREFUSED') {
     return [
-      `Socket 连接被拒绝: ${socketPath}`,
-      '已尝试处理 stale socket，但 native host 自动恢复仍失败。请运行 mearl check --local 定位故障。',
-      '桌面 CDP 请确认调试端点仍可用。扩展接入请确认 Chrome 正在运行，可在 chrome://extensions 重新加载扩展。',
+      `Socket connection refused: ${socketPath}`,
+      'Tried to handle the stale socket, but automatic native host recovery still failed. Run mearl check --local to locate the fault.',
+      'For desktop CDP, confirm the debugging endpoint is still available. For the extension, confirm Chrome is running and reload the extension at chrome://extensions.',
     ].join('\n');
   }
 
   if (error.code === 'EPERM') {
     return [
-      `Socket 连接被执行环境拦截: ${socketPath}`,
-      '当前进程没有访问该 Mearl Unix Socket 的权限（EPERM）。',
-      '如果命令运行在 Agent 沙箱中，请为这个 Socket 配置精确的 Unix Socket 白名单后重试。',
-      '无需重新安装浏览器插件，也不要使用 sudo 或改写 Socket 权限。',
+      `Socket connection blocked by the execution environment: ${socketPath}`,
+      'The current process lacks permission to access this Mearl Unix socket (EPERM).',
+      'If the command runs in an agent sandbox, add this exact socket to the Unix socket allowlist and retry.',
+      'Do not reinstall the browser extension, and do not use sudo or change socket permissions.',
     ].join('\n');
   }
 
-  return [`Socket 连接失败: ${error.message}`, '运行 mearl check --local 检查桌面宿主 IPC。'].join(
-    '\n',
-  );
+  return [
+    `Socket connection failed: ${error.message}`,
+    'Run mearl check --local to check the desktop host IPC.',
+  ].join('\n');
 }
 
 /** Error message when an explicit --browser selector matches no live browser. */
@@ -1151,12 +1154,12 @@ function formatNoMatchError(
 ): string {
   const available = browsers.length
     ? browsers.map(b => `  - ${describeBrowser(b)}`).join('\n')
-    : '  （当前没有已连接的浏览器）';
+    : '  (no browsers connected)';
   return [
-    `未找到匹配 "${selector}" 的浏览器。`,
-    '当前已连接的浏览器：',
+    `No browser matches "${selector}".`,
+    'Connected browsers:',
     available,
     '',
-    '用 `mearl browser_list` 查看完整列表；可用 browserId 或名称匹配。',
+    'Run `mearl browser_list` for the full list; match by browserId or name.',
   ].join('\n');
 }

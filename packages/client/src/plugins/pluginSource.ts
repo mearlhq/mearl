@@ -1,8 +1,8 @@
 import { statSync } from 'node:fs';
 
-/** 文件替换和同大小写入都需要使缓存失效；检测只读取文件元数据。 */
+/** File replacement and same-size writes must both invalidate the cache; detection reads only file metadata. */
 export function pluginFileVersion(path: string): string {
   const stat = statSync(path);
-  if (!stat.isFile()) throw new Error(`插件资源不是文件: ${path}`);
+  if (!stat.isFile()) throw new Error(`Plugin resource is not a file: ${path}`);
   return `${stat.dev}-${stat.ino}-${stat.mtimeMs}-${stat.ctimeMs}-${stat.size}`;
 }

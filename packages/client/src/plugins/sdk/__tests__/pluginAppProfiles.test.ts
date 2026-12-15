@@ -94,6 +94,6 @@ describe('profile-only plugins', () => {
   });
   it('does not accept empty ordinary plugins', async () => {
     writeFileSync(entry, 'export default () => {};');
-    await expect(loadPlugin(entry, context)).rejects.toThrow('入口未注册任何命令');
+    await expect(loadPlugin(entry, context)).rejects.toThrow('Entry registered no commands');
   });
 });

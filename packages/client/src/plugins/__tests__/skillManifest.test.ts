@@ -34,27 +34,27 @@ it('disables and restores the same manifest through a shared installation link',
 
 it('rejects missing or conflicting manifests without overwriting either file', () => {
   expect(getSkillEnabled(directory)).toBeUndefined();
-  expect(() => setSkillEnabled(directory, false)).toThrow('找不到');
+  expect(() => setSkillEnabled(directory, false)).toThrow('not found');
   writeFileSync(join(directory, 'SKILL.md'), 'active');
   writeFileSync(join(directory, DISABLED_SKILL_MANIFEST), 'disabled');
-  expect(() => setSkillEnabled(directory, false)).toThrow('冲突');
-  expect(() => setSkillEnabled(directory, true)).toThrow('冲突');
+  expect(() => setSkillEnabled(directory, false)).toThrow('conflict');
+  expect(() => setSkillEnabled(directory, true)).toThrow('conflict');
   expect(readFileSync(join(directory, 'SKILL.md'), 'utf8')).toBe('active');
   expect(readFileSync(join(directory, DISABLED_SKILL_MANIFEST), 'utf8')).toBe('disabled');
 });
 
 it('rejects directories and manifest symlinks', () => {
   mkdirSync(join(directory, 'SKILL.md'));
-  expect(() => setSkillEnabled(directory, false)).toThrow('普通文件');
+  expect(() => setSkillEnabled(directory, false)).toThrow('regular file');
   rmSync(join(directory, 'SKILL.md'), { recursive: true });
   writeFileSync(join(directory, 'external'), 'external');
   symlinkSync(join(directory, 'external'), join(directory, 'SKILL.md'));
-  expect(() => setSkillEnabled(directory, false)).toThrow('普通文件');
+  expect(() => setSkillEnabled(directory, false)).toThrow('regular file');
 });
 
 it('does not overwrite a dangling backup link', () => {
   writeFileSync(join(directory, 'SKILL.md'), 'active');
   symlinkSync(join(directory, 'missing'), join(directory, DISABLED_SKILL_MANIFEST));
-  expect(() => setSkillEnabled(directory, false)).toThrow('冲突');
+  expect(() => setSkillEnabled(directory, false)).toThrow('conflict');
   expect(readFileSync(join(directory, 'SKILL.md'), 'utf8')).toBe('active');
 });

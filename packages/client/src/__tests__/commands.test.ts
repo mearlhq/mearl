@@ -32,16 +32,18 @@ describe('command parameter contracts', () => {
 
   it('documents structured Provider options without changing built-in launch parameters', () => {
     const params = COMMAND_MAP.get('browser_manage')?.params ?? [];
-    expect(params.find(param => param.name === 'providerOptions')?.description).toContain('结构化');
+    expect(params.find(param => param.name === 'providerOptions')?.description).toContain(
+      'Structured',
+    );
     expect(params.some(param => param.name === 'mode')).toBe(false);
     expect(params.some(param => param.name === 'sessionId')).toBe(false);
   });
 
   it('documents that device emulation depends on active debugger control', () => {
     const command = COMMAND_MAP.get('set_device_emulation');
-    expect(command?.description).toContain('保持调试控制');
+    expect(command?.description).toContain('debugging control must be kept');
     expect(command?.params?.find(param => param.name === 'splitScreen')?.description).toContain(
-      '横屏',
+      'landscape',
     );
   });
 

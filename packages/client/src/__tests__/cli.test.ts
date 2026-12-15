@@ -139,7 +139,7 @@ describe('runMearlCli', () => {
       writeFileSync(page, '<!doctype html><html><body>Tool</body></html>');
       writeFileSync(
         entry,
-        `export const toolbox={version:1,title:'沉浸式翻译',displayMode:'popup',page:{type:'sandbox',entry:'assets/toolbox/index.html',commands:['start']}};
+        `export const toolbox={version:1,title:'Immersive Translate',displayMode:'popup',page:{type:'sandbox',entry:'assets/toolbox/index.html',commands:['start']}};
       export default app=>app.toolboxCommand('start',()=>{throw new Error('must not execute');});`,
       );
       registerPlugin('translate', entry);
@@ -147,7 +147,7 @@ describe('runMearlCli', () => {
       const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
       expect(await runMearlCli(['translate', ...flags])).toBe(0);
       expect(error).toHaveBeenCalledWith(
-        expect.stringContaining('请在 Mearl Popup 中打开「沉浸式翻译」使用'),
+        expect.stringContaining('Open \"Immersive Translate\" in Mearl Popup.'),
       );
       expect(invoke).not.toHaveBeenCalled();
     },
@@ -208,17 +208,18 @@ describe('runMearlCli', () => {
     expect(error).toHaveBeenCalledWith(expect.stringContaining('mearl v2.6.0'));
     expect(error).not.toHaveBeenCalledWith(expect.stringContaining('connector_list'));
     const usage = String(error.mock.calls[0]?.[0]);
-    expect(usage).toContain('mearl check [选项]');
+    expect(usage).toContain('mearl check [options]');
     expect(usage).not.toContain('--json');
-    expect(usage).toContain('常用选项：');
+    expect(usage).toContain('Common options:');
     for (const command of ['task', 'model', 'state', 'page', 'dev'])
       expect(usage).not.toMatch(new RegExp('^  ' + command + '\\s', 'm'));
     expect(usage).not.toContain('--connector');
     expect(usage).not.toContain('--local');
     expect(usage).not.toContain('--cdp');
     expect(usage).not.toContain('--server');
-    expect(usage).toContain('set_app_profile           设置或清除目标标签页的 App 容器模拟');
-    expect(usage).not.toContain('页面跳转 iframe 容器栈');
+    expect(usage).toContain(
+      'set_app_profile           Set or clear App container emulation on the target tab',
+    );
   });
 
   it('shows registered Providers in top-level help without starting them', async () => {
@@ -233,7 +234,7 @@ describe('runMearlCli', () => {
     await expect(runMearlCli(['--help'], { clientVersion: '2.12.0' })).resolves.toBe(0);
 
     const usage = String(error.mock.calls[0]?.[0]);
-    expect(usage).toContain('已注册 Provider：');
+    expect(usage).toContain('Registered providers:');
     expect(usage).toContain('example-device');
     expect(usage).toContain('Example Device Provider v0.2.0 (@example/mearl-provider-device)');
   });
@@ -245,33 +246,37 @@ describe('runMearlCli', () => {
       version: '0.2.0',
       packageName: '@example/mearl-provider-device',
       browserType: {
-        name: '真机',
-        help: ['扫码连接 Example Device 真机。'],
+        name: 'Real device',
+        help: ['Scan to connect an Example Device.'],
         inputSchema: {
           type: 'object',
           properties: {
-            debugId: { type: 'string', title: '配对码', description: '留空时自动生成' },
+            debugId: {
+              type: 'string',
+              title: 'Pairing code',
+              description: 'Generated automatically when empty',
+            },
             connection: {
               type: 'object',
-              title: '连接参数',
-              properties: { region: { type: 'string', title: '区域' } },
+              title: 'Connection parameters',
+              properties: { region: { type: 'string', title: 'Region' } },
             },
           },
           oneOf: [
             {
               type: 'object',
-              title: '自动配对',
+              title: 'Auto pairing',
               properties: {},
               not: { type: 'object', required: ['debugId'], properties: {} },
             },
-            { type: 'object', title: '复用配对码', required: ['debugId'], properties: {} },
+            { type: 'object', title: 'Reuse pairing code', required: ['debugId'], properties: {} },
           ],
         },
         configuration: {
           inputSchema: {
             type: 'object',
             required: ['token'],
-            properties: { token: { type: 'string', secret: true, title: '访问令牌' } },
+            properties: { token: { type: 'string', secret: true, title: 'Access token' } },
           },
         },
       },
@@ -282,12 +287,12 @@ describe('runMearlCli', () => {
 
     const help = String(error.mock.calls[0]?.[0]);
     expect(help).toContain('example-device — Example Device v0.2.0');
-    expect(help).toContain('扫码连接 Example Device 真机。');
+    expect(help).toContain('Scan to connect an Example Device.');
     expect(help).toContain('debugId');
     expect(help).toContain('region');
-    expect(help).toContain('复用配对码（必填：debugId）');
+    expect(help).toContain('Reuse pairing code (required: debugId)');
     expect(help).toContain('token');
-    expect(help).toContain('敏感');
+    expect(help).toContain('secret');
     expect(help).toContain('mearl browser_manage');
   });
 
@@ -303,7 +308,7 @@ describe('runMearlCli', () => {
           type: 'object',
           properties: {
             taskSession: { type: 'object', formHidden: true, properties: {} },
-            name: { type: 'string', title: '任务名称' },
+            name: { type: 'string', title: 'Task name' },
           },
           oneOf: [{ type: 'object', required: ['taskSession'], properties: {} }],
         },
@@ -319,8 +324,8 @@ describe('runMearlCli', () => {
     expect(help).toContain(
       `mearl session_manage --browser '<browserId>' --payload '{"operation":"new"}'`,
     );
-    expect(help).toContain(`mearl tab_list --session '<返回的 session.sessionId>'`);
-    expect(help).toContain('任务名称');
+    expect(help).toContain(`mearl tab_list --session '<returned session.sessionId>'`);
+    expect(help).toContain('Task name');
     expect(help).not.toContain('browser_manage');
     expect(help).not.toContain('taskSession');
     expect(invoke).not.toHaveBeenCalled();
@@ -335,8 +340,8 @@ describe('runMearlCli', () => {
     writeFileSync(
       entry,
       `export default app => {
-        app.command('devices [environment]', () => [], '查询远程设备池');
-        app.command('doctor', () => ({}), '检查运行环境');
+        app.command('devices [environment]', () => [], 'Query the remote device pool');
+        app.command('doctor', () => ({}), 'Check the runtime environment');
       };`,
     );
     registerPlugin('example-mobile', entry);
@@ -346,7 +351,7 @@ describe('runMearlCli', () => {
       version: '0.1.0',
       packageName: '@example/mearl-provider-mobile',
       browserType: {
-        name: '真机',
+        name: 'Real device',
         inputSchema: { type: 'object', properties: {} },
       },
     });
@@ -355,14 +360,16 @@ describe('runMearlCli', () => {
     await expect(runMearlCli(['example-mobile', '--help'])).resolves.toBe(0);
 
     const help = String(error.mock.calls[0]?.[0]);
-    expect(help).toContain('扩展命令：');
-    expect(help).toContain('mearl example-mobile devices [environment]  查询远程设备池');
-    expect(help).toContain('mearl example-mobile doctor  检查运行环境');
+    expect(help).toContain('Extension commands:');
+    expect(help).toContain(
+      'mearl example-mobile devices [environment]  Query the remote device pool',
+    );
+    expect(help).toContain('mearl example-mobile doctor  Check the runtime environment');
     expect(help).toContain('mearl example-mobile <command> --help');
 
     const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
     await expect(runMearlCli(['example-mobile', '--connector', 'lab', '--help'])).resolves.toBe(0);
-    expect(error.mock.lastCall?.[0]).toContain('查询远程设备池');
+    expect(error.mock.lastCall?.[0]).toContain('Query the remote device pool');
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -486,15 +493,15 @@ describe('runMearlCli', () => {
 
     await expect(runMearlCli(['check', '--help'])).resolves.toBe(0);
     const help = String(error.mock.calls[0]?.[0]);
-    expect(help).toContain('mearl check [选项]');
-    expect(help).toContain('--json                输出机器可读 JSON');
-    expect(help).toContain('--timeout <seconds>   单项检查超时时间，默认 5 秒');
-    expect(help).toContain('--connector <id|名称>');
+    expect(help).toContain('mearl check [options]');
+    expect(help).toContain('--json                output machine-readable JSON');
+    expect(help).toContain('--timeout <seconds>   per-check timeout, default 5 seconds');
+    expect(help).toContain('--connector <id|name>');
     expect(help).toContain('--local');
     expect(help).not.toContain('--cdp');
     expect(help).toContain('--server <url>');
     expect(help).toContain('--updates');
-    expect(help).not.toContain('API 调试');
+    expect(help).not.toContain('API debugging');
     expect(parseClientArgs(['check']).updates).toBe(false);
     expect(parseClientArgs(['check', '--updates']).updates).toBe(true);
   });
@@ -505,7 +512,7 @@ describe('runMearlCli', () => {
     await expect(runMearlCli(['page_screenshot', '--help'])).resolves.toBe(0);
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining(
-        'mearl page_screenshot [--payload <json> | --payload-file <path>] [常用选项]',
+        'mearl page_screenshot [--payload <json> | --payload-file <path>] [common options]',
       ),
     );
   });
@@ -537,8 +544,8 @@ describe('runMearlCli', () => {
 
     await expect(runMearlCli(['tab_list', '--help'])).resolves.toBe(0);
     const listHelp = String(error.mock.calls.at(-1)?.[0]);
-    expect(listHelp).not.toContain('约束与行为：');
-    expect(listHelp).not.toContain('结果：');
+    expect(listHelp).not.toContain('Constraints and behavior:');
+    expect(listHelp).not.toContain('Result:');
     expect(listHelp).not.toContain('contentType');
   });
 
@@ -547,24 +554,24 @@ describe('runMearlCli', () => {
 
     await expect(runMearlCli(['browser_list', '--help'])).resolves.toBe(0);
     const listHelp = String(error.mock.calls.at(-1)?.[0]);
-    expect(listHelp).toContain('目标范围（按需）');
+    expect(listHelp).toContain('Target scope (as needed):');
     expect(listHelp).toContain('--local');
-    expect(listHelp).toContain('--connector <id|名称>');
+    expect(listHelp).toContain('--connector <id|name>');
     expect(listHelp).not.toContain('--cdp');
     expect(listHelp).not.toContain('--server');
 
     await expect(runMearlCli(['browser_manage', '--help'])).resolves.toBe(0);
     const launchHelp = String(error.mock.calls.at(-1)?.[0]);
-    expect(launchHelp).toContain('宿主选择（本机与远端同时可用时）');
+    expect(launchHelp).toContain('Host selection (when both local and remote are available):');
     expect(launchHelp).toContain('--local');
-    expect(launchHelp).toContain('--connector <id|名称>');
-    expect(launchHelp).toContain('--browser <id|名称>');
+    expect(launchHelp).toContain('--connector <id|name>');
+    expect(launchHelp).toContain('--browser <id|name>');
   });
 
   it.each([
-    ['tab_list', '列出目标浏览器所有窗口中的标签页'],
-    ['page_screenshot', '获取当前视口或指定元素截图'],
-    ['page_frames', '获取页面主 frame 与所有 iframe 列表'],
+    ['tab_list', 'List tabs across all windows of the target browser'],
+    ['page_screenshot', 'Take a screenshot of the current viewport or a given element'],
+    ['page_frames', "List the page's main frame and all iframes"],
   ])('describes %s according to its actual scope', async (action, description) => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -576,7 +583,7 @@ describe('runMearlCli', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(runMearlCli(['connector_list', '--help'])).resolves.toBe(0);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('高级诊断'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('advanced diagnostics'));
   });
 
   it('does not recommend connector_list for similar unknown commands', async () => {
@@ -631,14 +638,14 @@ describe('runMearlCli', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(runMearlCli(['tab_list', '--json'])).resolves.toBe(2);
-    expect(error).toHaveBeenCalledWith('--json 仅适用于 check');
+    expect(error).toHaveBeenCalledWith('--json only applies to check');
   });
 
   it('recommends executable examples for a similar multi-word command', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(runMearlCli(['tab', 'new'])).resolves.toBe(2);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('不支持的命令: tab new'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('Unsupported command: tab new'));
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining(`mearl tab_open --payload '{"url":"https://example.com"}'`),
     );
@@ -671,7 +678,9 @@ describe('runMearlCli', () => {
       const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
       const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
       await expect(runMearlCli(['__extension_reload', flag])).resolves.toBe(0);
-      expect(error).toHaveBeenCalledWith(expect.stringContaining('重载目标浏览器中的 Mearl 扩展'));
+      expect(error).toHaveBeenCalledWith(
+        expect.stringContaining('Reload the Mearl extension in the target browser'),
+      );
       expect(error).toHaveBeenCalledWith(expect.stringContaining('--browser'));
       expect(invoke).not.toHaveBeenCalled();
     },
@@ -681,7 +690,9 @@ describe('runMearlCli', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const invoke = vi.spyOn(UnifiedClient.prototype, 'invoke');
     await expect(runMearlCli(['__unknown_internal_action', '--help'])).resolves.toBe(0);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('是否支持及参数要求由目标宿主决定'));
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('support and parameters are decided by the target host'),
+    );
     expect(invoke).not.toHaveBeenCalled();
   });
 
@@ -690,7 +701,7 @@ describe('runMearlCli', () => {
 
     await expect(runMearlCli(['totally-unrelated'])).resolves.toBe(2);
     expect(error).toHaveBeenCalledWith(
-      'PLUGIN_NOT_REGISTERED: 不支持的命令: totally-unrelated\n运行 mearl --help 查看所有可用命令',
+      'PLUGIN_NOT_REGISTERED: Unsupported command: totally-unrelated\nRun mearl --help to see all available commands',
     );
   });
 
@@ -747,7 +758,7 @@ describe('runMearlCli', () => {
   });
 
   it.each([
-    '请求超时，已等待 15 秒',
+    'Request timed out after 15 seconds',
     'Request timeout after 15s',
     'CDP command timed out',
     'CDP command timeout: Runtime.evaluate',
@@ -766,7 +777,9 @@ describe('runMearlCli', () => {
     ).resolves.toBe(1);
 
     expect(error).toHaveBeenCalledWith(message);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('先读取当前状态确认结果'));
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('read the current state to confirm the result'),
+    );
     expect(invoke).toHaveBeenCalledOnce();
     expect(disconnect).toHaveBeenCalledOnce();
     expect(write).not.toHaveBeenCalled();
@@ -780,14 +793,16 @@ describe('runMearlCli', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(runMearlCli(['tab_list'])).resolves.toBe(1);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('运行 mearl check'));
-    expect(error).not.toHaveBeenCalledWith(expect.stringContaining('超时不代表动作未执行'));
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('run mearl check'));
+    expect(error).not.toHaveBeenCalledWith(
+      expect.stringContaining('A timeout does not mean the action did not run'),
+    );
   });
 
   it('suggests visible capture when the screenshot expires at the CLI deadline', async () => {
     const invoke = vi
       .spyOn(UnifiedClient.prototype, 'invoke')
-      .mockRejectedValue(new Error('请求超时，已等待 25 秒'));
+      .mockRejectedValue(new Error('Request timed out after 25 seconds'));
     vi.spyOn(UnifiedClient.prototype, 'disconnect').mockImplementation(() => undefined);
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
@@ -878,7 +893,7 @@ describe('parseClientArgs', () => {
         ['identity', '--payload', '{"command":"whoami","input":{}}', '--auth=id-token'],
         true,
       ),
-    ).toThrow('不能与 --payload 同时使用');
+    ).toThrow('cannot be used together with --payload');
     expect(() => parseClientArgs(['tab_list', '--auth=id-token'])).toThrow('unknown option');
   });
 
@@ -926,15 +941,15 @@ describe('parseClientArgs', () => {
         ],
         true,
       ),
-    ).toThrow('不能与 --payload 同时使用');
+    ).toThrow('cannot be used together with --payload');
   });
 
   it('preserves business-level option validation', () => {
     expect(() =>
       parseClientArgs(['tab_list', '--payload', '{}', '--payload-file', './payload.json']),
-    ).toThrow('不能同时使用');
+    ).toThrow('cannot be used together');
     expect(() => parseClientArgs(['tab_list', '--local', '--connector', 'remote-a'])).toThrow(
-      '不能与 --connector 同时使用',
+      'cannot be used together with --connector',
     );
   });
 
@@ -961,6 +976,6 @@ describe('parseClientArgs', () => {
         '--output',
         '/tmp/option.png',
       ]),
-    ).toThrow('payload.output 不能与 --output 同时使用');
+    ).toThrow('payload.output cannot be used together with --output');
   });
 });

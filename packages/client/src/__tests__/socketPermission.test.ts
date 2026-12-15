@@ -53,8 +53,8 @@ describe('socket permission errors', () => {
 
     await expect(invoke('tab_list')).rejects.toThrow(
       [
-        `Socket 连接被执行环境拦截: ${socketPath}`,
-        '当前进程没有访问该 Mearl Unix Socket 的权限（EPERM）。',
+        `Socket connection blocked by the execution environment: ${socketPath}`,
+        'The current process lacks permission to access this Mearl Unix socket (EPERM).',
       ].join('\n'),
     );
 

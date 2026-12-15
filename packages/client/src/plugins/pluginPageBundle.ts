@@ -1011,13 +1011,13 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
     const cleanReference = reference.trim().split(/[?#]/, 1)[0];
     if (!cleanReference || isEmbeddedReference(cleanReference)) return '';
     if (isRemoteReference(cleanReference) || isAbsolute(cleanReference)) {
-      throw new Error(`toolbox.page 不允许远程或绝对资源: ${reference}`);
+      throw new Error(`toolbox.page does not allow remote or absolute resources: ${reference}`);
     }
     const sourcePath = resolve(dirname(fromFile), cleanReference);
     const resolved = realpathSync(sourcePath);
     const relativePath = relative(root, resolved);
     if (relativePath === '..' || relativePath.startsWith(`..${sep}`) || isAbsolute(relativePath)) {
-      throw new Error(`toolbox.page 资源超出插件目录: ${reference}`);
+      throw new Error(`toolbox.page resource is outside the plugin directory: ${reference}`);
     }
     sources[sourcePath] = pluginFileVersion(sourcePath);
     return resolved;
@@ -1030,7 +1030,7 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
       countedFiles.add(path);
       sourceBytes += content.byteLength;
       if (sourceBytes > MAX_PAGE_SOURCE_BYTES) {
-        throw new Error('toolbox.page 源文件总大小不能超过 16 MiB');
+        throw new Error('toolbox.page source files must not exceed 16 MiB in total');
       }
     }
     return content;
@@ -1051,24 +1051,24 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
 
   const absoluteEntry = resolveLocalFile(pageEntry, join(root, '__toolbox_entry__'));
   if (extname(absoluteEntry).toLowerCase() !== '.html') {
-    throw new Error('toolbox.page.entry 必须指向 HTML 文件');
+    throw new Error('toolbox.page.entry must point to an HTML file');
   }
   let html = readAsset(absoluteEntry)
     .toString('utf8')
     .replace(/^\uFEFF/, '');
   if (!/<html\b|<!doctype\b/i.test(html)) {
-    throw new Error('toolbox.page.entry 必须是完整 HTML 文档');
+    throw new Error('toolbox.page.entry must be a complete HTML document');
   }
-  if (/<base\b/i.test(html)) throw new Error('toolbox.page 不允许声明 base 标签');
+  if (/<base\b/i.test(html)) throw new Error('toolbox.page does not allow a base tag');
   if (/<meta\b[^>]*http-equiv\s*=\s*["']?content-security-policy/i.test(html)) {
-    throw new Error('toolbox.page 的安全策略由 Mearl 管理，请移除 CSP meta 标签');
+    throw new Error('toolbox.page security policy is managed by Mearl; remove the CSP meta tag');
   }
 
   html = html.replace(/<link\b[^>]*>/gi, tag => {
     const rel = attributeValue(tag, 'rel')?.toLowerCase().split(/\s+/) ?? [];
     const href = attributeValue(tag, 'href');
     if (rel.includes('stylesheet')) {
-      if (!href) throw new Error('toolbox.page stylesheet 缺少 href');
+      if (!href) throw new Error('toolbox.page stylesheet is missing href');
       const cssPath = resolveLocalFile(href, absoluteEntry);
       const css = inlineCss(readAsset(cssPath).toString('utf8'), cssPath);
       return `<style data-mearl-source="${href.replaceAll('"', '&quot;')}">${escapeStyleText(css)}</style>`;
@@ -1077,7 +1077,7 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
       return tag.replace(href, dataUrl(href, absoluteEntry));
     }
     if (href && isRemoteReference(href)) {
-      throw new Error(`toolbox.page 不允许远程 link 资源: ${href}`);
+      throw new Error(`toolbox.page does not allow remote link resources: ${href}`);
     }
     return tag;
   });
@@ -1091,7 +1091,9 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
       attributeValue(tag, 'type')?.toLowerCase() === 'module' &&
       /(?:^|[;\n]\s*)(?:import\s|export\s)|\bimport\s*\(/m.test(script)
     ) {
-      throw new Error('toolbox.page 的模块脚本必须先打包为无 import 的单文件');
+      throw new Error(
+        'toolbox.page module scripts must first be bundled into a single file without imports',
+      );
     }
     const openingTag = removeAttribute(tag.slice(0, tag.indexOf('>') + 1), 'src');
     return `${openingTag}${escapeScriptText(script)}</script>`;
@@ -1111,7 +1113,7 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
   const content = html;
   const buffer = Buffer.from(content, 'utf8');
   if (buffer.byteLength > MAX_PAGE_BUNDLE_BYTES) {
-    throw new Error('toolbox.page 打包后不能超过 24 MiB');
+    throw new Error('toolbox.page bundle must not exceed 24 MiB');
   }
   return {
     content,

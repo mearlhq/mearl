@@ -199,7 +199,7 @@ function persistPluginPageBundle(name: string, bundle: BuiltPluginPageBundle): v
   try {
     if (statSync(target).isFile()) return;
   } catch {
-    // 页面内容哈希变化时创建新的不可变产物。
+    // Create a new immutable artifact when the page content hash changes.
   }
   const temporary = `${target}.${randomUUID()}.tmp`;
   try {
@@ -212,7 +212,7 @@ function persistPluginPageBundle(name: string, bundle: BuiltPluginPageBundle): v
 
 export function assertPluginName(name: string): void {
   if (!/^[a-z][a-z0-9_-]*$/.test(name) || RESERVED_NAMES.has(name) || COMMAND_MAP.has(name)) {
-    throw new PluginError('PLUGIN_INVALID_NAME', `不可用的插件名称: ${name}`);
+    throw new PluginError('PLUGIN_INVALID_NAME', `Invalid plugin name: ${name}`);
   }
 }
 
@@ -221,27 +221,27 @@ export function normalizePluginToolboxContribution(
 ): PluginToolboxContribution | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('toolbox 必须是对象');
+    throw new Error('toolbox must be an object');
   }
   const candidate = value as Partial<PluginToolboxContribution>;
   if (
     candidate.displayMode !== undefined &&
     !['popup', 'tab', 'both'].includes(candidate.displayMode)
   ) {
-    throw new Error('toolbox.displayMode 必须是 popup、tab 或 both');
+    throw new Error('toolbox.displayMode must be popup, tab, or both');
   }
   const title = typeof candidate.title === 'string' ? candidate.title.trim() : '';
   const description =
     typeof candidate.description === 'string' ? candidate.description.trim() : undefined;
   const icon = typeof candidate.icon === 'string' ? candidate.icon.trim() : undefined;
-  if (candidate.version !== 1) throw new Error('toolbox.version 必须为 1');
-  if (!title || title.length > 80) throw new Error('toolbox.title 必须是 1-80 个字符');
+  if (candidate.version !== 1) throw new Error('toolbox.version must be 1');
+  if (!title || title.length > 80) throw new Error('toolbox.title must be 1-80 characters');
   if (description && description.length > 240) {
-    throw new Error('toolbox.description 不能超过 240 个字符');
+    throw new Error('toolbox.description must not exceed 240 characters');
   }
   if (icon && !parseToolboxIcon(icon)) {
     throw new Error(
-      'toolbox.icon 必须是图标名称、SVG、图片 Data URL 或 HTTP(S) 图片地址，最多 32768 个字符',
+      'toolbox.icon must be an icon name, SVG, image data URL, or HTTP(S) image URL, up to 32768 characters',
     );
   }
   let locales: Record<string, PluginToolboxLocale> | undefined;
@@ -251,32 +251,32 @@ export function normalizePluginToolboxContribution(
       typeof candidate.locales !== 'object' ||
       Array.isArray(candidate.locales)
     ) {
-      throw new Error('toolbox.locales 必须是对象');
+      throw new Error('toolbox.locales must be an object');
     }
     const entries = Object.entries(candidate.locales);
     if (entries.length === 0 || entries.length > 20) {
-      throw new Error('toolbox.locales 必须包含 1-20 个语言');
+      throw new Error('toolbox.locales must contain 1-20 locales');
     }
     locales = Object.fromEntries(
       entries.map(([locale, localized]) => {
         if (!/^[a-z]{2,3}(?:[_-][A-Za-z0-9]{2,8})*$/.test(locale)) {
-          throw new Error(`toolbox.locales 包含无效语言: ${locale}`);
+          throw new Error(`toolbox.locales contains an invalid locale: ${locale}`);
         }
         if (!localized || typeof localized !== 'object' || Array.isArray(localized)) {
-          throw new Error(`toolbox.locales.${locale} 必须是对象`);
+          throw new Error(`toolbox.locales.${locale} must be an object`);
         }
         const localizedTitle =
           typeof localized.title === 'string' ? localized.title.trim() : undefined;
         const localizedDescription =
           typeof localized.description === 'string' ? localized.description.trim() : undefined;
         if (localizedTitle !== undefined && (!localizedTitle || localizedTitle.length > 80)) {
-          throw new Error(`toolbox.locales.${locale}.title 必须是 1-80 个字符`);
+          throw new Error(`toolbox.locales.${locale}.title must be 1-80 characters`);
         }
         if (localizedDescription !== undefined && localizedDescription.length > 240) {
-          throw new Error(`toolbox.locales.${locale}.description 不能超过 240 个字符`);
+          throw new Error(`toolbox.locales.${locale}.description must not exceed 240 characters`);
         }
         if (!localizedTitle && !localizedDescription) {
-          throw new Error(`toolbox.locales.${locale} 至少声明 title 或 description`);
+          throw new Error(`toolbox.locales.${locale} must declare title or description`);
         }
         return [
           locale,
@@ -289,31 +289,31 @@ export function normalizePluginToolboxContribution(
     );
   }
   if (!candidate.page || typeof candidate.page !== 'object' || Array.isArray(candidate.page)) {
-    throw new Error('toolbox.page 必须是对象');
+    throw new Error('toolbox.page must be an object');
   }
   const pageCandidate = candidate.page as Partial<PluginToolboxSandboxPage>;
   if (pageCandidate.type !== 'sandbox') {
-    throw new Error('toolbox.page.type 必须为 sandbox');
+    throw new Error('toolbox.page.type must be sandbox');
   }
   if (pageCandidate.runtime !== undefined && pageCandidate.runtime !== 'preact') {
-    throw new Error('toolbox.page.runtime 仅支持 preact');
+    throw new Error('toolbox.page.runtime only supports preact');
   }
   let components: ToolboxUiComponent[] | undefined;
   if (pageCandidate.components !== undefined) {
     if (!Array.isArray(pageCandidate.components) || pageCandidate.components.length === 0) {
       throw new Error(
-        `toolbox.page.components 必须是非空数组，仅支持: ${TOOLBOX_UI_COMPONENTS.join(', ')}`,
+        `toolbox.page.components must be a non-empty array; supported: ${TOOLBOX_UI_COMPONENTS.join(', ')}`,
       );
     }
     const normalized: ToolboxUiComponent[] = [];
     for (const item of pageCandidate.components) {
       if (!isToolboxUiComponent(item)) {
         throw new Error(
-          `toolbox.page.components 包含不支持的组件: ${String(item)}（支持: ${TOOLBOX_UI_COMPONENTS.join(', ')}）`,
+          `toolbox.page.components contains an unsupported component: ${String(item)} (supported: ${TOOLBOX_UI_COMPONENTS.join(', ')})`,
         );
       }
       if (normalized.includes(item)) {
-        throw new Error(`toolbox.page.components 不能重复声明: ${item}`);
+        throw new Error(`toolbox.page.components must not contain duplicates: ${item}`);
       }
       normalized.push(item);
     }
@@ -327,10 +327,10 @@ export function normalizePluginToolboxContribution(
     pageEntry.includes('\\') ||
     pageEntry.split('/').some(segment => !segment || segment === '.' || segment === '..')
   ) {
-    throw new Error('toolbox.page.entry 必须是插件目录内的相对 HTML 路径');
+    throw new Error('toolbox.page.entry must be a relative HTML path inside the plugin directory');
   }
   if (!Array.isArray(pageCandidate.commands)) {
-    throw new Error('toolbox.page.commands 必须是命令名称数组');
+    throw new Error('toolbox.page.commands must be an array of command names');
   }
   const commands = pageCandidate.commands.map(command =>
     typeof command === 'string' ? command.trim() : '',
@@ -341,7 +341,7 @@ export function normalizePluginToolboxContribution(
     new Set(commands).size !== commands.length ||
     commands.some(command => !/^[a-z][a-z0-9-]*$/.test(command))
   ) {
-    throw new Error('toolbox.page.commands 必须包含 1-64 个不重复的插件命令名称');
+    throw new Error('toolbox.page.commands must contain 1-64 unique plugin command names');
   }
   const page: PluginToolboxSandboxPage = {
     type: 'sandbox',
@@ -357,19 +357,19 @@ export function normalizePluginToolboxContribution(
   let agent: PluginToolboxAgentConfig | undefined;
   if (candidate.agent !== undefined) {
     if (!candidate.agent || typeof candidate.agent !== 'object' || Array.isArray(candidate.agent)) {
-      throw new Error('toolbox.agent 必须是对象');
+      throw new Error('toolbox.agent must be an object');
     }
     const agentCandidate = candidate.agent as Partial<PluginToolboxAgentConfig>;
     const skill = typeof agentCandidate.skill === 'string' ? agentCandidate.skill.trim() : '';
     if (!skill || skill.length > 128 || !/^[A-Za-z0-9][A-Za-z0-9._:@/-]*$/.test(skill)) {
-      throw new Error('toolbox.agent.skill 必须是有效的 Skill 名称');
+      throw new Error('toolbox.agent.skill must be a valid skill name');
     }
     const { layout, pageElementActions } = agentCandidate;
     if (layout !== undefined && layout !== 'drawer' && layout !== 'workspace') {
-      throw new Error('toolbox.agent.layout 必须是 drawer 或 workspace');
+      throw new Error('toolbox.agent.layout must be drawer or workspace');
     }
     if (pageElementActions !== undefined && typeof pageElementActions !== 'boolean') {
-      throw new Error('toolbox.agent.pageElementActions 必须是布尔值');
+      throw new Error('toolbox.agent.pageElementActions must be a boolean');
     }
     agent = {
       skill,
@@ -381,7 +381,7 @@ export function normalizePluginToolboxContribution(
     candidate.order !== undefined &&
     (!Number.isInteger(candidate.order) || candidate.order < 0 || candidate.order > 10_000)
   ) {
-    throw new Error('toolbox.order 必须是 0-10000 的整数');
+    throw new Error('toolbox.order must be an integer from 0 to 10000');
   }
   return {
     version: 1,
@@ -402,7 +402,7 @@ export function findPluginDirectoryEntry(directory: string): string | undefined 
     try {
       if (statSync(entry).isFile()) return entry;
     } catch {
-      // 没有约定入口的目录是普通 skill，调用方据此跳过自动注册。
+      // A directory without a conventional entry is a plain skill; callers skip auto-registration for it.
     }
   }
   return undefined;
@@ -418,7 +418,7 @@ export function resolvePluginEntry(target: string): string {
   } catch {
     throw new PluginError(
       'PLUGIN_ENTRY_MISSING',
-      `入口不存在: ${absolute}（目录默认使用 scripts/main.mjs 或 scripts/main.py）`,
+      `Entry does not exist: ${absolute} (directories default to scripts/main.mjs or scripts/main.py)`,
     );
   }
 }
@@ -435,7 +435,7 @@ export function registerPlugin(
   const directory = pluginDirectory();
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const file = join(directory, `${name}.json`);
-  // 每个插件独立保存，多个名称并发注册不会覆盖彼此；同名注册原子替换绑定。
+  // Each plugin is stored separately, so concurrent registrations of different names do not overwrite each other; same-name registration atomically replaces the binding.
   const temporary = `${file}.${randomUUID()}.tmp`;
   const summary = description?.trim();
   const managedBy = options.managedBy?.trim();
@@ -500,7 +500,7 @@ export function unregisterPlugin(name: string): boolean {
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
-    throw new PluginError('PLUGIN_UNINSTALL_FAILED', `无法移除插件注册: ${file}`);
+    throw new PluginError('PLUGIN_UNINSTALL_FAILED', `Cannot remove plugin registration: ${file}`);
   }
 }
 
@@ -512,7 +512,7 @@ export function findPluginRegistration(name: string): PluginRegistration | undef
     content = readFileSync(file, 'utf8');
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return undefined;
-    throw new PluginError('PLUGIN_REGISTRY_INVALID', `无法读取插件记录: ${file}`);
+    throw new PluginError('PLUGIN_REGISTRY_INVALID', `Cannot read plugin record: ${file}`);
   }
   try {
     const record = JSON.parse(content);
@@ -572,11 +572,11 @@ export function findPluginRegistration(name: string): PluginRegistration | undef
   } catch (cause) {
     const reason =
       cause instanceof SyntaxError
-        ? 'JSON 格式错误'
+        ? 'Invalid JSON'
         : cause instanceof Error
           ? cause.message
-          : '未知校验错误';
-    throw new PluginError('PLUGIN_REGISTRY_INVALID', `无效的插件记录: ${file} (${reason})`, {
+          : 'Unknown validation error';
+    throw new PluginError('PLUGIN_REGISTRY_INVALID', `Invalid plugin record: ${file} (${reason})`, {
       cause,
     });
   }
@@ -591,20 +591,20 @@ export function readPluginPageBundleChunk(
   const registration = findPluginRegistration(name);
   const bundle = registration?.pageBundle;
   if (!bundle || bundle.hash !== hash) {
-    throw new PluginError('PLUGIN_PAGE_CHANGED', `插件页面已更新: ${name}`);
+    throw new PluginError('PLUGIN_PAGE_CHANGED', `Plugin page was updated: ${name}`);
   }
   if (!Number.isInteger(index) || index < 0 || index >= bundle.chunks) {
-    throw new PluginError('PLUGIN_PAGE_CHUNK_INVALID', `插件页面分块无效: ${index}`);
+    throw new PluginError('PLUGIN_PAGE_CHUNK_INVALID', `Invalid plugin page chunk: ${index}`);
   }
   const path = pluginPageBundlePath(name, hash);
   let size: number;
   try {
     size = statSync(path).size;
   } catch {
-    throw new PluginError('PLUGIN_PAGE_INVALID', `插件页面产物不存在: ${name}`);
+    throw new PluginError('PLUGIN_PAGE_INVALID', `Plugin page artifact does not exist: ${name}`);
   }
   if (size !== bundle.size) {
-    throw new PluginError('PLUGIN_PAGE_INVALID', `插件页面产物损坏: ${name}`);
+    throw new PluginError('PLUGIN_PAGE_INVALID', `Plugin page artifact is corrupted: ${name}`);
   }
   const start = index * PLUGIN_PAGE_CHUNK_BYTES;
   const content = Buffer.allocUnsafe(Math.min(PLUGIN_PAGE_CHUNK_BYTES, bundle.size - start));
@@ -612,7 +612,7 @@ export function readPluginPageBundleChunk(
   try {
     descriptor = openSync(path, 'r');
   } catch {
-    throw new PluginError('PLUGIN_PAGE_INVALID', `插件页面产物无法读取: ${name}`);
+    throw new PluginError('PLUGIN_PAGE_INVALID', `Plugin page artifact cannot be read: ${name}`);
   }
   let bytesRead: number;
   try {
@@ -621,7 +621,7 @@ export function readPluginPageBundleChunk(
     closeSync(descriptor);
   }
   if (bytesRead !== content.byteLength) {
-    throw new PluginError('PLUGIN_PAGE_INVALID', `插件页面产物损坏: ${name}`);
+    throw new PluginError('PLUGIN_PAGE_INVALID', `Plugin page artifact is corrupted: ${name}`);
   }
   return {
     data: content.toString('base64'),
@@ -643,6 +643,6 @@ export function listPluginNames(): string[] {
       .sort();
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
-    throw new PluginError('PLUGIN_REGISTRY_INVALID', '无法读取插件目录');
+    throw new PluginError('PLUGIN_REGISTRY_INVALID', 'Cannot read plugin directory');
   }
 }

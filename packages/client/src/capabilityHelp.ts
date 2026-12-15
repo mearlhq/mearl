@@ -58,26 +58,26 @@ export function formatCapabilityHelp(
   detailed = false,
 ): string {
   if (!catalog)
-    return '当前浏览器能力暂不可读，以下为静态帮助。连接后再次运行 --help 可查看已安装的端模拟。';
-  const lines = ['当前浏览器已安装的端模拟：'];
+    return 'Browser capabilities are not readable right now; showing static help. Run --help again after connecting to see installed app profiles.';
+  const lines = ['', 'Installed app profiles:'];
   if (!catalog.apps.entries.length)
     lines.push(
       catalog.apps.status === 'available'
-        ? '  暂无已安装的端模拟。设备模拟可独立使用。'
-        : '  暂时无法读取端模拟列表，安装状态待确认。',
+        ? '  No app profiles installed. Device emulation works on its own.'
+        : '  The app profile list cannot be read right now; install status is unconfirmed.',
     );
   for (const app of catalog.apps.entries) {
-    lines.push(`  ${app.id} — ${app.label}${app.available ? '' : '（暂不可用）'}`);
+    lines.push(`  ${app.id} — ${app.label}${app.available ? '' : ' (unavailable)'}`);
     if (!detailed) continue;
-    lines.push(`    能力：${app.features.join(', ')}`);
-    if (app.usage?.skills?.length) lines.push(`    Skill：${app.usage.skills.join(', ')}`);
+    lines.push(`    Features: ${app.features.join(', ')}`);
+    if (app.usage?.skills?.length) lines.push(`    Skill: ${app.usage.skills.join(', ')}`);
     if (app.usage?.description) lines.push(`    ${app.usage.description}`);
     if (app.usage?.limitations?.length)
-      lines.push(...app.usage.limitations.map(line => `    限制：${line}`));
+      lines.push(...app.usage.limitations.map(line => `    Limitations: ${line}`));
     if (app.usage?.documentation?.length)
-      lines.push(...app.usage.documentation.map(doc => `    说明：${doc.title} ${doc.url}`));
+      lines.push(...app.usage.documentation.map(doc => `    Docs: ${doc.title} ${doc.url}`));
   }
   if (detailed) lines.push(...catalog.limitations.map(line => `  ${line}`));
-  else lines.push('  App 用法与限制：mearl set_app_profile --help');
+  else lines.push('  App usage and limitations: mearl set_app_profile --help');
   return lines.join('\n');
 }

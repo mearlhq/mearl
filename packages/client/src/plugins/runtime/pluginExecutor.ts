@@ -78,7 +78,8 @@ export async function executeRegisteredPlugin(
   }
   signal?.throwIfAborted();
   const registration = dependencies.registration ?? findPluginRegistration(plugin);
-  if (!registration) throw new PluginError('PLUGIN_NOT_REGISTERED', `插件未注册: ${plugin}`);
+  if (!registration)
+    throw new PluginError('PLUGIN_NOT_REGISTERED', `Plugin not registered: ${plugin}`);
   const identity =
     context.invocation ??
     createPluginInvocationIdentity(

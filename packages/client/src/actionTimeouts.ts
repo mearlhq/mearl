@@ -57,7 +57,7 @@ export function resolveActionTimeoutSec(
     }, 0);
     return Math.max(fallback, timeoutSec);
   }
-  // 页面交互动作默认内置观察，超时需覆盖观察与导航窗口；observe:false 时是裸动作，用默认超时
+  // Page interaction actions observe by default, so the timeout must cover the observation and navigation window; with observe:false the action is bare and uses the default timeout
   const observedAction = OBSERVED_PAGE_ACTIONS.has(action as PageActAction);
   const observationEnabled =
     action === 'page_eval'

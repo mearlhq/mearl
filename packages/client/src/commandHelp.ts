@@ -7,15 +7,17 @@ import {
 import { listPluginNames } from './plugins/pluginRegistry.js';
 
 const HELPER_HELP: Record<string, string> = {
-  invoke: 'invoke(action, payload?, options?) — 调用浏览器 action，返回普通 action 的原始结果',
+  invoke:
+    'invoke(action, payload?, options?) — call a browser action and return the raw result of a plain action',
   invokePlugin:
-    'invokePlugin(name, { command, input }, options?) — 调用已注册 Skill 命令，返回该命令的原始结果',
-  help: 'help(methodOrAction?) / help({ plugin, command? }) — 返回共享命令帮助文本；无参数时列出方法；用 console.log 输出',
+    "invokePlugin(name, { command, input }, options?) — call a registered Skill command and return that command's raw result",
+  help: 'help(methodOrAction?) / help({ plugin, command? }) — returns the shared command help text; with no arguments, lists the methods; print it with console.log',
   structure:
-    'structure(value, { maxDepth=5, maxKeys=50, arraySamples=1, maxNodes=2000 }?) — 同步返回有界结构样本；叶子值替换为类型，标注数组样本、循环引用和截断；不能证明未采样内容或业务语义',
-  saveArtifact: 'saveArtifact(artifact, absolutePath, options?) — 保存浏览器文件产物，返回保存结果',
+    'structure(value, { maxDepth=5, maxKeys=50, arraySamples=1, maxNodes=2000 }?) — synchronously returns a bounded structure sample; leaf values are replaced by types, with array samples, circular references, and truncation marked; it cannot prove anything about unsampled content or business semantics',
+  saveArtifact:
+    'saveArtifact(artifact, absolutePath, options?) — save a browser file artifact and return the save result',
   selectBrowser:
-    'selectBrowser({ browser? }, options?) — 选择默认目标；返回 { selected }；browser 使用 browserList 返回的 ID 或名称，空字符串清除默认目标',
+    'selectBrowser({ browser? }, options?) — select the default target; returns { selected }; browser takes an ID or name returned by browserList, and an empty string clears the default target',
 };
 
 export function getCommandHelp(target?: string): string {
@@ -43,14 +45,14 @@ export function formatCommandHelp(commandName: string, command: CommandDef): str
     `${command.name}`,
     `  ${command.description}`,
     '',
-    '用法：',
-    `  ${commandName} ${command.name}${payloadUsage} [常用选项]`,
+    'Usage:',
+    `  ${commandName} ${command.name}${payloadUsage} [common options]`,
     '',
   ];
   const method = ACTION_TO_SDK_METHOD.get(command.name);
   if (method)
     lines.push(
-      'SDK：',
+      'SDK:',
       ...(method === 'browserList'
         ? [`  await mearl.${method}(options?)`, `  await mearl.${method}(params, options)`]
         : [
@@ -59,11 +61,11 @@ export function formatCommandHelp(commandName: string, command: CommandDef): str
       '',
     );
   if (command.params?.length) {
-    lines.push('参数（--payload JSON 字段）：');
+    lines.push('Parameters (--payload JSON fields):');
     for (const parameter of command.params) {
-      const required = parameter.required ? '必填' : '可选';
+      const required = parameter.required ? 'required' : 'optional';
       lines.push(
-        `  ${parameter.name.padEnd(22)}${required.padEnd(6)}${parameter.type.padEnd(28)}  ${parameter.description}`,
+        `  ${parameter.name.padEnd(22)}${required.padEnd(10)}${parameter.type.padEnd(28)}  ${parameter.description}`,
       );
       for (const detail of parameter.details ?? []) lines.push(`    ${detail}`);
     }
@@ -71,30 +73,30 @@ export function formatCommandHelp(commandName: string, command: CommandDef): str
   }
   if (command.name === 'browser_list' || command.name === 'session_list') {
     lines.push(
-      '目标范围（按需）：',
-      '  --local               只列出当前机器上的浏览器',
-      '  --connector <id|名称> 只列出指定远端 connector 的浏览器',
+      'Target scope (as needed):',
+      '  --local               list only browsers on this machine',
+      '  --connector <id|name> list only browsers of the given remote connector',
       '',
     );
   } else if (command.name === 'browser_manage') {
     lines.push(
-      '宿主选择（本机与远端同时可用时）：',
-      '  --local               在当前机器启动或接入',
-      '  --connector <id|名称> 在指定远端 connector 启动或接入',
-      '  --browser <id|名称>   在控制浏览器所在宿主启动，并可作为 Cookie/UA 来源',
+      'Host selection (when both local and remote are available):',
+      '  --local               launch or attach on this machine',
+      '  --connector <id|name> launch or attach on the given remote connector',
+      '  --browser <id|name>   launch on the host of the controlling browser, which can also be the Cookie/UA source',
       '',
     );
   }
   if (command.notes?.length) {
-    lines.push('约束与行为：', ...command.notes.map(note => `  ${note}`), '');
+    lines.push('Constraints and behavior:', ...command.notes.map(note => `  ${note}`), '');
   }
   if (command.result?.length) {
-    lines.push('结果：', ...command.result.map(line => `  ${line}`), '');
+    lines.push('Result:', ...command.result.map(line => `  ${line}`), '');
   }
   if (command.examples?.length) {
-    lines.push('示例：');
+    lines.push('Examples:');
     for (const example of command.examples) lines.push(`  ${commandName} ${example}`);
   }
-  lines.push('', `运行 ${commandName} --help 查看常用选项。`);
+  lines.push('', `Run ${commandName} --help for common options.`);
   return lines.join('\n');
 }

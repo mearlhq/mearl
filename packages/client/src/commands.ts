@@ -9,22 +9,22 @@ export interface ParamDef {
   type: string;
   required?: boolean;
   description: string;
-  /** 复杂字段的结构与组合约束，仅在 action help 展示。 */
+  /** Structure and combination rules for complex fields; shown only in action help. */
   details?: readonly string[];
 }
 
 export interface CommandDef {
   name: BrowserCommandAction;
   description: string;
-  /** 顶层命令列表使用的简短描述；完整说明保留在 action help。 */
+  /** Short description for the top-level command list; the full text stays in action help. */
   summary?: string;
-  /** CLI 中用于推荐 canonical action 的常见表达，不会作为可执行 action。 */
+  /** Common phrasings the CLI uses to suggest the canonical action; never executable actions. */
   aliases?: readonly string[];
-  /** 仅用于错误建议；按表达给出 canonical action 的适用示例，不增加可执行别名。 */
+  /** Error suggestions only: per-phrasing examples for the canonical action; adds no executable alias. */
   aliasExamples?: Readonly<Record<string, string>>;
-  /** payload 字段说明 */
+  /** Payload field descriptions */
   params?: ParamDef[];
-  /** 是否支持 --output */
+  /** Whether --output is supported */
   outputFlag?: boolean;
   examples?: string[];
   notes?: readonly string[];
@@ -35,104 +35,117 @@ const PAGE_DIAGNOSTICS_PARAM: ParamDef = {
   name: 'diagnostics',
   type: 'object | boolean',
   description:
-    '默认关闭；传 true 返回动作期间新增的 error logs/业务 requests，或传对象自定义通道与过滤',
+    'Off by default; pass true to return error logs and business requests added during the action, or an object to customize channels and filters',
   details: [
-    'logs: boolean | { level, limit, filter }；true 默认采集 error 日志',
+    'logs: boolean | { level, limit, filter }; true collects error logs by default',
     'requests: boolean | { count, filter, source, includeBody, includeHeaders, maxBodySize, fields, keysOnly }',
-    'events: boolean | { source, event_type, filter, limit, includeRaw }；埋点需显式开启',
-    '各通道过滤字段同 get_logs / get_requests / get_events；observe=false 时仍返回诊断增量，但不等待 DOM/导航稳定',
+    'events: boolean | { source, event_type, filter, limit, includeRaw }; tracking events must be enabled explicitly',
+    'Per-channel filter fields match get_logs / get_requests / get_events; with observe=false the diagnostics delta is still returned, but the action does not wait for the DOM or navigation to settle',
   ],
 };
 
 const PAGE_OBSERVE_PARAM: ParamDef = {
   name: 'observe',
   type: 'object | false',
-  description: '默认开启 DOM/导航观察；传 false 关闭，不影响显式请求的 diagnostics',
+  description:
+    'DOM/navigation observation is on by default; pass false to turn it off (explicitly requested diagnostics are unaffected)',
   details: [
-    'quietMs: number，DOM 变化后的稳定窗口，默认 100ms',
-    'firstChangeTimeoutMs: number，无 DOM 变化时的观察窗口，默认 500ms',
-    'timeoutMs: number，DOM 观察阶段最大时间，默认 3000ms（同时约束同页网络等待上限）',
-    'network: boolean，默认 true；传 false 跳过网络追踪与同页网络静默等待，保留 DOM 增量和 @eN ref（适合纯前端菜单/切换）',
-    'navigationGraceMs: number，低信息量点击/按键的导航宽限，默认 1000ms；相关网络活动可延长宽限',
-    'navigationTimeoutMs: number，导航就绪最大等待时间，默认 15000ms',
-    'networkIdleMs: number，文档完成且相关请求归零后的静默时间，默认 500ms',
-    'contentReadyAfterMs: number，结构稳定兜底保护期，默认 min(5000, navigationTimeoutMs / 2)，并限制在导航超时前',
+    'quietMs: number: quiet window after DOM changes, default 100ms',
+    'firstChangeTimeoutMs: number: observation window when the DOM does not change, default 500ms',
+    'timeoutMs: number: maximum DOM observation time, default 3000ms (also caps same-page network waiting)',
+    'network: boolean: default true; false skips network tracking and the same-page network-idle wait while keeping DOM deltas and @eN refs (good for pure front-end menus/toggles)',
+    'navigationGraceMs: number: navigation grace period for low-signal clicks/keys, default 1000ms; related network activity can extend it',
+    'navigationTimeoutMs: number: maximum wait for navigation readiness, default 15000ms',
+    'networkIdleMs: number: quiet time after the document completes and related requests drain, default 500ms',
+    'contentReadyAfterMs: number: fallback grace period once structure is stable, default min(5000, navigationTimeoutMs / 2), capped before the navigation timeout',
   ],
 };
 
 const PAGE_ACTION_RESULT = [
-  '默认返回 { action, observation }；action.success 只表示动作成功，业务效果需结合 observation 和目标状态判断。',
-  'observe=false 且未开启 diagnostics 时返回裸动作结果（如 { clicked: true }），没有 action/observation；开启 diagnostics 时返回 { action, diagnostics }。',
-  '包装结果中的 action.stage=precondition 表示未派发，省略 observation/diagnostics；dispatch-uncertain 表示可能已派发，先查看 action.attempt 与可用观察或最小快照核验，避免重复提交。CLI 单次调用失败以退出码 1 结束；脚本需检查 action.success。',
-  'observation.effects 返回通知、控件和焦点增量，可直接复用 node.ref/selector；changed=true 且 effects 为空不表示失败。',
-  'effects.texts 按需返回普通可见文本的 selector/text，不代表可点击控件或业务成功；超限或覆盖不完整时仍提示补快照。',
-  'fullSnapshotRecommended/snapshotReasons 提示是否补充快照；openedTabs 返回可继续操作的 tabId 和 ready。navigation 模式的 ready 表示新页面就绪。',
-  '显式开启的诊断通道在 diagnostics 中返回动作期间增量，与 observe 独立。',
+  'Returns { action, observation } by default; action.success only means the action succeeded, so judge business effects from observation and the target state.',
+  'With observe=false and no diagnostics, returns the bare action result (e.g. { clicked: true }) without action/observation; with diagnostics enabled, returns { action, diagnostics }.',
+  'In wrapped results, action.stage=precondition means nothing was dispatched and observation/diagnostics are omitted; dispatch-uncertain means it may have been dispatched, so check action.attempt and any observation or a minimal snapshot before retrying to avoid duplicate submissions. A failed single CLI call exits with code 1; scripts must check action.success.',
+  'observation.effects returns notification, control, and focus deltas whose node.ref/selector can be reused directly; changed=true with empty effects is not a failure.',
+  'effects.texts returns selector/text for plain visible text on demand; it does not imply a clickable control or business success, and a snapshot is still recommended when limits are hit or coverage is incomplete.',
+  'fullSnapshotRecommended/snapshotReasons indicate whether to take a fuller snapshot; openedTabs returns the tabId and ready state for further operation. In navigation mode, ready means the new page is ready.',
+  'Explicitly enabled diagnostics channels return deltas from the action period in diagnostics, independent of observe.',
 ] as const;
 
 export const COMMANDS = [
   {
     name: 'get_capabilities',
     description:
-      '只读查询当前目标浏览器的动作、设备和已安装 App 能力、限制与 Skill/帮助入口；不打开页面或启用模拟',
+      "Read-only query of the target browser's actions, devices, installed App capabilities, limits, and Skill/help entry points; does not open pages or enable emulation",
     params: [
       {
         name: 'app',
         type: 'string',
-        description: '可选，使用目录中的完整 App ID 查询桥方法、可调设置和默认版本详情',
+        description:
+          'Optional; full App ID from the catalog, to query bridge methods, tunable settings, and default version details',
       },
     ],
     notes: [
-      '沿用 --browser / --session 路由；不传 app 返回摘要。apps.status=partial 表示目录未完整取得，unsupported 表示目标未提供目录；不能把两者当作未安装。',
-      'available=false 的 App 当前不可启用；支持某个 action 不代表已有域名权限或真实设备授权。按需读取 usage.skills / usage.documentation，查询不会自动安装或加载 Skill。',
+      'Uses the same --browser / --session routing; without app, returns a summary. apps.status=partial means the catalog was not fully retrieved and unsupported means the target provides no catalog; neither means an App is not installed.',
+      'An App with available=false cannot be enabled now; supporting an action does not imply domain permission or real-device authorization. Read usage.skills / usage.documentation as needed; the query never installs or loads Skills automatically.',
     ],
     examples: ['get_capabilities', `get_capabilities --payload '{"app":"example/app"}'`],
   },
   {
     name: 'page_download',
-    description: '先监听再点击，等待下载完成并创建浏览器文件产物',
+    description:
+      'Listen first, then click; wait for the download to finish and create a browser file artifact',
     outputFlag: true,
     params: [
-      { name: 'tabId', type: 'number', required: true, description: '下载来源页面' },
+      {
+        name: 'tabId',
+        type: 'number',
+        required: true,
+        description: 'Page the download comes from',
+      },
       {
         name: 'trigger',
         type: 'object',
         required: true,
-        description: 'page_click 参数，不含 tabId',
+        description: 'page_click parameters, without tabId',
       },
       {
         name: 'url',
         type: 'string',
-        description: '预期下载 URL；扩展无法通过 referrer 归属时需显式指定',
+        description:
+          'Expected download URL; specify it explicitly when the extension cannot attribute the download by referrer',
       },
       {
         name: 'timeout',
         type: 'number',
-        description: '下载等待毫秒，默认 30000，范围 1000–300000',
+        description: 'Download wait in milliseconds, default 30000, range 1000–300000',
       },
     ],
     notes: [
-      '--output 把文件分块保存到调用方机器；未指定时返回 artifactId，可供 page_upload 复用。',
-      '共享 CDP 浏览器保持原下载目录；Chrome 未返回文件路径时明确报错。超时不能直接重复点击。',
+      "--output saves the file in chunks to the caller's machine; without it, returns an artifactId that page_upload can reuse.",
+      'Shared CDP browsers keep their original download directory; if Chrome returns no file path, an explicit error is raised. Do not re-click after a timeout.',
     ],
   },
   {
     name: 'page_record',
-    description: '开始、查询或停止 Chrome 标签页录制，导出 MP4',
+    description: 'Start, query, or stop Chrome tab recording and export MP4',
     outputFlag: true,
     params: [
       {
         name: 'operation',
         type: '"start" | "status" | "stop"',
         required: true,
-        description: '开始、查询或停止录制',
+        description: 'Start, query, or stop recording',
       },
-      { name: 'tabId', type: 'number', description: 'start 时指定目标标签页' },
-      { name: 'recordingId', type: 'string', description: 'status 或 stop 时传入 start 返回的 ID' },
-      { name: 'maxWidth', type: 'number', description: '最大宽度，默认 1280，上限 1920' },
-      { name: 'maxHeight', type: 'number', description: '最大高度，默认 720，上限 1080' },
-      { name: 'frameRate', type: 'number', description: '帧率上限，默认 30，最高 60' },
-      { name: 'audio', type: 'boolean', description: '是否录制标签页音频，默认 false' },
+      { name: 'tabId', type: 'number', description: 'Target tab when starting' },
+      {
+        name: 'recordingId',
+        type: 'string',
+        description: 'ID returned by start, for status or stop',
+      },
+      { name: 'maxWidth', type: 'number', description: 'Maximum width, default 1280, up to 1920' },
+      { name: 'maxHeight', type: 'number', description: 'Maximum height, default 720, up to 1080' },
+      { name: 'frameRate', type: 'number', description: 'Frame rate cap, default 30, up to 60' },
+      { name: 'audio', type: 'boolean', description: 'Whether to record tab audio, default false' },
     ],
     examples: [
       `page_record --payload '{"operation":"start","tabId":12345}'`,
@@ -140,65 +153,87 @@ export const COMMANDS = [
       `page_record --browser '<browserId>' --payload '{"operation":"stop","recordingId":"<recordingId>"}' --output ./repro.mp4`,
     ],
     notes: [
-      '支持本机 Chrome 153+。查询或停止时使用开始返回的 browserId，并沿用原控制会话与连接方式。',
-      '60 秒后自动停止。stop 返回文件产物，支持用 --output 保存到调用方机器。',
-      'status 返回 recording、finalizing、ready 或 interrupted。达到时长上限会标记 duration_limit。结束后状态保留 5 分钟，释放所属控制会话时清理。',
+      'Supports local Chrome 153+. When querying or stopping, use the browserId returned by start and the same control session and connection.',
+      "Stops automatically after 60 seconds. stop returns a file artifact that --output can save to the caller's machine.",
+      'status returns recording, finalizing, ready, or interrupted. Reaching the duration cap is marked duration_limit. State is kept for 5 minutes after the end and cleaned up when the owning control session is released.',
     ],
   },
-  // ── API 调试 ──────────────────────────────────────────────────────────────
+  // ── API debugging ──────────────────────────────────────────────────────────────
   {
     name: 'tab_checkpoint',
-    description: '为目标标签页建立日志、请求和埋点增量边界',
+    description: 'Set a delta boundary for logs, requests, and tracking events on the target tab',
     params: [
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '目标标签页 ID，从 tab_open 获取',
+        description: 'Target tab ID, from tab_open',
       },
     ],
     examples: [`tab_checkpoint --payload '{"tabId":12345}'`],
   },
   {
     name: 'get_requests',
-    description: '获取最近的网络请求（协议请求或普通 xhr/fetch）',
+    description: 'Get recent network requests (protocol requests or plain xhr/fetch)',
     params: [
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '目标标签页 ID，从 tab_list 获取',
+        description: 'Target tab ID, from tab_list',
       },
-      { name: 'count', type: 'number', description: '返回条数，默认 10' },
+      { name: 'count', type: 'number', description: 'Number of entries to return, default 10' },
       {
         name: 'source',
         type: '"protocol" | "requests" | "all"',
-        description: '数据来源，不填时默认 all；all 返回全部业务请求',
+        description: 'Data source, default all; all returns every business request',
       },
-      { name: 'filter', type: 'string', description: '按 URL 或 API 名称过滤，支持正则' },
-      { name: 'since', type: 'number', description: '只返回最近 N 秒内的请求' },
+      { name: 'filter', type: 'string', description: 'Filter by URL or API name; regex supported' },
+      {
+        name: 'since',
+        type: 'number',
+        description: 'Only return requests from the last N seconds',
+      },
       {
         name: 'after',
         type: 'string',
-        description: '只返回指定 tab checkpoint 或同类查询 cursor 之后的请求',
+        description:
+          'Only return requests after the given tab checkpoint or same-type query cursor',
       },
       {
         name: 'includeBody',
         type: 'boolean',
-        description: '是否包含请求/响应体；指定 fields 时默认 false，否则默认 true',
+        description:
+          'Whether to include request/response bodies; default false when fields is set, otherwise true',
       },
-      { name: 'includeHeaders', type: 'boolean', description: '是否包含请求/响应头，默认 false' },
-      { name: 'maxBodySize', type: 'number', description: '单个请求/响应体最大字符数，默认 50000' },
-      { name: 'fields', type: 'string[]', description: '从响应体提取指定字段路径，最多 100 个' },
-      { name: 'keysOnly', type: 'boolean', description: '只返回数据结构，不返回叶子值' },
+      {
+        name: 'includeHeaders',
+        type: 'boolean',
+        description: 'Whether to include request/response headers, default false',
+      },
+      {
+        name: 'maxBodySize',
+        type: 'number',
+        description: 'Maximum characters per request/response body, default 50000',
+      },
+      {
+        name: 'fields',
+        type: 'string[]',
+        description: 'Extract the given field paths from response bodies, up to 100',
+      },
+      {
+        name: 'keysOnly',
+        type: 'boolean',
+        description: 'Return only the data structure, not leaf values',
+      },
     ],
     notes: [
-      '流式请求开始后即进入缓冲区；页面及 App 桥代发的 协议 SSE 都归入 protocol。无法归属当前页面 target 的 Service Worker 请求不在采集范围内。',
+      'Streaming requests enter the buffer as soon as they start; protocol SSE sent by the page or the App bridge is classified as protocol. Service Worker requests that cannot be attributed to the current page target are not captured.',
     ],
     result: [
-      'nextCursor 用于同类查询续读，hasMore 表示还有数据，gap 表示缓冲区淘汰造成缺口；checkpoint cursor 可分别用于三类查询的初始边界。',
-      '省略正文时不返回 postData / responseBody 字段；指定 fields 后需要同时读取全文时显式传 includeBody:true。',
-      'isPending 标记未完成请求；SSE 的 responseBody 保存按序到达的 event/data/timestamp/duration 分片。敏感请求头返回脱敏值。',
+      'nextCursor continues the same type of query, hasMore means more data exists, and gap means buffer eviction left a gap; a checkpoint cursor can serve as the starting boundary for each of the three query types.',
+      'When bodies are omitted, postData / responseBody are not returned; with fields, pass includeBody:true explicitly to also read the full body.',
+      'isPending marks unfinished requests; an SSE responseBody holds event/data/timestamp/duration chunks in arrival order. Sensitive request headers are returned redacted.',
     ],
     examples: [
       `get_requests --payload '{"tabId":12345,"count":5}'`,
@@ -207,61 +242,73 @@ export const COMMANDS = [
   },
   {
     name: 'get_logs',
-    description: '获取浏览器控制台日志',
+    description: 'Get browser console logs',
     params: [
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '目标标签页 ID，从 tab_list 获取',
+        description: 'Target tab ID, from tab_list',
       },
-      { name: 'limit', type: 'number', description: '返回最新 N 条，默认 100' },
-      { name: 'level', type: 'string', description: '按日志级别过滤：log/info/warn/error/all' },
-      { name: 'filter', type: 'string', description: '按内容过滤，支持正则' },
-      { name: 'since', type: 'number', description: '只返回最近 N 秒内的日志' },
+      { name: 'limit', type: 'number', description: 'Return the latest N entries, default 100' },
+      {
+        name: 'level',
+        type: 'string',
+        description: 'Filter by log level: log/info/warn/error/all',
+      },
+      { name: 'filter', type: 'string', description: 'Filter by content; regex supported' },
+      { name: 'since', type: 'number', description: 'Only return logs from the last N seconds' },
       {
         name: 'after',
         type: 'string',
-        description: '只返回指定 tab checkpoint 或同类查询 cursor 之后的日志',
+        description: 'Only return logs after the given tab checkpoint or same-type query cursor',
       },
     ],
     result: [
-      'nextCursor 用于同类查询续读，hasMore 表示还有数据，gap 表示缓冲区淘汰造成缺口；checkpoint cursor 可分别用于三类查询的初始边界。',
+      'nextCursor continues the same type of query, hasMore means more data exists, and gap means buffer eviction left a gap; a checkpoint cursor can serve as the starting boundary for each of the three query types.',
     ],
     examples: [`get_logs --payload '{"tabId":12345,"limit":10,"level":"error"}'`],
   },
   {
     name: 'get_events',
-    description: '获取已安装埋点能力解析的跟踪事件',
+    description: 'Get tracking events parsed by installed tracking capabilities',
     params: [
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '目标标签页 ID，从 tab_list 获取',
+        description: 'Target tab ID, from tab_list',
       },
       {
         name: 'source',
         type: 'string',
-        description: '数据来源名称（或 "all" 表示全部，默认 "all"）',
+        description: 'Data source name (or "all" for everything, default "all")',
       },
-      { name: 'event_type', type: 'string', description: '按事件类型过滤，支持正则，如 CLK/PV' },
-      { name: 'filter', type: 'string', description: '按 name 或 url 过滤，支持正则' },
-      { name: 'since', type: 'number', description: '只返回最近 N 秒内的事件' },
-      { name: 'after', type: 'string', description: '只返回指定 tab checkpoint 之后的事件' },
-      { name: 'limit', type: 'number', description: '返回条数，默认 20' },
+      {
+        name: 'event_type',
+        type: 'string',
+        description: 'Filter by event type; regex supported, e.g. CLK/PV',
+      },
+      { name: 'filter', type: 'string', description: 'Filter by name or url; regex supported' },
+      { name: 'since', type: 'number', description: 'Only return events from the last N seconds' },
+      {
+        name: 'after',
+        type: 'string',
+        description: 'Only return events after the given tab checkpoint',
+      },
+      { name: 'limit', type: 'number', description: 'Number of entries to return, default 20' },
       {
         name: 'includeRaw',
         type: 'boolean',
-        description: '返回完整 URL、_raw 和 _context；默认 false',
+        description: 'Return full URLs, _raw, and _context; default false',
       },
     ],
     notes: [
-      'tab_open 新页从首屏采集；既有页面首次查询才启用采集，需要刷新或重新触发埋点。同批事件不会被 limit 拆开。',
+      'Pages created by tab_open are captured from the first screen; for existing pages, capture starts at the first query, so reload or re-trigger the events. Events in the same batch are never split by limit.',
     ],
     result: [
-      'nextCursor 用于同类查询续读，hasMore 表示还有数据，gap 表示缓冲区淘汰造成缺口；checkpoint cursor 可分别用于三类查询的初始边界。',
-      'captureStatus 为 armed/active/inactive；空结果附 hint 时按提示刷新或触发。默认去除 tracking URL query 与 _raw/_context，includeRaw=true 时保留。',
+      'nextCursor continues the same type of query, hasMore means more data exists, and gap means buffer eviction left a gap; a checkpoint cursor can serve as the starting boundary for each of the three query types.',
+      'captureStatus is armed/active/inactive; when an empty result carries a hint, follow it to reload or trigger events. Tracking URL queries and _raw/_context are stripped by default and kept with includeRaw=true.',
     ],
     examples: [
       `get_events --payload '{"tabId":12345,"event_type":"CLK","limit":10}'`,
@@ -269,101 +316,117 @@ export const COMMANDS = [
       `get_events --payload '{"tabId":12345,"source":"all","limit":20}'`,
     ],
   },
-  // ── Mock & 规则 ───────────────────────────────────────────────────────────
+  // ── Mock & rules ───────────────────────────────────────────────────────────
   {
     name: 'set_mock',
-    description: '设置 API mock 数据',
+    description: 'Set API mock data',
     params: [
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '目标标签页 ID，从 tab_list 获取',
+        description: 'Target tab ID, from tab_list',
       },
-      { name: 'apiName', type: 'string', required: true, description: 'API 名称或正则表达式' },
-      { name: 'mockData', type: 'object', description: '完整 mock 响应数据（与 fields 二选一）' },
+      {
+        name: 'apiName',
+        type: 'string',
+        required: true,
+        description: 'API name or regular expression',
+      },
+      {
+        name: 'mockData',
+        type: 'object',
+        description: 'Full mock response data (mutually exclusive with fields)',
+      },
       {
         name: 'fields',
         type: 'array',
-        description: '按字段路径修改真实响应（与 mockData 二选一）',
+        description: 'Modify the real response by field path (mutually exclusive with mockData)',
       },
       {
         name: 'enabled',
         type: 'boolean',
-        description: '是否启用，默认 true。false 时恢复真实数据',
+        description: 'Whether enabled, default true. false restores real data',
       },
       {
         name: 'duration',
         type: 'number',
-        description: '完整响应时长（毫秒）：mock 的总耗时，绕过真实服务器精确控制',
+        description:
+          "Total response time in milliseconds: the mock's overall latency, precisely controlled without the real server",
       },
       {
         name: 'conditions',
         type: 'object',
-        description: '请求 query/body 字段子集匹配；$index 从 0 开始指定调用顺序',
+        description:
+          'Subset match on request query/body fields; $index selects the call order, starting at 0',
       },
     ],
     notes: [
-      '启用时至少提供 mockData 或非空 fields；非空 fields 优先。fields 每项 { path: string, value: any }，path 支持点号和数组索引。',
-      '相同 apiName 的多条无条件 Mock 会覆盖；conditions 子集匹配 query/body（含 data 内层），不同条件可共存；$index 从 0 起控制调用顺序，不参与字段匹配。',
-      '大字段可用顶层 @<绝对路径> 文件引用或 --payload-file；文件展开后仍受 Native Messaging 单条消息大小限制。',
+      'When enabled, provide mockData or non-empty fields; non-empty fields win. Each fields item is { path: string, value: any }; path supports dots and array indexes.',
+      'Multiple unconditional mocks for the same apiName overwrite each other; conditions subset-match query/body (including the inner data), and mocks with different conditions can coexist; $index controls call order from 0 and does not take part in field matching.',
+      'For large fields, use a top-level @<absolute path> file reference or --payload-file; once expanded, the payload is still bound by the Native Messaging per-message size limit.',
     ],
     examples: [
-      `set_mock --payload '{"tabId":12345,"apiName":"cart.query","mockData":{"ret":["SUCCESS::调用成功"]}}'`,
+      `set_mock --payload '{"tabId":12345,"apiName":"cart.query","mockData":{"ret":["SUCCESS::OK"]}}'`,
       `set_mock --payload-file ./mock-data.json`,
     ],
   },
   {
     name: 'get_mocks',
-    description: '查看当前生效的 mock 列表',
+    description: 'List currently active mocks',
     params: [
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '目标标签页 ID，从 tab_list 获取',
+        description: 'Target tab ID, from tab_list',
       },
-      { name: 'apiName', type: 'string', description: '按 API 名称或正则表达式过滤' },
+      { name: 'apiName', type: 'string', description: 'Filter by API name or regular expression' },
     ],
     examples: [`get_mocks --payload '{"tabId":12345}'`],
   },
   {
     name: 'set_rule',
-    description: '添加浏览器请求规则；enabled=false 且传 ruleId 时彻底删除规则',
+    description:
+      'Add a browser request rule; enabled=false with a ruleId deletes the rule permanently',
     params: [
-      { name: 'ruleId', type: 'number', description: '删除时必填，从 get_rules 获取' },
-      { name: 'enabled', type: 'boolean', description: '省略时添加；false 时按 ruleId 删除' },
+      { name: 'ruleId', type: 'number', description: 'Required for deletion, from get_rules' },
+      { name: 'enabled', type: 'boolean', description: 'Omit to add; false deletes by ruleId' },
       {
         name: 'actionType',
         type: '"redirect" | "block" | "allow" | "upgradeScheme" | "modifyHeaders"',
-        description: '添加时必填，规则动作',
+        description: 'Required when adding; the rule action',
       },
-      { name: 'filter', type: 'string', description: '添加时必填，URL 过滤表达式' },
-      { name: 'redirectUrl', type: 'string', description: 'redirect 动作的目标 URL' },
+      {
+        name: 'filter',
+        type: 'string',
+        description: 'Required when adding; URL filter expression',
+      },
+      { name: 'redirectUrl', type: 'string', description: 'Target URL for the redirect action' },
       {
         name: 'requestHeaders',
         type: 'array',
-        description: 'modifyHeaders 动作的请求头修改列表',
+        description: 'Request header modifications for the modifyHeaders action',
         details: [
-          '每项 { header: string, operation: "set" | "append" | "remove", value?: string }；set/append 需 value',
+          'Each item { header: string, operation: "set" | "append" | "remove", value?: string }; set/append require value',
         ],
       },
       {
         name: 'responseHeaders',
         type: 'array',
-        description: 'modifyHeaders 动作的响应头修改列表',
+        description: 'Response header modifications for the modifyHeaders action',
         details: [
-          '每项 { header: string, operation: "set" | "append" | "remove", value?: string }；set/append 需 value',
+          'Each item { header: string, operation: "set" | "append" | "remove", value?: string }; set/append require value',
         ],
       },
-      { name: 'initiatorDomains', type: 'string', description: '发起方域名过滤' },
-      { name: 'resourceTypes', type: 'string[]', description: '资源类型过滤' },
-      { name: 'priority', type: 'number', description: '规则优先级' },
-      { name: 'description', type: 'string', description: '规则说明' },
+      { name: 'initiatorDomains', type: 'string', description: 'Initiator domain filter' },
+      { name: 'resourceTypes', type: 'string[]', description: 'Resource type filter' },
+      { name: 'priority', type: 'number', description: 'Rule priority' },
+      { name: 'description', type: 'string', description: 'Rule description' },
     ],
     notes: [
-      '扩展模式规则持久化；CDP 仅支持会话级 modifyHeaders 请求头 set，不支持响应头、initiatorDomains 或其他动作。Provider 是否支持以其能力声明为准。',
-      '扩展模式会检查规则请求 URL 和显式来源域名的访问权限；缺失时仍保存规则，返回 warnings 和 missingOrigins，不自动弹窗。可在请求规则页面授权，或按提示调用 request_permission。复杂 URL 表达式无法完整推断域名时会提示手动检查。',
+      'In extension mode rules persist; CDP only supports session-level modifyHeaders request-header set, not response headers, initiatorDomains, or other actions. Provider support follows its capability declaration.',
+      "Extension mode checks access permission for the rule's request URL and explicit initiator domains; when missing, the rule is still saved and warnings and missingOrigins are returned without a popup. Grant access on the request rules page or call request_permission as prompted. When complex URL expressions prevent inferring domains fully, a manual check is suggested.",
     ],
     examples: [
       `set_rule --payload '{"actionType":"block","filter":"^https://example\\\\.com/ads/.*"}'`,
@@ -372,57 +435,67 @@ export const COMMANDS = [
   },
   {
     name: 'get_rules',
-    description: '查看当前模式的请求规则；扩展模式包含 Options 面板配置的规则',
+    description:
+      'List request rules for the current mode; in extension mode this includes rules configured in the Options panel',
     examples: ['get_rules'],
   },
-  // ── 网络代理 ──────────────────────────────────────────────────────────────
+  // ── Network proxy ──────────────────────────────────────────────────────────────
   {
     name: 'send_request',
-    description: '发送 HTTP 请求，自动携带浏览器 Cookie，支持 multipart 和原始二进制上传',
+    description:
+      'Send an HTTP request with browser cookies attached automatically; supports multipart and raw binary uploads',
     params: [
-      { name: 'url', type: 'string', required: true, description: '完整目标 URL' },
-      { name: 'method', type: 'string', description: 'HTTP 方法，默认 GET' },
-      { name: 'headers', type: 'object', description: '自定义请求头' },
-      { name: 'params', type: 'object', description: 'URL 查询参数' },
-      { name: 'body', type: 'any', description: '请求体（传对象时自动 JSON 序列化）' },
+      { name: 'url', type: 'string', required: true, description: 'Full target URL' },
+      { name: 'method', type: 'string', description: 'HTTP method, default GET' },
+      { name: 'headers', type: 'object', description: 'Custom request headers' },
+      { name: 'params', type: 'object', description: 'URL query parameters' },
+      {
+        name: 'body',
+        type: 'any',
+        description: 'Request body (objects are JSON-serialized automatically)',
+      },
       {
         name: 'bodyFile',
         type: 'object',
         description:
-          '原始二进制请求体：filePath 或 base64 二选一，可选 contentType（默认 application/octet-stream）；与 body/formData/files 互斥',
+          'Raw binary request body: either filePath or base64, optional contentType (default application/octet-stream); mutually exclusive with body/formData/files',
       },
       {
         name: 'formData',
         type: 'object',
-        description: 'multipart 文本字段（值支持 string/number/boolean）',
+        description: 'Multipart text fields (values may be string/number/boolean)',
       },
       {
         name: 'files',
         type: 'SendRequestFile[]',
         description:
-          'multipart 文件，最多 20 个、总计不超过 40 MiB；Base64 文件总计不超过 7 MiB。每项传 fieldName 和绝对 filePath，或传 base64 + filename',
+          'Multipart files, up to 20 and 40 MiB in total; Base64 files total at most 7 MiB. Each item takes fieldName and an absolute filePath, or base64 + filename',
         details: [
-          'fieldName: string（必填）；filePath: string 与 base64: string 二选一',
-          'filename: string，base64 时必填，filePath 时默认文件 basename',
-          'contentType: string（可选），默认按文件名推断 MIME，否则 application/octet-stream',
+          'fieldName: string (required); filePath: string or base64: string (one of the two)',
+          'filename: string, required with base64; defaults to the file basename with filePath',
+          'contentType: string (optional); MIME is inferred from the file name by default, otherwise application/octet-stream',
         ],
       },
-      { name: 'withCookies', type: 'boolean', description: '是否附加浏览器 Cookie，默认 true' },
+      {
+        name: 'withCookies',
+        type: 'boolean',
+        description: 'Whether to attach browser cookies, default true',
+      },
       {
         name: 'responseType',
         type: '"json" | "text" | "auto"',
-        description: '响应解析方式，默认 auto',
+        description: 'Response parsing mode, default auto',
       },
-      { name: 'timeout', type: 'number', description: '超时毫秒数，默认 30000' },
+      { name: 'timeout', type: 'number', description: 'Timeout in milliseconds, default 30000' },
     ],
     notes: [
-      '需要托管认证的接口使用相应能力插件；不要手工传入其管理的凭据。',
-      'body 不能与 formData/files 组合；bodyFile 以原始字节发送，不包 multipart boundary，不能用于 GET/HEAD。',
-      'bodyFile.filePath 属于 native-host，最大 40 MiB；base64 解码后最大 7 MiB。multipart 不手工设置 Content-Type，由 Mearl 生成 boundary。',
-      'filePath 属于请求执行宿主；无法引用远端路径时用 base64。',
+      'For endpoints that need managed authentication, use the matching capability plugin; do not pass credentials it manages by hand.',
+      'body cannot be combined with formData/files; bodyFile is sent as raw bytes without a multipart boundary and cannot be used with GET/HEAD.',
+      'bodyFile.filePath is resolved on the native host, max 40 MiB; base64 is capped at 7 MiB after decoding. Do not set Content-Type by hand for multipart; Mearl generates the boundary.',
+      'filePath belongs to the host executing the request; use base64 when a remote path cannot be referenced.',
     ],
     result: [
-      '返回 status、statusText、headers、body、bodyType、attachedCookieCount；bodyType 为 json/text/base64，二进制 body 需解码后保存。',
+      'Returns status, statusText, headers, body, bodyType, attachedCookieCount; bodyType is json/text/base64, and binary bodies must be decoded before saving.',
     ],
     examples: [
       `send_request --payload '{"url":"https://api.example.com/data","method":"GET"}'`,
@@ -430,25 +503,28 @@ export const COMMANDS = [
       `send_request --payload '{"url":"https://api.example.com/upload","method":"POST","bodyFile":{"filePath":"/absolute/path/image.png","contentType":"image/png"}}'`,
     ],
   },
-  // ── 浏览器 ────────────────────────────────────────────────────────────────
+  // ── Browsers ────────────────────────────────────────────────────────────────
   {
     name: 'browser_list',
-    description: '列出所有浏览器及其连接状态、类型和 Provider 托管实例信息',
-    summary: '列出本地及远端浏览器与连接状态',
+    description:
+      'List all browsers with their connection status, type, and Provider-managed instance info',
+    summary: 'List local and remote browsers and their connection status',
     result: [
       'providers lists registered external Providers by source, even when they have no browser instances.',
-      'Provider 查询返回 providerDefinition（帮助与输入定义），或 discovery.openOperation 和 discovery.launchForm（动态表单）。',
+      'A Provider query returns providerDefinition (help and input definition), or discovery.openOperation and discovery.launchForm (dynamic form).',
     ],
     params: [
       {
         name: 'provider',
         type: 'string',
-        description: '查询指定宿主上的一个已安装 Provider；需 --local 或 --connector <id|名称>',
+        description:
+          'Query one installed Provider on the given host; requires --local or --connector <id|name>',
       },
       {
         name: 'launchForm',
         type: 'object',
-        description: '现有动态启动表单请求：{variant?,values:{}}，不创建或接入实例',
+        description:
+          'Existing dynamic launch form request: {variant?,values:{}}; does not create or attach an instance',
       },
     ],
     examples: [
@@ -460,57 +536,60 @@ export const COMMANDS = [
   },
   {
     name: 'browser_manage',
-    description: '管理浏览器实例和浏览器级控制',
+    description: 'Manage browser instances and browser-level control',
     params: [
       {
         name: 'operation',
         type: '"launch" | "attach" | "detach" | "close" | "release"',
         required: true,
-        description: 'launch 启动，attach 接入，detach 断开接入，close 关闭，release 释放控制',
+        description:
+          'launch starts, attach connects, detach disconnects, close closes, release releases control',
       },
-      { name: 'deleteProfile', type: 'boolean', description: '仅 close，删除持久化数据' },
+      { name: 'deleteProfile', type: 'boolean', description: 'close only; delete persistent data' },
       {
         name: 'name',
         type: 'string',
-        description: '本地实例名称；使用 local Provider 时必填',
+        description: 'Local instance name; required with the local Provider',
       },
       {
         name: 'provider',
         type: 'string',
         description:
-          'launch 默认 local；attach 指定接入 Provider，例如 cdp 接入已开启远程调试的 Chromium 或 Electron',
+          'launch defaults to local; attach selects the Provider, e.g. cdp attaches to a Chromium or Electron with remote debugging enabled',
       },
       {
         name: 'providerOptions',
         type: 'Record<string, JSON value>',
-        description: '所选 Provider 声明的结构化启动参数；不能与顶层启动字段混用',
+        description:
+          'Structured launch parameters declared by the chosen Provider; cannot be mixed with top-level launch fields',
       },
       {
         name: 'headless',
         type: 'boolean',
-        description: '本地 Provider 是否无头运行，默认 true',
+        description: 'Whether the local Provider runs headless, default true',
       },
       {
         name: 'userAgentMode',
         type: '"default" | "desktop"',
-        description: '本地 UA 模式：default 使用默认 UA；desktop 使用匹配本机版本的 UA',
+        description:
+          'Local UA mode: default uses the default UA; desktop uses a UA matching the local version',
       },
       {
         name: 'persistent',
         type: 'boolean',
-        description: '本地实例关闭后是否保留 Profile，默认 false',
+        description: 'Whether to keep the profile after the local instance closes, default false',
       },
-      { name: 'url', type: 'string', description: '登录完成后打开的初始页面' },
-      { name: 'executablePath', type: 'string', description: '自定义 Chrome 可执行文件路径' },
+      { name: 'url', type: 'string', description: 'Initial page to open after login' },
+      { name: 'executablePath', type: 'string', description: 'Custom Chrome executable path' },
       {
         name: 'copyCookieDomains',
         type: 'string[] | string | { presets?: string[]; domains?: string[] }',
         description:
-          '从控制浏览器复制 Cookie：可传域名数组、已安装能力提供的范围名，或组合范围与额外域名',
+          'Copy cookies from the controlling browser: pass a domain array, a scope name provided by an installed capability, or a scope plus extra domains',
       },
     ],
     notes: [
-      'close / detach 使用 --browser 指定目标。detach 保留浏览器进程；release 清理浏览器级调试状态并保留接入。活动会话需先用 session_manage end 结束。',
+      'close / detach take their target from --browser. detach keeps the browser process; release clears browser-level debugging state and keeps the attachment. End active sessions first with session_manage end.',
     ],
     examples: [
       `browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron","port":9223}}'`,
@@ -521,51 +600,59 @@ export const COMMANDS = [
   },
   {
     name: 'session_list',
-    description: '列出当前可用的 Mearl 控制会话，可按浏览器或宿主筛选',
+    description:
+      'List the available Mearl control sessions, optionally filtered by browser or host',
     examples: ['session_list', 'session_list --local', 'session_list --browser chrome-a'],
   },
   {
     name: 'session_manage',
-    description: '创建、交接、恢复或结束控制会话',
+    description: 'Create, hand off, resume, or end a control session',
     params: [
       {
         name: 'operation',
         type: '"new" | "handoff" | "resume" | "end"',
         required: true,
-        description: 'new 创建空会话，handoff 交给用户，resume 恢复控制，end 结束会话并释放资源',
+        description:
+          'new creates an empty session, handoff passes control to the user, resume takes control back, end ends the session and releases resources',
       },
-      { name: 'sessionId', type: 'string', description: '已有会话 ID，也可使用 --session' },
+      {
+        name: 'sessionId',
+        type: 'string',
+        description: 'Existing session ID; --session also works',
+      },
       {
         name: 'providerOptions',
         type: 'Record<string, JSON value>',
-        description: 'new 时传入所选 Provider 的任务参数',
+        description: 'Task parameters for the chosen Provider, for new',
       },
-      { name: 'reason', type: 'string', description: 'handoff 时说明需要用户处理的事项' },
+      { name: 'reason', type: 'string', description: 'For handoff: what the user needs to handle' },
       {
         name: 'closeCreatedTabs',
         type: 'boolean',
-        description: 'end 默认关闭会话创建的标签页，传 false 保留所有标签页',
+        description: 'end closes session-created tabs by default; pass false to keep all tabs',
       },
       {
         name: 'keepTabIds',
         type: 'number[]',
-        description: 'end 时保留这些结果页；复用的用户页面始终保留',
+        description: 'Tabs to keep on end; reused user pages are always kept',
       },
       {
         name: 'preserveEnvironment',
         type: 'boolean',
-        description: 'end 默认 true，保留 Mock 与模拟现场；false 清理这些页面的环境',
+        description:
+          "end defaults to true, keeping mocks and emulation state; false cleans up those pages' environment",
       },
       {
         name: 'keepArtifactIds',
         type: 'string[]',
-        description: '保留在浏览器宿主的文件产物；其余会话临时文件删除',
+        description:
+          'File artifacts to keep on the browser host; other temporary session files are deleted',
       },
     ],
     notes: [
-      'new 通过 --browser 选择浏览器，返回 session.sessionId。handoff、resume、end 使用已有会话 ID。',
-      '创建会话后必须在任务完成或退出前执行 operation:"end" 收尾，以释放控制并清理 Mearl 管理标签组与自建页。',
-      '仅在用户明确交还后 resume。外部 Provider 自行管理任务时通过 --browser 执行 handoff、resume 或 end。',
+      'new picks the browser via --browser and returns session.sessionId. handoff, resume, and end use an existing session ID.',
+      'After creating a session, run operation:"end" before the task finishes or exits to release control and clean up Mearl-managed tab groups and self-created pages.',
+      'Only resume after the user explicitly hands control back. When an external Provider manages the task itself, run handoff, resume, or end via --browser.',
     ],
     examples: [
       `session_manage --browser '<browserId>' --payload '{"operation":"new"}'`,
@@ -573,88 +660,90 @@ export const COMMANDS = [
       `session_manage --session '<sessionId>' --payload '{"operation":"end","keepTabIds":[12345]}'`,
     ],
   },
-  // ── 标签页 ────────────────────────────────────────────────────────────────
+  // ── Tabs ────────────────────────────────────────────────────────────────
   {
     name: 'tab_open',
-    description: '打开或按 URL 规则复用 Tab，并观察新页面的导航状态',
+    description: "Open a tab or reuse one by URL rule, and observe the new page's navigation state",
     aliases: ['tab_new', 'new_tab', 'tab_create', 'create_tab'],
     aliasExamples: {
       tab_activate: `tab_open --payload '{"url":"https://example.com","reuse":"require","active":true}'`,
     },
     params: [
-      { name: 'url', type: 'string', required: true, description: '要打开的 URL' },
+      { name: 'url', type: 'string', required: true, description: 'URL to open' },
       {
         name: 'active',
         type: 'boolean',
         description:
-          '是否激活目标 Tab，默认 false；扩展免打扰默认开启，使用后台焦点模拟，关闭后才切换前台；响应返回 activation',
+          "Whether to activate the target tab, default false; the extension's do-not-disturb mode is on by default and uses background focus emulation, switching to the foreground only when turned off; the response returns activation",
       },
       {
         name: 'openerTabId',
         type: 'number',
-        description: '来源 Tab ID；用于把目标 Tab 关联到来源侧边栏对话',
+        description: "Opener tab ID; links the target tab to the opener's side-panel conversation",
       },
       {
         name: 'closeExisting',
         type: 'boolean',
-        description: '打开前先关闭 Agent 受控的已有标签页，默认 false',
+        description: 'Close existing agent-controlled tabs before opening, default false',
       },
       {
         name: 'group',
         type: 'string',
         description:
-          '把新 Tab 加入指定标题的标签页分组（同名分组存在则加入，否则新建）。仅扩展模式支持',
+          'Add the new tab to the tab group with the given title (joined if it exists, otherwise created). Extension mode only',
       },
       {
         name: 'reuse',
         type: '"never" | "prefer" | "require"',
-        description: 'never 始终新开；prefer 优先复用；require 只允许复用。默认 never',
+        description:
+          'never always opens a new tab; prefer reuses when possible; require only allows reuse. Default never',
       },
       {
         name: 'match',
         type: 'object',
         description:
-          '复用匹配规则：urlPattern（支持 *）、ignoreSearch、ignoreHash、onMultiple（error/first）',
+          'Reuse matching rules: urlPattern (supports *), ignoreSearch, ignoreHash, onMultiple (error/first)',
       },
       {
         name: 'restoreFocusOnClose',
         type: 'boolean',
-        description: '关闭本次新开的 active Tab 后恢复原活动标签页，默认 false',
+        description:
+          'Restore the previously active tab after closing the newly opened active tab, default false',
       },
       {
         name: 'emulation',
         type: 'object',
         description:
-          '开 tab 即进入移动端模拟态（首屏即移动态、无需 reload）。字段同 set_device_emulation 去掉 enabled/reload；与 appProfile、deviceShell=true、orientation=landscape、splitScreen=true 组合可首屏进入左右分屏',
+          'Enter mobile emulation as the tab opens (mobile from the first screen, no reload). Fields match set_device_emulation without enabled/reload; combined with appProfile, deviceShell=true, orientation=landscape, and splitScreen=true it opens in side-by-side split screen from the first screen',
       },
       {
         name: 'appProfile',
         type: 'string',
         description:
-          '应用已安装的 Profile，ID 与限制见当前动态帮助。需要系统栏时同时传 emulation.deviceShell=true',
+          'An installed app profile; see the current dynamic help for IDs and limits. For the system bars, also pass emulation.deviceShell=true',
       },
       {
         name: 'os',
         type: '"ios" | "android"',
-        description: '与 appProfile 配合；容器系统，默认 ios',
+        description: 'Used with appProfile; container OS, default ios',
       },
       {
         name: 'bridgeConfig',
         type: 'object',
         description:
-          '与 appProfile 配合；声明式覆盖桥方法，形如 {methods:{api:{behavior|response|noop,silent?}}}',
+          'Used with appProfile; declaratively overrides bridge methods, like {methods:{api:{behavior|response|noop,silent?}}}',
       },
     ],
     notes: [
-      '仅在控制会话内新建页时自动归入 Mearl 标签组；无会话调用默认不建组（显式传 group 除外）。',
-      'emulation / appProfile 只应用到新建 Tab；复用 Tab 要切换状态时用对应设置 action。',
-      'closeExisting 不能与复用或 openerTabId 组合；多匹配默认报错，match.onMultiple=first 可显式选择第一个。',
+      'New tabs are added to the Mearl tab group automatically only inside a control session; without a session no group is created (unless group is passed explicitly).',
+      'emulation / appProfile apply only to newly created tabs; to change the state of a reused tab, use the corresponding settings action.',
+      'closeExisting cannot be combined with reuse or openerTabId; multiple matches raise an error by default, and match.onMultiple=first picks the first one explicitly.',
     ],
     result: [
-      '返回 tabId、url、title、opened/reused；reused=true 的既有页面应保留。',
-      'CDP 新开页返回 navigation.status：ready 表示 DOM 可读，pending 表示尚未收到导航回执，loading 表示文档仍在加载，failed 附带浏览器错误。等待超时后仍可用返回的 tabId 检查页面。',
-      'active=true 时 activation 包含 tabActive、windowFocused、windowState、visibilityState；emulation 返回实际生效配置。',
-      'capture.cursor 是导航前诊断边界，可分别用于 get_logs/get_requests/get_events 的 after。',
+      'Returns tabId, url, title, opened/reused; keep existing pages with reused=true.',
+      'For pages newly opened over CDP, navigation.status is: ready (DOM readable), pending (no navigation acknowledgement yet), loading (document still loading), or failed (with the browser error). After a wait timeout, the returned tabId can still be used to inspect the page.',
+      'With active=true, activation contains tabActive, windowFocused, windowState, visibilityState; emulation returns the configuration actually applied.',
+      'capture.cursor is the pre-navigation diagnostics boundary, usable as after for get_logs/get_requests/get_events.',
     ],
     examples: [
       `tab_open --payload '{"url":"https://example.com"}'`,
@@ -663,120 +752,127 @@ export const COMMANDS = [
       `tab_open --payload '{"url":"https://example.com/app/home","appProfile":"reader"}'`,
       `tab_open --payload '{"url":"https://example.com/app/home","appProfile":"reader","emulation":{"preset":"ipad-mini-a17-pro","orientation":"landscape","deviceShell":true,"splitScreen":true}}'`,
       `tab_open --payload '{"url":"https://example.com","appProfile":"reader","os":"android"}'`,
-      `tab_open --payload '{"url":"https://example.com","group":"验证任务"}'`,
+      `tab_open --payload '{"url":"https://example.com","group":"Verification"}'`,
     ],
   },
   {
     name: 'tab_close',
-    description: '关闭指定标签页',
+    description: 'Close the given tab',
     aliases: ['tab_remove', 'remove_tab', 'tab_delete', 'delete_tab'],
-    params: [{ name: 'tabId', type: 'number', required: true, description: '要关闭的标签页 ID' }],
+    params: [
+      { name: 'tabId', type: 'number', required: true, description: 'ID of the tab to close' },
+    ],
     examples: [`tab_close --payload '{"tabId":123}'`],
   },
   {
     name: 'tab_list',
-    description: '列出目标浏览器所有窗口中的标签页',
+    description: 'List tabs across all windows of the target browser',
     aliases: ['tabs', 'list_tabs', 'show_tabs'],
     examples: ['tab_list'],
   },
   {
     name: 'tab_group',
     description:
-      '把同一窗口中的标签页加入分组，或通过 ungroup 取消分组并保留标签页；仅扩展模式支持',
+      'Group tabs in the same window, or ungroup them with ungroup while keeping the tabs; extension mode only',
     params: [
       {
         name: 'tabIds',
         type: 'number[]',
         required: true,
-        description: '标签页 ID，分组最多 100 个，取消分组最多 1000 个',
+        description: 'Tab IDs; up to 100 for grouping, up to 1000 for ungrouping',
       },
-      { name: 'title', type: 'string', required: false, description: '分组标题；取消分组时省略' },
+      {
+        name: 'title',
+        type: 'string',
+        required: false,
+        description: 'Group title; omit when ungrouping',
+      },
       {
         name: 'ungroup',
         type: 'boolean',
         required: false,
-        description: '为 true 时取消分组并保留标签页',
+        description: 'When true, ungroup and keep the tabs',
       },
     ],
     examples: [
-      `tab_group --payload '{"tabIds":[123,124],"title":"项目文档"}'`,
+      `tab_group --payload '{"tabIds":[123,124],"title":"Project docs"}'`,
       `tab_group --payload '{"tabIds":[123,124],"ungroup":true}'`,
     ],
   },
-  // ── 页面操作 ──────────────────────────────────────────────────────────────
+  // ── Page actions ──────────────────────────────────────────────────────────────
   {
     name: 'page_click',
-    description: '点击页面元素，支持 CSS/@ref、可见文本或视口坐标定位',
+    description: 'Click a page element, located by CSS/@ref, visible text, or viewport coordinates',
     aliasExamples: {
-      page_select: `page_click --payload '{"tabId":12345,"text":"选项文案","role":"option"}'`,
+      page_select: `page_click --payload '{"tabId":12345,"text":"Option label","role":"option"}'`,
     },
     params: [
       {
         name: 'selector',
         type: 'string',
         description:
-          '原生 CSS 选择器，或 page_snapshot / 页面动作 observation 返回的 @eN ref（必须带 @ 前缀）。不支持 :has-text/:visible 等 Playwright 私有伪类',
+          'Native CSS selector, or an @eN ref returned by page_snapshot or a page-action observation (the @ prefix is required). Playwright-specific pseudo-classes such as :has-text/:visible are not supported',
       },
       {
         name: 'text',
         type: 'string',
         description:
-          '按可见文本（accessibility name）定位。需要时配合 role/exact 消歧；多匹配会报错并列出候选',
+          'Locate by visible text (accessibility name). Combine with role/exact to disambiguate; multiple matches raise an error listing the candidates',
       },
       {
         name: 'point',
         type: '{ x: number; y: number }',
         description:
-          '按视口坐标点击（CSS 像素）。手机壳预览默认使用业务视口坐标，其他页面默认使用外层视口坐标',
+          'Click by viewport coordinates (CSS pixels). Phone-shell previews default to business viewport coordinates; other pages default to outer viewport coordinates',
       },
       {
         name: 'frameId',
         type: 'string',
         description:
-          '浏览器扩展后端：显式指定 CSS/text 查询或 active-frame 坐标所属的 frame；省略时容器模式自动使用当前业务 frame',
+          'Browser extension backend: explicitly sets the frame that owns the CSS/text query or active-frame coordinates; when omitted, container mode uses the current business frame automatically',
       },
       {
         name: 'coordinateSpace',
         type: '"outer-viewport" | "active-frame"',
         description:
-          '仅配合 point 使用；手机壳预览默认 active-frame，其他页面默认 outer-viewport；扩展后端会换算 iframe 偏移与缩放',
+          'Only used with point; phone-shell previews default to active-frame and other pages to outer-viewport; the extension backend converts iframe offset and scale',
       },
       {
         name: 'role',
         type: 'string',
-        description: '配合 text 使用，按 AX role 过滤（如 button、link、heading）',
+        description: 'Used with text; filter by AX role (e.g. button, link, heading)',
       },
       {
         name: 'exact',
         type: 'boolean',
-        description: '配合 text 使用，默认 true 精确匹配；false 时按子串匹配',
+        description: 'Used with text; default true matches exactly, false matches substrings',
       },
       {
         name: 'scope',
         type: 'string',
         description:
-          '配合 text 使用，把文本匹配限制在指定 CSS 元素或 @eN ref 子树内，适合消除重复文案歧义',
+          'Used with text; limits text matching to the subtree of the given CSS element or @eN ref, useful for resolving duplicate labels',
       },
       {
         name: 'clickMode',
         type: '"auto" | "dom" | "mouse" | "touch"',
         description:
-          '默认 auto：可见页使用匹配设备的可信输入，隐藏页使用 DOM；dom/mouse/touch 可强制指定派发方式',
+          'Default auto: visible pages use trusted input matching the device, hidden pages use the DOM; dom/mouse/touch force a dispatch method',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: PAGE_ACTION_RESULT,
     notes: [
-      'selector / text / point 必须且只能提供一个。隐藏页 auto 使用 DOM。扩展报告隐藏页裁剪时，HTTP(S) 页面可在免打扰开启的情况下用 tab_open 静默激活同一页，再重新观察。',
-      'auto 对原生 option、checkbox/radio 使用状态感知的 DOM 路径；显式 mouse/touch 保留可信输入。',
-      '原生 select 可按 option 文本点击；auto/dom 返回 selectionState.valueBefore/valueAfter/selectedAfter，检查选中状态是否保持。checkbox/radio 返回 controlState.checkedBefore/checkedAfter。',
+      'Provide exactly one of selector / text / point. In hidden pages auto uses the DOM. When the extension reports hidden-page throttling, an HTTP(S) page can be activated silently with tab_open (with do-not-disturb on), then observed again.',
+      'auto uses a state-aware DOM path for native option and checkbox/radio; explicit mouse/touch keep trusted input.',
+      'A native select can be clicked by option text; auto/dom return selectionState.valueBefore/valueAfter/selectedAfter so you can check the selection held. checkbox/radio return controlState.checkedBefore/checkedAfter.',
     ],
     examples: [
-      `page_click --payload '{"tabId":12345,"text":"提交"}'`,
-      `page_click --payload '{"tabId":12345,"text":"退款明细","role":"button"}'`,
-      `page_click --payload '{"tabId":12345,"text":"确定","scope":"@e12"}'`,
+      `page_click --payload '{"tabId":12345,"text":"Submit"}'`,
+      `page_click --payload '{"tabId":12345,"text":"Refund details","role":"button"}'`,
+      `page_click --payload '{"tabId":12345,"text":"OK","scope":"@e12"}'`,
       `page_click --payload '{"tabId":12345,"selector":"@e3"}'`,
       `page_click --payload '{"tabId":12345,"selector":".submit-btn"}'`,
       `page_click --payload '{"tabId":12345,"selector":".gesture-btn","clickMode":"touch"}'`,
@@ -786,38 +882,40 @@ export const COMMANDS = [
   },
   {
     name: 'page_drag',
-    description: '拖动页面元素或视口坐标，适用于轮播图、滑块和拖放',
+    description:
+      'Drag a page element or viewport coordinates; suited to carousels, sliders, and drag-and-drop',
     params: [
       {
         name: 'from',
         type: 'string | { x: number; y: number }',
         required: true,
-        description: '起点：原生 CSS、@eN ref，或 { x, y } 视口坐标（CSS 像素）',
+        description: 'Start: native CSS, an @eN ref, or { x, y } viewport coordinates (CSS pixels)',
       },
       {
         name: 'to',
         type: 'string | { x: number; y: number }',
         required: true,
-        description: '终点：原生 CSS、@eN ref，或 { x, y } 视口坐标（CSS 像素）',
+        description: 'End: native CSS, an @eN ref, or { x, y } viewport coordinates (CSS pixels)',
       },
       {
         name: 'dragMode',
         type: '"auto" | "dom" | "mouse" | "touch"',
         description:
-          '默认 auto：可见页使用匹配设备的可信输入，隐藏页使用 DOM；dom/mouse/touch 可强制指定派发方式',
+          'Default auto: visible pages use trusted input matching the device, hidden pages use the DOM; dom/mouse/touch force a dispatch method',
       },
       {
         name: 'durationMs',
         type: 'number',
-        description: '拖动持续时间，0–5000ms，默认 400ms；内部自动分段移动',
+        description:
+          'Drag duration, 0–5000ms, default 400ms; movement is split into steps automatically',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: PAGE_ACTION_RESULT,
     notes: [
-      '起点会自动滚入视口，终点必须同时位于当前视口；否则先滚动页面。隐藏页 auto 使用 DOM，不切换活动页。',
+      'The start point is scrolled into view automatically; the end point must also be inside the current viewport, otherwise scroll the page first. In hidden pages auto uses the DOM and does not switch the active tab.',
     ],
     examples: [
       `page_drag --payload '{"tabId":12345,"from":{"x":350,"y":80},"to":{"x":80,"y":80}}'`,
@@ -826,9 +924,9 @@ export const COMMANDS = [
   },
   {
     name: 'page_type',
-    description: '向输入框填写文本，兼容 React 受控组件',
+    description: 'Type text into an input; compatible with React controlled components',
     aliasExamples: {
-      page_fill: `page_type --payload '{"tabId":12345,"selector":"@e6","text":"填写内容","clearFirst":true}'`,
+      page_fill: `page_type --payload '{"tabId":12345,"selector":"@e6","text":"Some text","clearFirst":true}'`,
     },
     params: [
       {
@@ -836,65 +934,70 @@ export const COMMANDS = [
         type: 'string',
         required: true,
         description:
-          '原生 CSS 选择器，或 page_snapshot / 页面动作 observation 返回的 @eN ref（必须带 @ 前缀）',
+          'Native CSS selector, or an @eN ref returned by page_snapshot or a page-action observation (the @ prefix is required)',
       },
-      { name: 'text', type: 'string', required: true, description: '要填写的文本' },
-      { name: 'clearFirst', type: 'boolean', description: '是否先清空原有内容，默认 true' },
+      { name: 'text', type: 'string', required: true, description: 'Text to enter' },
+      {
+        name: 'clearFirst',
+        type: 'boolean',
+        description: 'Whether to clear existing content first, default true',
+      },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: PAGE_ACTION_RESULT,
-    examples: [`page_type --payload '{"tabId":12345,"selector":"@e6","text":"搜索关键词"}'`],
+    examples: [`page_type --payload '{"tabId":12345,"selector":"@e6","text":"search keywords"}'`],
   },
   {
     name: 'page_hover',
-    description: '将鼠标悬停在页面元素上',
+    description: 'Hover the mouse over a page element',
     params: [
       {
         name: 'selector',
         type: 'string',
         required: true,
         description:
-          '原生 CSS 选择器，或 page_snapshot / 页面动作 observation 返回的 @eN ref（必须带 @ 前缀）',
+          'Native CSS selector, or an @eN ref returned by page_snapshot or a page-action observation (the @ prefix is required)',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: PAGE_ACTION_RESULT,
     examples: [`page_hover --payload '{"tabId":12345,"selector":".nav-menu"}'`],
   },
   {
     name: 'page_scroll',
-    description: '滚动页面或指定容器；页面根不可滚动时自动发现活动滚动区',
+    description:
+      'Scroll the page or a given container; when the page root is not scrollable, the active scroll area is discovered automatically',
     params: [
       {
         name: 'direction',
         type: '"up" | "down" | "top" | "bottom"',
         required: true,
-        description: '滚动方向',
+        description: 'Scroll direction',
       },
-      { name: 'distance', type: 'number', description: '滚动距离（px），默认 600' },
+      { name: 'distance', type: 'number', description: 'Scroll distance in px, default 600' },
       {
         name: 'selector',
         type: 'string',
         description:
-          '目标滚动容器的原生 CSS 选择器，或 page_snapshot 返回的 @eN ref；不传时滚动页面',
+          'Native CSS selector of the target scroll container, or an @eN ref returned by page_snapshot; scrolls the page when omitted',
       },
       {
         name: 'containerPolicy',
         type: '"self" | "nearest"',
         description:
-          '默认 self，要求 selector 本身可滚动；nearest 会在其不可滚动时使用最近的可滚动祖先',
+          'Default self, requiring the selector itself to be scrollable; nearest falls back to the closest scrollable ancestor when it is not',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: [
       ...PAGE_ACTION_RESULT,
-      'action.data 返回 moved、atTop/atBottom、scrollYBefore/After、maxScrollY、resolvedContainer 和 ancestorDistance；自动发现的内部容器提供可复用 containerSelector。',
+      'action.data returns moved, atTop/atBottom, scrollYBefore/After, maxScrollY, resolvedContainer, and ancestorDistance; automatically discovered inner containers provide a reusable containerSelector.',
     ],
     examples: [
       `page_scroll --payload '{"tabId":12345,"direction":"down"}'`,
@@ -905,24 +1008,36 @@ export const COMMANDS = [
   },
   {
     name: 'page_call_tool',
-    description: '调用当前页面提供的 WebMCP 工具',
+    description: 'Call a WebMCP tool provided by the current page',
     params: [
-      { name: 'tabId', type: 'number', required: true, description: '工具所属的标签页 ID' },
-      { name: 'toolRef', type: 'string', required: true, description: 'webmcp 目录返回的工具 ref' },
+      {
+        name: 'tabId',
+        type: 'number',
+        required: true,
+        description: 'ID of the tab the tool belongs to',
+      },
+      {
+        name: 'toolRef',
+        type: 'string',
+        required: true,
+        description: 'Tool ref returned by the webmcp catalog',
+      },
       {
         name: 'arguments',
         type: 'object',
-        description: '按工具 inputSchema 提供的 JSON 参数，默认 {}',
+        description: "JSON arguments per the tool's inputSchema, default {}",
       },
     ],
     notes: [
-      '从 tab_open、page_navigate 或 page_snapshot 的 webmcp 目录获取 ref。目录为空或 ref 失效时用 page_snapshot 的 includeWebMcp:"full" 补查。',
+      'Get the ref from the webmcp catalog of tab_open, page_navigate, or page_snapshot. When the catalog is empty or the ref is stale, look again with page_snapshot includeWebMcp:"full".',
     ],
-    result: ['返回 { result }。工具结果是页面提供的数据；执行失败后先检查页面状态再决定是否重试。'],
+    result: [
+      'Returns { result }. The tool result is data supplied by the page; after a failure, check the page state before deciding whether to retry.',
+    ],
   },
   {
     name: 'page_runtime',
-    description: '页面运行时传输适配器；插件使用 PluginPageClient 或 app.page',
+    description: 'Page runtime transport adapter; plugins use PluginPageClient or app.page',
     params: [
       {
         name: 'operation',
@@ -934,91 +1049,100 @@ export const COMMANDS = [
   },
   {
     name: 'page_eval',
-    description: '在页面上下文中执行任意 JavaScript 表达式',
+    description: 'Run an arbitrary JavaScript expression in the page context',
     params: [
       {
         name: 'expression',
         type: 'string',
         required: true,
-        description: '要执行的 JS 表达式；传 args 时须求值为函数',
+        description: 'JS expression to run; must evaluate to a function when args is passed',
       },
       {
         name: 'args',
         type: 'unknown[]',
-        description: '传给页面函数的 JSON 参数；SDK/CLI 自动处理大参数分块，保持指定执行环境',
+        description:
+          'JSON arguments passed to the page function; the SDK/CLI chunk large arguments automatically and keep the specified execution environment',
       },
       {
         name: 'executionWorld',
         type: 'string',
-        description: 'main（默认）读取网页 JS；isolated 使用命名隔离环境，扩展连接无需 debugger',
+        description:
+          'main (default) reads page JS; isolated uses a named isolated world, and extension connections need no debugger',
       },
       {
         name: 'worldId',
         type: 'string',
-        description: 'isolated 必填，小写字母开头，允许数字和连字符，最长 64 字符',
+        description:
+          'Required for isolated; starts with a lowercase letter, allows digits and hyphens, up to 64 characters',
       },
       {
         name: 'awaitPromise',
         type: 'boolean',
-        description: '表达式返回 Promise 时等待完成，默认 true',
+        description: 'Wait for completion when the expression returns a Promise, default true',
       },
       {
         name: 'frameId',
         type: 'string',
         description:
-          'page_frames 返回的目标 frame ID，扩展/CDP 均支持；省略时容器/设备外壳使用当前业务 frame，普通页面使用主 frame',
+          'Target frame ID returned by page_frames, supported by both extension and CDP; when omitted, container/device-shell pages use the current business frame and normal pages use the main frame',
       },
       {
         ...PAGE_OBSERVE_PARAM,
         type: 'object',
-        description: '仅在表达式会修改页面且需要观察结果时显式传入；不传保持轻量裸执行',
+        description:
+          'Pass explicitly only when the expression modifies the page and you need to observe the result; otherwise it stays a lightweight bare execution',
       },
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
-    notes: ['优先使用结构化 action；仅在其无法表达需求时执行最小范围脚本。'],
+    notes: [
+      'Prefer structured actions; run a minimal script only when they cannot express the need.',
+    ],
     result: [
-      '默认返回 { result }；observe 对象启用观察并返回 { action, observation }；仅开启 diagnostics 时返回 { action, diagnostics }。diagnostics=false 不启用包装。失败阶段语义同 page_click。',
+      'Returns { result } by default; an observe object enables observation and returns { action, observation }; with only diagnostics enabled, returns { action, diagnostics }. diagnostics=false does not enable wrapping. Failure stage semantics match page_click.',
     ],
     examples: [`page_eval --payload '{"tabId":12345,"expression":"document.title"}'`],
   },
   {
     name: 'page_inspect',
-    description: '查询 DOM 元素的控件状态、数量、边框盒、计算样式、遮挡、溢出和最近滚动容器',
+    description:
+      "Query a DOM element's control state, count, bounding box, computed styles, occlusion, overflow, and nearest scroll container",
     params: [
       {
         name: 'selector',
         type: 'string',
         description:
-          '原生 CSS、page_snapshot 返回的 @eN ref，或 DevTools Elements 当前选区 $0；做全页溢出诊断时可省略',
+          'Native CSS, an @eN ref returned by page_snapshot, or $0 (the current DevTools Elements selection); may be omitted for whole-page overflow diagnosis',
       },
       {
         name: 'filter',
         type: '"all" | "overflowing" | "horizontal-overflow" | "vertical-overflow" | "scrollable"',
-        description: '结果过滤；省略 selector 时必须指定非 all 的过滤条件',
+        description: 'Result filter; when selector is omitted, a filter other than all is required',
       },
       {
         name: 'styles',
         type: 'string[]',
-        description: '要返回的计算样式属性，默认 display/position/box-sizing/overflow-x/overflow-y',
+        description:
+          'Computed style properties to return, default display/position/box-sizing/overflow-x/overflow-y',
       },
       {
         name: 'maxResults',
         type: 'number',
         description:
-          '最多返回的明细数，默认 20，最大 100；未触发 scanTruncated 时 count 为完整命中数',
+          'Maximum number of detail entries, default 20, max 100; count is the full match count unless scanTruncated is set',
       },
       {
         name: 'includeOuterHTML',
         type: 'boolean',
-        description: '是否返回 outerHTML（最多 3000 字符）；$0 默认 true，其他目标默认 false',
+        description:
+          'Whether to return outerHTML (up to 3000 characters); default true for $0, false for other targets',
       },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: [
-      'matches[] 包含 boundingBox、computedStyle、hitTest、scroll 溢出量及可用的 scrollContainer。receivesPointerEvents=false 时读取 occludedBy。',
-      'state 返回原生/ARIA 状态及来源；缺失字段表示未知。',
-      '$0 还返回 resolvedSelector、属性、XPath 和可用框架信息。',
+      'matches[] contain boundingBox, computedStyle, hitTest, scroll overflow amounts, and scrollContainer when available. Read occludedBy when receivesPointerEvents=false.',
+      'state returns native/ARIA state and its source; missing fields mean unknown.',
+      '$0 also returns resolvedSelector, attributes, XPath, and framework info when available.',
     ],
     examples: [
       `page_inspect --payload '{"tabId":12345,"selector":".form-field","styles":["display","width"]}'`,
@@ -1030,90 +1154,107 @@ export const COMMANDS = [
   },
   {
     name: 'page_press',
-    description: '在页面中按下键盘按键或组合键',
+    description: 'Press a keyboard key or key combination in the page',
     aliases: ['page_press_key', 'page_key'],
     params: [
       {
         name: 'key',
         type: 'string',
         required: true,
-        description: '按键名称：Enter/Tab/Escape/Backspace 等',
+        description: 'Key name: Enter/Tab/Escape/Backspace, etc.',
       },
-      { name: 'modifiers', type: 'string[]', description: '修饰键数组：ctrl/alt/shift/meta/cmd' },
+      {
+        name: 'modifiers',
+        type: 'string[]',
+        description: 'Modifier key array: ctrl/alt/shift/meta/cmd',
+      },
       {
         name: 'dialogId',
         type: 'string',
-        description: '原生弹窗回执或 page_snapshot 中的 dialog.id；仅配合 Enter 接受或 Escape 取消',
+        description:
+          'Native dialog receipt or dialog.id from page_snapshot; only with Enter to accept or Escape to cancel',
       },
       {
         name: 'promptText',
         type: 'string',
-        description: '仅用于 dialogId + Enter 接受原生 prompt 时填写文本',
+        description: 'Text to enter when accepting a native prompt with dialogId + Enter',
       },
       {
         name: 'pressMode',
         type: '"auto" | "dom" | "keyboard"',
-        description: '派发模式；auto 默认在隐藏页降级为 DOM 键盘事件',
+        description: 'Dispatch mode; auto falls back to DOM keyboard events in hidden pages',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     notes: [
-      '隐藏页 DOM 模式支持 Tab 焦点移动、原生控件 Enter/Space 激活和输入框 Enter 提交；编辑、选择、方向键和页面滚动等原生行为需可见页与 pressMode=keyboard。',
-      '原生 alert/confirm/prompt/beforeunload 弹窗需显式传 dialogId；普通 Enter 不处理弹窗。弹窗处理绕过 DOM 观察，不自动重放被中断的动作；处理后重新读取页面。',
+      'In hidden pages, DOM mode supports Tab focus movement, Enter/Space activation of native controls, and Enter submission in inputs; native behaviors such as editing, selection, arrow keys, and page scrolling need a visible page and pressMode=keyboard.',
+      'Native alert/confirm/prompt/beforeunload dialogs require an explicit dialogId; a plain Enter does not handle dialogs. Dialog handling bypasses DOM observation and does not replay the interrupted action; re-read the page afterwards.',
     ],
     result: [
       ...PAGE_ACTION_RESULT,
-      'action.data.dispatchMode / fallbackReason / defaultAction 说明实际输入路径。',
+      'action.data.dispatchMode / fallbackReason / defaultAction describe the actual input path.',
     ],
     examples: [`page_press --payload '{"tabId":12345,"key":"Enter"}'`],
   },
   {
     name: 'page_wait',
-    description: '等待指定时间、元素状态、可见文本或页面条件成立',
+    description: 'Wait for a duration, an element state, visible text, or a page condition',
     params: [
       {
         name: 'time',
         type: 'number',
-        description: '等待毫秒数（与 selector/text/condition 四选一）',
+        description: 'Milliseconds to wait (exactly one of time/selector/text/condition)',
       },
       {
         name: 'selector',
         type: 'string',
-        description: '目标 CSS 选择器（与 time/text/condition 四选一）',
+        description: 'Target CSS selector (exactly one of time/selector/text/condition)',
       },
       {
         name: 'state',
         type: '"attached" | "detached" | "visible" | "hidden"',
-        description: 'selector 的目标状态，默认 attached',
+        description: 'Target state for selector, default attached',
       },
-      { name: 'text', type: 'string', description: '等待页面出现的可见文本' },
-      { name: 'exact', type: 'boolean', description: 'text 是否精确匹配，默认 false' },
+      { name: 'text', type: 'string', description: 'Visible text to wait for' },
+      {
+        name: 'exact',
+        type: 'boolean',
+        description: 'Whether text matches exactly, default false',
+      },
       {
         name: 'condition',
         type: 'string',
-        description: '在页面主上下文轮询的 JS 表达式，返回 truthy 时结束',
+        description: "JS expression polled in the page's main context; ends when it returns truthy",
       },
-      { name: 'timeout', type: 'number', description: '等待超时毫秒数，默认 10000' },
-      { name: 'interval', type: 'number', description: '轮询间隔毫秒数，默认 200' },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      {
+        name: 'timeout',
+        type: 'number',
+        description: 'Wait timeout in milliseconds, default 10000',
+      },
+      {
+        name: 'interval',
+        type: 'number',
+        description: 'Polling interval in milliseconds, default 200',
+      },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     notes: [
-      'time / selector / text / condition 必须且只能提供一个；time 范围 0–60000ms。页面交互已有内置观察，仅在需要独立等待条件时使用。',
-      '等待后须立即执行已知动作时，用 mearl run 在同一脚本中 await pageWait 后紧接 pageClick，避免模型往返。整体 --timeout 须覆盖等待及后续动作；等待失败不继续点击。',
+      'Provide exactly one of time / selector / text / condition; time ranges 0–60000ms. Page interactions already have built-in observation, so use this only when you need a standalone wait condition.',
+      'When a known action must follow the wait immediately, use mearl run to await pageWait and then pageClick in one script, avoiding a model round trip. The overall --timeout must cover the wait and the follow-up actions; if the wait fails, the click is not performed.',
     ],
     examples: [
       `page_wait --payload '{"tabId":12345,"time":1000}'`,
       `page_wait --payload '{"tabId":12345,"selector":".dialog","state":"visible"}'`,
       `page_wait --payload '{"tabId":12345,"selector":".loading","state":"hidden"}'`,
-      `page_wait --payload '{"tabId":12345,"text":"提交成功"}'`,
+      `page_wait --payload '{"tabId":12345,"text":"Submitted successfully"}'`,
       `page_wait --payload '{"tabId":12345,"condition":"window.appReady === true","timeout":30000}'`,
     ],
   },
   {
     name: 'page_navigate',
-    description: '在当前标签页内导航到 URL、刷新页面，或沿浏览历史后退/前进',
+    description: 'Navigate the current tab to a URL, reload it, or go back/forward in history',
     aliasExamples: {
       page_reload: `page_navigate --payload '{"tabId":12345,"refresh":true}'`,
     },
@@ -1121,21 +1262,23 @@ export const COMMANDS = [
       {
         name: 'url',
         type: 'string',
-        description: '要导航到的 URL；与 refresh/history 互斥',
+        description: 'URL to navigate to; mutually exclusive with refresh/history',
       },
       {
         name: 'refresh',
         type: 'boolean',
-        description: '为 true 时直接重新加载当前页面；与 url/history 互斥',
+        description:
+          'When true, reloads the current page directly; mutually exclusive with url/history',
       },
       {
         name: 'history',
         type: '"back" | "forward"',
-        description: '沿当前标签页浏览历史后退或前进；与 url/refresh 互斥',
+        description:
+          "Go back or forward in the current tab's history; mutually exclusive with url/refresh",
       },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
-    notes: ['url / refresh=true / history 必须且只能提供一个。'],
+    notes: ['Provide exactly one of url / refresh=true / history.'],
     examples: [
       `page_navigate --payload '{"tabId":12345,"url":"https://example.com/page2"}'`,
       `page_navigate --payload '{"tabId":12345,"refresh":true}'`,
@@ -1144,97 +1287,113 @@ export const COMMANDS = [
   },
   {
     name: 'page_upload',
-    description: '向 <input type="file"> 元素上传一个或多个文件',
+    description: 'Upload one or more files to an <input type="file"> element',
     params: [
       {
         name: 'files',
         type: 'object[]',
-        description: '调用方绝对路径 {filePath} 或浏览器产物 {artifactId}；与 filePaths 二选一',
+        description:
+          'Caller absolute path {filePath} or browser artifact {artifactId}; either this or filePaths',
       },
       {
         name: 'selector',
         type: 'string',
         required: true,
         description:
-          '原生 CSS 选择器，或 page_snapshot / 页面动作 observation 返回的 @eN ref（必须带 @ 前缀），必须指向 input[type=file]',
+          'Native CSS selector, or an @eN ref returned by page_snapshot or a page-action observation (the @ prefix is required); must point to input[type=file]',
       },
       {
         name: 'filePaths',
         type: 'string[]',
-        description: '浏览器宿主上的绝对路径数组；与 files 二选一',
+        description: 'Array of absolute paths on the browser host; either this or files',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: PAGE_ACTION_RESULT,
     notes: [
-      '直接写入 input[type=file]，不依赖 file chooser；隐藏的文件节点也可上传。外部 Provider 的文件中转能力查询 mearl <providerId>。',
-      'Chrome 扩展连接中，files 分块传输，单次合计最多 256 MiB。filePaths 由 Chrome 直接读取，需要开启「允许访问文件网址」。直连 CDP 无需此扩展设置。',
+      "Writes directly to input[type=file] without relying on a file chooser; hidden file inputs work too. For an external Provider's file-relay capability, run mearl <providerId>.",
+      'Over a Chrome extension connection, files are transferred in chunks, up to 256 MiB per call. filePaths are read by Chrome directly and require "Allow access to file URLs" to be enabled. Direct CDP needs no such extension setting.',
     ],
     examples: [
       `page_upload --payload '{"tabId":12345,"selector":"#file-input","files":[{"filePath":"/Users/me/photo.jpg"}]}'`,
     ],
   },
-  // ── 页面感知 ──────────────────────────────────────────────────────────────
+  // ── Page perception ──────────────────────────────────────────────────────────────
   {
     name: 'page_snapshot',
-    description: '获取带 @ref 的页面结构快照，默认使用无障碍树，也可显式读取渲染 DOM',
+    description:
+      'Get a page structure snapshot with @refs; uses the accessibility tree by default, or the rendered DOM when requested',
     params: [
       {
         name: 'includeWebMcp',
         type: '"full"',
-        description: '显式补查页面 WebMCP 工具目录，返回 webmcp 数组',
+        description:
+          "Explicitly look up the page's WebMCP tool catalog and return the webmcp array",
       },
-      { name: 'depth', type: 'number', description: '树深度，默认 15，复杂页面可调大' },
+      {
+        name: 'depth',
+        type: 'number',
+        description: 'Tree depth, default 15; raise it for complex pages',
+      },
       {
         name: 'mode',
         type: '"full" | "interactive" | "viewport" | "dom"',
         description:
-          '默认 full；interactive/viewport 裁剪 AX 树；AX 信息缺失时可显式使用 dom 读取渲染 DOM',
+          'Default full; interactive/viewport prune the AX tree; use dom to read the rendered DOM when AX info is missing',
       },
       {
         name: 'ocr',
         type: '"auto" | "always" | "off"',
         description:
-          'Desktop Provider 专用：AX 树稀疏或遇到自绘窗口时启用系统 OCR 补盲并生成可点击的 @eN（默认 auto）',
+          'Desktop Provider only: when the AX tree is sparse or a window is custom-drawn, enable system OCR to fill gaps and generate clickable @eN refs (default auto)',
       },
       {
         name: 'rootSelector',
         type: 'string',
-        description: '只获取指定 CSS 元素的局部子树，可与 mode 组合；与 rootRef 互斥',
+        description:
+          'Get only the subtree of the given CSS element; combinable with mode; mutually exclusive with rootRef',
       },
       {
         name: 'rootRef',
         type: 'string',
-        description: '以已有 @eN ref 为根获取局部子树；与 rootSelector 互斥',
+        description:
+          'Get a subtree rooted at an existing @eN ref; mutually exclusive with rootSelector',
       },
       {
         name: 'ancestorDepth',
         type: 'number',
-        description: 'rootRef 向上扩展的 DOM 祖先层数，默认 0，最大 20',
+        description:
+          'Number of DOM ancestor levels to extend upward from rootRef, default 0, max 20',
       },
       {
         name: 'query',
         type: '{ text?: string; role?: string; exact?: boolean }',
-        description: '服务端按 name / role 过滤当前模式的树，只保留命中节点及祖先路径',
+        description:
+          "Server-side filter of the current mode's tree by name / role, keeping only matching nodes and their ancestor paths",
       },
-      { name: 'maxNodes', type: 'number', description: '最多输出节点数，0 表示不限制' },
+      {
+        name: 'maxNodes',
+        type: 'number',
+        description: 'Maximum number of nodes to output; 0 means unlimited',
+      },
       {
         name: 'maxChars',
         type: 'number',
-        description: '快照文本最大字符数，默认 60000，超出保留首尾；传 0 不限制',
+        description:
+          'Maximum snapshot characters, default 60000; the head and tail are kept when exceeded; 0 means unlimited',
       },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     notes: [
-      'query.text / query.role 至少提供一个；query.exact 默认 true。每次快照刷新有效 ref 集合。',
-      'interactive 无 AX 控件时回退到 viewport，不会自动改用 dom；Canvas 内容需截图。',
+      'Provide at least one of query.text / query.role; query.exact defaults to true. Each snapshot refreshes the set of valid refs.',
+      'interactive falls back to viewport when there are no AX controls and never switches to dom automatically; Canvas content needs a screenshot.',
     ],
     result: [
-      '返回 snapshot、elementCount、outputNodeCount、mode；截断时 truncated=true。',
-      'snapshot 中的 @eN 可直接用于操作；内部节点映射仅保存在运行时。无名称、无 ref 且无状态的分组折叠到子节点。',
-      'query 返回 matches 与完整 matchCount，matches 最多 100 项，裁剪时 matchesTruncated=true。容器/iframe 的视口裁剪返回 outerViewport、contentViewport 和滚动位置。',
+      'Returns snapshot, elementCount, outputNodeCount, mode; truncated=true when truncated.',
+      '@eN refs in the snapshot can be used for actions directly; the internal node mapping lives only at runtime. Groups with no name, no ref, and no state are collapsed into their children.',
+      'query returns matches and the full matchCount; matches holds at most 100 items, with matchesTruncated=true when trimmed. Viewport clipping for containers/iframes returns outerViewport, contentViewport, and scroll positions.',
     ],
     examples: [
       `page_snapshot --payload '{"tabId":12345}'`,
@@ -1242,88 +1401,111 @@ export const COMMANDS = [
       `page_snapshot --payload '{"tabId":1,"mode":"dom"}'`,
       `page_snapshot --payload '{"tabId":1,"rootSelector":"[role=dialog]"}'`,
       `page_snapshot --payload '{"tabId":1,"rootRef":"@e8","ancestorDepth":1}'`,
-      `page_snapshot --payload '{"tabId":1,"query":{"text":"保存","role":"button"}}'`,
+      `page_snapshot --payload '{"tabId":1,"query":{"text":"Save","role":"button"}}'`,
     ],
   },
   {
     name: 'page_screenshot',
-    description: '获取当前视口或指定元素截图',
+    description: 'Take a screenshot of the current viewport or a given element',
     outputFlag: true,
     params: [
-      { name: 'selector', type: 'string', description: 'CSS 选择器，提供后只截取该元素区域' },
-      { name: 'format', type: '"png" | "jpeg"', description: '图片格式，默认 png' },
-      { name: 'quality', type: 'number', description: 'JPEG 压缩质量（0-100），默认 80' },
+      {
+        name: 'selector',
+        type: 'string',
+        description: "CSS selector; when given, only that element's area is captured",
+      },
+      { name: 'format', type: '"png" | "jpeg"', description: 'Image format, default png' },
+      { name: 'quality', type: 'number', description: 'JPEG quality (0-100), default 80' },
       {
         name: 'captureMode',
         type: '"cdp" | "visible"',
         description:
-          '默认 cdp。纯 CDP 连接下，visible 会在必要时激活目标标签页，确认可见后截图。扩展连接下，visible 截取已活动的标签页，普通网页无需 debugger，且不支持 selector。设备模拟复用模拟会话并截取业务视口。',
+          'Default cdp. On a pure CDP connection, visible activates the target tab when necessary and captures once it is visible. On an extension connection, visible captures the already-active tab, needs no debugger for ordinary web pages, and does not support selector. Device emulation reuses the emulation session and captures the business viewport.',
       },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     notes: [
-      '使用 --output <path> 保存图片；省略时 stdout 返回含 base64 data 的 JSON，避免直接将其加载为文本。',
+      'Use --output <path> to save the image; when omitted, stdout returns JSON with base64 data, so avoid loading it directly as text.',
     ],
-    result: ['meta 包含 format、width、height、size、url、title；宽高为实际截图的物理像素。'],
+    result: [
+      'meta contains format, width, height, size, url, title; width and height are the physical pixels of the actual screenshot.',
+    ],
     examples: [
       `page_screenshot --payload '{"tabId":12345}' --output ./screenshot.png`,
       `page_screenshot --payload '{"tabId":12345,"captureMode":"visible"}' --output ./screenshot.png`,
       `page_screenshot --payload '{"tabId":12345,"selector":".product-card"}' --output ./card.png`,
     ],
   },
-  // ── 移动端模拟 ────────────────────────────────────────────────────────────
+  // ── Mobile emulation ────────────────────────────────────────────────────────────
   {
     name: 'set_device_emulation',
     description:
-      '把目标 tab 切换为移动端模拟（视口/DPR/UA/触摸/视觉比例），等价 DevTools 设备工具栏，作用域 per-tab；需保持调试控制才持续生效',
-    summary: '设置或清除目标标签页的设备模拟',
+      'Switch the target tab to mobile emulation (viewport/DPR/UA/touch/visual scale), equivalent to the DevTools device toolbar, scoped per tab; debugging control must be kept for it to stay in effect',
+    summary: 'Set or clear device emulation on the target tab',
     params: [
-      { name: 'enabled', type: 'boolean', required: true, description: 'true=启用，false=清除' },
+      {
+        name: 'enabled',
+        type: 'boolean',
+        required: true,
+        description: 'true enables, false clears',
+      },
       {
         name: 'preset',
         type: DEVICE_PRESET_TYPE,
-        description: '内置设备预设，提供 width/height/DPR/UA 默认值；旧机型 ID 继续兼容',
+        description:
+          'Built-in device preset providing default width/height/DPR/UA; legacy model IDs remain supported',
       },
-      { name: 'width', type: 'number', description: '视口宽度（覆盖 preset）' },
-      { name: 'height', type: 'number', description: '视口高度（覆盖 preset）' },
-      { name: 'deviceScaleFactor', type: 'number', description: 'DPR（覆盖 preset）' },
+      { name: 'width', type: 'number', description: 'Viewport width (overrides preset)' },
+      { name: 'height', type: 'number', description: 'Viewport height (overrides preset)' },
+      { name: 'deviceScaleFactor', type: 'number', description: 'DPR (overrides preset)' },
       {
         name: 'scale',
         type: 'number',
-        description: '画面视觉比例，不改变视口尺寸或 DPR；必须为有限正数，默认 1',
+        description:
+          'Visual scale of the picture; does not change viewport size or DPR; must be a finite positive number, default 1',
       },
-      { name: 'mobile', type: 'boolean', description: '是否走移动渲染模式，默认从 preset 推断' },
-      { name: 'userAgent', type: 'string', description: '自定义 UA（覆盖 preset）' },
+      {
+        name: 'mobile',
+        type: 'boolean',
+        description: 'Whether to use mobile rendering mode; inferred from preset by default',
+      },
+      { name: 'userAgent', type: 'string', description: 'Custom UA (overrides preset)' },
       {
         name: 'orientation',
         type: '"portrait" | "landscape"',
-        description: '横竖屏，默认 portrait',
+        description: 'Orientation, default portrait',
       },
       {
         name: 'touch',
         type: 'boolean',
-        description: '是否启用触摸事件，默认从 preset 推断；无 preset 时跟随 mobile',
+        description:
+          'Whether to enable touch events; inferred from preset by default, follows mobile when there is no preset',
       },
       {
         name: 'deviceShell',
         type: 'boolean',
-        description: '是否使用 iframe WebView 并渲染顶部状态栏与底部操作区，默认 false',
+        description:
+          'Whether to use an iframe WebView and render the top status bar and bottom action area, default false',
       },
       {
         name: 'splitScreen',
         type: 'boolean',
         description:
-          '是否将首页与业务页分置左右 WebView；仅在已启用端模拟、deviceShell=true、横屏时生效，默认 false',
+          'Whether to place the home page and business page in left and right WebViews; only takes effect with device emulation enabled, deviceShell=true, and landscape orientation; default false',
       },
-      { name: 'reload', type: 'boolean', description: '启用后是否重载页面，默认 true' },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      {
+        name: 'reload',
+        type: 'boolean',
+        description: 'Whether to reload the page after enabling, default true',
+      },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     notes: [
-      '无 preset 时 width/height 必须成对提供且 userAgent 必填；mobile 默认 true，touch 跟随 mobile。',
-      'deviceShell 开启/移除时必须重载；splitScreen 仅在已启用端模拟、deviceShell=true、横屏时生效。',
+      'Without a preset, width/height must be provided together and userAgent is required; mobile defaults to true and touch follows mobile.',
+      'A reload is required when deviceShell is turned on or removed; splitScreen only takes effect with device emulation enabled, deviceShell=true, and landscape orientation.',
     ],
     result: [
-      '返回实际 viewport（width/height/deviceScaleFactor/scale）、UA、mobile、touch、orientation、deviceShell、splitScreen 和 reloaded；应以响应确认生效状态。',
+      'Returns the actual viewport (width/height/deviceScaleFactor/scale), UA, mobile, touch, orientation, deviceShell, splitScreen, and reloaded; confirm the effective state from the response.',
     ],
     examples: [
       `set_device_emulation --payload '{"tabId":12345,"enabled":true,"preset":"iphone-17-pro"}'`,
@@ -1335,61 +1517,75 @@ export const COMMANDS = [
   {
     name: 'set_app_profile',
     description:
-      '为目标标签页应用 Profile，按配置启用 JSBridge 和容器行为。可同时设置已安装的网络控件，传 emulation 时联动设备模拟',
-    summary: '设置或清除目标标签页的 App 容器模拟',
+      'Emulate an app container (app profile) on the target tab, enabling JSBridge and container behavior as configured. Can also set an installed network control, and with emulation it drives device emulation too',
+    summary: 'Set or clear App container emulation on the target tab',
     params: [
-      { name: 'enabled', type: 'boolean', required: true, description: 'true=启用，false=清除' },
+      {
+        name: 'enabled',
+        type: 'boolean',
+        required: true,
+        description: 'true enables, false clears',
+      },
       {
         name: 'profile',
         type: 'string',
         description:
-          '已安装的 Profile ID（enabled=true 时必填）；当前动态帮助直接展示目标浏览器目录',
+          "Installed Profile ID (required when enabled=true); the current dynamic help lists the target browser's catalog directly",
       },
-      { name: 'os', type: '"ios" | "android"', description: '容器系统，默认 ios' },
+      { name: 'os', type: '"ios" | "android"', description: 'Container OS, default ios' },
       {
         name: 'refreshDefinition',
         type: 'boolean',
-        description: '立即采用最新 Profile，保留用户显式设置',
+        description: 'Adopt the latest Profile immediately, keeping explicit user settings',
       },
       {
         name: 'lockDefinition',
         type: 'boolean',
-        description: '固定当前定义；默认在下次刷新或文档导航时自动更新',
+        description:
+          'Pin the current definition; by default it updates automatically on the next reload or document navigation',
       },
-      { name: 'appVersion', type: 'string', description: '覆盖配置中的默认 App 版本号' },
+      {
+        name: 'appVersion',
+        type: 'string',
+        description: 'Override the default App version in the profile',
+      },
       {
         name: 'deviceModel',
         type: 'string',
-        description: 'Android 机型名（拼入 UA 与 __DEVICE_MODEL__）',
+        description: 'Android model name (inserted into the UA and __DEVICE_MODEL__)',
       },
       {
         name: 'bridgeConfig',
         type: 'object',
         description:
-          '声明式覆盖桥方法，形如 {methods:{api:{behavior|response|noop,silent?}}}；不执行配置脚本',
+          'Declaratively override bridge methods, like {methods:{api:{behavior|response|noop,silent?}}}; does not run configuration scripts',
       },
       {
         name: 'networkControl',
         type: 'object | null',
         description:
-          '可选已安装网络控件 {id,value}；null 清除，省略时保持当前设置。仅作用于目标 tab',
+          'Optional installed network control {id,value}; null clears it, omitted keeps the current setting. Applies to the target tab only',
       },
       {
         name: 'emulation',
         type: 'object',
         description:
-          '可选设备联动参数，字段同 set_device_emulation 去掉 enabled/reload；字段覆盖Profile 推荐的设备，deviceShell 默认 true，横屏时可传 splitScreen=true。省略时不设置或清除设备',
+          'Optional linked device parameters; fields match set_device_emulation without enabled/reload; fields override the device the Profile recommends, deviceShell defaults to true, and splitScreen=true may be passed in landscape. When omitted, the device is neither set nor cleared',
       },
-      { name: 'reload', type: 'boolean', description: '应用/清除后是否重载页面，默认 true' },
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      {
+        name: 'reload',
+        type: 'boolean',
+        description: 'Whether to reload the page after applying/clearing, default true',
+      },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     notes: [
-      '只有用户明确要求 App/客户端/容器/JSBridge 模拟时启用。移动视口或普通 H5 调试使用 set_device_emulation。',
-      'emulation={} 使用Profile 推荐的设备；enabled=false 时省略 emulation 只清除 App 注入，传 {} 同时清除设备模拟。',
-      'bridgeConfig.methods 按方法声明 behavior / response / noop 三选一，可传 silent；只支持受控行为、固定 JSON 回包或成功空实现，不执行配置脚本。',
+      'Enable only when the user explicitly asks for App/client/container/JSBridge emulation. For mobile viewports or plain H5 debugging, use set_device_emulation.',
+      'emulation={} uses the device the Profile recommends; with enabled=false, omitting emulation clears only the App injection, and passing {} also clears device emulation.',
+      'bridgeConfig.methods declares exactly one of behavior / response / noop per method, and silent may be passed; only controlled behaviors, fixed JSON responses, or a successful no-op are supported, and configuration scripts are not run.',
     ],
     result: [
-      '返回 enabled、profile、label、userAgent、os、networkControl、reloaded；联动设备时额外返回实际 emulation。',
+      'Returns enabled, profile, label, userAgent, os, networkControl, reloaded; with linked devices, the actual emulation is also returned.',
     ],
     examples: [
       `set_app_profile --payload '{"tabId":12345,"enabled":true,"profile":"reader"}'`,
@@ -1404,14 +1600,15 @@ export const COMMANDS = [
   },
   {
     name: 'set_timezone',
-    description: '覆盖目标 tab 的时区，传空字符串恢复浏览器默认时区',
+    description:
+      "Override the target tab's time zone; pass an empty string to restore the browser default",
     params: [
-      { name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' },
+      { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
       {
         name: 'timezone',
         type: 'string',
         required: true,
-        description: 'IANA 时区标识（如 Asia/Shanghai）；空字符串表示清除覆盖',
+        description: 'IANA time zone ID (e.g. Asia/Shanghai); an empty string clears the override',
       },
     ],
     examples: [
@@ -1421,35 +1618,38 @@ export const COMMANDS = [
   },
   {
     name: 'get_cookie',
-    description: '从目标浏览器读取一个指定非分区 Cookie；拒绝返回 HttpOnly Cookie',
+    description:
+      'Read one specified non-partitioned cookie from the target browser; HttpOnly cookies are refused',
     params: [
       {
         name: 'tabId',
         type: 'number',
-        description: '可选；指定标签页的 Cookie 存储区，省略时使用浏览器默认存储区',
+        description:
+          "Optional; the cookie store of the given tab, defaults to the browser's default store",
       },
       {
         name: 'name',
         type: 'string',
         required: true,
-        description: '要读取的 Cookie 名称；不支持列举全部 Cookie',
+        description: 'Name of the cookie to read; listing all cookies is not supported',
       },
       {
         name: 'url',
         type: 'string',
-        description: 'Cookie 查询 URL；未传 tabId 时必填，省略时使用指定标签页 URL',
+        description: "Cookie lookup URL; required without tabId, defaults to the given tab's URL",
       },
       {
         name: 'domain',
         type: 'string',
-        description: '可选精确域过滤，只允许 Cookie 查询 URL 的 host 或其父域',
+        description:
+          'Optional exact domain filter; only the host of the cookie lookup URL or its parent domains are allowed',
       },
-      { name: 'path', type: 'string', description: '可选精确 path 过滤' },
+      { name: 'path', type: 'string', description: 'Optional exact path filter' },
     ],
     notes: [
-      '只读取指定非分区 Cookie，不列举全部、不回退分区 Cookie，拒绝 HttpOnly；禁止读取认证 Token。指定 url 不导航，指定 tabId 仅选择存储区时不启动采集。',
+      'Reads only the specified non-partitioned cookie; it does not list all cookies or fall back to partitioned ones, and HttpOnly is refused; reading authentication tokens is forbidden. Specifying url does not navigate, and specifying tabId only to select a store does not start capture.',
     ],
-    result: ['找到时 found=true 并返回 value/domain/path；不存在时 found=false。'],
+    result: ['found=true with value/domain/path when found; found=false otherwise.'],
     examples: [
       `get_cookie --payload '{"tabId":12345,"name":"feature_flag"}'`,
       `get_cookie --payload '{"url":"https://www.shop.com/","name":"account_name"}'`,
@@ -1459,101 +1659,111 @@ export const COMMANDS = [
   },
   {
     name: 'set_cookie',
-    description: '在目标浏览器设置一个指定非分区 session Cookie，可选刷新指定页面',
+    description:
+      'Set one specified non-partitioned session cookie in the target browser, optionally reloading a given page',
     params: [
       {
         name: 'tabId',
         type: 'number',
-        description: '可选；指定标签页的 Cookie 存储区，reload=true 时必填',
+        description: 'Optional; the cookie store of the given tab, required when reload=true',
       },
       {
         name: 'url',
         type: 'string',
-        description: 'Cookie 目标 URL；未传 tabId 时必填，省略时使用指定标签页 URL',
+        description: "Cookie target URL; required without tabId, defaults to the given tab's URL",
       },
       {
         name: 'name',
         type: 'string',
         required: true,
-        description: 'Cookie 名称',
+        description: 'Cookie name',
       },
       {
         name: 'value',
         type: 'string',
         required: true,
-        description: 'Cookie 值，可传空字符串；空字符串不会删除 Cookie',
+        description: 'Cookie value; may be an empty string, which does not delete the cookie',
       },
       {
         name: 'domain',
         type: 'string',
-        description: 'Cookie 域，默认目标 URL 的 host；只允许目标 host 或其父域',
+        description:
+          "Cookie domain, defaults to the target URL's host; only the target host or its parent domains are allowed",
       },
-      { name: 'path', type: 'string', description: 'Cookie path，默认 /' },
+      { name: 'path', type: 'string', description: 'Cookie path, default /' },
       {
         name: 'reload',
         type: 'boolean',
-        description: '设置后是否刷新指定 tabId，默认 false；true 时必须传 tabId',
+        description:
+          'Whether to reload the given tabId after setting, default false; tabId is required when true',
       },
     ],
-    notes: ['仅写非分区 session Cookie，不支持删除。reload=true 时校验目标域与刷新页域的授权。'],
-    result: ['返回 url/name/domain/path/reloaded，指定标签页时包含 tabId；不回显 Cookie 值。'],
+    notes: [
+      "Writes only non-partitioned session cookies; deletion is not supported. With reload=true, authorization for both the target domain and the reloaded page's domain is checked.",
+    ],
+    result: [
+      'Returns url/name/domain/path/reloaded, plus tabId when a tab is given; the cookie value is not echoed.',
+    ],
     examples: [
       `set_cookie --payload '{"tabId":12345,"name":"feature_flag","value":"enabled"}'`,
       `set_cookie --payload '{"url":"https://www.shop.com/","name":"feature_flag","value":"enabled"}'`,
       `set_cookie --payload '{"tabId":12345,"name":"feature_channel","value":"3.6.63","domain":"example.com","reload":true}'`,
     ],
   },
-  // ── 其他 ──────────────────────────────────────────────────────────────────
+  // ── Other ──────────────────────────────────────────────────────────────────
   {
     name: 'page_frames',
-    description: '获取页面主 frame 与所有 iframe 列表',
-    params: [{ name: 'tabId', type: 'number', required: true, description: '目标标签页 ID' }],
+    description: "List the page's main frame and all iframes",
+    params: [{ name: 'tabId', type: 'number', required: true, description: 'Target tab ID' }],
     result: [
-      'frames[] 包含 frameId、url、name 和 isMainFrame；frameId 可用于 page_eval 等支持 frame 定位的 action。',
+      'frames[] contain frameId, url, name, and isMainFrame; frameId can be used with actions that support frame targeting, such as page_eval.',
     ],
     examples: [`page_frames --payload '{"tabId":12345}'`],
   },
   {
     name: 'request_permission',
-    description: '申请访问指定域名的权限（必要时弹窗让用户授权）',
+    description:
+      'Request access permission for a domain (prompting the user to authorize when needed)',
     params: [
       {
         name: 'domain',
         type: 'string',
         required: true,
-        description: '需要授权的域名，如 example.com',
+        description: 'Domain to authorize, e.g. example.com',
       },
     ],
     notes: [
-      'domain 使用纯主机名，不传 URL。在 send_request 或 set_rule 提示缺少浏览器域名权限时申请。',
-      '弹窗等待用户选择，90 秒超时或关闭按拒绝处理；granted=true 后才重试原请求。',
+      'domain is a plain host name, not a URL. Request it when send_request or set_rule reports missing browser domain permission.',
+      "A popup waits for the user's choice; a 90-second timeout or dismissal counts as a denial; retry the original request only after granted=true.",
     ],
-    result: ['返回 granted、domain，授权成功时包含 origin。'],
+    result: ['Returns granted and domain, plus origin when authorization succeeds.'],
     examples: [`request_permission --payload '{"domain":"example.com"}'`],
   },
-  // ── 组合调用 ────────────────────────────────────────────────────────────────
+  // ── Composite calls ────────────────────────────────────────────────────────────────
   {
     name: 'run_actions',
     description:
-      '批量顺序执行多个 action，减少往返延迟。遇错即停，返回已完成步骤结果；步骤内的页面动作不带内置观察',
-    summary: '批量顺序执行多个 action，遇错即停',
+      'Run multiple actions in sequence to cut round-trip latency. Stops at the first error and returns the completed steps; page actions inside steps have no built-in observation',
+    summary: 'Run multiple actions in sequence, stopping at the first error',
     params: [
       {
         name: 'actions',
         type: 'Array<{action: string, data?: object}>',
         required: true,
-        description: '要依次执行的 action 列表',
+        description: 'List of actions to run in order',
       },
       {
         name: 'tabId',
         type: 'number',
         required: true,
-        description: '所有步骤共享的 tabId，步骤自身指定的优先',
+        description: "tabId shared by all steps; a step's own tabId takes precedence",
       },
     ],
-    notes: ['最多 50 步，不允许嵌套 run_actions；需要根据每步效果决策时逐步调用普通 action。'],
+    notes: [
+      "Up to 50 steps; nested run_actions is not allowed. When each step's effect drives the next decision, call plain actions one at a time.",
+    ],
     result: [
-      '返回 results、completedSteps、totalSteps；失败时包含 error/failedStep，后续步骤未执行。',
+      'Returns results, completedSteps, totalSteps; on failure includes error/failedStep, and later steps are not run.',
     ],
     examples: [
       `run_actions --payload '{"tabId":12345,"actions":[{"action":"page_hover","data":{"selector":"#menu"}},{"action":"page_click","data":{"selector":"#menu-item"}}]}'`,

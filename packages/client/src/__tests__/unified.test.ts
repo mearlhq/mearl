@@ -226,7 +226,7 @@ describe('UnifiedClient browser routing', () => {
   it('keeps Provider pairing metadata on the global browser_manage response', async () => {
     invokeLocal.mockResolvedValue({
       browserId: 'provider:example-device:pairing_fixture',
-      name: '真机',
+      name: 'Real device',
       status: 'pairing',
       pairing: {
         kind: 'qr',
@@ -244,7 +244,7 @@ describe('UnifiedClient browser routing', () => {
       }),
     ).resolves.toEqual({
       browserId: shortBrowserId,
-      name: '真机',
+      name: 'Real device',
       status: 'pairing',
       pairing: {
         kind: 'qr',

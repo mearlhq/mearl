@@ -37,9 +37,22 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), 'mearl-official-plugin-'));
   vi.stubEnv('MEARL_PLUGIN_DIR', join(directory, 'registry'));
   replaceOfficialPluginCatalog('a'.repeat(64), {
-    identity: { description: 'Identity fixture', installArgs: ['https://example.com/skills', '--skill', 'identity-request', '--yes'], skill: 'identity-request' },
-    headers: { description: 'Headers fixture', installArgs: ['https://example.com/skills', '--skill', 'headers-request', '--yes'], skill: 'headers-request' },
-    accounts: { description: 'Account fixture', installArgs: ['https://example.com/skills', '--skill', 'accounts', '--yes'], skill: 'accounts', setup: 'team' },
+    identity: {
+      description: 'Identity fixture',
+      installArgs: ['https://example.com/skills', '--skill', 'identity-request', '--yes'],
+      skill: 'identity-request',
+    },
+    headers: {
+      description: 'Headers fixture',
+      installArgs: ['https://example.com/skills', '--skill', 'headers-request', '--yes'],
+      skill: 'headers-request',
+    },
+    accounts: {
+      description: 'Account fixture',
+      installArgs: ['https://example.com/skills', '--skill', 'accounts', '--yes'],
+      skill: 'accounts',
+      setup: 'team',
+    },
   });
   entry = join(directory, 'skill', 'scripts', 'main.mjs');
   mkdirSync(dirname(entry), { recursive: true });
@@ -72,12 +85,19 @@ describe('official plugin installer', () => {
     await expect(Promise.all([first, second])).resolves.toEqual([undefined, undefined]);
     expect(spawnMock).toHaveBeenCalledExactlyOnceWith(
       process.platform === 'win32' ? 'npx.cmd' : 'npx',
-      ['-y', '--@mearl:registry=https://registry.npmjs.org', expect.stringMatching(/^@mearl\/setup@/), 'plugin', 'ensure', 'identity'],
+      [
+        '-y',
+        '--@mearl:registry=https://registry.npmjs.org',
+        expect.stringMatching(/^@mearl\/setup@/),
+        'plugin',
+        'ensure',
+        'identity',
+      ],
       { env: expect.any(Object), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
     );
     expect(progress.mock.calls.map(([message]) => message)).toEqual([
-      '正在安装官方插件 identity...',
-      '官方插件 identity 已安装。',
+      'Installing official plugin identity...',
+      'Official plugin identity installed.',
     ]);
     expect(existsSync(join(directory, 'registry', '.official-identity.install.lock'))).toBe(false);
   });
@@ -96,7 +116,7 @@ describe('official plugin installer', () => {
     });
 
     await expect(ensureOfficialPluginRegistered('identity')).rejects.toThrow(
-      '安装官方插件 identity 失败 (exit 7): registry unavailable',
+      'Failed to install official plugin identity (exit 7): registry unavailable',
     );
     expect(existsSync(join(directory, 'registry', '.official-identity.install.lock'))).toBe(false);
     const environment = spawnMock.mock.calls[0][2].env;
@@ -110,9 +130,15 @@ describe('official plugin installer', () => {
 it('rejects a completed automatic install after the selected catalog changes', async () => {
   spawnMock.mockImplementation(() => {
     const child = createChild();
-    queueMicrotask(() => { registerPlugin('identity', entry); replaceOfficialPluginCatalog('b'.repeat(64), {}); child.emit('exit', 0); });
+    queueMicrotask(() => {
+      registerPlugin('identity', entry);
+      replaceOfficialPluginCatalog('b'.repeat(64), {});
+      child.emit('exit', 0);
+    });
     return child;
   });
-  await expect(ensureOfficialPluginRegistered('identity')).rejects.toThrow('CATALOG_SELECTION_CHANGED');
+  await expect(ensureOfficialPluginRegistered('identity')).rejects.toThrow(
+    'CATALOG_SELECTION_CHANGED',
+  );
   expect(spawnMock).toHaveBeenCalledOnce();
 });

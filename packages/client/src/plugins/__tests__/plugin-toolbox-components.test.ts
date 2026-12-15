@@ -52,7 +52,7 @@ describe('toolbox.page.components contract', () => {
           commands: ['status'],
         },
       }),
-    ).toThrow('非空数组');
+    ).toThrow('non-empty array');
 
     expect(() =>
       normalizePluginToolboxContribution({
@@ -65,7 +65,7 @@ describe('toolbox.page.components contract', () => {
           commands: ['status'],
         },
       }),
-    ).toThrow('不能重复声明');
+    ).toThrow('must not contain duplicates');
 
     expect(() =>
       normalizePluginToolboxContribution({
@@ -78,7 +78,7 @@ describe('toolbox.page.components contract', () => {
           commands: ['status'],
         },
       }),
-    ).toThrow('不支持的组件');
+    ).toThrow('unsupported component');
   });
 
   it('exposes host-overlay mountComponent bridge in PAGE_BRIDGE_SCRIPT without sandbox bundle injection', () => {

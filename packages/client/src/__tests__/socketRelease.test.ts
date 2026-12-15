@@ -63,7 +63,7 @@ describe('legacy connection recovery', () => {
     );
     await vi.runAllTimersAsync();
     await expect(failedAction).resolves.toMatchObject({
-      message: expect.stringContaining('未找到 Socket'),
+      message: expect.stringContaining('Socket not found'),
     });
     expect(spawnMock).toHaveBeenCalledOnce();
     spawnMock.mockClear();
@@ -76,7 +76,7 @@ describe('legacy connection recovery', () => {
     await vi.runAllTimersAsync();
 
     await expect(laterAction).resolves.toMatchObject({
-      message: expect.stringContaining('未找到 Socket'),
+      message: expect.stringContaining('Socket not found'),
     });
     expect(spawnMock).toHaveBeenCalledOnce();
     expect(createConnectionMock).toHaveBeenCalledTimes(2);

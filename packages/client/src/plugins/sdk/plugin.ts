@@ -220,14 +220,14 @@ function isPluginInvocation(value: unknown): value is PluginInvocation {
 
 function normalizePluginProgress(progress: PluginProgress): PluginProgress {
   if (typeof progress === 'string') {
-    if (!progress) throw new Error('app.progress 需要非空消息');
+    if (!progress) throw new Error('app.progress requires a non-empty message');
     return progress;
   }
   if (!isObject(progress) || typeof progress.message !== 'string' || !progress.message) {
-    throw new Error('app.progress 需要非空消息');
+    throw new Error('app.progress requires a non-empty message');
   }
   if (progress.data !== undefined && !isObject(progress.data)) {
-    throw new Error('app.progress data 必须是对象');
+    throw new Error('app.progress data must be an object');
   }
   let data: Record<string, unknown> | undefined;
   if (progress.data) {
@@ -237,7 +237,7 @@ function normalizePluginProgress(progress: PluginProgress): PluginProgress {
       if (!isObject(parsed)) throw new Error('invalid object');
       data = Object.freeze(parsed);
     } catch {
-      throw new Error('app.progress data 必须是可 JSON 序列化的对象');
+      throw new Error('app.progress data must be a JSON-serializable object');
     }
   }
   return Object.freeze({
@@ -249,18 +249,18 @@ function normalizePluginProgress(progress: PluginProgress): PluginProgress {
 function missingPluginEntryMessage(entry: string, pluginName?: string): string {
   const name = pluginName ?? '<name>';
   return [
-    '插件入口已失效',
+    'Plugin entry is no longer valid',
     '',
-    `插件：${name}`,
-    `入口：${entry}`,
+    `Plugin: ${name}`,
+    `Entry: ${entry}`,
     '',
-    `卸载命令：npx @mearl/setup plugin uninstall ${name}`,
+    `Uninstall command: npx @mearl/setup plugin uninstall ${name}`,
   ].join('\n');
 }
 
 const registrationRefreshes = new Map<string, Promise<PluginRegistration | undefined>>();
 
-/** 工具列表仅检查入口；页面资源只在打开对应工具时检查。 */
+/** The tool list checks only the entry; page resources are checked when the tool is opened. */
 export async function refreshRegisteredPlugin(
   name: string,
   includePage = false,
@@ -285,20 +285,23 @@ export async function refreshRegisteredPlugin(
           {
             options: {},
             invoke: async () => {
-              throw new Error('注册时不能执行浏览器操作');
+              throw new Error('Browser actions are not allowed during registration');
             },
             progress: () => {
-              throw new Error('注册时不能报告执行进度');
+              throw new Error('Progress cannot be reported during registration');
             },
           },
           name,
         )
       : registration;
-    // 异步加载期间其他进程可能卸载或重新绑定同名插件。
+    // Another process may uninstall or rebind a same-name plugin during async loading.
     const current = findPluginRegistration(name);
     if (JSON.stringify(current) !== JSON.stringify(registration)) return current;
     if (pluginFileVersion(registration.entry) !== entryVersion) {
-      throw new PluginError('PLUGIN_SOURCE_CHANGED', `插件更新进行中，请重新打开工具: ${name}`);
+      throw new PluginError(
+        'PLUGIN_SOURCE_CHANGED',
+        `Plugin update in progress; reopen the tool: ${name}`,
+      );
     }
     registerPlugin(name, registration.entry, loaded.description, {
       hasPublicCommands:
@@ -318,7 +321,7 @@ export async function refreshRegisteredPlugin(
   }
 }
 
-/** 注册和执行复用同一宿主能力边界；仅 handler 执行期间开放浏览器调用。 */
+/** Registration and execution share the same host capability boundary; browser calls are available only while a handler runs. */
 export async function loadPlugin(
   entry: string,
   context: Pick<PluginApp, 'options' | 'progress'> & {
@@ -363,7 +366,7 @@ export async function loadPlugin(
     toolboxOnly = false,
     runtimeOnly = false,
   ) => {
-    if (!registering) throw new Error('命令只能在入口注册阶段声明');
+    if (!registering) throw new Error('Commands can only be declared during entry registration');
     const [name, ...args] = signature.trim().split(/\s+/);
     if (
       !/^[a-z][a-z0-9-]*$/.test(name) ||
@@ -372,17 +375,18 @@ export async function loadPlugin(
       !Array.isArray(examples) ||
       examples.some((example: unknown) => typeof example !== 'string' || !example.trim())
     ) {
-      throw new Error(`无效或重复的命令: ${signature}`);
+      throw new Error(`Invalid or duplicate command: ${signature}`);
     }
     const command = new Command(name).description(description);
     for (const argument of args) {
       if (!/^(?:<[a-zA-Z][\w-]*(?:\.\.\.)?>|\[[a-zA-Z][\w-]*(?:\.\.\.)?\])$/.test(argument)) {
-        throw new Error(`无效的位置参数: ${argument}`);
+        throw new Error(`Invalid positional argument: ${argument}`);
       }
       command.argument(argument);
     }
     const names = command.registeredArguments.map(argument => argument.name());
-    if (new Set(names).size !== names.length) throw new Error(`参数名称重复: ${signature}`);
+    if (new Set(names).size !== names.length)
+      throw new Error(`Duplicate argument name: ${signature}`);
     commands.set(name, {
       command,
       signature,
@@ -501,12 +505,12 @@ export async function loadPlugin(
       examples: string[] = [],
     ) => registerCommand(signature, handler, description, examples, true),
     invoke(action: string, payload: Record<string, unknown> = {}, options = {}) {
-      if (!executing) throw new Error('app.invoke 只能在命令执行期间调用');
+      if (!executing) throw new Error('app.invoke can only be called while a command is running');
       context.signal?.throwIfAborted();
       return context.invoke(action, payload, options);
     },
     progress(progress: PluginProgress) {
-      if (!executing) throw new Error('app.progress 只能在命令执行期间调用');
+      if (!executing) throw new Error('app.progress can only be called while a command is running');
       context.progress(normalizePluginProgress(progress));
     },
   });
@@ -576,16 +580,16 @@ export async function loadPlugin(
       moduleUrl.searchParams.set('mearl-version', entryVersion);
       const module = await import(moduleUrl.href);
       if (module.name !== undefined && typeof module.name !== 'string')
-        throw new Error('入口的 name 导出必须为字符串');
+        throw new Error('Entry name export must be a string');
       name = module.name;
       if (module.description !== undefined && typeof module.description !== 'string')
-        throw new Error('入口的 description 导出必须为字符串');
+        throw new Error('Entry description export must be a string');
       description = module.description;
       if (module.setup !== undefined && typeof module.setup !== 'function')
-        throw new Error('入口的 setup 导出必须为函数');
+        throw new Error('Entry setup export must be a function');
       setup = module.setup;
       if (module.defaultCommand !== undefined && typeof module.defaultCommand !== 'string')
-        throw new Error('入口的 defaultCommand 导出必须为字符串');
+        throw new Error('Entry defaultCommand export must be a string');
       defaultCommand = module.defaultCommand;
       toolbox = normalizePluginToolboxContribution(module.toolbox);
       pageRuntime = normalizePluginPageRuntime(module.pageRuntime);
@@ -593,18 +597,18 @@ export async function loadPlugin(
       taskRecovery = normalizePluginTaskRecovery(module.taskRecovery);
       ({ appProfiles, profileSources } = loadPluginAppProfiles(entry, module.appProfiles));
       if (module.default !== undefined && typeof module.default !== 'function')
-        throw new Error('入口必须默认导出 register(app) 函数');
+        throw new Error('Entry must default-export a register(app) function');
       if (typeof module.default === 'function') await module.default(app);
-      else if (!appProfiles) throw new Error('入口必须默认导出 register(app) 函数');
+      else if (!appProfiles) throw new Error('Entry must default-export a register(app) function');
     }
-    if (commands.size === 0 && !appProfiles) throw new Error('入口未注册任何命令');
+    if (commands.size === 0 && !appProfiles) throw new Error('Entry registered no commands');
     if (
       defaultCommand !== undefined &&
       (!commands.has(defaultCommand) ||
         commands.get(defaultCommand)?.toolboxOnly ||
         commands.get(defaultCommand)?.runtimeOnly)
     )
-      throw new Error('defaultCommand 必须指向公开命令');
+      throw new Error('defaultCommand must point to a public command');
     for (const command of Object.keys(taskRecovery?.commands ?? {})) {
       if (
         !commands.has(command) ||
@@ -640,11 +644,11 @@ export async function loadPlugin(
     const toolboxCommands = toolbox?.page.commands ?? [];
     for (const [name, command] of commands) {
       if (command.toolboxOnly && !toolboxCommands.includes(name)) {
-        throw new Error(`toolboxCommand 未声明在 toolbox.page.commands 中: ${name}`);
+        throw new Error(`toolboxCommand is not declared in toolbox.page.commands: ${name}`);
       }
     }
     for (const command of toolboxCommands) {
-      if (!commands.has(command)) throw new Error(`toolbox 命令未注册: ${command}`);
+      if (!commands.has(command)) throw new Error(`toolbox command is not registered: ${command}`);
     }
   } catch (error) {
     throw new PluginError(
@@ -657,7 +661,7 @@ export async function loadPlugin(
 
   const find = (name: string, toolboxPage: boolean | 'runtime' = false): RegisteredCommand => {
     const command = commands.get(name);
-    if (!command) throw new PluginError('PLUGIN_COMMAND_NOT_FOUND', `未知子命令: ${name}`);
+    if (!command) throw new PluginError('PLUGIN_COMMAND_NOT_FOUND', `Unknown subcommand: ${name}`);
     if (toolboxPage === 'runtime') {
       if (
         !(
@@ -668,13 +672,22 @@ export async function loadPlugin(
       )
         throw new PluginError('PLUGIN_COMMAND_NOT_ALLOWED', 'Page runtime command is not declared');
     } else if (command.runtimeOnly) {
-      throw new PluginError('PLUGIN_COMMAND_RUNTIME_ONLY', `命令仅供页面运行时调用: ${name}`);
+      throw new PluginError(
+        'PLUGIN_COMMAND_RUNTIME_ONLY',
+        `Command is only callable by the page runtime: ${name}`,
+      );
     } else if (toolboxPage) {
       if (!toolbox?.page.commands.includes(name)) {
-        throw new PluginError('PLUGIN_COMMAND_NOT_ALLOWED', `工具页面不允许调用命令: ${name}`);
+        throw new PluginError(
+          'PLUGIN_COMMAND_NOT_ALLOWED',
+          `Tool pages may not call command: ${name}`,
+        );
       }
     } else if (command.toolboxOnly) {
-      throw new PluginError('PLUGIN_COMMAND_TOOLBOX_ONLY', `命令仅供工具页面调用: ${name}`);
+      throw new PluginError(
+        'PLUGIN_COMMAND_TOOLBOX_ONLY',
+        `Command is only callable by tool pages: ${name}`,
+      );
     }
     return command;
   };
@@ -689,10 +702,16 @@ export async function loadPlugin(
     toolboxPage: boolean | 'runtime' | 'recovery' | 'migration' = false,
   ): Promise<unknown> => {
     if (payload !== undefined && positionals.length > 0) {
-      throw new PluginError('PLUGIN_INVALID_INPUT', '位置参数调用与 --payload 调用不能混用');
+      throw new PluginError(
+        'PLUGIN_INVALID_INPUT',
+        'Positional arguments and --payload cannot be combined',
+      );
     }
     if (payload !== undefined && Object.keys(namedInput).length > 0) {
-      throw new PluginError('PLUGIN_INVALID_INPUT', '插件业务选项与 --payload 调用不能混用');
+      throw new PluginError(
+        'PLUGIN_INVALID_INPUT',
+        'Plugin options and --payload cannot be combined',
+      );
     }
     const defaultPayload =
       defaultCommand &&
@@ -702,7 +721,7 @@ export async function loadPlugin(
     if (payload !== undefined && !defaultPayload && !isPluginInvocation(payload)) {
       throw new PluginError(
         'PLUGIN_INVALID_INPUT',
-        '--payload 必须为 {"command":"...","input":{...}}',
+        '--payload must be {"command":"...","input":{...}}',
       );
     }
     const envelope = (defaultPayload ? { command: defaultCommand, input: payload } : payload) as
@@ -748,7 +767,7 @@ export async function loadPlugin(
         );
     for (const name of Object.keys(namedInput)) {
       if (Object.hasOwn(positionalInput, name)) {
-        throw new PluginError('PLUGIN_INVALID_INPUT', `参数不能重复传入: ${name}`);
+        throw new PluginError('PLUGIN_INVALID_INPUT', `Duplicate argument: ${name}`);
       }
     }
     const input = { ...positionalInput, ...namedInput };
@@ -757,7 +776,7 @@ export async function loadPlugin(
       !command.registeredArguments.some(argument => argument.variadic) &&
       positionals.length - positionalOffset > command.registeredArguments.length
     ) {
-      throw new PluginError('PLUGIN_INVALID_INPUT', '位置参数过多');
+      throw new PluginError('PLUGIN_INVALID_INPUT', 'Too many positional arguments');
     }
     for (const argument of hidden ? [] : command.registeredArguments) {
       const value = Object.hasOwn(input, argument.name()) ? input[argument.name()] : undefined;
@@ -768,13 +787,17 @@ export async function loadPlugin(
           value === '' ||
           (Array.isArray(value) && value.length === 0))
       ) {
-        throw new PluginError('PLUGIN_INVALID_INPUT', `缺少必填参数: ${argument.name()}`);
+        throw new PluginError(
+          'PLUGIN_INVALID_INPUT',
+          `Missing required argument: ${argument.name()}`,
+        );
       }
       if (argument.variadic && value !== undefined && !Array.isArray(value)) {
-        throw new PluginError('PLUGIN_INVALID_INPUT', `${argument.name()} 必须为数组`);
+        throw new PluginError('PLUGIN_INVALID_INPUT', `${argument.name()} must be an array`);
       }
     }
-    if (executing) throw new PluginError('PLUGIN_BUSY', '同一命令实例不能并发执行');
+    if (executing)
+      throw new PluginError('PLUGIN_BUSY', 'The same command instance cannot run concurrently');
     const signal = context.signal ?? new AbortController().signal;
     signal.throwIfAborted();
     const identity =
@@ -787,7 +810,7 @@ export async function loadPlugin(
     const generation = ++invocationGeneration;
     const assertActive = () => {
       if (!executing || generation !== invocationGeneration)
-        throw new PluginError('PLUGIN_INVOCATION_ENDED', '命令调用已结束');
+        throw new PluginError('PLUGIN_INVOCATION_ENDED', 'Command invocation has ended');
       signal.throwIfAborted();
     };
     const commandContext = Object.freeze<PluginCommandContext>({
@@ -877,19 +900,19 @@ export async function loadPlugin(
         : publicCommands();
       if (!selected.length) {
         const location = toolbox
-          ? `请在 Mearl ${toolbox.displayMode === 'popup' ? 'Popup' : '工具箱'} 中打开「${toolbox.title}」使用。`
-          : '此插件未提供公开 CLI 命令。';
-        return `${namespace} 未提供 CLI 命令。\n${location}`;
+          ? `Open "${toolbox.title}" in Mearl ${toolbox.displayMode === 'popup' ? 'Popup' : 'Toolbox'}.`
+          : 'This plugin has no public CLI commands.';
+        return `${namespace} has no CLI commands.\n${location}`;
       }
       const examples = selected.flatMap(({ examples }) => examples);
       return [
-        '用法：',
+        'Usage:',
         ...selected.map(
           ({ command, signature }) =>
             `  ${namespace} ${command.name() === defaultCommand ? signature.slice(defaultCommand.length).trim() : signature}  ${command.description()}`,
         ),
         ...(examples.length
-          ? ['', '示例：', ...examples.map(example => `  ${namespace} ${example}`)]
+          ? ['', 'Examples:', ...examples.map(example => `  ${namespace} ${example}`)]
           : []),
       ].join('\n');
     },
@@ -924,7 +947,7 @@ async function loadRegisteredPluginWithState(
   if (state.stack.includes(name)) {
     throw new PluginError(
       'PLUGIN_INVOCATION_CYCLE',
-      `插件调用形成循环: ${[...state.stack, name].join(' -> ')}`,
+      `Plugin call cycle: ${[...state.stack, name].join(' -> ')}`,
     );
   }
   let registration = context.resolveRegistration
@@ -938,7 +961,7 @@ async function loadRegisteredPluginWithState(
     registration = findPluginRegistration(name);
   }
   if (!registration) {
-    throw new PluginError('PLUGIN_NOT_REGISTERED', `插件未注册: ${name}`);
+    throw new PluginError('PLUGIN_NOT_REGISTERED', `Plugin not registered: ${name}`);
   }
   const { onProgress, signal, source, ...invokeOptions } = options;
   const childState = { stack: [...state.stack, name] };
@@ -973,7 +996,7 @@ async function loadRegisteredPluginWithState(
           if (!pluginInvocation) {
             throw new PluginError(
               'PLUGIN_INVALID_INPUT',
-              `调用插件 ${action} 需要 {"command":"...","input":{...}}`,
+              `Calling plugin ${action} requires {"command":"...","input":{...}}`,
             );
           }
           if (activeInvocation?.taskId) {

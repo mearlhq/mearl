@@ -44,7 +44,7 @@ interface PythonWorkerMessage {
 
 const STDERR_LIMIT = 64 * 1024;
 
-// Bootstrap 随 Node client 分发，Python 插件无需额外安装宿主 SDK。
+// The bootstrap ships with the Node client, so Python plugins need no extra host SDK install.
 const PYTHON_BOOTSTRAP = String.raw`
 import asyncio
 import importlib.util
@@ -65,16 +65,16 @@ def _send(message):
     _protocol_output.flush()
     if message.get("type") in ("result", "error"):
         if _receive().get("type") != "terminal_ack":
-            raise RuntimeError("Mearl 宿主未确认执行终态")
+            raise RuntimeError("Mearl host did not confirm the final execution state")
 
 
 def _receive():
     line = sys.stdin.readline()
     if not line:
-        raise RuntimeError("Mearl 宿主已断开")
+        raise RuntimeError("Mearl host disconnected")
     message = json.loads(line)
     if not isinstance(message, dict):
-        raise RuntimeError("Mearl 宿主发送了无效消息")
+        raise RuntimeError("Mearl host sent an invalid message")
     return message
 
 
@@ -90,7 +90,7 @@ class _Signal:
 
     def throw_if_aborted(self):
         if self.aborted:
-            raise RuntimeError("插件命令已取消")
+            raise RuntimeError("Plugin command canceled")
 
 
 class _CommandContext:
@@ -161,15 +161,15 @@ class _App:
 
     def _register_command(self, signature, handler, description, toolbox_only, recovery_only=False, migration_only=False, runtime_only=False):
         if not self.registering:
-            raise RuntimeError("命令只能在入口注册阶段声明")
+            raise RuntimeError("Commands can only be declared during entry registration")
         if not isinstance(signature, str):
-            raise TypeError("命令签名必须为字符串")
+            raise TypeError("Command signature must be a string")
         if not isinstance(description, str):
-            raise TypeError("命令 description 必须为字符串")
+            raise TypeError("Command description must be a string")
 
         def add(candidate):
             if not callable(candidate):
-                raise TypeError("命令 handler 必须可调用")
+                raise TypeError("Command handler must be callable")
             self.commands.append({
                 "signature": signature,
                 "description": description,
@@ -188,20 +188,20 @@ class _App:
 
     def invoke(self, action, payload=None, options=None, on_progress=None):
         if not self.executing:
-            raise RuntimeError("app.invoke 只能在命令执行期间调用")
+            raise RuntimeError("app.invoke can only be called while a command is running")
         if not isinstance(action, str) or not action:
-            raise TypeError("app.invoke action 必须为非空字符串")
+            raise TypeError("app.invoke action must be a non-empty string")
         if payload is None:
             payload = {}
         if options is None:
             options = {}
         if not isinstance(payload, dict) or not isinstance(options, dict):
-            raise TypeError("app.invoke payload 和 options 必须为字典")
+            raise TypeError("app.invoke payload and options must be dicts")
         self.request_id += 1
         request_id = self.request_id
         if on_progress is not None:
             if not callable(on_progress):
-                raise TypeError("on_progress 必须为可调用对象")
+                raise TypeError("on_progress must be callable")
             self.observers[request_id] = on_progress
         _send({
             "type": "invoke",
@@ -221,13 +221,13 @@ class _App:
                 elif message.get("type") == "response" and isinstance(message.get("id"), int):
                     self.responses[message["id"]] = message
                 else:
-                    raise RuntimeError("Mearl 宿主返回了无效的 invoke 响应")
+                    raise RuntimeError("Mearl host returned an invalid invoke response")
             response = self.responses.pop(request_id)
         finally:
             self.observers.pop(request_id, None)
         error = response.get("error")
         if isinstance(error, dict):
-            raise _InvocationError(str(error.get("message", "调用失败")), error.get("code"), error.get("details"), error.get("metadata"))
+            raise _InvocationError(str(error.get("message", "Invocation failed")), error.get("code"), error.get("details"), error.get("metadata"))
         return response.get("result")
 
     def state(self, collection, operation, payload=None):
@@ -243,14 +243,14 @@ class _App:
         if payload is None:
             payload = {}
         if not isinstance(operation, str) or not operation or not isinstance(payload, dict):
-            raise TypeError("app.page 需要非空 operation 和字典 payload")
+            raise TypeError("app.page requires a non-empty operation and a dict payload")
         return self.invoke("plugin_page", {**payload, "plugin": self.identity["plugin"], "operation": operation})
 
     def progress(self, message):
         if not self.executing:
-            raise RuntimeError("app.progress 只能在命令执行期间调用")
+            raise RuntimeError("app.progress can only be called while a command is running")
         if not isinstance(message, str) or not message:
-            raise TypeError("app.progress 需要非空字符串")
+            raise TypeError("app.progress requires a non-empty string")
         _send({"type": "progress", "message": message})
 
 
@@ -265,13 +265,13 @@ phase = "load"
 try:
     if sys.version_info < (3, 9):
         current = ".".join(str(part) for part in sys.version_info[:3])
-        raise RuntimeError("需要 Python 3.9 或更高版本，当前为 " + current)
+        raise RuntimeError("Python 3.9 or later is required; current version: " + current)
 
     initial = _receive()
     mode = initial.get("mode")
     options = initial.get("options", {})
     if mode not in ("describe", "run") or not isinstance(options, dict):
-        raise RuntimeError("Mearl 宿主发送了无效的初始化消息")
+        raise RuntimeError("Mearl host sent an invalid init message")
 
     entry = os.path.abspath(sys.argv[1])
     entry_directory = os.path.dirname(entry)
@@ -279,7 +279,7 @@ try:
         sys.path.insert(0, entry_directory)
     spec = importlib.util.spec_from_file_location("mearl_skill_plugin", entry)
     if spec is None or spec.loader is None:
-        raise RuntimeError("无法加载 Python 插件入口")
+        raise RuntimeError("Cannot load Python plugin entry")
     module = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
@@ -288,22 +288,22 @@ try:
     plugin_description = getattr(module, "description", None)
     plugin_toolbox = getattr(module, "toolbox", None)
     if plugin_name is not None and not isinstance(plugin_name, str):
-        raise TypeError("入口的 name 必须为字符串")
+        raise TypeError("Entry name must be a string")
     if plugin_description is not None and not isinstance(plugin_description, str):
-        raise TypeError("入口的 description 必须为字符串")
+        raise TypeError("Entry description must be a string")
     if plugin_toolbox is not None and not isinstance(plugin_toolbox, dict):
-        raise TypeError("入口的 toolbox 必须为对象")
+        raise TypeError("Entry toolbox must be an object")
     plugin_app_profiles = getattr(module, "appProfiles", None)
     register = getattr(module, "register", None)
     if not callable(register) and plugin_app_profiles is None:
-        raise TypeError("入口必须导出 register(app) 函数")
+        raise TypeError("Entry must export a register(app) function")
 
     app = _App(options)
     if callable(register):
         _resolve(register(app))
     app.registering = False
     if not app.commands and plugin_app_profiles is None:
-        raise RuntimeError("入口未注册任何命令")
+        raise RuntimeError("Entry registered no commands")
 
     descriptor = {
         "type": "ready",
@@ -330,18 +330,18 @@ try:
 
     acknowledgement = _receive()
     if acknowledgement.get("type") != "ready_ack":
-        raise RuntimeError("Mearl 宿主未确认插件注册信息")
+        raise RuntimeError("Mearl host did not confirm plugin registration")
     if mode == "run":
         command_name = initial.get("command")
         command_input = initial.get("input")
         if not isinstance(command_name, str) or not isinstance(command_input, dict):
-            raise RuntimeError("Mearl 宿主发送了无效的命令")
+            raise RuntimeError("Mearl host sent an invalid command")
         selected = next(
             (item for item in app.commands if item["signature"].strip().split()[0] == command_name and item["runtimeOnly"] == (initial.get("runtime") is True) and item["recoveryOnly"] == (initial.get("recovery") is True) and item["migrationOnly"] == (initial.get("recovery") == "migration")),
             None,
         )
         if selected is None:
-            raise RuntimeError("未知子命令: " + command_name)
+            raise RuntimeError("Unknown subcommand: " + command_name)
         phase = "run"
         command_context = _CommandContext(app, initial["identity"])
         signal.signal(signal.SIGTERM, command_context.cancel)
@@ -372,7 +372,7 @@ except BaseException as error:
         _send({
             "type": "error",
             "phase": phase,
-            "message": "返回值无法 JSON 序列化: " + _error_message(serialization_error),
+            "message": "Return value is not JSON serializable: " + _error_message(serialization_error),
         })
     sys.exit(1)
 `;
@@ -386,7 +386,8 @@ function isObject(value: unknown): value is Record<string, any> {
 }
 
 function parseDescriptor(message: PythonWorkerMessage): PythonPluginDescriptor {
-  if (!Array.isArray(message.commands)) throw new Error('Python 插件未返回命令列表');
+  if (!Array.isArray(message.commands))
+    throw new Error('Python plugin did not return a command list');
   const commands = message.commands.map(value => {
     if (
       !isObject(value) ||
@@ -395,7 +396,7 @@ function parseDescriptor(message: PythonWorkerMessage): PythonPluginDescriptor {
       typeof value.toolboxOnly !== 'boolean' ||
       typeof value.runtimeOnly !== 'boolean'
     ) {
-      throw new Error('Python 插件返回了无效的命令描述');
+      throw new Error('Python plugin returned an invalid command descriptor');
     }
     return {
       signature: value.signature,
@@ -407,10 +408,10 @@ function parseDescriptor(message: PythonWorkerMessage): PythonPluginDescriptor {
     };
   });
   if (message.name !== undefined && typeof message.name !== 'string') {
-    throw new Error('Python 插件返回了无效的 name');
+    throw new Error('Python plugin returned an invalid name');
   }
   if (message.description !== undefined && typeof message.description !== 'string') {
-    throw new Error('Python 插件返回了无效的 description');
+    throw new Error('Python plugin returned an invalid description');
   }
   return {
     commands,
@@ -425,7 +426,8 @@ function parseDescriptor(message: PythonWorkerMessage): PythonPluginDescriptor {
 }
 
 function bridgedError(message: PythonWorkerMessage): Error {
-  const detail = typeof message.message === 'string' ? message.message : 'Python 插件执行失败';
+  const detail =
+    typeof message.message === 'string' ? message.message : 'Python plugin execution failed';
   const restored = pluginExecutionError({
     message: detail,
     ...(typeof message.code === 'string' ? { code: message.code } : {}),
@@ -513,8 +515,8 @@ async function runPythonWorker(
       if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
         reject(
           new Error(
-            `未找到 ${executable}，Python 插件需要 Python 3.9 或更高版本` +
-              '（可通过 MEARL_PYTHON 指定解释器）',
+            `${executable} not found; Python plugins require Python 3.9 or later` +
+              ' (set MEARL_PYTHON to choose an interpreter)',
           ),
         );
       } else {
@@ -528,13 +530,13 @@ async function runPythonWorker(
       try {
         const value: unknown = JSON.parse(line);
         if (!isObject(value) || typeof value.type !== 'string') {
-          throw new Error('消息不是对象');
+          throw new Error('Message is not an object');
         }
         message = value as PythonWorkerMessage;
       } catch (error) {
         failProtocol(
           new Error(
-            `Python 插件输出了无效协议消息: ${line.slice(0, 200)}`,
+            `Python plugin emitted an invalid protocol message: ${line.slice(0, 200)}`,
             error instanceof Error ? { cause: error } : undefined,
           ),
         );
@@ -543,7 +545,7 @@ async function runPythonWorker(
 
       if (message.type === 'ready') {
         try {
-          if (descriptor) throw new Error('Python 插件重复发送 ready');
+          if (descriptor) throw new Error('Python plugin sent ready more than once');
           descriptor = parseDescriptor(message);
           if (initial.mode === 'run') {
             if (
@@ -564,7 +566,7 @@ async function runPythonWorker(
       }
       if (message.type === 'progress') {
         if (!app || typeof message.message !== 'string') {
-          failProtocol(new Error('Python 插件发送了无效的 progress 消息'));
+          failProtocol(new Error('Python plugin sent an invalid progress message'));
           return;
         }
         try {
@@ -582,7 +584,7 @@ async function runPythonWorker(
           !isObject(message.payload) ||
           !isObject(message.options)
         ) {
-          failProtocol(new Error('Python 插件发送了无效的 invoke 消息'));
+          failProtocol(new Error('Python plugin sent an invalid invoke message'));
           return;
         }
         const { action, payload, options } = message;
@@ -632,7 +634,7 @@ async function runPythonWorker(
         armKill();
         return;
       }
-      failProtocol(new Error(`Python 插件发送了未知消息类型: ${message.type}`));
+      failProtocol(new Error(`Python plugin sent an unknown message type: ${message.type}`));
     });
 
     let finished = false;
@@ -660,17 +662,18 @@ async function runPythonWorker(
       if (code !== 0 && !terminalStopRequested) {
         reject(
           new Error(
-            stderr.trim() || `Python 插件进程异常退出${code === null ? '' : ` (exit ${code})`}`,
+            stderr.trim() ||
+              `Python plugin process exited unexpectedly${code === null ? '' : ` (exit ${code})`}`,
           ),
         );
         return;
       }
       if (!descriptor) {
-        reject(new Error('Python 插件未返回注册信息'));
+        reject(new Error('Python plugin did not return registration info'));
         return;
       }
       if (initial.mode === 'run' && !outcome?.hasResult) {
-        reject(new Error('Python 插件未返回执行结果'));
+        reject(new Error('Python plugin did not return an execution result'));
         return;
       }
       resolve({ descriptor, ...(outcome?.hasResult ? { result: outcome.result } : {}) });
@@ -694,9 +697,7 @@ export async function describePythonPlugin(
 export async function runPythonPluginCommand(
   entry: string,
   command: string,
-  input:
-    | Record<string, any>
-    | import('@mearl/browser-core').PluginCheckpointMigrationInput,
+  input: Record<string, any> | import('@mearl/browser-core').PluginCheckpointMigrationInput,
   app: PythonPluginApp,
   context: PluginCommandContext,
   recovery: boolean | 'migration' = false,

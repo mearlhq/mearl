@@ -257,7 +257,7 @@ it('rejects a different protocol before dispatching business requests', async ()
 
 it('does not expose malformed JSON content in registry diagnostics', () => {
   writeFileSync(join(directory, 'registry', 'fixture.json'), '{"secret":"private-value", broken');
-  expect(() => findPluginRegistration('fixture')).toThrow('JSON 格式错误');
+  expect(() => findPluginRegistration('fixture')).toThrow('Invalid JSON');
   try {
     findPluginRegistration('fixture');
   } catch (error) {

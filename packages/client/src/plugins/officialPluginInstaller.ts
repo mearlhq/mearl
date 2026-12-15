@@ -54,7 +54,7 @@ async function acquireInstallLock(name: string): Promise<() => void> {
       throw error;
     }
     if (Date.now() >= deadline) {
-      throw new Error(`等待安装官方插件 ${name} 超时`);
+      throw new Error(`Timed out waiting for official plugin ${name} to install`);
     }
     await delay(250);
   }
@@ -70,7 +70,14 @@ function installWithSetup(name: string): Promise<void> {
     const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
     const child = spawn(
       command,
-      ['-y', '--@mearl:registry=https://registry.npmjs.org', `@mearl/setup@${CLIENT_VERSION}`, 'plugin', 'ensure', name],
+      [
+        '-y',
+        '--@mearl:registry=https://registry.npmjs.org',
+        `@mearl/setup@${CLIENT_VERSION}`,
+        'plugin',
+        'ensure',
+        name,
+      ],
       { env: npmExecEnvironment(), stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true },
     );
     let stdout = '';
@@ -85,7 +92,7 @@ function installWithSetup(name: string): Promise<void> {
     };
     const timer = setTimeout(() => {
       child.kill('SIGTERM');
-      finish(new Error(`安装官方插件 ${name} 超时`));
+      finish(new Error(`Timed out installing official plugin ${name}`));
     }, INSTALL_TIMEOUT_MS);
     child.stdout.on('data', chunk => (stdout = appendOutput(stdout, chunk as Buffer)));
     child.stderr.on('data', chunk => (stderr = appendOutput(stderr, chunk as Buffer)));
@@ -102,8 +109,8 @@ function installWithSetup(name: string): Promise<void> {
       finish(
         new Error(
           detail
-            ? `安装官方插件 ${name} 失败 (exit ${code}): ${detail}`
-            : `安装官方插件 ${name} 失败 (exit ${code})`,
+            ? `Failed to install official plugin ${name} (exit ${code}): ${detail}`
+            : `Failed to install official plugin ${name} (exit ${code})`,
         ),
       );
     });
@@ -115,19 +122,20 @@ async function installOfficialPlugin(
   progress?: OfficialPluginInstallProgress,
 ): Promise<void> {
   if (findPluginRegistration(name)) return;
-  if (!findOfficialPlugin(name)) throw new Error(`未知官方插件: ${name}`);
+  if (!findOfficialPlugin(name)) throw new Error(`Unknown official plugin: ${name}`);
   const releaseLock = await acquireInstallLock(name);
   try {
     if (findPluginRegistration(name)) return;
     const accepted = JSON.stringify(readOfficialPluginCatalog());
     if (!findOfficialPlugin(name)) throw new Error('PLUGIN_CATALOG_SELECTION_CHANGED');
-    progress?.(`正在安装官方插件 ${name}...`);
+    progress?.(`Installing official plugin ${name}...`);
     await installWithSetup(name);
-    if (JSON.stringify(readOfficialPluginCatalog()) !== accepted) throw new Error('PLUGIN_CATALOG_SELECTION_CHANGED');
+    if (JSON.stringify(readOfficialPluginCatalog()) !== accepted)
+      throw new Error('PLUGIN_CATALOG_SELECTION_CHANGED');
     if (!findPluginRegistration(name)) {
-      throw new Error(`官方插件 ${name} 安装完成后仍未注册`);
+      throw new Error(`Official plugin ${name} is still not registered after installation`);
     }
-    progress?.(`官方插件 ${name} 已安装。`);
+    progress?.(`Official plugin ${name} installed.`);
   } finally {
     releaseLock();
   }

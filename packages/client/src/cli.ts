@@ -41,21 +41,21 @@ const TOP_LEVEL_COMMAND_NAME_WIDTH = 22;
 
 const CATEGORIES: { title: string; names: string[] }[] = [
   {
-    title: 'API 调试',
+    title: 'API debugging',
     names: ['tab_checkpoint', 'get_requests', 'get_logs', 'get_events'],
   },
-  { title: 'Mock & 规则', names: ['set_mock', 'get_mocks', 'set_rule', 'get_rules'] },
+  { title: 'Mock & rules', names: ['set_mock', 'get_mocks', 'set_rule', 'get_rules'] },
   {
-    title: '网络请求',
+    title: 'Network requests',
     names: ['send_request', 'request_permission'],
   },
-  { title: '标签页', names: ['tab_open', 'tab_list', 'tab_group', 'tab_close'] },
+  { title: 'Tabs', names: ['tab_open', 'tab_list', 'tab_group', 'tab_close'] },
   {
-    title: '页面感知',
+    title: 'Page perception',
     names: ['page_snapshot', 'page_inspect', 'page_screenshot', 'page_record', 'page_frames'],
   },
   {
-    title: '页面操作',
+    title: 'Page actions',
     names: [
       'page_click',
       'page_drag',
@@ -71,17 +71,17 @@ const CATEGORIES: { title: string; names: string[] }[] = [
       'page_call_tool',
     ],
   },
-  { title: '组合调用', names: ['run_actions'] },
+  { title: 'Batch calls', names: ['run_actions'] },
   {
-    title: '环境与 Cookie',
+    title: 'Environment & cookies',
     names: ['set_device_emulation', 'set_app_profile', 'set_timezone', 'get_cookie', 'set_cookie'],
   },
   {
-    title: '浏览器',
+    title: 'Browsers',
     names: ['browser_list', 'browser_manage'],
   },
   {
-    title: '控制会话',
+    title: 'Control sessions',
     names: ['session_list', 'session_manage'],
   },
 ];
@@ -89,17 +89,17 @@ const CATEGORIES: { title: string; names: string[] }[] = [
 const BUILTIN_COMMANDS: readonly SuggestableCommand[] = [
   {
     name: 'guide',
-    description: '按需读取与当前 CLI 配套的本地指南',
+    description: 'Read the local guide that ships with this CLI, on demand',
     examples: ['guide', 'guide environment'],
   },
   {
     name: 'run',
-    description: '执行预注入 mearl SDK 的 Node.js 脚本',
+    description: 'Run a Node.js script with the mearl SDK preloaded',
     examples: ['run --file task.mjs'],
   },
   {
     name: 'check',
-    description: '检查指定浏览器，未指定时检查全部已连接浏览器',
+    description: 'Check the given browser; checks all connected browsers if none is given',
     examples: ['check'],
   },
 ];
@@ -193,7 +193,7 @@ function findPluginInputOptionNames(args: string[]): string[] {
     if (PLUGIN_HOST_OPTIONS.has(option)) continue;
     const name = option.slice(2);
     if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name)) {
-      throw new Error(`无效的插件业务选项: ${option}`);
+      throw new Error(`Invalid plugin option: ${option}`);
     }
     names.add(name);
   }
@@ -204,30 +204,30 @@ function printUsage(commandName: string, version: string): void {
   const lines = [
     `${commandName} v${version}`,
     '',
-    '用法：',
-    `  ${commandName} <action> [选项]`,
+    'Usage:',
+    `  ${commandName} <action> [options]`,
     `  ${commandName} <action> --help`,
-    `  ${commandName} check [选项]`,
-    `  ${commandName} run [--file <path>] [选项]`,
+    `  ${commandName} check [options]`,
+    `  ${commandName} run [--file <path>] [options]`,
     `  ${commandName} guide [topic]`,
     '',
-    '常用选项：',
-    '  --payload <json>      直接传入 JSON 参数',
-    '  --payload-file <path> 从文件读取整个 JSON 参数',
-    '  --timeout <seconds>   超时时间（默认按 action 推导）',
-    '  --compact             强制紧凑 JSON（管道默认紧凑，交互终端默认美化）',
-    '  --output <path>       保存输出或截图',
-    '  --session <new|id>    建立或复用控制会话；已有 ID 后通常无需 --browser',
-    '  --browser <id|名称>   指定 browser_list 返回的浏览器',
+    'Common options:',
+    '  --payload <json>      pass JSON parameters inline',
+    '  --payload-file <path> read the whole JSON payload from a file',
+    '  --timeout <seconds>   timeout (default derived from the action)',
+    '  --compact             force compact JSON (compact when piped, pretty in a terminal)',
+    '  --output <path>       save output or screenshot',
+    '  --session <new|id>    create or reuse a control session; --browser is usually unnecessary once you have an ID',
+    '  --browser <id|name>   browser returned by browser_list',
     '',
-    '其他选项：',
-    '  -h, --help            查看帮助',
-    '  -v, --version         查看版本',
+    'Other options:',
+    '  -h, --help            show help',
+    '  -v, --version         show version',
     '',
-    '内置命令：',
-    `  ${'guide'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}读取本地核心流程或单个专题；--list 查看主题`,
-    `  ${'run'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}执行 Node.js 脚本，支持浏览器 API 与 Skill 命令`,
-    `  ${'check'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}检查指定浏览器，未指定时检查全部已连接浏览器`,
+    'Built-in commands:',
+    `  ${'guide'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}read the core workflow or a single topic; --list shows topics`,
+    `  ${'run'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}run a Node.js script with browser APIs and Skill commands`,
+    `  ${'check'.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}Check the given browser; checks all connected browsers if none is given`,
   ];
 
   for (const category of CATEGORIES) {
@@ -252,7 +252,7 @@ function printUsage(commandName: string, version: string): void {
           return `  ${name}`;
         }
       });
-      if (entries.length) lines.push('', '已注册插件：', ...entries);
+      if (entries.length) lines.push('', 'Registered plugins:', ...entries);
     }
   } catch (error) {
     lines.push('', error instanceof Error ? error.message : String(error));
@@ -261,7 +261,7 @@ function printUsage(commandName: string, version: string): void {
   if (providers.length) {
     lines.push(
       '',
-      '已注册 Provider：',
+      'Registered providers:',
       ...providers.map(
         provider =>
           `  ${provider.providerId.padEnd(TOP_LEVEL_COMMAND_NAME_WIDTH)}${provider.name} v${provider.version} (${provider.packageName})`,
@@ -278,12 +278,12 @@ function providerSchemaLine(
   indent = 2,
 ): string {
   const detail = [
-    required ? '必填' : '可选',
+    required ? 'required' : 'optional',
     schema.type,
-    schema.type === 'string' && schema.secret ? '敏感' : undefined,
+    schema.type === 'string' && schema.secret ? 'secret' : undefined,
     schema.title,
     schema.description,
-    schema.default === undefined ? undefined : `默认 ${JSON.stringify(schema.default)}`,
+    schema.default === undefined ? undefined : `default ${JSON.stringify(schema.default)}`,
   ].filter(Boolean);
   return `${' '.repeat(indent)}${name.padEnd(Math.max(1, 24 - indent))}${detail.join(' · ')}`;
 }
@@ -331,7 +331,10 @@ function printProviderHelp(
     `${provider.providerId} — ${provider.name}${provider.version ? ` v${provider.version}` : ''}`,
     '',
     ...(remote
-      ? ["执行下列示例时，用 --connector '<connector>' 指定同一台宿主，替换示例中的 --local。", '']
+      ? [
+          "For the examples below, replace --local with --connector '<connector>' to target the same host.",
+          '',
+        ]
       : []),
     ...(browserType.help ?? []).map(line => String(line)),
   ];
@@ -339,78 +342,82 @@ function printProviderHelp(
   if (browserType.dynamicLaunchForm) {
     const discoveryRoute = remote ? route : ' --local';
     lines.push(
-      '查询启动或接入候选：',
+      'Query launch or attach candidates:',
       `  ${commandName} browser_list${discoveryRoute} --payload '{"provider":"${provider.providerId}","launchForm":{"values":{}}}'`,
     );
   }
   if (taskSessions) {
     lines.push(
-      '创建任务会话：',
-      `  从 ${commandName} browser_list${route} 选择此 Provider 的完整 browserId。`,
+      'Create a task session:',
+      `  Pick this Provider's full browserId from ${commandName} browser_list${route}.`,
       `  ${commandName} session_manage --browser '<browserId>' --payload '{"operation":"new"}'`,
-      '  有必填任务参数时，在 payload 的 providerOptions 对象中填写。',
-      `  ${commandName} tab_list --session '<返回的 session.sessionId>'`,
+      '  If required task parameters exist, set them in the providerOptions object of the payload.',
+      `  ${commandName} tab_list --session '<returned session.sessionId>'`,
     );
   }
   if (!taskSessions || browserType.openOperations) {
     lines.push(
-      '启动或接入：',
+      'Launch or attach:',
       ...browserProviderOpenOperations(browserType).map(
         operation =>
           `  ${commandName} browser_manage${route} --payload '{"operation":"${operation}","provider":"${provider.providerId}","providerOptions":{}}'`,
       ),
     );
   }
-  lines.push('', taskSessions ? '任务参数（providerOptions）：' : '启动参数（providerOptions）：');
+  lines.push(
+    '',
+    taskSessions ? 'Task parameters (providerOptions):' : 'Launch parameters (providerOptions):',
+  );
   const required = new Set(browserType.inputSchema.required ?? []);
   const isUserParameter = (name: string) => !taskSessions || name !== 'taskSession';
   const properties = Object.entries(browserType.inputSchema.properties).filter(([name]) =>
     isUserParameter(name),
   );
-  if (properties.length === 0) lines.push('  （无）');
+  if (properties.length === 0) lines.push('  (none)');
   else {
     for (const [name, schema] of properties) {
       lines.push(...providerSchemaLines(name, schema, required.has(name)));
     }
   }
   if (browserType.inputSchema.oneOf?.length) {
-    lines.push('', '可选模式：');
+    lines.push('', 'Alternative modes:');
     browserType.inputSchema.oneOf.forEach((schema, index) => {
-      const mode = schema.title || `模式 ${index + 1}`;
-      const requiredFields = schema.required?.filter(isUserParameter).join(', ') || '无必填字段';
-      lines.push(`  ${mode}（必填：${requiredFields}）`);
+      const mode = schema.title || `Mode ${index + 1}`;
+      const requiredFields =
+        schema.required?.filter(isUserParameter).join(', ') || 'no required fields';
+      lines.push(`  ${mode} (required: ${requiredFields})`);
     });
   }
   lines.push(
     '',
-    '发现与检查：',
+    'Discovery and checks:',
     `  ${commandName} browser_list${route}`,
     `  ${commandName} check --browser <browserId>`,
   );
   if (!remote)
     lines.push(
       '',
-      '管理：',
+      'Manage:',
       `  npx @mearl/setup provider update ${provider.providerId}`,
       `  npx @mearl/setup provider uninstall ${provider.providerId}`,
     );
   if (browserType.configuration) {
-    lines.push('', 'Provider 配置（在 Mearl 浏览器管理器中填写）：');
+    lines.push('', 'Provider configuration (set in the Mearl browser manager):');
     const configurationRequired = new Set(browserType.configuration.inputSchema.required ?? []);
     for (const [name, schema] of Object.entries(browserType.configuration.inputSchema.properties)) {
       lines.push(...providerSchemaLines(name, schema, configurationRequired.has(name)));
     }
   }
   if (browserType.documentationUrl) {
-    lines.push('', `文档：${browserType.documentationUrl}`);
+    lines.push('', `Documentation: ${browserType.documentationUrl}`);
   }
   if (extensionHelp) {
     lines.push(
       '',
-      '扩展命令：',
+      'Extension commands:',
       extensionHelp,
       '',
-      `运行 ${commandName} ${provider.providerId} <command> --help 查看命令参数。`,
+      `Run ${commandName} ${provider.providerId} <command> --help for command parameters.`,
     );
   }
   console.error(lines.join('\n'));
@@ -463,7 +470,7 @@ async function sameNamePluginHelp(
       name,
       {
         async invoke() {
-          throw new Error('生成插件帮助时不能调用宿主能力');
+          throw new Error('Host capabilities cannot be called while generating plugin help');
         },
       },
       undefined,
@@ -471,7 +478,7 @@ async function sameNamePluginHelp(
     );
     return plugin.commandHelp(`${commandName} ${name}`);
   } catch (error) {
-    return `  （扩展命令帮助不可用：${error instanceof Error ? error.message : String(error)}）`;
+    return `  (extension command help unavailable: ${error instanceof Error ? error.message : String(error)})`;
   }
 }
 
@@ -486,7 +493,7 @@ async function showRemoteProviderHelp(args: string[], commandName: string): Prom
     const { action, connector, local, browser, session, serverUrl, timeoutSec } = parseClientArgs(
       args.filter(arg => arg !== '--help' && arg !== '-h'),
     );
-    if (!connector?.trim()) throw new Error('--connector 必须指定 ID 或名称');
+    if (!connector?.trim()) throw new Error('--connector requires an ID or name');
     client = new UnifiedClient({ serverUrl });
     const result = await client.invoke(
       'browser_list',
@@ -519,23 +526,23 @@ function printCheckHelp(commandName: string): void {
   console.error(
     [
       'check',
-      '  检查指定浏览器，未指定时检查全部已连接浏览器',
+      '  Check the given browser; checks all connected browsers if none is given',
       '',
-      '用法：',
-      `  ${commandName} check [选项]`,
+      'Usage:',
+      `  ${commandName} check [options]`,
       '',
-      '选项：',
-      '  --browser <id|名称>   只检查指定浏览器',
-      '  --connector <id|名称> 限制到一台远端 connector',
-      '  --local               只检查当前机器，不能与 --connector 同时使用',
-      '  --server <url>        覆盖 cloud-server WebSocket URL',
-      '  --timeout <seconds>   单项检查超时时间，默认 5 秒',
-      '  --json                输出机器可读 JSON',
-      '  --updates            查询已安装组件的发布版本',
-      '  -h, --help            查看帮助',
+      'Options:',
+      '  --browser <id|name>   check only this browser',
+      '  --connector <id|name> restrict to one remote connector',
+      '  --local               check this machine only; cannot be combined with --connector',
+      '  --server <url>        override the cloud-server WebSocket URL',
+      '  --timeout <seconds>   per-check timeout, default 5 seconds',
+      '  --json                output machine-readable JSON',
+      '  --updates            look up released versions of installed components',
+      '  -h, --help            show help',
       '',
-      '检查本机及远端控制链路；发现错误时退出码为 1。',
-      'Server 地址优先级：--server > MEARL_SERVER_URL > ~/.mearl/cloud-server.json。',
+      'Checks the local and remote control paths; exits with code 1 if errors are found.',
+      'Server URL precedence: --server > MEARL_SERVER_URL > ~/.mearl/cloud-server.json.',
     ].join('\n'),
   );
 }
@@ -545,11 +552,11 @@ function printAdvancedCommandHelp(commandName: string, action: string): void {
   console.error(
     [
       'connector_list',
-      '  列出 cloud-server 下的 connector（高级诊断）',
+      '  List connectors under cloud-server (advanced diagnostics)',
       '',
-      '用法：',
+      'Usage:',
       `  ${commandName} connector_list [--server <url>] [--timeout <seconds>]`,
-      '结果包含 count 与 connectors；每项包含 ID、名称、可选版本、连接时间和最后心跳。',
+      'The result contains count and connectors; each entry has ID, name, optional version, connection time and last heartbeat.',
     ].join('\n'),
   );
 }
@@ -559,14 +566,14 @@ function printInternalCommandHelp(commandName: string, action: string): void {
     [
       action,
       action === '__extension_reload'
-        ? '  重载目标浏览器中的 Mearl 扩展。'
-        : '  内部动作透传入口；是否支持及参数要求由目标宿主决定。',
+        ? '  Reload the Mearl extension in the target browser.'
+        : '  Internal action passthrough; support and parameters are decided by the target host.',
       '',
-      '用法：',
-      `  ${commandName} ${action} [--payload '<JSON>'] [--browser <id|名称>] [--local] [--timeout <seconds>]`,
+      'Usage:',
+      `  ${commandName} ${action} [--payload '<JSON>'] [--browser <id|name>] [--local] [--timeout <seconds>]`,
       '',
-      '--local 只使用本机连接；多浏览器时用 --browser 指定目标。',
-      '此帮助不会连接浏览器或执行动作。内部动作不属于稳定的公共 API。',
+      '--local uses only local connections; with multiple browsers, pick the target with --browser.',
+      'This help does not connect to a browser or run the action. Internal actions are not a stable public API.',
     ].join('\n'),
   );
 }
@@ -574,11 +581,11 @@ function printInternalCommandHelp(commandName: string, action: string): void {
 function printUnknownCommand(commandName: string, args: string[]): void {
   const input = commandInput(args) || args[0] || '';
   const suggestions = findCommandSuggestions(args, SUGGESTABLE_COMMANDS);
-  const lines = [`PLUGIN_NOT_REGISTERED: 不支持的命令: ${input}`];
+  const lines = [`PLUGIN_NOT_REGISTERED: Unsupported command: ${input}`];
   if (suggestions.length > 0) {
-    lines.push('', '你可能想用：', ...formatCommandSuggestions(commandName, suggestions));
+    lines.push('', 'Did you mean:', ...formatCommandSuggestions(commandName, suggestions));
   } else {
-    lines.push(`运行 ${commandName} --help 查看所有可用命令`);
+    lines.push(`Run ${commandName} --help to see all available commands`);
   }
   console.error(lines.join('\n'));
 }
@@ -587,27 +594,27 @@ function parsePositiveTimeout(value: string | undefined, fallback: number): numb
   if (value === undefined) return fallback;
   const parsed = Number(value);
   if (!Number.isFinite(parsed) || parsed <= 0) {
-    throw new Error('--timeout 必须是大于 0 的数字');
+    throw new Error('--timeout must be a number greater than 0');
   }
   return parsed;
 }
 
 function parsePayload(payloadRaw?: string, payloadFile?: string): Record<string, any> {
   if (payloadRaw !== undefined && payloadFile !== undefined) {
-    throw new Error('--payload 与 --payload-file 不能同时使用');
+    throw new Error('--payload and --payload-file cannot be used together');
   }
   if (payloadRaw !== undefined) {
     try {
       return JSON.parse(payloadRaw);
     } catch (error) {
-      throw new Error('无效的 JSON payload', { cause: error });
+      throw new Error('Invalid JSON payload', { cause: error });
     }
   }
   if (payloadFile !== undefined) {
     try {
       return JSON.parse(readFileSync(resolve(payloadFile), 'utf8'));
     } catch (error) {
-      throw new Error(`无法读取或解析 payload 文件: ${payloadFile}`, { cause: error });
+      throw new Error(`Cannot read or parse payload file: ${payloadFile}`, { cause: error });
     }
   }
   return {};
@@ -624,10 +631,10 @@ function normalizeScreenshotOutput(
 
   const payloadOutput = payload.output;
   if (typeof payloadOutput !== 'string' || payloadOutput.trim() === '') {
-    throw new Error('page_screenshot 的 payload.output 必须是非空路径');
+    throw new Error('page_screenshot payload.output must be a non-empty path');
   }
   if (explicitOutput !== undefined) {
-    throw new Error('page_screenshot 的 payload.output 不能与 --output 同时使用');
+    throw new Error('page_screenshot payload.output cannot be used together with --output');
   }
 
   const { output: _output, ...normalizedPayload } = payload;
@@ -684,7 +691,9 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
   const action = program.processedArgs[0] as string;
   const options = program.opts<ClientCliOptions & Record<string, unknown>>();
   if (plugin && options.payloadFile !== undefined) {
-    throw new Error('插件使用 --payload 传入 command 和 input；正文文件可由业务字段引用');
+    throw new Error(
+      'Plugins take command and input via --payload; body files can be referenced by input fields',
+    );
   }
   const pluginInput = {
     ...Object.fromEntries(
@@ -695,17 +704,17 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
     ...(plugin && options.all === true ? { all: true } : {}),
   };
   if (plugin && options.payload !== undefined && Object.keys(pluginInput).length > 0) {
-    throw new Error('插件业务选项不能与 --payload 同时使用');
+    throw new Error('Plugin options cannot be used together with --payload');
   }
   const json = options.json === true;
-  if (json && action !== 'check' && !plugin) throw new Error('--json 仅适用于 check');
-  if (options.updates && action !== 'check') throw new Error('--updates 仅适用于 check');
+  if (json && action !== 'check' && !plugin) throw new Error('--json only applies to check');
+  if (options.updates && action !== 'check') throw new Error('--updates only applies to check');
   const parsedPayload = parsePayload(options.payload, options.payloadFile);
   const { payload, outputPath } = normalizeScreenshotOutput(action, parsedPayload, options.output);
   const fallbackTimeout = resolveActionTimeoutSec(action, payload, 60);
   const local = options.local === true;
   const connector = options.connector;
-  if (local && connector) throw new Error('--local 不能与 --connector 同时使用');
+  if (local && connector) throw new Error('--local cannot be used together with --connector');
   return {
     action,
     payload,
@@ -931,7 +940,7 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
   if (parsed.action === 'check') {
     const timeoutSec = parseCheckTimeout(parsed.timeoutOption);
     if (timeoutSec === null) {
-      console.error('--timeout 必须是正整数秒');
+      console.error('--timeout must be a positive integer number of seconds');
       return 2;
     }
     const checkOptions: UnifiedCheckOptions = {
@@ -1001,9 +1010,9 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
     const message = error instanceof Error ? error.message : String(error);
     console.error(message);
     if (/connection timeout/i.test(message)) {
-      console.error('连接未就绪，请运行 mearl check 定位控制链路故障。');
+      console.error('Connection not ready; run mearl check to locate the control path fault.');
     } else if (
-      /请求超时|(?:request|command) timeout|timed out/i.test(message) ||
+      /(?:request|command) timeout|timed out/i.test(message) ||
       (parsed.action === 'page_screenshot' && /due to timeout/i.test(message))
     ) {
       if (parsed.action === 'page_screenshot') {
@@ -1014,12 +1023,12 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
             message.startsWith('CDP command timeout: Page.captureScreenshot'))
         ) {
           console.error(
-            '如果目标页在后台且使用纯 CDP 连接，可以传入 "captureMode":"visible" 重试。此选项可能激活目标标签页。',
+            'If the target page is in the background and uses a pure CDP connection, retry with "captureMode":"visible". This may activate the target tab.',
           );
         }
       } else {
         console.error(
-          '超时不代表动作未执行。点击、提交或写入后先读取当前状态确认结果；只读查询可缩小范围或增加 --timeout（秒）后重试。',
+          'A timeout does not mean the action did not run. After a click, submit or write, read the current state to confirm the result; for read-only queries, narrow the scope or retry with a larger --timeout (seconds).',
         );
       }
     }

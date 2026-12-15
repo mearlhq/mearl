@@ -66,7 +66,7 @@ beforeEach(() => {
     entry,
     `export const description = 'Short plugin summary';
   export default app => {
-    app.command('read <url>', input => app.invoke('send_request', input), '读取', ['read https://example.com']);
+    app.command('read <url>', input => app.invoke('send_request', input), 'Read', ['read https://example.com']);
     app.command('echo [value]', input => input);
     app.command('files <paths...>', input => input);
     app.command('progress [message]', ({ message = 'working' }) => { app.progress(message); return { message }; });
@@ -1246,7 +1246,7 @@ describe('plugin runtime', () => {
         app.toolboxCommand('chunk <index>', input => {
           app.progress('reading chunk');
           return app.invoke('send_request', input);
-        }, '分块读取', ['chunk 0']);
+        }, 'Read in chunks', ['chunk 0']);
         app.toolboxCommand('nested', () => app.invoke('private-child', { command: 'chunk', input: { index: 0 } }));
       };
     `,
@@ -1303,7 +1303,7 @@ describe('plugin runtime', () => {
       value: false,
     });
     await expect(plugin.runToolbox({ command: 'chunk', input: {} })).rejects.toThrow(
-      '缺少必填参数',
+      'Missing required argument',
     );
     await expect(
       plugin.runToolbox({ command: 'file', input: { path: '/tmp/file' } }),
@@ -1385,7 +1385,7 @@ def register(app):
     utimesSync(toolboxEntry, changedAt, changedAt);
     await expect(
       loadPlugin(toolboxEntry, { options: {}, invoke: vi.fn(), progress: vi.fn() }),
-    ).rejects.toThrow('toolbox 命令未注册');
+    ).rejects.toThrow('toolbox command is not registered');
 
     writeFileSync(
       toolboxEntry,
@@ -1451,7 +1451,7 @@ def register(app):
     );
     await expect(
       plugin.run(['read', 'https://example.com'], undefined, { url: 'https://duplicate.com' }),
-    ).rejects.toThrow('参数不能重复传入: url');
+    ).rejects.toThrow('Duplicate argument: url');
   });
 
   it('loads Python entries with the same commands, host calls, progress, and options', async () => {
@@ -1481,11 +1481,11 @@ def register(app):
             "response": response,
         }
 
-    @app.command("echo [value]", description="回显")
+    @app.command("echo [value]", description="Echo")
     async def echo(input):
         return input
 
-    app.command("read <url>", read, "读取")
+    app.command("read <url>", read, "Read")
 `,
     );
     const invoke = vi.fn().mockResolvedValue({ status: 200, body: 'ok' });
@@ -1554,12 +1554,12 @@ def register(app):
     const progress = vi.fn();
     const plugin = await loadPlugin(entry, { options: {}, invoke, progress });
     const help = plugin.help('mearl sample');
-    expect(plugin.commandHelp('mearl sample')).toContain('mearl sample read <url>  读取');
-    expect(plugin.commandHelp('mearl sample')).not.toContain('常用选项');
-    expect(help).toContain('用法：');
+    expect(plugin.commandHelp('mearl sample')).toContain('mearl sample read <url>  Read');
+    expect(plugin.commandHelp('mearl sample')).not.toContain('Common options');
+    expect(help).toContain('Usage:');
     expect(help).toContain('mearl sample read <url>');
     expect(help).toContain('mearl sample read https://example.com');
-    expect(help).not.toContain('常用选项');
+    expect(help).not.toContain('Common options');
     expect(help).not.toContain('--payload');
     expect(plugin.help('mearl sample', 'echo')).not.toContain('read https://example.com');
     expect(help).not.toContain('--connector');
@@ -1600,7 +1600,7 @@ def register(app):
       progress,
     });
     await expect(invalidProgressPlugin.run(['run'])).rejects.toThrow(
-      'app.progress data 必须是可 JSON 序列化的对象',
+      'app.progress data must be a JSON-serializable object',
     );
     expect(invoke).not.toHaveBeenCalled();
   });
@@ -1770,15 +1770,15 @@ describe('plugin CLI', () => {
 
     expect(await runMearlCli([], { clientVersion: '9.9.9' })).toBe(1);
     const usage = String(error.mock.calls.at(-1)?.[0]);
-    expect(usage).toContain('已注册插件：');
+    expect(usage).toContain('Registered plugins:');
     expect(usage).toContain(`  ${'sample'.padEnd(22)}Short plugin summary`);
     const lines = usage.split('\n');
     expect(lines.find(line => line.startsWith('  sample'))?.indexOf('Short')).toBe(
-      lines.find(line => line.startsWith('  check'))?.indexOf('检查'),
+      lines.find(line => line.startsWith('  check'))?.indexOf('Check'),
     );
     expect(usage).not.toContain('skill trigger details');
     expect(usage).toContain('  broken');
-    expect(usage).not.toContain('官方插件');
+    expect(usage).not.toContain('Official plugins');
     expect(usage).not.toContain('  identity');
     expect(usage).not.toContain('  accounts');
   });
@@ -1927,15 +1927,15 @@ describe('plugin CLI', () => {
     );
     expect(await runMearlCli(['sample', 'read', 'url'])).toBe(2);
     const message = String(error.mock.calls.at(-1)?.[0]);
-    expect(message).toContain('PLUGIN_ENTRY_MISSING: 插件入口已失效');
-    expect(message).toContain('插件：sample');
-    expect(message).toContain(`入口：${join(directory, 'main.mjs')}`);
-    expect(message).toContain('卸载命令：npx @mearl/setup plugin uninstall sample');
-    expect(message).not.toContain('卸载并清理注册');
+    expect(message).toContain('PLUGIN_ENTRY_MISSING: Plugin entry is no longer valid');
+    expect(message).toContain('Plugin: sample');
+    expect(message).toContain(`Entry: ${join(directory, 'main.mjs')}`);
+    expect(message).toContain('Uninstall command: npx @mearl/setup plugin uninstall sample');
+    expect(message).not.toContain('uninstall and clean up registration');
     expect(message).not.toContain('plugin install');
-    expect(message).not.toContain('重新注册');
+    expect(message).not.toContain('re-register');
     expect(message).not.toContain('plugin uninstall <name>');
-    // 已损坏的插件不会阻止内置命令帮助。
+    // A broken plugin does not block built-in command help.
     expect(await runMearlCli(['tab_list', '--help'])).toBe(0);
   });
 });

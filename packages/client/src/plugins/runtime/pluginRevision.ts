@@ -108,7 +108,8 @@ function fingerprint(files: SourceFile[], entry: string): string {
 /** Captures relative source and resources before a task is accepted; execution never reads the live entry. */
 export function capturePluginRevision(plugin: string): PluginRevision {
   const registration = findPluginRegistration(plugin);
-  if (!registration) throw new PluginError('PLUGIN_NOT_REGISTERED', `插件未注册: ${plugin}`);
+  if (!registration)
+    throw new PluginError('PLUGIN_NOT_REGISTERED', `Plugin not registered: ${plugin}`);
   const entry = realpathSync(registration.entry);
   const root = realpathSync(sourceRoot(entry));
   const paths = pluginHostPaths();
@@ -140,7 +141,10 @@ export function capturePluginRevision(plugin: string): PluginRevision {
         });
       }
       if (fingerprint(readSources(root), relativeEntry) !== revision)
-        throw new PluginError('PLUGIN_SOURCE_CHANGED', '插件源码在创建快照时发生变化');
+        throw new PluginError(
+          'PLUGIN_SOURCE_CHANGED',
+          'Plugin source changed while creating the snapshot',
+        );
       mkdirSync(dirname(revisionRoot), { recursive: true, mode: 0o700 });
       renameSync(temporary, revisionRoot);
     } finally {
