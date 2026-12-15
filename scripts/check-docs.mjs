@@ -134,9 +134,9 @@ export function runDocsCheck(baseDir = rootDir) {
     const relPath = toPosixRel(file);
     const raw = readFileSync(file, 'utf8');
     const cleaned = stripFencedCodeBlocks(raw);
-    if (/^##\s+目录\s*$/m.test(cleaned)) {
+    if (/^##\s+(?:目录|Contents|Table of Contents)\s*$/im.test(cleaned)) {
       errors.push(
-        `${relPath}: omit "## 目录" TOC blocks from CLI guides; they add noise to terminal output.`,
+        `${relPath}: omit "## Contents" TOC blocks from CLI guides; they add noise to terminal output.`,
       );
     }
     if (relPath.endsWith('related-skills.md') && /\bnpx\s+@mearl\/setup\b/.test(raw)) {

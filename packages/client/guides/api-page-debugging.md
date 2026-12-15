@@ -1,41 +1,41 @@
-# Mearl 场景：页面排障与视觉验证
+# Mearl Scenario: Page Debugging and Visual Verification
 
-需要检查布局、遮挡或 iframe，读取结构化 action 无法取得的状态，或核验视觉效果时读取本文件。常规交互见[网页自动化](./api-page-automation.md)。
+Read this file when you need to check layout, occlusion, or iframes, read state that structured actions cannot reach, or verify visual results. For regular interactions, see [Web Page Automation](./api-page-automation.md).
 
-## 浏览器扩展页面
+## Browser Extension Pages
 
-调试 Mearl 自身扩展页面时，复用已连接的日常浏览器，用 `tab_open` 打开已知的 `chrome-extension://` 页面入口，持续使用返回的 `tabId` 执行快照、交互和截图，无需另起浏览器。浏览器内部页与扩展页不申请网站域名授权，由 Chrome 检查实际调试权限；读取其他扩展或内部页面失败时，按实际错误处理。将 popup 或侧边栏入口作为普通标签页打开，验证的是页面内容，真实宿主上下文和浏览器外壳交互需要另行验证。
+When debugging Mearl's own extension pages, reuse the connected everyday browser. Use `tab_open` to open a known `chrome-extension://` page entry, and keep using the returned `tabId` for snapshots, interactions, and screenshots, with no need to start another browser. Browser-internal and extension pages do not request website domain authorization, and Chrome checks the actual debugging permission. If reading another extension or an internal page fails, handle the actual error. Opening a popup or side panel entry as a regular tab verifies the page content only. The real host context and browser-shell interactions need separate verification.
 
-## 布局、遮挡与滚动容器
+## Layout, Occlusion, and Scroll Containers
 
-优先 `page_inspect`，无需先写 page_eval 脚本。CSS、ref 和 DevTools 当前选区 `$0` 都可检查。文本/role 查找先用 page_snapshot.query，取得 matches/ref 后 inspect。
+Prefer `page_inspect` over writing a page_eval script first. It can inspect CSS, refs, and the DevTools current selection `$0`. For text/role lookups, use page_snapshot.query first, then inspect the matches/ref.
 
-`matches[].state` 返回原生或 ARIA 声明的 checked/selected/pressed/expanded/disabled/readonly，值带 `source`，支持 mixed；缺失字段表示没有可靠语义来源。
+`matches[].state` returns natively or ARIA-declared checked/selected/pressed/expanded/disabled/readonly. Each value carries a `source`, and mixed is supported. A missing field means there is no reliable semantic source.
 
-- 命中数量与尺寸：读取 count、boundingBox、computedStyle；scanTruncated 时 count 不是完整扫描结果。
-- 点不到：hitTest.receivesPointerEvents=false 时检查 occludedBy；不要反复点击或直接合成事件。
-- 页面横向溢出：用 horizontal-overflow 找节点，再查看样式与横纵溢出量。
-- 页面不滚：用 scrollable 找容器，或检查 scrollContainer 后以 selector/ref 滚动。
-- 用户提到 Elements 当前选中节点：用 `$0`，可取得 resolvedSelector、属性、XPath 和框架信息，再进行结构化操作或元素截图。
+- Match count and size: read count, boundingBox, and computedStyle. When scanTruncated is set, count is not the full scan result.
+- Cannot click: when hitTest.receivesPointerEvents=false, check occludedBy. Do not click repeatedly or synthesize events directly.
+- Horizontal page overflow: use horizontal-overflow to find the node, then check its styles and horizontal/vertical overflow amounts.
+- Page does not scroll: use scrollable to find the container, or inspect scrollContainer and then scroll by selector/ref.
+- User mentions the node currently selected in Elements: use `$0` to get resolvedSelector, attributes, XPath, and framework info, then do structured operations or an element screenshot.
 
-## iframe 定位
+## Locating iframes
 
-用 `page_frames` 获取 frameId 与 URL/name，不猜 frame ID。扩展/CDP 的 page_eval.frameId 都在指定 frame 的页面默认上下文执行；省略时容器/设备外壳使用当前业务 frame，普通页面使用主 frame。需要读取外层容器时显式传主 frame ID。
+Use `page_frames` to get frameId and URL/name. Do not guess frame IDs. For both extension and CDP, page_eval.frameId runs in the default context of the specified frame. When omitted, a container/device shell uses the current business frame, and a regular page uses the main frame. To read the outer container, pass the main frame ID explicitly.
 
-扩展后端在目标 frame 内取得的坐标用于点击时，同时传该 frameId 与 coordinateSpace=active-frame，避免误用外层视口或另一个业务 frame 的坐标。CDP 点击尚不支持显式 frameId/active-frame 坐标，不将 page_eval 的 frame 支持推断到其他 action。
+When using coordinates obtained inside the target frame by the extension backend for clicks, pass both that frameId and coordinateSpace=active-frame. This avoids using the outer viewport or the coordinates of another business frame. CDP clicks do not yet support explicit frameId/active-frame coordinates. Do not infer page_eval's frame support for other actions.
 
-跨域 iframe 或快照不足以反映的视觉内容使用截图。容器中的默认业务 frame 与显式 frame 的输入派发范围，以 action help 的后端支持说明为准。
+Use screenshots for cross-origin iframes or visual content a snapshot cannot capture. For the input dispatch scope of the default business frame in a container versus an explicit frame, follow the backend support notes in the action help.
 
-## 最小范围脚本
+## Minimal-Scope Scripts
 
-结构化快照、inspect 或滚动无法表达需求时，使用只读 page_eval 读取必要状态。默认裸执行，只返回 result；需要变更信号或诊断时才显式启用 observe/diagnostics。
+When structured snapshots, inspect, or scrolling cannot express the need, use read-only page_eval to read only the necessary state. It runs bare by default and returns only result. Enable observe/diagnostics explicitly only when you need change signals or diagnostics.
 
-获取 selector 后回到结构化 action；直接 DOM 改写或合成点击可能绕过页面真实逻辑，不能仅用表达式执行成功证明业务成功。
+After getting a selector, go back to structured actions. Direct DOM rewrites or synthetic clicks may bypass the page's real logic, so a successful expression run alone does not prove business success.
 
-## 视觉验证
+## Visual Verification
 
-用 `page_screenshot --output <绝对路径>` 保存后交给图像查看能力；避免将 base64 stdout 放进文本上下文。支持当前视口和指定元素截图，元素截图可能滚动目标到可见区。
+Save with `page_screenshot --output <absolute-path>` and hand the file to an image-viewing capability. Avoid putting base64 stdout into the text context. Both the current viewport and a specified element can be captured. An element screenshot may scroll the target into view.
 
-纯 CDP 后台截图超时时，可用 `captureMode: "visible"` 重试。此模式会在必要时激活目标标签页，确认页面可见后截图，适用于允许切换标签页的窗口。
+If a pure CDP background screenshot times out, retry with `captureMode: "visible"`. This mode activates the target tab if necessary and captures after confirming the page is visible. It suits windows where switching tabs is allowed.
 
-Canvas、纯视觉变化、跨域 iframe 或用户明确要求的 UI 核验才需要截图，不作为每个动作后的固定步骤。图片宽高是物理像素，按 CSS 尺寸 × DPR 解释。
+Take screenshots only for Canvas, purely visual changes, cross-origin iframes, or UI checks the user explicitly asks for. They are not a fixed step after every action. Image width and height are in physical pixels, so interpret them as CSS size × DPR.

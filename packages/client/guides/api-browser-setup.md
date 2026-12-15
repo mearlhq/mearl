@@ -1,54 +1,54 @@
-# Mearl API 场景：浏览器初始化与管理
+# Mearl API Scenario: Browser Setup and Management
 
-需要管理控制会话、选择远端 connector、在同一 connector 下选择浏览器，或列出、启动、关闭、释放普通及 Provider 托管浏览器实例时读取本文件。设备、时区和 Cookie 操作见 [页面测试环境准备](./api-page-environment.md)。
+Read this file when you need to manage control sessions, pick a remote connector, pick a browser under that connector, or list, launch, close, or release regular and Provider-managed browser instances. For device, timezone, and Cookie operations, see [Page Test Environment Setup](./api-page-environment.md).
 
-## 浏览器实例
+## Browser Instances
 
-`browser_list` 返回 `browsers` 和 `defaultBrowserId`，部分来源发现失败时还会返回 `warnings`。使用 `browserId` 选择实例，`name` 是实例名，`source` 标识本机或远端来源。
+`browser_list` returns `browsers` and `defaultBrowserId`, plus `warnings` when discovery fails for some sources. Select an instance with `browserId`. `name` is the instance name, and `source` identifies the local or remote origin.
 
-- `type` 为 `regular` 或 `managed`。
-- `status` 为 `connected`、`pairing`、`running_disconnected` 或 `stopped`；只有 `connected` 可作为页面操作目标。
-- Provider 实例还会返回 `provider`、`ownership`、`persistence`、`operations`、`references`、`details` 和可选的 `pairing`。用 `operations` 判断当前可执行的生命周期操作。
+- `type` is `regular` or `managed`.
+- `status` is `connected`, `pairing`, `running_disconnected`, or `stopped`. Only `connected` instances can be targeted by page operations.
+- Provider instances also return `provider`, `ownership`, `persistence`, `operations`, `references`, `details`, and an optional `pairing`. Use `operations` to see which lifecycle operations are currently available.
 
-`browser_manage` 的 `launch` 默认启动本地独立 Chrome。Provider 使用以下通用结构。外部 Provider 的参数可通过 `mearl <providerId>` 查询。
+By default, `browser_manage` `launch` starts a standalone local Chrome. Providers use the generic structure below. For an external Provider's parameters, run `mearl <providerId>`.
 
 ```bash
 mearl browser_manage --payload '{"operation":"launch","provider":"<providerId>","providerOptions":{}}'
 ```
 
-本机与远端 connector 同时存在时，用 `--local`、`--connector <id|name>`，或用 `--browser <browserId>` 同时指定宿主和 Cookie/UA 的来源浏览器。启动或接入返回 `b_…` 格式的 `browserId`，可直接用于页面操作和断开接入。建立控制会话后，后续页面操作由 `--session` 固定目标。
+When local and remote connectors both exist, use `--local` or `--connector <id|name>`. Alternatively, use `--browser <browserId>` to specify both the host and the source browser for Cookie/UA. Launching or attaching returns a `browserId` in `b_…` format, which can be used directly for page operations and detaching. Once a control session is established, `--session` pins the target for later page operations.
 
-`browser_manage close` 关闭托管实例；`deleteProfile: true` 表示同时删除 Provider 持久化数据。是否支持关闭、删除、启动、同步 Cookie、detach 或访问入口，以实例的 `operations` 和 Provider 命令帮助为准。
+`browser_manage close` closes a managed instance. `deleteProfile: true` also deletes the Provider's persisted data. Whether close, delete, launch, Cookie sync, detach, or an access entry is supported depends on the instance's `operations` and the Provider command help.
 
-`browser_manage` 的 `release` 通过 `--browser <id|名称>` 选择浏览器，只在用户明确要求结束调试、退出接管或清理环境时调用。它会释放 debugger/CDP 控制，清理依赖当前调试连接的 Mock、设备/时区模拟与持续采集，保留浏览器、标签页和原有接入。存在活动控制会话时拒绝浏览器级释放。会话任务的收尾见[控制会话](#control-sessions)。外部 Provider 的收尾方式见 `mearl <providerId>`。
+`browser_manage` `release` selects a browser with `--browser <id|name>`. Call it only when the user explicitly asks to end debugging, stop taking over, or clean up the environment. It releases debugger/CDP control and cleans up Mocks, device/timezone emulation, and ongoing capture that depend on the current debugging connection. The browser, its tabs, and the existing attachment are kept. Browser-level release is rejected while a control session is active. For wrapping up session tasks, see [Control Sessions](#control-sessions). For wrapping up with an external Provider, see `mearl <providerId>`.
 
-浏览器访问入口不会出现在 `browser_list` 中。只有用户明确需要时才运行 `mearl check --browser <id|名称>`，并把返回的 `browserAccess.url` 按敏感信息处理，不写入日志或转发给无关方。
+Browser access entries do not appear in `browser_list`. Run `mearl check --browser <id|name>` only when the user explicitly needs it. Treat the returned `browserAccess.url` as sensitive: do not write it to logs or forward it to unrelated parties.
 
 <a id="electron-cdp"></a>
 
-## 接入已有 Chrome 或 Electron
+## Attach to an Existing Chrome or Electron
 
-CDP Provider 可接入已启用远程调试的 Chrome 或 Electron，并使用已有页面和登录态。Chrome 可在 `chrome://inspect/#remote-debugging` 开启调试，有授权提示时在浏览器中允许连接。
+The CDP Provider can attach to a Chrome or Electron instance with remote debugging enabled and use its existing pages and login state. For Chrome, enable debugging at `chrome://inspect/#remote-debugging` and allow the connection in the browser if prompted.
 
-本机没有已连接的扩展或已接入的 CDP 实例时，`browser_list` 会通过 CDP Provider 发现默认 Chrome。脚本直接执行 `tab_list` 等浏览器命令时，如果没有可用目标，也会尝试发现。默认接入读取 Chrome 默认 Profile 的 `DevToolsActivePort`，并在需要时探测本机 9222 端口。可以用下列命令显式接入。
+When no extension is connected and no CDP instance is attached locally, `browser_list` discovers the default Chrome through the CDP Provider. Scripts that run browser commands such as `tab_list` directly also try discovery when no target is available. Default attachment reads `DevToolsActivePort` from Chrome's default Profile and probes local port 9222 when needed. You can attach explicitly with the following command.
 
 ```bash
 mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{}}'
 ```
 
-连接 Electron 时，传入已启用的渲染页面调试端口。若需为应用启用调试，可在启动时传入 `--remote-debugging-port=9223`。参见 [Electron 调试开关](https://www.electronjs.org/docs/latest/api/command-line-switches#--remote-debugging-portport)。
+To connect to Electron, pass the debugging port of an enabled renderer page. To enable debugging for an app, start it with `--remote-debugging-port=9223`. See [Electron debugging switch](https://www.electronjs.org/docs/latest/api/command-line-switches#--remote-debugging-portport).
 
 ```bash
 mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron App","port":9223}}'
 ```
 
-接入远端或云端 CDP WebSocket 时，将连接信息写入本机私密文件（权限 `0600`），通过 `endpointFile` 传入。文件内容支持纯 `ws://` / `wss://` URL，或包含鉴权握手头和超时的 JSON（`{"url":"wss://...","headers":{"Authorization":"Bearer ..."},"handshakeTimeoutMs":15000}`）：
+To attach to a remote or cloud CDP WebSocket, write the connection info to a private local file (permissions `0600`) and pass it through `endpointFile`. The file can contain a plain `ws://` / `wss://` URL, or JSON with auth handshake headers and a timeout (`{"url":"wss://...","headers":{"Authorization":"Bearer ..."},"handshakeTimeoutMs":15000}`):
 
 ```bash
 mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Remote CDP","endpointFile":"/path/to/cdp-endpoint.json","headless":true}}'
 ```
 
-使用响应里的 `browserId`，也可在 `browser_list` 中查找：
+Use the `browserId` from the response, or find it in `browser_list`:
 
 ```bash
 mearl check --browser '<browserId>'
@@ -56,80 +56,80 @@ mearl tab_list --browser '<browserId>'
 mearl page_snapshot --browser '<browserId>' --payload '{"tabId":12345,"mode":"viewport"}'
 ```
 
-`tabId` 使用 `tab_list` 返回的真实值。Electron 的操作范围是渲染页面。结束接管时运行 `mearl browser_manage --browser '<browserId>' --payload '{"operation":"detach"}'`，浏览器和标签页继续运行。
+Use the real `tabId` returned by `tab_list`. For Electron, operations are limited to renderer pages. To stop taking over, run `mearl browser_manage --browser '<browserId>' --payload '{"operation":"detach"}'`. The browser and its tabs keep running.
 
 <a id="control-sessions"></a>
 
-## 控制会话与人工交接
+## Control Sessions and Human Handoff
 
-Chrome 扩展和纯 CDP 的控制会话在后台 HTTP(S) 页面首次点击、输入、按键、悬停、拖拽或滚动前尝试启用后台焦点模拟，不切换标签页或窗口。免打扰开关的两种状态都适用。只读操作、显式 DOM 派发和 JavaScript 原生对话框应答沿用各自的执行方式。交给用户、释放控制或页面控制连接断开时关闭模拟，`preserveEnvironment` 不保留此临时状态。交还后，下次交互按需再次启用。
+For Chrome extension and pure CDP control sessions, background focus emulation is attempted before the first click, input, key press, hover, drag, or scroll on a background HTTP(S) page. It does not switch tabs or windows. It applies in both states of the Do Not Disturb switch. Read-only operations, explicit DOM dispatch, and JavaScript native dialog responses keep their own execution paths. The emulation is turned off on handoff to the user, on control release, or when the page's control connection drops, and `preserveEnvironment` does not keep this temporary state. After handback, it is re-enabled on demand at the next interaction.
 
-扩展免打扰默认开启。显式传 `tab_open active:true` 时，开启免打扰会为 HTTP(S) 页面启用后台焦点模拟，新页在首次导航前生效。扩展关闭免打扰时，以及在纯 CDP 下显式使用 `active:true` 时，会真实激活标签并尝试恢复最小化窗口。扩展结果的 `activation.mode` 区分 `background` / `foreground`。模拟后的 `document.visibilityState` 可为 `visible`，实际前台以标签和窗口状态为准。需要显式激活已有页面时，对同 URL 使用 `reuse:"require", active:true`。未带会话时通过 `browser_manage release` 清理。外部 Provider 沿用各自的激活能力。
+The extension's Do Not Disturb is on by default. With an explicit `tab_open active:true`, Do Not Disturb enables background focus emulation for HTTP(S) pages, and it takes effect on a new page before its first navigation. When the extension has Do Not Disturb off, or when `active:true` is used explicitly under pure CDP, the tab is truly activated and a minimized window is restored if possible. The extension result's `activation.mode` distinguishes `background` / `foreground`. After emulation, `document.visibilityState` can be `visible`; the actual foreground state depends on the tab and window. To explicitly activate an existing page, use `reuse:"require", active:true` with the same URL. Without a session, clean up through `browser_manage release`. External Providers keep their own activation capabilities.
 
-用 `session_list` 列出当前会话。用 `session_manage` 的 `new` 和 `--browser` 显式创建空会话，或在首次 `tab_open` / `page_snapshot` / `page_screenshot` 传 `--session new`，后续命令传 `--session <sessionId>`，使用响应的完整 `session.sessionId`。会话绑定浏览器与传输，页面操作同时指定 `tabId`；仅支持视觉感知的 Provider 可从截图建立会话。
+Use `session_list` to list current sessions. Create an empty session explicitly with `session_manage` `new` and `--browser`, or pass `--session new` on the first `tab_open` / `page_snapshot` / `page_screenshot`. Then pass `--session <sessionId>` in later commands, using the full `session.sessionId` from the response. A session binds a browser and transport, and page operations must also specify `tabId`. Providers that only support visual perception can establish a session from a screenshot.
 
-扩展控制会话内新建的页面会自动归入 Mearl 标签组管理（无会话的普通 `tab_open` 不自动建组；复用用户的普通页面保留原分组，`tab_open.group` 可显式指定分组）；纯 CDP 和外部 Provider 沿用各自的页面组织方式。常规响应的 `session` 仅含 ID、浏览器、传输、状态与代次；页面清单用 `tab_list` 查询。
+Pages created inside an extension control session are automatically placed in the Mearl tab group. A plain `tab_open` without a session does not create a group. Reused regular user pages keep their original group, and `tab_open.group` can specify a group explicitly. Pure CDP and external Providers keep their own page organization. In regular responses, `session` contains only the ID, browser, transport, state, and generation. Use `tab_list` to get the page list.
 
-会话自动记录新建与复用页面，串行执行同页面操作，并阻止其他会话或无会话调用占用其页面。不同任务使用独立会话。会话共享 Cookie 与存储，账号或资源冲突时使用独立浏览器。支持任务会话的 Provider 可在 `session_manage new` 绑定原生任务，交接和收尾通过同一会话的 ID 执行。
+A session automatically records newly created and reused pages, runs operations on the same page serially, and prevents other sessions or session-less calls from taking over its pages. Use a separate session for each task. Sessions share Cookies and storage, so use a separate browser when accounts or resources conflict. Providers that support task sessions can bind a native task in `session_manage new`, and handoff and wrap-up run through the same session ID.
 
-`session_manage` 的 `operation:"handoff"` 将控制权交给用户，用 `--session` 或 `sessionId` 指定会话，`reason` 说明需要用户处理的事项。用户在 Mearl Popup 浏览器管理页接管和交还；无扩展 UI 的环境，在用户明确确认交还后调用 `operation:"resume"`。
+`session_manage` `operation:"handoff"` hands control to the user. Specify the session with `--session` or `sessionId`, and use `reason` to describe what the user needs to handle. The user takes over and hands back in the browser management page of the Mearl Popup. In environments without the extension UI, call `operation:"resume"` after the user explicitly confirms the handback.
 
-- `CONTROL_SESSION_PAUSED`：停止派发动作，交还后重新快照或截图，根据当前状态继续，不重放未完成批次；已派发的操作可能仍然生效。
-- `CONTROL_SESSION_NOT_FOUND`：会话不存在或已失效，在原浏览器以普通调用执行 `tab_list`，获取当前 `tabId` 并检查操作结果，再按任务需要建立新会话，避免重复写操作。
+- `CONTROL_SESSION_PAUSED`: stop dispatching actions. After handback, take a new snapshot or screenshot and continue from the current state. Do not replay an unfinished batch, because operations already dispatched may still take effect.
+- `CONTROL_SESSION_NOT_FOUND`: the session does not exist or has expired. Run `tab_list` as a normal call in the original browser to get the current `tabId` and check the results of earlier operations. Then create a new session if the task needs one, avoiding duplicate write operations.
 
-建立控制会话后，无论任务完成还是中途退出，都必须调用 `session_manage --session <sessionId> --payload '{"operation":"end"}'` 收尾。`end` 会释放控制归属、将相关页面移出 Mearl 管理标签组、关闭会话新建的标签页并清理临时文件；复用的用户页面始终保留。若会话拥有的全部标签页在外部被关闭，会话会自动转为 `released`。payload 支持以下选项：
+After establishing a control session, whether the task finishes or exits midway, you must wrap up by calling `session_manage --session <sessionId> --payload '{"operation":"end"}'`. `end` releases control ownership, moves the related pages out of the Mearl tab group, closes tabs created by the session, and cleans up temporary files. Reused user pages are always kept. If all tabs owned by the session are closed externally, the session automatically becomes `released`. The payload supports these options:
 
-| 参数 | 行为 |
+| Parameter | Behavior |
 | --- | --- |
-| `keepTabIds` | 保留指定结果页 |
-| `closeCreatedTabs:false` | 保留全部标签页 |
-| `preserveEnvironment:false` | 清理会话页面的 Mock 与模拟环境，保留页默认保留环境 |
-| `keepArtifactIds` | 保留指定浏览器文件产物，其他会话临时文件清理 |
+| `keepTabIds` | Keep the specified result pages |
+| `closeCreatedTabs:false` | Keep all tabs |
+| `preserveEnvironment:false` | Clean up Mocks and emulated environment on session pages; kept pages retain their environment by default |
+| `keepArtifactIds` | Keep the specified browser file artifacts; other session temporary files are cleaned up |
 
-会话释放保留 Provider 实例。未提供 `tab_close` 的 Provider 默认保留页面并释放会话。关闭、退出接管和同步 Cookie 使用原有实例操作，存在活动控制会话时先释放所属会话。
+Releasing a session keeps the Provider instance. For a Provider without `tab_close`, pages are kept by default and the session is released. Close, detach, and Cookie sync use the original instance operations. If a control session is active, release the session that owns it first.
 
 <a id="cloud-connectors"></a>
 
-## 目标宿主与高级路由参数
+## Target Hosts and Advanced Routing Parameters
 
-默认不传宿主、连接或传输覆盖参数。`browser_list` 会同时查询当前机器和全部远端 connector。`source` 包含远端机器的 `connectorId` 和 `connectorName`，全局 `browserId` 可跨 CLI 调用并自动选择本地或远端传输。需要指定目标时优先传这个全局 ID。实例名称跨来源唯一时也可由客户端解析。建立控制会话后，后续 action 通常只需传 `--session <sessionId>` 和页面参数。会话解析报告跨宿主歧义或需要显式限定宿主时，用 `--browser` 限定查找范围并校验结果。
+By default, do not pass host, connection, or transport override parameters. `browser_list` queries the current machine and all remote connectors together. `source` includes the remote machine's `connectorId` and `connectorName`. A global `browserId` works across CLI calls and automatically picks local or remote transport. Prefer passing this global ID when you need to specify a target. The client can also resolve an instance name when it is unique across sources. After a control session is established, later actions usually need only `--session <sessionId>` and page parameters. If session resolution reports cross-host ambiguity or needs an explicit host, use `--browser` to scope the lookup and verify the result.
 
-| 参数 | 作用 | 使用时机 |
+| Parameter | Purpose | When to use |
 | --- | --- | --- |
-| `--local` | 只使用当前机器 | 限定本机清单、检查，或在本机执行 `browser_manage` |
-| `--connector <id\|name>` | 只使用一台远端 connector | 限定远端清单、检查或启动宿主；名称或 ID 片段必须唯一 |
-| `--server <url>` | 覆盖当前调用使用的 cloud-server URL | 自动配置不可用或临时排障时 |
+| `--local` | Use only the current machine | Limit the list or check to the local machine, or run `browser_manage` locally |
+| `--connector <id\|name>` | Use only one remote connector | Limit the list, check, or host launch to a remote connector; the name or ID fragment must be unique |
+| `--server <url>` | Override the cloud-server URL for this call | When auto-configuration is unavailable or for temporary troubleshooting |
 
-`--local` 不能与 `--connector` 同时使用。全局远端 `browserId` 已包含 connector，普通页面 action 不重复传 `--connector`。`--server` 的解析顺序见 `mearl check --help`，连接排障见[环境安装与连接排查](./troubleshooting.md#cloud-agent)。高级诊断命令 `mearl connector_list` 只用于查看没有可列出浏览器的 connector，普通浏览器操作无需先调用它。
+`--local` cannot be combined with `--connector`. A global remote `browserId` already contains the connector, so regular page actions do not pass `--connector` again. For the resolution order of `--server`, see `mearl check --help`. For connection troubleshooting, see [Setup and Connection Troubleshooting](./troubleshooting.md#cloud-agent). The advanced diagnostic command `mearl connector_list` is only for viewing connectors that have no listable browsers. Regular browser operations do not need to call it first.
 
 <a id="browser-providers"></a>
 
-## 可选浏览器 Provider
+## Optional Browser Providers
 
-Provider 的参数、配置和生命周期随独立包演进，Skill 只保留能力与安装入口。安装后必须读取 Provider 自带的当前帮助，不从本文件推断字段。
+A Provider's parameters, configuration, and lifecycle evolve with its own package, so the Skill keeps only capabilities and install entry points. After installing, you must read the Provider's own current help and not infer fields from this file.
 
-常用可选 Provider 的任务、命令和 npm 安装入口见 [Mearl 主 Skill](https://github.com/mearlhq/mearl/blob/main/skills/mearl/SKILL.md#on-demand-browser-providers)。本机清单的 `providers` 会列出已注册的外部 Provider，即使还没有连接实例。
+For commonly used optional Providers' tasks, commands, and npm install entry points, see the [main Mearl Skill](https://github.com/mearlhq/mearl/blob/main/skills/mearl/SKILL.md#on-demand-browser-providers). The `providers` field of the local list shows registered external Providers, even if no instance is connected yet.
 
-只询问能力或配置时不创建实例。执行任务前先运行 `mearl browser_list`：已有符合目标且 `status: "connected"` 的实例时直接复用；需要创建、配对、接入或收尾时，遵循对应 Provider 命令帮助。实例返回的全局 `browserId` 用于选择目标，无会话时后续统一页面 action 继续使用该 ID。
+Do not create an instance when only asked about capabilities or configuration. Before running a task, run `mearl browser_list` first. If an instance already matches the target and has `status: "connected"`, reuse it. When you need to create, pair, attach, or wrap up, follow the corresponding Provider command help. Use the global `browserId` returned by the instance to select the target. Without a session, later unified page actions keep using that ID.
 
-Provider 帮助要求先查询设备或其他候选项时，用 `browser_list --local` 和 JSON 参数查询动态表单：
+When Provider help requires querying devices or other candidates first, use `browser_list --local` with JSON parameters to query the dynamic form:
 
 ```bash
 mearl browser_list --local --payload '{"provider":"<providerId>","launchForm":{"values":{}}}'
 ```
 
-按 Provider 帮助填写 `values`，选择表单模式时传 `variant`。若 `discovery.launchForm.blocked` 为真，先按 `message` 处理。接入时用 `browser_manage --local`，把 `discovery.provider` 和 `discovery.openOperation` 分别传给 `provider` 和 `operation`。先用选中的字段构造 `providerOptions`，再写入 `discovery.launchForm.values` 中的固定参数。
+Fill in `values` per the Provider help, and pass `variant` when choosing a form mode. If `discovery.launchForm.blocked` is true, handle `message` first. To attach, use `browser_manage --local` and pass `discovery.provider` and `discovery.openOperation` as `provider` and `operation`. Build `providerOptions` from the selected fields first, then add the fixed parameters from `discovery.launchForm.values`.
 
-控制远端宿主时，在帮助、查询和接入中沿用同一个 Connector ID 或名称。Provider 装在 Connector 所在机器上即可。Agent、Cloud Server 和 Connector 均需使用支持远端 Provider 查询的 Mearl 版本。
+When controlling a remote host, use the same Connector ID or name for help, queries, and attaching. The Provider only needs to be installed on the Connector's machine. The Agent, Cloud Server, and Connector must all run a Mearl version that supports remote Provider queries.
 
 ```bash
 mearl desktop --help --connector '<id-or-name>'
 mearl browser_list --connector '<id-or-name>' --payload '{"provider":"desktop","launchForm":{"variant":"attach","values":{}}}'
-mearl browser_manage --connector '<id-or-name>' --payload '{"operation":"attach","provider":"desktop","providerOptions":{"appId":"<发现的 appId>"}}'
+mearl browser_manage --connector '<id-or-name>' --payload '{"operation":"attach","provider":"desktop","providerOptions":{"appId":"<discovered appId>"}}'
 ```
 
-SDK 用 `browserList({ provider }, { connector })` 获取 `providerDefinition` 中的帮助和输入定义。MCP 的 `browser_manage`（`operation: "list"`）接收 `{provider, connector}`，加上 `launchForm` 即可查询动态候选，再用同一个 `connector` 发起接入。本机查询在 SDK 中传 `{local: true}`，MCP 在指定 Provider 且省略 Connector 时查询本机。
+In the SDK, use `browserList({ provider }, { connector })` to get the help and input definitions in `providerDefinition`. In MCP, `browser_manage` (`operation: "list"`) accepts `{provider, connector}`. Add `launchForm` to query dynamic candidates, then attach with the same `connector`. For a local query, pass `{local: true}` in the SDK. In MCP, a local query runs when a Provider is specified and the Connector is omitted.
 
-用户只要求移动视口、移动 UA、触摸事件或机型样式时使用设备模拟，无需创建外部 Provider 实例。通过 connector 接入远端浏览器属于控制链路，平台实例由对应 Provider 管理。
+When the user only asks for a moved viewport, mobile UA, touch events, or device-model styling, use device emulation. No external Provider instance is needed. Attaching a remote browser through a connector is part of the control path, and the platform instance is managed by the corresponding Provider.
 
-已有 Ego 任务的接入、只读候选查询及页面目标映射见[与其他浏览器工具协作](./browser-tool-cooperation.md)。该流程仅查询明确选择的本机 Provider，不广播查询全部来源。
+For attaching an existing Ego task, read-only candidate queries, and page target mapping, see [Working with Other Browser Tools](./browser-tool-cooperation.md). That flow only queries the local Provider the user explicitly chose and does not broadcast queries to all sources.

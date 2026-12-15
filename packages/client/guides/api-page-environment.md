@@ -1,37 +1,37 @@
-# Mearl 场景：页面测试环境准备
+# Mearl scenario: preparing the page test environment
 
-需要联动设备/App、折叠屏/分屏、时区或 Cookie 时读取本文件。设备预设与 Profile 列表以当前 CLI 为准，不从静态文档推断当前列表。远端/Provider 选择见[浏览器管理](./api-browser-setup.md)。
+Read this file when you need to combine device/App emulation, foldable or split-screen layouts, time zones, or cookies. Treat the current CLI as the source of truth for device presets and the Profile list; don't infer them from static docs. For remote/Provider selection, see [Browser management](./api-browser-setup.md).
 
-设备模拟直接可用。已安装的 Profile 提供 App 端模拟，可声明 UA、JSBridge 和容器行为。先查看 `mearl set_app_profile --help` 展示的目标浏览器动态目录；需要机器可读的桥方法、可调设置与默认版本时用 SDK `mearl.getCapabilities({ app: '目录中的完整 ID' })` 或 MCP `browser_manage`（`operation: "capabilities"`）。按需读取 `usage.skills` / `usage.documentation`，再执行对应动作。
+Device emulation is available out of the box. Installed Profiles provide App-side emulation and can declare the UA, JSBridge, and container behavior. First check the target browser's dynamic catalog shown by `mearl set_app_profile --help`. For machine-readable bridge methods, adjustable settings, and default versions, use the SDK `mearl.getCapabilities({ app: 'full ID from the catalog' })` or MCP `browser_manage` (`operation: "capabilities"`). Read `usage.skills` / `usage.documentation` as needed, then perform the action.
 
-## 设备模拟与设备外壳
+## Device emulation and device shell
 
-移动视口、UA、触摸或机型布局用 set_device_emulation；新建页在 tab_open.emulation 中传入，首屏直接生效。已有页用设置 action，保持 tabId。默认纯设备模拟，不创建 iframe；deviceShell=true 会在根 iframe WebView 内加载业务页并显示系统栏。
+For a mobile viewport, UA, touch, or device layout, use set_device_emulation. For a new page, pass it in tab_open.emulation so it applies from the first screen. For an existing page, use the set action and keep the tabId. By default this is pure device emulation with no iframe; deviceShell=true loads the business page inside a root iframe WebView and shows the system bars.
 
-scale 只改变视觉比例，不改变页面读取的视口或 DPR。预设的真实生效方向、尺寸、UA 和触摸能力以设置响应为准；折叠设备可能按自然方向归一化，不自行按 ID 推断方向。旧预设仍保留原尺寸与 UA。
+scale changes only the visual scale, not the viewport or DPR that the page reads. The effective orientation, size, UA, and touch support of a preset are whatever the set response reports. Foldable devices may be normalized to their natural orientation, so don't infer orientation from the ID. Legacy presets keep their original size and UA.
 
-设备外壳开启/移除需要重载；关闭 Tab 后配置失效。会话收尾保留模拟页及清理选项见[控制会话](./api-browser-setup.md#control-sessions)。任务只要求切换配置时，成功响应足够；要求查看页面效果时再做快照/截图。
+Enabling or removing the device shell requires a reload, and the configuration is discarded when the tab closes. For preserving emulated pages and cleanup options at session end, see [Control sessions](./api-browser-setup.md#control-sessions). If the task only asks to switch the configuration, the success response is enough; take a snapshot/screenshot only when asked to check the page's appearance.
 
-## App 与设备联动
+## App and device combination
 
-只有用户明确要求 App、客户端、容器、JSBridge 或容器栈模拟时启用 set_app_profile / tab_open.appProfile；普通 H5、唤端链接、客户端分支或操作失败不是启用理由。
+Enable set_app_profile / tab_open.appProfile only when the user explicitly asks for App, client, container, JSBridge, or container-stack emulation. A plain H5 page, an app-launch link, a client-specific branch, or a failed action is not a reason to enable it.
 
-- 只注入桥：省略 emulation，保留设备状态；App 注入本身不创建根 iframe 或系统栏。
-- 完整端模拟：同一个 set_app_profile 调用传 emulation；空对象采用 Profile 推荐的设备，设备外壳默认开启。
-- 左右分屏：端模拟与 deviceShell=true、orientation=landscape、splitScreen=true 必须同时满足。新建页需要首屏分屏时，在 tab_open 同时传 appProfile 与该 emulation 组合。
-- 桥方法覆盖：bridgeConfig 只声明受控行为、固定 JSON 回包或成功空实现，不执行配置脚本。
-- 恢复：enabled=false 且省略 emulation 只清除 App；传 emulation={} 同时清除设备模拟。
+- Bridge only: omit emulation to keep the device state. App injection by itself creates no root iframe or system bars.
+- Full App emulation: pass emulation in the same set_app_profile call. An empty object uses the device recommended by the Profile, with the device shell on by default.
+- Side-by-side split screen: App emulation, deviceShell=true, orientation=landscape, and splitScreen=true must all hold together. To get split screen on the first screen of a new page, pass both appProfile and this emulation combination in tab_open.
+- Bridge method overrides: bridgeConfig only declares controlled behavior, fixed JSON replies, or successful no-op implementations. It does not run configuration scripts.
+- Restore: enabled=false with emulation omitted clears only the App; emulation={} also clears device emulation.
 
-页面网络环境通过已安装 Preset 声明的 networkControl 切换，传入其 id 和 value；省略保留当前设置，null 清除。可用控制项与取值以当前能力目录和 Preset 文档为准。仅作用于目标 Tab，扩展模式与该 Tab 的快捷设置共享；关闭 Tab 或重启浏览器后清除。单次协议请求的参数不等于修改页面网络环境。
+The page network environment is switched through the networkControl declared by an installed Preset; pass its id and value. Omit to keep the current setting, and null clears it. The available controls and values are defined by the current capability catalog and the Preset docs. It applies only to the target tab and is shared with that tab's quick settings in extension mode; it is cleared when the tab closes or the browser restarts. Parameters on a single protocol request do not change the page network environment.
 
-## 时区
+## Time zone
 
-用 set_timezone 覆盖目标 Tab 的 Date/Intl 时区，无需刷新；空字符串清除覆盖。按成功响应确认 enabled/timezone，不为单纯状态切换追加页面验证。
+Use set_timezone to override the target tab's Date/Intl time zone without a refresh; an empty string clears the override. Confirm enabled/timezone from the success response; don't add page verification for a simple state toggle.
 
-## Cookie 与页面状态
+## Cookies and page state
 
-用已知 Cookie 名核验功能分支、实验或账号标识，不列举全部 Cookie、不读取认证 Token；HttpOnly 读取会被拒绝。
+Use known cookie names to check feature branches, experiments, or account identifiers. Don't list all cookies or read auth tokens; reading HttpOnly cookies is rejected.
 
-只操作 Cookie 时可传 url，不为获取 tabId 额外打开页面；显式 tabId 用于选择该页的存储区（含无痕）。get_cookie 不回退同名分区 Cookie。
+If you only work with cookies, you can pass url instead of opening a page just to get a tabId. An explicit tabId selects that page's storage partition (including incognito). get_cookie does not fall back to a same-named partitioned cookie.
 
-set_cookie 只写非分区 session Cookie，空值不删除。需要页面重新读取 Cookie 时显式 reload=true 并提供 tabId；响应不回显写入值。按响应或页面业务状态验证，托管身份鉴权使用已安装的身份插件。
+set_cookie writes only non-partitioned session cookies, and an empty value does not delete. When the page must re-read cookies, pass reload=true explicitly along with tabId; the response does not echo the written value. Verify by the response or the page's business state. For managed identity authentication, use the installed identity plugin.

@@ -50,7 +50,7 @@ describe('check-docs', () => {
       ].join('\n'),
       'packages/demo/README.en.md': '# Demo\n\n## Intro\n\nOnly one section.\n',
       'docs/ref.md': '# Ref\n\n## Real\n',
-      'packages/client/guides/related-skills.md': '# Skills\n\n## 目录\n\nnpx @mearl/setup plugin install\n',
+      'packages/client/guides/related-skills.md': '# Skills\n\n## Contents\n\nnpx @mearl/setup plugin install\n',
     });
     const errors = runDocsCheck(dir);
     expect(errors.some(e => e.includes('exceeds the 260-line'))).toBe(true);
@@ -60,7 +60,7 @@ describe('check-docs', () => {
       expect(errors.some(e => e.includes(file) && e.includes('broken relative link'))).toBe(true);
     }
     expect(errors.some(e => e.includes('missing anchor "#missing"'))).toBe(true);
-    expect(errors.some(e => e.includes('omit "## 目录"'))).toBe(true);
+    expect(errors.some(e => e.includes('omit "## Contents"'))).toBe(true);
     expect(errors.some(e => e.includes('use the {{setup}} placeholder'))).toBe(true);
   });
 });

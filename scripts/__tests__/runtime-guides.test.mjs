@@ -58,8 +58,8 @@ it('defaults to core, rejects unknown paths and fails explicitly when packaged c
   await rm(join(f.pkg, 'dist/guides/core.md'));
   const missing = f.run([]);
   expect(missing.status).toBe(1);
-  expect(missing.stderr).toContain('缺少指南资源');
-  expect(missing.stderr).toContain('修复安装包');
+  expect(missing.stderr).toContain('Guide resource missing');
+  expect(missing.stderr).toContain('Repair the package');
   expect(f.run(['--list']).status).toBe(0);
 });
 

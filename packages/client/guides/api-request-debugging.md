@@ -1,54 +1,54 @@
-# Mearl 场景：接口与埋点调试
+# Mearl scenario: API and tracking-event debugging
 
-需要跨动作诊断、复现浏览器 HTTP/Protocol、处理域权限或设置 Mock/规则时读取本文件。
+Read this file for cross-action diagnosis, reproducing browser HTTP/Protocol requests, handling domain permissions, or setting up Mocks/rules.
 
-## 选择诊断通道与输出范围
+## Choosing a diagnostic channel and output scope
 
-- get_requests 默认查询全部请求；source=requests 只查普通 HTTP，source=protocol 只查协议插件采集的请求。大响应先用 includeBody=false、keysOnly 或 fields 控制输出；指定非空 fields 时默认省略正文，同时需要全文才传 includeBody=true。省略正文时不返回 postData / responseBody 字段。
-- get_logs 按级别/内容过滤，错误排查优先 error。
-- get_events 查询 RUM/aplus/ARMS，默认只保留解析字段；排查原始上报才用 includeRaw。既有页首次查询才开启采集，无历史时按 hint 刷新或重新触发。
+- get_requests queries all requests by default; source=requests returns only plain HTTP, and source=protocol only requests captured by protocol plugins. For large responses, first control output with includeBody=false, keysOnly, or fields. With a non-empty fields, the body is omitted by default; pass includeBody=true only if you also need the full text. When the body is omitted, the postData / responseBody fields are not returned.
+- get_logs filters by level/content; for errors, prefer error.
+- get_events queries RUM/aplus/ARMS and keeps only parsed fields by default; use includeRaw only to inspect raw reports. For an existing page, capture starts on the first query; if there's no history, refresh or re-trigger as the hint says.
 
-流式请求开始后即进入缓冲区；isPending 表示仍未完成。SSE 分片按顺序累积，协议归类由已安装的请求插件提供。不能把尚未结束的流误判为无响应；无法归属当前 Tab 的 Service Worker 请求不在采集范围内。
+A streaming request enters the buffer once it starts; isPending means it hasn't finished. SSE chunks accumulate in order, and protocol classification comes from installed request plugins. Don't mistake an unfinished stream for no response; Service Worker requests that can't be attributed to the current tab are not captured.
 
-## 单次动作与跨动作边界
+## Single action vs. cross-action boundaries
 
-单次动作显式传 diagnostics，由执行器在派发前建立边界、在观察后返回新增内容；不要为每个动作额外 checkpoint。diagnostics=true 默认包含 error logs 与业务 requests，埋点用 events 显式开启。observe=false 仍返回诊断，但不等待 DOM/导航稳定。
+For a single action, pass diagnostics explicitly: the executor sets a boundary before dispatch and returns new content after observation. Don't add a checkpoint for every action. diagnostics=true includes error logs and business requests by default; enable tracking events explicitly with events. observe=false still returns diagnostics but doesn't wait for the DOM/navigation to settle.
 
-跨多个动作时建立一次 tab_checkpoint，再用 after 查询本次操作新增的记录：
+Across multiple actions, create one tab_checkpoint, then use after to query records added by this operation:
 
 ```bash
 mearl tab_checkpoint --payload '{"tabId":12345}'
-# 执行要排查的操作后，使用上一步返回的 cursor
+# After performing the operation to investigate, use the cursor returned above
 mearl get_logs --payload '{"tabId":12345,"after":"<cursor>","level":"error"}'
 mearl get_requests --payload '{"tabId":12345,"after":"<cursor>","source":"all","includeBody":false}'
 ```
 
-同一 checkpoint cursor 可分别作为 logs/requests/events 的初始边界；查询返回的 nextCursor 带通道作用域，只用于同类续读。hasMore 表示仍有记录，gap 表示缓冲区淘汰，不应把缺口视为没有事件。tab_open 的 capture.cursor 是导航前边界，可直接读取首屏诊断。
+The same checkpoint cursor can serve as the initial boundary for logs, requests, and events separately. The nextCursor in a query result is scoped to its channel and is only for continuing reads of the same kind. hasMore means more records remain; gap means the buffer evicted records, so don't treat a gap as no events. The capture.cursor of tab_open is the boundary before navigation and can be used directly to read first-screen diagnostics.
 
-日志时间用 timestampMs（epoch 毫秒）；同一次埋点上报保持完整批次分页。缺少历史且 captureStatus=armed 时重新触发；inactive 时按 hint 排查采集链路。
+Log time uses timestampMs (epoch milliseconds). Keep paging through a whole batch for one tracking-event report. If there's no history and captureStatus=armed, re-trigger; if inactive, check the capture chain per the hint.
 
-## 选择请求能力与执行宿主
+## Choosing request capability and execution host
 
-浏览器 HTTP 用 send_request；已安装插件提供的请求使用对应插件命令，其参数、认证和业务结果结构以插件帮助为准。不能只看 HTTP 成功判断业务成功。
+Use send_request for browser HTTP. For requests provided by installed plugins, use the plugin's command; its parameters, authentication, and business result structure follow the plugin help. HTTP success alone doesn't show business success.
 
-需要托管身份的接口使用已安装的专用能力插件，不手工传入其管理的凭据。协议与任务匹配见[相关 Skill 路由](./related-skills.md)。
+For endpoints that need a managed identity, use the installed dedicated capability plugin and don't pass in the credentials it manages. For matching protocols to tasks, see [Related Skill routing](./related-skills.md).
 
-multipart 文件路径属于 native-host 所在机器；调用方不能引用远端文件时用 base64。`send_request` 还支持 `bodyFile: {filePath, contentType}` 或 `{base64, contentType}` 直接发送原始二进制（不封装 multipart）；与 body、formData、files 互斥，不支持 GET/HEAD。本地文件上限 40 MiB，Base64 解码上限 7 MiB。身份插件的文件路径属于插件执行宿主，两者不能混用。扩展模式 send_request 的 Cookie 不离开扩展；二进制响应按 bodyType=base64 解码保存，不作为大段文本载入。
+Multipart file paths belong to the machine running the native host; use base64 when the caller can't reference remote files. `send_request` also supports `bodyFile: {filePath, contentType}` or `{base64, contentType}` to send raw binary directly (no multipart wrapping). It is mutually exclusive with body, formData, and files, and doesn't support GET/HEAD. The local file limit is 40 MiB and the Base64 decoded limit is 7 MiB. An identity plugin's file paths belong to the plugin's execution host; don't mix the two. In extension mode, send_request cookies never leave the extension. Decode binary responses per bodyType=base64 and save them; don't load them as large text.
 
-## 域权限失败
+## Domain permission failures
 
-send_request 报 Cookie access not authorized / Permission denied / Host permission missing 时，按错误中给出的纯主机名调用 request_permission。用户在弹窗决定，只有 granted=true 才重试原请求；拒绝/关闭/超时则停止该次重试并说明缺少域授权。独立身份插件遵循自身权限流程。
+When send_request reports Cookie access not authorized / Permission denied / Host permission missing, call request_permission with the bare hostname from the error. The user decides in a dialog; retry the original request only if granted=true. If denied, dismissed, or timed out, stop retrying and say the domain authorization is missing. Standalone identity plugins follow their own permission flow.
 
-## 请求规则的作用域
+## Request rule scope
 
-用 set_rule 添加规则，get_rules 回查；删除时使用 enabled=false 和 ruleId。扩展规则持久化，CDP 请求头规则属于当前会话；CDP 只支持 modifyHeaders 的请求头 set。按当前后端和 Provider 能力选择，不假定所有模式支持重定向、屏蔽或响应头改写。
+Add rules with set_rule and check with get_rules; to delete, use enabled=false and ruleId. Extension rules persist, while CDP request-header rules belong to the current session; CDP supports only the request-header set of modifyHeaders. Choose by the current backend and Provider capabilities; don't assume every mode supports redirects, blocking, or response-header rewriting.
 
-## Mock 场景与回查
+## Mock scenarios and verification
 
-完整 mockData 适合替换响应，fields 适合基于真实响应微调。需要同一接口多种情况时用 conditions 子集匹配，按业务入参隔离；无条件规则会覆盖。$index 从 0 起描述同一场景调用顺序，不作为业务请求字段匹配。
+A full mockData suits replacing a response; fields suits fine-tuning a real response. To cover multiple cases for one endpoint, use subset matching with conditions to isolate by business input; a rule without conditions overrides. $index starts at 0 and describes the call order within one scenario; it is not matched as a business request field.
 
-用 get_mocks 回查目标 tabId 的配置，然后触发页面业务请求验证效果（设置成功不等于页面已收到 Mock）。禁用目标 Mock 用 `enabled: false`；会话收尾与 Mock 保留/清理规则见[控制会话](./api-browser-setup.md#control-sessions)。
+Use get_mocks to read back the target tabId's configuration, then trigger the page's business request to verify the effect (a successful setup doesn't mean the page received the Mock). To disable a target Mock, use `enabled: false`. For session-end rules on keeping/clearing Mocks, see [Control sessions](./api-browser-setup.md#control-sessions).
 
-## 大 payload 与文件引用
+## Large payloads and file references
 
-整包参数用 --payload-file；某个大字段用顶层字符串 "@<绝对路径>"，客户端优先解析文件为 JSON，失败时用原文本。只展开顶层，不递归；读不到文件时保留字符串。文件展开仍走原传输通道，不绕过消息大小限制。
+Use --payload-file for a whole payload; for a single large field, use a top-level string "@<absolute path>". The client tries to parse the file as JSON first and falls back to the raw text. Only the top level is expanded, not recursively; if the file can't be read, the string is kept. File expansion still uses the original transport channel and doesn't bypass message size limits.

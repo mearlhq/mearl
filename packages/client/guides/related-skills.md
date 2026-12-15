@@ -1,41 +1,41 @@
-# 专用 Skill 使用与安装
+# Specialized Skills: usage and installation
 
-站点或业务对象与任务意图都匹配时，优先使用已安装的专用 Skill。通用网页操作继续使用 Mearl；不要仅因关键词相同就改用其他能力。专用站点的路由说明由对应 Skill 提供。
+When both the site or business object and the task intent match, prefer an installed specialized Skill. Keep using Mearl for generic web operations; do not switch tools just because keywords overlap. Routing for specialized sites is provided by the corresponding Skill.
 
 {{presetSkills}}
 
-## 通用 Skill
+## Generic Skills
 
-| 意图 | Skill |
+| Intent | Skill |
 | --- | --- |
-| 时间戳、Base64、图片编码、URL 编解码 | format-converter |
-| 记录或检索笔记与跨会话记忆 | notes-memory |
-| 管理已有浏览器标签分组、关闭受控标签页 | browser-tab-manager |
-| 读取 Web 终端、发送控制键或获取脚本退出码 | web-terminal |
-| 用户明确要求使用 TinyPNG 压缩图片 | tinypng-compress |
-| 把设计稿叠加到网页并做像素差异对比 | design-overlay |
-| 为网页提供持续双语阅读 | immersive-translate |
-| 运行 bb-browser 站点适配器 | mearl-bbrowser |
-| 新建、修改或审查 App WebView 端模拟配置 | mearl-profile-creator |
-| 开发或审查外部浏览器、真机 Provider | mearl-provider-creator |
-| 把网站操作沉淀为可复用 Skill、CLI 或工具箱 GUI | mearl-skill-creator |
+| Timestamps, Base64, image encoding, URL encoding/decoding | format-converter |
+| Record or search notes and cross-session memory | notes-memory |
+| Manage existing browser tab groups, close controlled tabs | browser-tab-manager |
+| Read a Web terminal, send control keys or get script exit codes | web-terminal |
+| The user explicitly asks to compress images with TinyPNG | tinypng-compress |
+| Overlay a design mockup on a page and compare pixel differences | design-overlay |
+| Continuous bilingual reading for web pages | immersive-translate |
+| Run bb-browser site adapters | mearl-bbrowser |
+| Create, edit or review App WebView app profile configs | mearl-profile-creator |
+| Develop or review external browser and real-device Providers | mearl-provider-creator |
+| Turn website operations into a reusable Skill, CLI or toolbox GUI | mearl-skill-creator |
 
-有脚本入口的 Skill 可安装并自动注册插件：
+Skills with script entry points can be installed and auto-register a plugin:
 
 ```bash
 {{setup}} plugin install mearlhq/mearl --skill <skill-name> --yes
 ```
 
-已可用的专用 Skill 按其说明执行。用户明确要求使用表中某项专用能力、且执行任务需要该插件时，可在缺失时按需安装并继续（例如 `web-terminal` 注册为 `terminal`，安装后用 `mearl terminal discover <tabId>` 与 `mearl terminal --help` 操作）。普通网页操作使用通用流程。
+Follow the instructions of any specialized Skill that is already available. If the user explicitly asks for a capability listed above and the task needs its plugin, install it on demand when missing and continue (for example, `web-terminal` registers as `terminal`; after installing, use `mearl terminal discover <tabId>` and `mearl terminal --help`). Use the generic flow for ordinary web operations.
 
-## 开发与协作指引
+## Development and collaboration guides
 
-EgoLite 使用独立 `@mearl/provider-ego`，具体流程见工具协作（`mearl guide cooperation`），无需单独安装额外协作 Skill。
+EgoLite uses the standalone `@mearl/provider-ego`; see tool cooperation (`mearl guide cooperation`) for the workflow. No extra cooperation Skill needs to be installed.
 
-`mearl-profile-creator`、`mearl-provider-creator` 和 `mearl-skill-creator` 是指引型 Skill。用标准 Skills 工具安装所需的 Skill。
+`mearl-profile-creator`, `mearl-provider-creator` and `mearl-skill-creator` are guidance Skills. Install the one you need with the standard Skills tool:
 
 ```bash
 npx skills add https://github.com/mearlhq/mearl --skill mearl-profile-creator --global
 ```
 
-已有源码时也可将 Git 来源替换为实际 Skill 目录。安装前核对所选分支或标签确实包含目标 Skill；普通任务不主动安装开发指引。
+If you already have the source, replace the Git source with the actual Skill directory. Before installing, confirm the chosen branch or tag contains the target Skill; do not install development guides proactively for ordinary tasks.

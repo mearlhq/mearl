@@ -1,60 +1,59 @@
-# Mearl 环境安装与连接排查
+# Mearl installation and connection troubleshooting
 
-按 Agent 与浏览器所在机器选择排障流程；命令参数读取对应 CLI 的 `--help`，失败时优先按错误或 `check` 输出的提示处理。
+Pick a troubleshooting flow by the machines the Agent and browser run on. For command parameters, read the relevant CLI's `--help`; on failure, first follow the hints in the error or the `check` output.
 
-- **本机控制**：Agent 与浏览器在同一台机器，`@mearl/client` 通过 native host socket 通信。
-- **远程控制**：Agent 与浏览器不在同一台机器，`@mearl/client` 通过 cloud-server + cloud-connector 中转。
+- **Local control**: the Agent and browser are on the same machine, and `@mearl/client` talks over the native host socket.
+- **Remote control**: the Agent and browser are on different machines, and `@mearl/client` relays through cloud-server + cloud-connector.
 
 <a id="environment-management"></a>
 
-## 环境安装、更新与卸载
+## Installing, updating, and uninstalling the environment
 
-CLI、Native Host、MCP 和云端核心运行包要求 Node.js >= 20.18.0。安装前用 `node --version` 确认版本；
-不满足时先升级 Node。环境安装使用 `{{setup}} --yes`，沿用所展示入口的包名、版本或标签及 registry。
-出现 `Unknown operation: plugin` 时，用 `{{setup}} --version` 核对安装器版本；
-未指定版本时，npm 可能因 Node 不兼容而选择历史版本。
+The CLI, Native Host, MCP, and cloud core runtime packages require Node.js >= 20.18.0. Confirm the version with `node --version` before installing; upgrade Node first if it doesn't meet this. Install the environment with `{{setup}} --yes`, keeping the package name, version or tag, and registry of the entry shown.
+If you see `Unknown operation: plugin`, check the installer version with `{{setup}} --version`;
+without a pinned version, npm may pick an older release because of Node incompatibility.
 
-环境管理使用 `{{setup}} <install|update|uninstall>`，具体选项按子命令 `--help` 查询。无交互终端执行 `install` 会自动采用默认项；执行 `uninstall` 或 `extension`（不含 `--extract`）时须附加 `--yes` 或 `--non-interactive`，人工终端可保留交互选择。
+Manage the environment with `{{setup}} <install|update|uninstall>`; see each subcommand's `--help` for options. Running `install` in a non-interactive terminal uses defaults automatically; running `uninstall` or `extension` (without `--extract`) requires `--yes` or `--non-interactive`, while an interactive terminal can keep the interactive choices.
 
-主动安装或更新本机环境时，setup 优先使用显式 `--preset <清单 URL 或路径>`，否则保留本机已选 preset；本机未选择时，在运行时初始化后、安装任何 Skill 前检查已连接扩展的受信 preset 并补齐本机组件。首次连接最多等待约一分钟。多个浏览器选择不同、来源不受信或状态不可读时会停止并提示显式选择，不猜测。浏览器未连接时仅安装基础环境，连接后重跑 setup 即可；普通连接和后台自动更新不触发首次本机 preset 安装。
+When actively installing or updating the local environment, setup prefers an explicit `--preset <manifest URL or path>`; otherwise it keeps the Preset already selected locally. If none is selected locally, after runtime initialization and before installing any Skill, it checks the trusted Preset of the connected extension and fills in local components. The first connection waits up to about a minute. If multiple browsers choose differently, the source is untrusted, or the state is unreadable, it stops and asks for an explicit choice rather than guessing. If no browser is connected, only the base environment is installed; rerun setup after connecting. Normal connections and background auto-updates don't trigger the first local Preset installation.
 
-卸载只在用户明确要求一并移除全部 CLI 插件和浏览器 Provider 时传 `--full`；该选项不删除 Chrome 扩展。正常浏览器任务不主动安装或重新初始化，下方排障只在连接失败后使用。
+Pass `--full` to uninstall only when the user explicitly asks to remove all CLI plugins and browser Providers; this option doesn't remove the Chrome extension. Normal browser tasks don't install or reinitialize on their own; use the troubleshooting below only after a connection failure.
 
 ---
 
 <a id="local"></a>
 
-## 本机控制
+## Local control
 
 <a id="local-extension"></a>
 
-### 浏览器扩展安装
+### Installing the browser extension
 
-优先安装 [Chrome 商店版](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)，由 Chrome 管理更新。商店不可用或用户明确要求 setup 托管时，执行：
+Prefer the [Chrome Web Store version](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm), where Chrome manages updates. If the store is unavailable or the user explicitly wants setup to manage it, run:
 
 ```bash
 {{setup}} extension --full --yes
 ```
 
-该命令同时准备本地环境。人工在终端执行时可省略 `--yes`。
+This command also prepares the local environment. When run manually in a terminal, `--yes` can be omitted.
 
 <a id="local-check"></a>
 
-### 命令不可用或连接失败
+### Command unavailable or connection failed
 
-`mearl` 或 `mearl-native-host` 命令不存在时，在浏览器所在机器安装：
+If the `mearl` or `mearl-native-host` command doesn't exist, install on the browser's machine:
 
 ```bash
 {{setup}} --local --yes
 ```
 
-命令存在但连接失败时，先检查当前链路：
+If the command exists but the connection fails, first check the current link:
 
 ```bash
 mearl check
 ```
 
-只需隔离检查当前机器时使用 `mearl check --local`；路由参数与配置优先级见 `mearl check --help`。只有检查结果表明本地组件缺失、过期或初始化不完整时，才更新并重新初始化：
+To check only the current machine in isolation, use `mearl check --local`; for routing parameters and configuration precedence, see `mearl check --help`. Update and reinitialize only when the check shows local components are missing, outdated, or incompletely initialized:
 
 ```bash
 {{setup}} update --local --yes
@@ -62,97 +61,97 @@ mearl check
 
 <a id="eacces"></a>
 
-### EACCES（权限不足）
+### EACCES (permission denied)
 
-仅当 native host 初始化写入系统目录时权限不足，才在浏览器所在机器执行：
+Only when the native host's initialization lacks permission to write to a system directory, run on the browser's machine:
 
 ```bash
 sudo mearl-native-host --init
 ```
 
-Socket 访问被 Agent 沙箱拒绝时，按错误提示配置访问权限，不通过 sudo 或改写 Socket 权限绕过。
+If socket access is denied by the Agent sandbox, configure access as the error suggests; don't work around it with sudo or by changing socket permissions.
 
 <a id="enoent"></a>
 
-### ENOENT（找不到 Socket）
+### ENOENT (socket not found)
 
-client 会自动拉起 native host 并重试。自动恢复失败时按错误提示检查本机链路；手工启动或开发版扩展初始化的参数见 `mearl-native-host --help`，不要用 `nohup` 手工保活 daemon。
+The client automatically starts the native host and retries. If automatic recovery fails, check the local link as the error suggests; for the parameters to start it manually or to initialize a dev-build extension, see `mearl-native-host --help`. Don't keep the daemon alive by hand with `nohup`.
 
-如果重试后仍然失败，可按以下步骤排查：
+If it still fails after retrying, troubleshoot as follows:
 
-**使用浏览器插件模式：**
+**Using browser extension mode:**
 
-确认 Chrome 已打开并等待扩展建联。仅安装 npm 包时，扩展注册保持原状。用 Setup 或 MCP 配置向导注册，也可手动运行 `mearl-native-host --init`。开发版扩展传入 `--extension-id '<实际扩展 ID>'`，然后重载扩展。
+Confirm Chrome is open and wait for the extension to connect. If you only installed the npm package, the extension registration stays as is. Register with Setup or the MCP configuration wizard, or run `mearl-native-host --init` manually. For a dev-build extension, pass `--extension-id '<actual extension ID>'`, then reload the extension.
 
-**桌面宿主通过 CDP 控制：**
+**Desktop host controlled via CDP:**
 
-在 Chrome 开启调试并允许授权，通过 [CDP Provider](./api-browser-setup.md#electron-cdp) 接入，再用 `mearl check --browser '<browserId>'` 验证连接。
+Enable debugging in Chrome and allow authorization, attach via the [CDP Provider](./api-browser-setup.md#electron-cdp), then verify the connection with `mearl check --browser '<browserId>'`.
 
 <a id="econnrefused"></a>
 
-### ECONNREFUSED / 连接关闭
+### ECONNREFUSED / connection closed
 
-client 会处理当前用户的 stale socket 并尝试恢复 native host；恢复失败时运行 `mearl check --local`，按诊断处理，避免盲目删除 Socket 或重复初始化。
+The client handles the current user's stale socket and tries to recover the native host. If recovery fails, run `mearl check --local` and act on the diagnosis; avoid blindly deleting the socket or reinitializing repeatedly.
 
 ---
 
 <a id="cloud"></a>
 
-## 远程控制
+## Remote control
 
-远程控制需要在 **Agent（控制端）** 和 **浏览器端** 两端分别准备。
+Remote control must be prepared on both the **Agent (controller)** and the **browser side**.
 
 <a id="cloud-agent"></a>
 
-### Agent（控制端）
+### Agent (controller)
 
-1. 安装 cloud-server、统一 client 与当前 Agent 的全局 mearl skill：
+1. Install cloud-server, the unified client, and the global mearl Skill for the current Agent:
 
    ```bash
    {{setup}} --cloud --yes
    ```
 
-   setup 会启动 cloud-server 并输出连接命令。把输出的完整命令交给用户在浏览器所在机器执行，不自行拼接地址或 token。
+   setup starts cloud-server and prints a connect command. Give the full printed command to the user to run on the browser's machine; don't assemble the address or token yourself.
 
-2. 再次获取连接命令使用 `mearl-cloud-server status`；管理与日志命令见 `mearl-cloud-server --help`。
+2. To get the connect command again, use `mearl-cloud-server status`; for management and log commands, see `mearl-cloud-server --help`.
 
-3. client 自动读取连接配置。用户完成本地连接后，在 Agent 侧验证：
+3. The client reads the connection configuration automatically. After the user completes the local connection, verify on the Agent side:
 
    ```bash
    mearl check
    ```
 
-   按诊断定位故障所在机器，再在对应机器修复。默认不逐次传 Server 地址；覆盖参数、配置优先级和检查范围见 `mearl check --help`。连接 URL 可能包含 token，不写入日志或转发给无关方。
+   Locate the faulty machine from the diagnosis, then fix it on that machine. By default, don't pass the server address each time; for override parameters, configuration precedence, and check scope, see `mearl check --help`. The connection URL may contain a token; don't write it to logs or forward it to unrelated parties.
 
 <a id="cloud-browser"></a>
 
-### 浏览器端
+### Browser side
 
-1. 执行 Agent 侧输出的完整连接命令，把浏览器接入远程控制链路。
+1. Run the full connect command printed on the Agent side to attach the browser to the remote control link.
 
-2. 浏览器端需通过桌面 CDP 接入，或让已注册 Native Messaging 的扩展完成握手，connector 才能通过本机 IPC 使用目标浏览器。相关报错（EACCES / ENOENT / ECONNREFUSED）参考上文[本机控制](#local)的排查步骤。
+2. The browser side must attach via desktop CDP, or have an extension with registered Native Messaging complete the handshake, so the connector can use the target browser over local IPC. For related errors (EACCES / ENOENT / ECONNREFUSED), follow the steps in [Local control](#local) above.
 
 <a id="cloud-issues"></a>
 
-### 远程控制常见问题
+### Common remote control issues
 
-- **Agent 侧无法连接 Server**：运行 `mearl check`，按失败项的提示处理。
-- **需要确认动作会落到哪台机器**：运行 `mearl browser_list`，首次操作传返回的全局 `--browser <browserId>`；控制会话建立后由 `--session <sessionId>` 固定目标，无会话时继续传选定的 `--browser`。需要限制到某台远端机器时，从 `source` 获取 ID 或名称并传 `--connector <id|name>`。
-- **connector 连不上或一直重连**：在浏览器端运行 `mearl-cloud-connector status`，按状态和错误提示处理。
-- **connector 已接入但浏览器不可用或请求无响应**：在浏览器端运行 `mearl check --local`；需要检查 connector 版本与心跳时，Agent 端使用 `mearl connector_list`，字段见该命令 `--help`。
+- **Agent can't connect to the server**: run `mearl check` and act on the failed item's hint.
+- **Need to confirm which machine an action will land on**: run `mearl browser_list` and pass the returned global `--browser <browserId>` on the first operation; once a control session exists, `--session <sessionId>` pins the target, and without a session keep passing the chosen `--browser`. To limit to a specific remote machine, get the ID or name from `source` and pass `--connector <id|name>`.
+- **Connector can't connect or keeps reconnecting**: on the browser side, run `mearl-cloud-connector status` and act on the status and error hints.
+- **Connector is attached but the browser is unavailable or requests get no response**: on the browser side, run `mearl check --local`; to check the connector version and heartbeat, use `mearl connector_list` on the Agent side (see that command's `--help` for fields).
 
-### 可选云连接协议
+### Optional cloud connection protocol
 
-Qoder Cloud Agent 需要在浏览器机器先安装 Qoder 集成 `@mearl/plugin-qoder`，再按该包 README 和 `docs/cloud-pairing.md` 生成配对信息、配置自定义工具。普通远端 Agent 使用上述 WebSocket 模式。核心未安装对应协议时会报告能力缺失，不会自动安装或读取该协议的凭据。
+Qoder Cloud Agent requires installing the Qoder integration `@mearl/plugin-qoder` on the browser machine first, then generating pairing info and configuring custom tools per that package's README and `docs/cloud-pairing.md`. Regular remote Agents use the WebSocket mode above. If the core doesn't have the protocol installed, it reports the missing capability and doesn't install it automatically or read that protocol's credentials.
 
 ---
 
-## 通用问题
+## General issues
 
-### 请求超时
+### Request timeout
 
-超时可能发生在连接、动作执行或结果回传阶段，不能据此判断动作未执行。
+A timeout may occur during connection, action execution, or result return, so you can't conclude that the action didn't run.
 
-- 连接超时：使用 `mearl check` 定位链路故障。
-- 点击、提交、上传或写入超时：先读取当前页面或业务状态确认结果，再决定是否重试，避免重复副作用。
-- 只读查询超时：按 CLI 提示缩小查询范围、裁剪结果或增加 `--timeout`；默认时间按 action 推导，不统一设为 30 秒。
+- Connection timeout: use `mearl check` to locate the link fault.
+- Timeout on click, submit, upload, or write: first read the current page or business state to confirm the result, then decide whether to retry, to avoid duplicate side effects.
+- Read-only query timeout: narrow the query, trim the result, or raise `--timeout` as the CLI suggests; the default is derived per action, not a uniform 30 seconds.

@@ -1,99 +1,99 @@
-# Mearl 场景：常规网页自动化
+# Mearl Scenario: Regular Web Page Automation
 
-普通操作遵循 [核心工作流](./core.md)。本文件用于复杂控件、派发差异、文件操作或增量结果不足以决策的情况。布局、iframe、脚本与视觉验证见[页面排障](./api-page-debugging.md)，设备/App 联动见[环境准备](./api-page-environment.md)。
+For ordinary operations, follow the [Core Workflow](./core.md). Use this file for complex controls, dispatch differences, file operations, or cases where incremental results are not enough to decide. For layout, iframes, scripts, and visual verification, see [Page Debugging](./api-page-debugging.md). For device/App linkage, see [Environment Setup](./api-page-environment.md).
 
-## 打开与复用页面
+## Opening and Reusing Pages
 
-`tabId` 标识当前浏览器与传输中的页面，取得后持续复用；控制会话通过 `--session` 固定目标与控制归属，页面动作仍传 `tabId`。`opened` / `reused` 区分新页与既有页，复用页应保留。移动态或 App 态首屏需在新建时设置；这些配置不应用于复用页，已有页使用对应设置 action。
+`tabId` identifies a page within the current browser and transport. Once obtained, keep reusing it. A control session pins the target and control ownership through `--session`, and page actions still pass `tabId`. `opened` / `reused` distinguish new pages from existing ones, and reused pages should be kept. Mobile or App state for the first screen must be set when the page is created. These settings are not applied to reused pages, so use the corresponding settings action on an existing page.
 
-Chrome 扩展与纯 CDP 会话在后台 HTTP(S) 页面交互前会自动启用后台焦点模拟；需显式激活已有页时传 `reuse: "require", active: true`（详见[控制会话](./api-browser-setup.md#control-sessions)）。
+Chrome extension and pure CDP sessions automatically enable background focus emulation before interacting with a background HTTP(S) page. To activate an existing page explicitly, pass `reuse: "require", active: true` (see [Control Sessions](./api-browser-setup.md#control-sessions)).
 
-## 快照范围与非语义控件
+## Snapshot Scope and Non-Semantic Controls
 
-优先 viewport、局部根节点或 query，避免长页面完整输出；每次快照后只使用本次返回的新 ref。
+Prefer viewport, a local root node, or query, and avoid full output for long pages. After each snapshot, use only the new refs it returns.
 
-快照文本中的 @eN 可直接用于后续操作，内部节点映射只保存在运行时；无名称、无 ref 且无状态的分组会折叠，控件状态与文本内容保留。
+The @eN in snapshot text can be used directly in later operations. The internal node mapping is kept only at runtime. Groups with no name, no ref, and no state are collapsed, while control state and text content are kept.
 
-AX 空或稀疏时显式使用 dom；interactive 无 AX 控件时只回退到 AX viewport，不会自动切换来源。后台弹层仍在过渡时，等待明确可见条件，或用 full + query 核验结构。
+When AX is empty or sparse, use dom explicitly. When interactive finds no AX controls, it falls back only to the AX viewport and does not switch sources automatically. If a background overlay is still transitioning, wait for an explicit visibility condition, or verify the structure with full + query.
 
-自定义复选框、单选框或开关没有原生/ARIA 语义时，AX 可能只返回相邻文案。以文案 ref 为根，用 dom 和 ancestorDepth 1–3 获取局部容器，从其中浏览器标记的 clickable ref 定位控件，不直接点击静态文案或猜 CSS。用观察、局部快照或 inspect 验证状态。
+Custom checkboxes, radio buttons, or switches without native/ARIA semantics may show only the adjacent label in AX. Take the label ref as the root, use dom with ancestorDepth 1–3 to get the local container, and locate the control from the browser-marked clickable ref inside it. Do not click static text directly or guess CSS. Verify the state through observation, a local snapshot, or inspect.
 
 <a id="observe"></a>
 
-## 动作结果判读
+## Interpreting Action Results
 
-交互 action 默认返回动作与增量观察。`page_eval` 默认裸执行，`run_actions` 的步骤不带内置观察。
+Interactive actions return the action and an incremental observation by default. `page_eval` runs bare by default, and `run_actions` steps carry no built-in observation.
 
-`observe: false` 且未开启 diagnostics 时返回裸动作结果，没有 `action` 或 `observation`；开启 diagnostics 时返回 `{ action, diagnostics }`。按实际返回结构判断，不将缺少 `action.success` 当作失败。下拉菜单、单选框等纯前端 UI 切换若页面常驻埋点或长连接，可传 `observe: { network: false }`，在保留 DOM 增量与自动 `@eN` ref 的同时跳过网络静默等待。
+With `observe: false` and diagnostics off, a bare action result is returned, with no `action` or `observation`. With diagnostics on, `{ action, diagnostics }` is returned. Judge by the structure actually returned, and do not treat a missing `action.success` as failure. For purely front-end UI toggles such as dropdown menus and radio buttons, if the page keeps tracking events or long-lived connections running, pass `observe: { network: false }`. This skips the network-quiet wait while keeping DOM deltas and automatic `@eN` refs.
 
-- **未派发**：`action.stage: "precondition"` 时按 error 修正输入；过期 ref 重建最小快照。此时没有 observation/diagnostics。
-- **确认不确定**：`dispatch-uncertain` 时先看 attempt 中的请求目标、解析目标、命中、坐标、派发模式和输入序列确认状态，再用 observation 或最小快照判断是否已生效，确认未生效后才重试。attempt 本身不证明效果。
-- **目标差异**：`resolvedTarget`、`dispatchTarget`、`hitTarget` 只在目标存在有效差异时展开；兼容字段 tag/text 或 strategy/distance 的省略不表示缺少派发。无法确定可点击祖先时，actionableAncestorCandidates 仅供检查，不会自动改点。
-- **通知**：effects.notifications 是高置信度通知；transient 表示已出现后消失，只读取文案，不继续点击。
-- **控件与焦点**：effects.interactives 和 effects.focus 的 node.ref/selector 可继续操作。recreated 是同一语义控件被框架重建，不是新业务入口；状态未变时不会重复返回 value/checked。
-- **普通文本**：effects.texts 按需返回短小可见文本的 selector 和当前 text，例如独立计数或金额；不推断业务含义，也不代表可点击。最多 8 项、每项 160 字符；隐藏、遮挡、复杂结构或超限时仍按快照建议核验。
-- **快照建议**：按 fullSnapshotRecommended 和 snapshotReasons 补最小范围内容。已有通知/控件仍可能遗漏未分类结构；changed=true 而 effects 为空只说明没有高置信度信号，不能直接判失败。
-- **导航**：mode=navigation 中 loaded 只表示文档完成，ready 才表示可继续。network-idle 表示相关请求静默；content-stable 是长连接情况下按内容与 skeleton/busy 状态判断的就绪兜底。
-- **上下文重建**：mode=unavailable 时重新建立快照。delta 的 URL/标题未变化时可省略；同页请求用 network.ready/settledBy/pendingRequests 判断。
-- **新页面**：openedTabs 只报告当前目标 Tab 直接打开的页面。ready=true 时直接对其 tabId 建立快照，无需 tab_list。
-- **观察稳定**：quiet 已有限等待仍运行的动画；无限动画不阻塞。no-change 不自动要求快照；timeout 结合 snapshotReasons 回退。
+- **Not dispatched**: with `action.stage: "precondition"`, fix the input per the error. For stale refs, rebuild a minimal snapshot. There is no observation/diagnostics in this case.
+- **Uncertain outcome**: for `dispatch-uncertain`, first check the request target, resolved target, hit, coordinates, dispatch mode, and input sequence in the attempt to confirm the state. Then use the observation or a minimal snapshot to judge whether it took effect, and retry only after confirming it did not. The attempt itself does not prove the effect.
+- **Target differences**: `resolvedTarget`, `dispatchTarget`, and `hitTarget` are expanded only when the targets actually differ. Omitted compatibility fields such as tag/text or strategy/distance do not mean dispatch was missing. When no clickable ancestor can be determined, actionableAncestorCandidates is for inspection only and is never clicked automatically.
+- **Notifications**: effects.notifications are high-confidence notifications. transient means it appeared and then disappeared. Read only the text and do not keep clicking.
+- **Controls and focus**: node.ref/selector in effects.interactives and effects.focus can be used for further operations. recreated means the same semantic control was rebuilt by the framework, not a new business entry. value/checked are not returned again when the state is unchanged.
+- **Plain text**: effects.texts returns the selector and current text of short visible text on demand, such as a standalone count or amount. It does not infer business meaning and does not imply clickability. At most 8 items, 160 characters each. For hidden, occluded, complex, or over-limit content, still verify per the snapshot suggestion.
+- **Snapshot suggestion**: use fullSnapshotRecommended and snapshotReasons to fetch minimal-scope content. Existing notifications/controls may still miss unclassified structures. changed=true with empty effects only means there is no high-confidence signal, and it cannot be judged a failure directly.
+- **Navigation**: in mode=navigation, loaded only means the document is complete, and ready means you can continue. network-idle means related requests are quiet. content-stable is a readiness fallback for long-lived connections, based on content and skeleton/busy state.
+- **Context rebuild**: when mode=unavailable, rebuild the snapshot. The delta's URL/title can be omitted when unchanged. For same-page requests, use network.ready/settledBy/pendingRequests.
+- **New pages**: openedTabs reports only pages opened directly by the current target tab. When ready=true, take a snapshot of its tabId directly, with no need for tab_list.
+- **Observation stability**: quiet waits a limited time for running animations, and infinite animations do not block. no-change does not automatically require a snapshot. On timeout, fall back using snapshotReasons.
 
-DOM 增量覆盖主文档（scope=main-document）；iframe、Shadow DOM、Canvas 或纯视觉变化可能不在覆盖范围。按目标补局部快照，跨域 iframe 或视觉任务用截图。
+The DOM delta covers the main document (scope=main-document). iframes, Shadow DOM, Canvas, or purely visual changes may fall outside coverage. Add a local snapshot for the target, and use screenshots for cross-origin iframes or visual tasks.
 
 ## page_click
 
-文本多匹配时按候选 role/name 缩小范围或取 ref；原生 select 可按 option 文本点击，无需脚本改值。
+When text matches multiple elements, narrow by candidate role/name or use a ref. A native select can be clicked by option text, with no need to change its value by script.
 
-auto/dom 对原生 option 执行选择并触发 input/change，返回 `selectionState.valueBefore/valueAfter/selectedAfter`。这是事件派发后的即时状态；`selectedAfter` 为 false 表示选项未保持选中（例如页面处理器恢复了旧值），先检查页面再决定下一步。后续异步变化仍需按业务状态核验。禁用的 select、option、optgroup 不会被强行选择。自定义 ARIA option 仍走普通点击。
+auto/dom selects a native option and fires input/change, returning `selectionState.valueBefore/valueAfter/selectedAfter`. This is the immediate state after event dispatch. `selectedAfter` false means the option did not stay selected (for example, a page handler restored the old value), so inspect the page before deciding the next step. Later asynchronous changes still need to be verified against business state. Disabled select, option, and optgroup elements are not force-selected. Custom ARIA options still use a normal click.
 
-selector/ref 目标被嵌套容器裁剪时会先滚入可见区；仍裁剪或被弹层覆盖则返回前置条件错误。用 page_inspect 的 hitTest.occludedBy 确认遮挡。派发前的命中检查允许目标自己的祖先/后代。
+If a selector/ref target is clipped by a nested container, it is scrolled into view first. If it is still clipped or covered by an overlay, a precondition error is returned. Use page_inspect's hitTest.occludedBy to confirm the occlusion. The pre-dispatch hit check allows the target's own ancestors/descendants.
 
-扩展或 CDP 若在隐藏页报裁剪或布局异常，可用 `tab_open` 传 `reuse: "require", active: true` 激活同一页（免打扰开启时采用后台焦点模拟），重新观察后再操作。
+If the extension or CDP reports clipping or layout anomalies on a hidden page, use `tab_open` with `reuse: "require", active: true` to activate the same page (with Do Not Disturb on, background focus emulation is used), then observe again before acting.
 
-auto 在可见页按设备使用可信 mouse/touch，在隐藏页回退 DOM；响应的 dispatchMode、pointerType、fallbackReason 说明实际路径。显式 touch 要求可见，显式 mouse 会强制尝试可信输入。页面需要可信手势或隐藏状态影响布局时，按上面的方式激活同一页。
+On a visible page, auto uses trusted mouse/touch according to the device, and on a hidden page it falls back to DOM. The response's dispatchMode, pointerType, and fallbackReason show the actual path. Explicit touch requires visibility, and explicit mouse forces a trusted-input attempt. When the page needs a trusted gesture or hidden state affects layout, activate the same page as described above.
 
-纯 CDP 开启点击观察时，后台 DOM 点击发出 `_blank` 开窗请求但未观察到新页，`action.data.hint` 会提示先核对标签页。确认需要可信点击时可以显式传 `clickMode: "mouse"`。
+With pure CDP click observation on, if a background DOM click issues a `_blank` window-open request but no new page is observed, `action.data.hint` suggests checking the tabs first. When a trusted click is confirmed to be needed, pass `clickMode: "mouse"` explicitly.
 
 ## page_drag
 
-起点自动滚入视口，但终点需同时可见；否则先滚动。坐标适合 Canvas 或组件内手势，ref 适合可见元素拖放。DOM 回退属于不可信事件；页面拒绝不可信事件时再接管为可见页可信输入。
+The start point is scrolled into the viewport automatically, but the end point must be visible at the same time, otherwise scroll first. Coordinates suit Canvas or in-component gestures, and refs suit drag-and-drop of visible elements. The DOM fallback uses untrusted events. If the page rejects untrusted events, take over with trusted input on a visible page.
 
 ## page_type
 
-填写表单后根据 observation 检查目标值及联动控件；不要仅以输入成功判断表单已提交。
+After filling a form, check the target values and linked controls from the observation. Do not judge a form as submitted just because the input succeeded.
 
 ## page_hover
 
-hover 展开菜单后需根据内容选择下一步时逐步执行；目标已确定且紧接点击时可用 run_actions。
+When hovering expands a menu and the next step depends on its content, run step by step. When the target is already known and a click follows immediately, use run_actions.
 
 ## page_press
 
-先确认焦点；隐藏页 DOM 输入只实现部分默认行为，依赖编辑、选择、方向键或页面滚动时用可见页 keyboard。用 defaultAction 判断是否模拟了所需语义。
+Confirm focus first. On a hidden page, DOM input implements only some default behaviors. For editing, selection, arrow keys, or page scrolling, use keyboard on a visible page. Use defaultAction to judge whether the required semantics were emulated.
 
-原生 alert/confirm/prompt/beforeunload 会阻塞页面 JS。内置扩展与 CDP 路径通过 `page_snapshot` 返回 `dialog.id/type/message/defaultPrompt`，不运行 DOM 快照；中断回执中的弹窗文本有长度上限，完整读取时按需提高快照 `maxChars`。确认含义后用现有按键接口显式处理：
+Native alert/confirm/prompt/beforeunload block page JS. The built-in extension and CDP paths return `dialog.id/type/message/defaultPrompt` through `page_snapshot` without running a DOM snapshot. The dialog text in an interrupted receipt has a length limit. To read it in full, raise the snapshot `maxChars` as needed. After confirming the meaning, handle it explicitly with the existing key interface:
 
 ```bash
 mearl page_press --payload '{"tabId":12345,"dialogId":"<dialog.id>","key":"Escape"}'
-mearl page_press --payload '{"tabId":12345,"dialogId":"<dialog.id>","key":"Enter","promptText":"仅用于 prompt"}'
+mearl page_press --payload '{"tabId":12345,"dialogId":"<dialog.id>","key":"Enter","promptText":"prompt only"}'
 ```
 
-普通 Enter 不处理原生弹窗；过期 ID 会拒绝，不自动接受或重试。该分支返回裸按键结果 `dispatchMode:"native-dialog"`，不进入 DOM 观察。处理后重新读页面：页面中已派发的 JS 可能继续执行，工具不会回放旧动作。动作已确认成功、仅后续观察被弹窗打断时，保留 `action.success:true` 并附带 `dialog`；没有确认回执时按 `dispatch-uncertain` 核验业务状态。
+A plain Enter does not handle a native dialog. A stale ID is rejected, with no automatic accept or retry. This branch returns a bare key result `dispatchMode:"native-dialog"` and does not enter DOM observation. Re-read the page afterwards: JS already dispatched in the page may keep running, and the tool does not replay old actions. When the action is confirmed successful and only the later observation was interrupted by the dialog, keep `action.success:true` and attach `dialog`. Without a confirmation receipt, verify business state as for `dispatch-uncertain`.
 
-只能读取当前监测连接收到的弹窗事件；若弹窗在附加前已打开并阻塞协议初始化，按超时提示请用户关闭后重试。接受 prompt 时省略 `promptText` 保留默认值，显式传 `""` 才清空；默认值被截断（`truncated:true`）时须显式传入 `promptText`。
+Only dialog events received by the current monitoring connection can be read. If a dialog was already open before attaching and blocks protocol initialization, follow the timeout hint and ask the user to close it and retry. When accepting a prompt, omit `promptText` to keep the default value, and pass `""` explicitly to clear it. When the default value is truncated (`truncated:true`), `promptText` must be passed explicitly.
 
 ## page_scroll
 
-用 moved、atTop/atBottom 判断是否移动或到达边界；自动发现内部容器时复用 containerSelector。ref 指向子节点时可使用 nearest 找可滚动祖先。需要读取滚动后的新视口时补 viewport 快照。
+Use moved and atTop/atBottom to judge whether it moved or reached a boundary. When an inner container is discovered automatically, reuse containerSelector. When a ref points to a child node, use nearest to find the scrollable ancestor. To read the new viewport after scrolling, add a viewport snapshot.
 
-虚拟列表滚动后，用 `page_wait` 等待目标项渲染，再按当前快照或实际选项定位。隐藏页的滚动事件可能延迟，`moved: true` 只表示滚动位置已变。目标项仍未出现时，按上面的方式激活同一页，重新观察列表的位置和选项后再继续。
+After scrolling a virtual list, use `page_wait` to wait for the target item to render, then locate it from the current snapshot or the actual options. Scroll events on hidden pages may be delayed, and `moved: true` only means the scroll position changed. If the target item still does not appear, activate the same page as described above, then re-observe the list position and options before continuing.
 
 ## page_wait
 
-没有前置动作，或 observation 表明仍需等待且已有明确条件时再调用；以 selector/text/condition 表达业务就绪，固定时间只用于任务本身要求经过一段时间的情况。
+Call it when there is no preceding action, or when the observation shows you still need to wait and you have a clear condition. Express business readiness with selector/text/condition. Use a fixed delay only when the task itself requires a period of time to pass.
 
-服务端渲染页面的节点出现不等于客户端已可交互；需要时等待已确认的业务就绪信号（例如倒计时开始更新），避免输入被后续初始化覆盖。
+For server-rendered pages, a node appearing does not mean the client is interactive. When needed, wait for a confirmed business-ready signal (for example, a countdown starting to update), so that later initialization does not overwrite input.
 
-等待结束后需要立即点击已确认目标时，在同一次 `mearl run` 中 await 等待并紧接点击，不把两个动作拆到不同模型轮次：
+When you need to click a confirmed target immediately after waiting, await the wait and click right after it in the same `mearl run`. Do not split the two actions across different model turns:
 
 ```bash
 mearl run --session '<sessionId>' --timeout 240 <<'JS'
@@ -109,40 +109,40 @@ console.log(await mearl.pageClick({ tabId, selector: 'form button[type=submit]:n
 JS
 ```
 
-整体 `--timeout` 要覆盖等待时限及后续动作；条件等待最多 300000ms。这会省去模型往返，但两次动作仍有传输与派发延迟，不保证原子执行。点击后检查动作结果与业务确认状态；失败或派发不确定时不要自动重放整段脚本。
+The overall `--timeout` must cover the wait limit and the later actions. A conditional wait takes at most 300000ms. This saves a model round trip, but the two actions still have transport and dispatch latency and are not guaranteed to be atomic. After the click, check the action result and the business confirmation state. On failure or uncertain dispatch, do not automatically replay the whole script.
 
 ## page_navigate
 
-在同一 tabId 中导航、刷新或前进/后退，完成后建立新快照。
+Navigate, refresh, or go forward/back within the same tabId, then take a new snapshot afterwards.
 
 <a id="file-operations"></a>
 
 ## page_upload
 
-找到 input[type=file] 后直接上传，隐藏节点也可用。文件来源按以下方式指定：
+Once you find input[type=file], upload directly, and hidden nodes work too. Specify the file source as follows:
 
-- 调用方文件：`files:[{filePath:"/absolute/path"}]`，自动中转到浏览器宿主。
-- 浏览器产物：`files:[{artifactId}]`，使用 `page_download` 返回的产物；会话产物继续使用所属会话。
-- 浏览器或 Provider 宿主文件：`filePaths:["/absolute/path"]`，路径属于执行上传的宿主；外部平台的文件中转按 Provider 帮助执行。
+- Caller file: `files:[{filePath:"/absolute/path"}]`, relayed to the browser host automatically.
+- Browser artifact: `files:[{artifactId}]`, using an artifact returned by `page_download`. Session artifacts keep using their owning session.
+- Browser or Provider host file: `filePaths:["/absolute/path"]`. The path belongs to the host performing the upload. For file relay on external platforms, follow the Provider help.
 
-`files` 与 `filePaths` 互斥。确认页面显示附件或上传成功的业务状态；外部 Provider 的文件能力按其当前帮助执行。
+`files` and `filePaths` are mutually exclusive. Confirm the business state that shows the attachment or upload success on the page. For external Providers' file capabilities, follow their current help.
 
-通过 Chrome 扩展连接时，`files` 支持 HTTP(S) 页面的文件输入框，分块传输合计最多 256 MiB，无需开启「允许访问文件网址」。`filePaths` 由 Chrome 直接读取宿主文件，适用于大文件或要求原生文件选择事件的站点，在扩展连接中需要开启该设置。直连 CDP 的上传无需此扩展设置。
+When connected through the Chrome extension, `files` supports file inputs on HTTP(S) pages, with chunked transfer up to 256 MiB in total, and does not require enabling "Allow access to file URLs". `filePaths` has Chrome read host files directly. It suits large files or sites that require native file-picker events, and requires that setting on extension connections. Uploads over direct CDP do not need this extension setting.
 
 ## page_download
 
-先监听下载，再执行 `trigger` 点击并等待下载完成。`trigger` 使用不含 `tabId` 的 `page_click` 参数；目标页面由顶层 `tabId` 指定。
+Listen for the download first, then run the `trigger` click and wait for the download to finish. `trigger` uses `page_click` parameters without `tabId`. The target page is specified by the top-level `tabId`.
 
-`--output <绝对路径>` 将文件保存到调用方；省略时返回 `download.artifactId`，文件保留在浏览器宿主，可用于后续 `page_upload`。扩展无法通过 referrer 确认下载来源时，传入已知 `url`。下载超时或归属不确定时，先检查浏览器下载状态，再决定后续操作，避免重复点击。
+`--output <absolute-path>` saves the file to the caller. When omitted, `download.artifactId` is returned, the file stays on the browser host, and it can be used for a later `page_upload`. When the extension cannot confirm the download source through the referrer, pass the known `url`. On a download timeout or uncertain ownership, check the browser's download state first before deciding what to do, to avoid clicking again.
 
-直连 CDP 返回 `DOWNLOAD_PATH_UNAVAILABLE` 时，Chrome 已报告下载完成，但未提供宿主文件路径。先核对现有下载。后续需要由 Mearl 收集文件时，使用 Mearl 托管的浏览器，或使用能报告下载路径的 Chrome。
+When direct CDP returns `DOWNLOAD_PATH_UNAVAILABLE`, Chrome has reported the download as complete but did not provide a host file path. Check the existing downloads first. If Mearl needs to collect the file later, use a Mearl-managed browser or a Chrome that can report download paths.
 
-## 文件产物与传输
+## File Artifacts and Transfer
 
-文件中转的单文件上限为 256 MiB。Extension/CDP 支持上传与下载；外部 Provider 按 `capabilities.actions` 声明的 `page_upload`、`page_download` 使用对应能力。无会话产物空闲一小时回收，会话产物默认随 `session_manage --session <sessionId> --payload '{"operation":"end"}'` 清理，需要保留时传 `keepArtifactIds`。宿主退出清理暂存文件，保存到调用方的结果文件保留。
+The per-file limit for file relay is 256 MiB. Extension/CDP supports upload and download. External Providers use `page_upload` and `page_download` as declared in `capabilities.actions`. Session-less artifacts are reclaimed after one hour idle. Session artifacts are cleaned up by default with `session_manage --session <sessionId> --payload '{"operation":"end"}'`. To keep them, pass `keepArtifactIds`. When the host exits, staged files are cleaned up, and result files saved to the caller are kept.
 
 ## run_actions
 
-仅批量执行无需中间判断的紧密序列。失败时只检查已完成步骤与 failedStep；后续步骤未执行，不能将部分成功当作整个任务完成。
+Use it only to batch tight sequences that need no intermediate judgment. On failure, check only the completed steps and failedStep. Later steps were not executed, and partial success must not be treated as the whole task being done.
 
-连续填写等已知步骤可在同一次 `mearl run` 中使用 `observe:false`，最后检查提交前的表单状态或结果页；需要根据中间结果选目标时保留逐步观察。快照 `query` 必须是对象，例如 `{"query":{"text":"提交","exact":false}}`；切换标签用 `tab_open` 的 `reuse:"require",active:true`，刷新用 `page_navigate` 的 `refresh:true`，原生选项用 `page_click` 的 `role:"option"`。
+Known steps such as consecutive form filling can use `observe:false` in the same `mearl run`, and you check the form state before submit or the result page at the end. When you need to pick targets from intermediate results, keep step-by-step observation. A snapshot `query` must be an object, for example `{"query":{"text":"Submit","exact":false}}`. To switch tabs, use `tab_open` with `reuse:"require",active:true`. To refresh, use `page_navigate` with `refresh:true`. For native options, use `page_click` with `role:"option"`.

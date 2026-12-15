@@ -20,9 +20,9 @@ it('turns packaged reference links into topic commands and retains section hints
       'Read [controls](./api-page-automation.md#page_wait), [site](https://example.com/docs) and [here](#section).',
     ),
   ).toBe(
-    'Read controls（`mearl guide automation`，小节 `page_wait`）, [site](https://example.com/docs) and [here](#section).',
+    'Read controls(`mearl guide automation`, section `page_wait`), [site](https://example.com/docs) and [here](#section).',
   );
-  expect(() => renderGuideLinks('[missing](../private.md)')).toThrow('未打包');
+  expect(() => renderGuideLinks('[missing](../private.md)')).toThrow('not bundled');
 });
 
 it('lists bounded topics without loading bodies or a browser', async () => {
@@ -31,7 +31,7 @@ it('lists bounded topics without loading bodies or a browser', async () => {
   const text = String(log.mock.calls[0]?.[0]);
   expect(text).toContain('fixture guide — CLI 9.1.0');
   for (const topic of GUIDE_TOPICS) expect(text).toContain(topic.id);
-  expect(text).not.toContain('# Mearl 核心工作流');
+  expect(text).not.toContain('# Mearl core workflow');
   expect(readInstallationManagement).not.toHaveBeenCalled();
 });
 
@@ -53,7 +53,7 @@ it.each(['\n', '\r\n'])(
   async newline => {
     const agentDocs = 'https://example.test/skills';
     vi.mocked(readFileSync).mockReturnValue(
-      '# 专用 Skill 使用与安装\n\n{{presetSkills}}\n\n## 通用 Skill\n\n{{setup}} plugin install'.replaceAll(
+      '# Specialized Skills: usage and installation\n\n{{presetSkills}}\n\n## Generic Skills\n\n{{setup}} plugin install'.replaceAll(
         '\n',
         newline,
       ),
@@ -75,15 +75,17 @@ it.each(['\n', '\r\n'])(
     const guide = await readGuide('skills');
     expect(guide).toContain('| Read CSV \\| JSON reports | `team-report` | `team/skills` |');
     expect(guide).toContain('| `other-report` | `https://example.test/other/skills.git` |');
-    expect(guide).toContain('| `managed-report` | Preset 管理 |');
+    expect(guide).toContain('| `managed-report` | Managed by Preset |');
     expect(guide).toContain(agentDocs);
     expect(guide).toContain("npx @team/setup plugin install '<source>' --skill <skill-name> --yes");
     expect(guide).toContain('npx @team/setup preset apply');
-    expect(guide).not.toContain('管理入口');
-    expect(guide.indexOf('team-report')).toBeLessThan(guide.indexOf('## 通用 Skill'));
+    expect(guide).not.toContain('Management entry');
+    expect(guide.indexOf('team-report')).toBeLessThan(guide.indexOf('## Generic Skills'));
     vi.mocked(readFileSync).mockReturnValueOnce('{{setup}} update');
     const troubleshooting = await readGuide('troubleshooting');
-    expect(troubleshooting).toContain('管理入口：npx @team/setup；沿用本机已选 preset。');
+    expect(troubleshooting).toContain(
+      'Management entry: npx @team/setup; keeps the preset already selected on this machine.',
+    );
     expect(troubleshooting).not.toContain(agentDocs);
     vi.mocked(readInstallationManagement).mockResolvedValue({
       setup: undefined,
@@ -91,7 +93,7 @@ it.each(['\n', '\r\n'])(
       revision: undefined,
     });
     const genericGuide = await readGuide('skills');
-    expect(genericGuide).not.toContain('当前 Preset');
+    expect(genericGuide).not.toContain('current Preset');
     expect(genericGuide).not.toContain('{{presetSkills}}');
   },
 );
@@ -103,7 +105,7 @@ it('distinguishes an unselected installation and refuses corrupt ownership metad
     source: undefined,
     revision: undefined,
   });
-  expect(await readGuide('troubleshooting')).toContain('本机尚未选择 preset');
+  expect(await readGuide('troubleshooting')).toContain('no preset is selected on this machine');
   vi.mocked(readInstallationManagement).mockRejectedValue(new Error('BUNDLE_INTEGRITY'));
   const log = vi.spyOn(console, 'log').mockImplementation(() => {});
   vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -114,18 +116,18 @@ it('distinguishes an unselected installation and refuses corrupt ownership metad
 it('strips HTML anchors and deduplicates generic skills overridden by Preset catalog', async () => {
   vi.mocked(readFileSync).mockReturnValueOnce(
     [
-      '# 专用 Skill 使用与安装',
+      '# Specialized Skills: usage and installation',
       '',
       '{{presetSkills}}',
       '',
       '<a id="generic"></a>',
       '',
-      '## 通用 Skill',
+      '## Generic Skills',
       '',
-      '| 意图 | Skill |',
+      '| Intent | Skill |',
       '| --- | --- |',
-      '| 通用创建器 | mearl-skill-creator |',
-      '| 格式转换 | format-converter |',
+      '| Generic creator | mearl-skill-creator |',
+      '| Format conversion | format-converter |',
       '',
       '{{setup}} plugin install mearlhq/mearl --skill <skill-name> --yes',
     ].join('\n'),
@@ -135,14 +137,14 @@ it('strips HTML anchors and deduplicates generic skills overridden by Preset cat
     source: 'https://example.test/preset.json',
     revision: 'a'.repeat(64),
     skillCatalog: {
-      'mearl-skill-creator': { description: '团队版 Skill 创建器', source: 'team/skills' },
+      'mearl-skill-creator': { description: 'Team Skill creator', source: 'team/skills' },
     },
   });
   const guide = await readGuide('skills');
   expect(guide).not.toContain('<a id=');
-  expect(guide).toContain('| 团队版 Skill 创建器 | `mearl-skill-creator` | `team/skills` |');
-  expect(guide).not.toContain('| 通用创建器 | mearl-skill-creator |');
-  expect(guide).toContain('| 格式转换 | format-converter |');
+  expect(guide).toContain('| Team Skill creator | `mearl-skill-creator` | `team/skills` |');
+  expect(guide).not.toContain('| Generic creator | mearl-skill-creator |');
+  expect(guide).toContain('| Format conversion | format-converter |');
   expect(guide).toContain(
     'npx @team/setup plugin install mearlhq/mearl --skill <skill-name> --yes',
   );
