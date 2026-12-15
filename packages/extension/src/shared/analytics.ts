@@ -3,24 +3,161 @@ declare const __MEARL_BUILD_CHANNEL__: string;
 
 const MEASUREMENT_ID = import.meta.env.VITE_MEARL_ANALYTICS_ID as string | undefined;
 const API_SECRET = import.meta.env.VITE_MEARL_ANALYTICS_SECRET as string | undefined;
-const ENDPOINT = MEASUREMENT_ID && API_SECRET ? `https://www.google-analytics.com/mp/collect?measurement_id=${encodeURIComponent(MEASUREMENT_ID)}&api_secret=${encodeURIComponent(API_SECRET)}` : undefined;
+const ENDPOINT =
+  MEASUREMENT_ID && API_SECRET
+    ? `https://www.google-analytics.com/mp/collect?measurement_id=${encodeURIComponent(MEASUREMENT_ID)}&api_secret=${encodeURIComponent(API_SECRET)}`
+    : undefined;
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const MIN_PAGE_ENGAGEMENT_MS = 1_000;
+const MAX_STRING_PARAM_LENGTH = 100;
+const MAX_USER_PROPERTY_LENGTH = 36;
+const MAX_CUSTOM_PARAMS = 13;
+const CLIENT_ID_SOURCE_EXTENSION = 'extension';
+const CLIENT_ID_SOURCE_NATIVE = 'native';
 const PAGE_ORIGIN = 'https://mearl-extension.local';
 const CLIENT_ID_PATTERN = /^\d+\.\d+$/;
-const BUILD_CHANNEL =
-  typeof __MEARL_BUILD_CHANNEL__ !== 'undefined' ? __MEARL_BUILD_CHANNEL__ : 'development';
+const EVENT_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
+const PARAM_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
+const RESERVED_PARAM_PREFIX = /^(?:ga_|google_|firebase_)/i;
 
-type AnalyticsParams = Record<string, string | number | boolean>;
+export type AnalyticsParams = Record<string, string | number | boolean>;
 
 interface TrackEventOptions {
   engagementTime?: number;
   includeEngagement?: boolean;
 }
 
-// --- Client ID (persistent, shared across all extension pages) ---
+interface ExtensionEnvironment {
+  os_name?: string;
+  arch?: string;
+  browser_name?: string;
+  browser_major?: string;
+  locale?: string;
+}
+
+export function resolveBuildChannel(version: string): 'development' | 'beta' | 'production' {
+  const configured =
+    typeof __MEARL_BUILD_CHANNEL__ !== 'undefined' ? __MEARL_BUILD_CHANNEL__ : 'development';
+  if (configured === 'development') return 'development';
+  if (version.includes('-')) return 'beta';
+  return 'production';
+}
+
+export function normalizePlatformOs(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const lower = value.trim().toLowerCase();
+  if (lower === 'mac' || lower === 'macos' || lower === 'darwin') return 'macos';
+  if (lower === 'win' || lower === 'windows' || lower === 'win32') return 'windows';
+  if (lower === 'linux') return 'linux';
+  if (lower === 'cros' || lower === 'chromeos') return 'chromeos';
+  if (lower === 'android') return 'android';
+  if (lower === 'openbsd') return 'openbsd';
+  return lower || undefined;
+}
+
+export function normalizePlatformArch(value: string | undefined): string | undefined {
+  if (!value) return undefined;
+  const lower = value.trim().toLowerCase();
+  if (lower === 'x86-64' || lower === 'x64') return 'x64';
+  if (lower === 'x86-32' || lower === 'ia32' || lower === 'x86') return 'x86';
+  if (lower === 'arm64' || lower === 'aarch64') return 'arm64';
+  if (lower === 'arm') return 'arm';
+  return lower || undefined;
+}
+
+function parseBrowserFromUserAgent(ua: string): { browser_name: string; browser_major?: string } {
+  let browser_name = 'Browser';
+  if (/Edg\//.test(ua)) browser_name = 'Edge';
+  else if (/OPR\//.test(ua)) browser_name = 'Opera';
+  else if (/Chrome\//.test(ua)) browser_name = 'Chrome';
+  const majorMatch = /Chrome\/(\d+)/.exec(ua);
+  return {
+    browser_name,
+    ...(majorMatch ? { browser_major: majorMatch[1] } : {}),
+  };
+}
+
+function inferOsFromNavigator(): string | undefined {
+  if (typeof navigator === 'undefined') return undefined;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const platformHint = (
+    nav.userAgentData?.platform ||
+    nav.platform ||
+    nav.userAgent ||
+    ''
+  ).toLowerCase();
+  if (platformHint.includes('mac')) return 'macos';
+  if (platformHint.includes('win')) return 'windows';
+  if (platformHint.includes('cros')) return 'chromeos';
+  if (platformHint.includes('android')) return 'android';
+  if (platformHint.includes('linux')) return 'linux';
+  return undefined;
+}
+
+function readChromePlatformInfo(): Promise<{ os?: string; arch?: string } | null> {
+  if (typeof chrome?.runtime?.getPlatformInfo !== 'function') return Promise.resolve(null);
+  return new Promise(resolve => {
+    let settled = false;
+    const finish = (info?: { os?: string; arch?: string } | null) => {
+      if (settled) return;
+      settled = true;
+      resolve(info ?? null);
+    };
+    try {
+      const maybePromise: unknown = chrome.runtime.getPlatformInfo(info => finish(info));
+      if (maybePromise && typeof (maybePromise as Promise<unknown>).then === 'function') {
+        (maybePromise as Promise<{ os?: string; arch?: string }>)
+          .then(info => finish(info))
+          .catch(() => finish(null));
+      }
+    } catch {
+      finish(null);
+    }
+  });
+}
+
+let environmentPromise: Promise<ExtensionEnvironment> | null = null;
+
+async function loadExtensionEnvironment(): Promise<ExtensionEnvironment> {
+  const platform = await readChromePlatformInfo();
+  const os_name = normalizePlatformOs(platform?.os) ?? inferOsFromNavigator();
+  const arch = normalizePlatformArch(platform?.arch);
+  const ua = typeof navigator !== 'undefined' ? navigator.userAgent || '' : '';
+  const browser = ua ? parseBrowserFromUserAgent(ua) : {};
+  let locale: string | undefined;
+  try {
+    locale =
+      chrome?.i18n?.getUILanguage?.() ||
+      (typeof navigator !== 'undefined' ? navigator.language : undefined);
+  } catch {
+    locale = typeof navigator !== 'undefined' ? navigator.language : undefined;
+  }
+  const normalizedLocale = locale ? locale.trim().slice(0, 32) : undefined;
+  return {
+    ...(os_name ? { os_name } : {}),
+    ...(arch ? { arch } : {}),
+    ...browser,
+    ...(normalizedLocale ? { locale: normalizedLocale } : {}),
+  };
+}
+
+function getExtensionEnvironment(): Promise<ExtensionEnvironment> {
+  if (!environmentPromise) {
+    environmentPromise = loadExtensionEnvironment().catch(() => ({}));
+  }
+  return environmentPromise;
+}
+
+// --- Client ID (extension id until the native host connects and replaces it) ---
 
 let clientIdCache: string | null = null;
+let clientIdRequest: Promise<string> | null = null;
+let identityListenerInstalled = false;
+
+function isClientId(value: unknown): value is string {
+  return typeof value === 'string' && CLIENT_ID_PATTERN.test(value);
+}
 
 function createClientId(seed: string = crypto.randomUUID()): string {
   let first = 2166136261;
@@ -33,17 +170,77 @@ function createClientId(seed: string = crypto.randomUUID()): string {
   return `${first || 1}.${second || 1}`;
 }
 
-export async function getAnalyticsClientId(): Promise<string> {
-  if (clientIdCache) return clientIdCache;
-  const { ga_client_id } = await chrome.storage.local.get('ga_client_id');
-  if (typeof ga_client_id === 'string' && CLIENT_ID_PATTERN.test(ga_client_id)) {
-    clientIdCache = ga_client_id;
-    return ga_client_id;
+const identityListener = (
+  changes: Record<string, chrome.storage.StorageChange>,
+  area: string,
+): void => {
+  if (area !== 'local' || changes.ga_client_source?.newValue === CLIENT_ID_SOURCE_EXTENSION) return;
+  if (isClientId(changes.ga_client_id?.newValue)) clientIdCache = changes.ga_client_id.newValue;
+};
+
+function ensureIdentityListener(): void {
+  if (identityListenerInstalled || !chrome.storage.onChanged) return;
+  identityListenerInstalled = true;
+  chrome.storage.onChanged.addListener(identityListener);
+}
+
+export function clearCachedAnalyticsClientId(): void {
+  clientIdCache = null;
+  clientIdRequest = null;
+  environmentPromise = null;
+  fallbackSession = null;
+  if (identityListenerInstalled) {
+    chrome.storage.onChanged?.removeListener?.(identityListener);
+    identityListenerInstalled = false;
   }
-  const id = createClientId(typeof ga_client_id === 'string' ? ga_client_id : undefined);
-  await chrome.storage.local.set({ ga_client_id: id });
+}
+
+export function adoptAnalyticsClientId(value: unknown): boolean {
+  if (!isClientId(value)) return false;
+  ensureIdentityListener();
+  clientIdCache = value;
+  void Promise.resolve(
+    chrome.storage.local.set({
+      ga_client_id: value,
+      ga_client_source: CLIENT_ID_SOURCE_NATIVE,
+    }),
+  ).catch(() => {});
+  return true;
+}
+
+async function loadOrCreateClientId(): Promise<string> {
+  const stored = await chrome.storage.local.get('ga_client_id');
+  if (clientIdCache) return clientIdCache;
+  if (isClientId(stored.ga_client_id)) {
+    clientIdCache = stored.ga_client_id;
+    return stored.ga_client_id;
+  }
+  const id = createClientId(
+    typeof stored.ga_client_id === 'string' ? stored.ga_client_id : undefined,
+  );
   clientIdCache = id;
-  return id;
+  await chrome.storage.local.set({
+    ga_client_id: id,
+    ga_client_source: CLIENT_ID_SOURCE_EXTENSION,
+  });
+  if (clientIdCache && clientIdCache !== id) {
+    await chrome.storage.local.set({
+      ga_client_id: clientIdCache,
+      ga_client_source: CLIENT_ID_SOURCE_NATIVE,
+    });
+  }
+  return clientIdCache ?? id;
+}
+
+export function getAnalyticsClientId(): Promise<string> {
+  ensureIdentityListener();
+  if (clientIdCache) return Promise.resolve(clientIdCache);
+  if (!clientIdRequest) {
+    clientIdRequest = loadOrCreateClientId().finally(() => {
+      clientIdRequest = null;
+    });
+  }
+  return clientIdRequest;
 }
 
 // --- Session management (shared across pages, 30min inactivity timeout) ---
@@ -53,21 +250,48 @@ interface StoredSession {
   timestamp: number;
 }
 
-async function getOrCreateSession(): Promise<string> {
-  const now = Date.now();
-  const { ga_session } = await chrome.storage.session.get('ga_session');
+let fallbackSession: { id: number; timestamp: number } | null = null;
 
-  if (ga_session) {
-    const data = ga_session as StoredSession;
-    if (now - data.timestamp < SESSION_TIMEOUT_MS) {
-      await chrome.storage.session.set({ ga_session: { id: data.id, timestamp: now } });
-      return data.id;
-    }
+function sessionIdFromStored(id: string): number | null {
+  if (!/^\d+$/.test(id)) return null;
+  const value = Number(id);
+  if (!Number.isSafeInteger(value) || value <= 0) return null;
+  return value > 1e12 ? Math.floor(value / 1000) : value;
+}
+
+function getOrCreateFallbackSession(now: number): number {
+  if (fallbackSession && now - fallbackSession.timestamp < SESSION_TIMEOUT_MS) {
+    fallbackSession.timestamp = now;
+    return fallbackSession.id;
   }
+  const id = Math.floor(now / 1000);
+  fallbackSession = { id, timestamp: now };
+  return id;
+}
 
-  const newSession: StoredSession = { id: String(now), timestamp: now };
-  await chrome.storage.session.set({ ga_session: newSession });
-  return newSession.id;
+async function getOrCreateSession(): Promise<number> {
+  const now = Date.now();
+  const sessionStorage = chrome?.storage?.session;
+  if (!sessionStorage?.get || !sessionStorage?.set) {
+    return getOrCreateFallbackSession(now);
+  }
+  try {
+    const { ga_session } = await sessionStorage.get('ga_session');
+    if (ga_session) {
+      const data = ga_session as StoredSession;
+      const id = typeof data.id === 'string' ? sessionIdFromStored(data.id) : null;
+      if (id && now - data.timestamp < SESSION_TIMEOUT_MS) {
+        await sessionStorage.set({ ga_session: { id: String(id), timestamp: now } });
+        return id;
+      }
+    }
+
+    const id = Math.floor(now / 1000);
+    await sessionStorage.set({ ga_session: { id: String(id), timestamp: now } });
+    return id;
+  } catch {
+    return getOrCreateFallbackSession(now);
+  }
 }
 
 // --- Engagement time tracking (visibility-based, per page) ---
@@ -130,7 +354,7 @@ function consumeEngagementTime(): number {
 
 function flushPageEngagement() {
   const engagementTime = consumeEngagementTime();
-  if (engagementTime <= 0) return;
+  if (engagementTime < MIN_PAGE_ENGAGEMENT_MS) return;
   void trackEvent('page_engagement', undefined, {
     engagementTime,
     includeEngagement: false,
@@ -139,30 +363,85 @@ function flushPageEngagement() {
 
 // --- Event sending ---
 
+function sanitizeEventParams(params: unknown): AnalyticsParams {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return {};
+  const sanitized: AnalyticsParams = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
+    if (count >= MAX_CUSTOM_PARAMS) break;
+    if (!PARAM_KEY_PATTERN.test(key) || RESERVED_PARAM_PREFIX.test(key)) continue;
+    if (typeof value === 'string') {
+      sanitized[key] = value.slice(0, MAX_STRING_PARAM_LENGTH);
+      count++;
+    } else if (typeof value === 'number') {
+      if (Number.isFinite(value)) {
+        sanitized[key] = value;
+        count++;
+      }
+    } else if (typeof value === 'boolean') {
+      sanitized[key] = value;
+      count++;
+    }
+  }
+  return sanitized;
+}
+
+function buildUserProperties(
+  version: string,
+  env: ExtensionEnvironment,
+): Record<string, { value: string }> {
+  const properties: Record<string, { value: string }> = {
+    extension_version: { value: version.slice(0, MAX_USER_PROPERTY_LENGTH) },
+  };
+  for (const key of ['os_name', 'arch', 'browser_name', 'browser_major', 'locale'] as const) {
+    const value = env[key];
+    if (value) properties[key] = { value: value.slice(0, MAX_USER_PROPERTY_LENGTH) };
+  }
+  return properties;
+}
+
 export async function trackEvent(
   name: string,
-  params?: AnalyticsParams,
+  params?: Record<string, unknown>,
   options: TrackEventOptions = {},
 ) {
-  if (!ENDPOINT) return;
+  if (!ENDPOINT || !EVENT_NAME_PATTERN.test(name)) return;
   try {
-    const engagementTime =
+    const rawEngagement =
       options.engagementTime ?? (options.includeEngagement === false ? 0 : consumeEngagementTime());
-    const [clientId, sessionId] = await Promise.all([getAnalyticsClientId(), getOrCreateSession()]);
+    const engagementTime =
+      rawEngagement > 0
+        ? Math.max(1, Math.round(rawEngagement))
+        : options.includeEngagement === false
+          ? 0
+          : 1;
 
+    const [clientId, sessionId, env] = await Promise.all([
+      getAnalyticsClientId(),
+      getOrCreateSession(),
+      getExtensionEnvironment(),
+    ]);
+
+    const version = getExtensionVersion();
     const commonParams: AnalyticsParams = {
       session_id: sessionId,
-      mearl_version: getExtensionVersion(),
+      mearl_version: version,
       runtime: 'extension',
-      build_channel: BUILD_CHANNEL,
+      build_channel: resolveBuildChannel(version),
+      ...env,
     };
 
-    const eventParams = { ...pageContext, ...params, ...commonParams };
+    const eventParams: AnalyticsParams = {
+      ...pageContext,
+      ...sanitizeEventParams(params),
+      ...commonParams,
+    };
     delete eventParams.engagement_time_msec;
     if (engagementTime > 0) eventParams.engagement_time_msec = engagementTime;
 
     const payload = {
       client_id: clientId,
+      user_properties: buildUserProperties(version, env),
       events: [{ name, params: eventParams }],
     };
 
@@ -181,7 +460,7 @@ export async function trackEvent(
 
 export function initAnalytics(page: string) {
   startEngagementTimer(page);
-  return trackEvent('page_view', undefined, { includeEngagement: false });
+  return trackEvent('page_view', undefined, { engagementTime: 1, includeEngagement: false });
 }
 
 export function sanitizeAnalyticsText(value: string, maxLength: number): string {

@@ -63,7 +63,12 @@ import {
   listCloudConnectors,
 } from './cloud-connector.js';
 import { listBrowserInventory } from './browser-inventory.js';
-import { classifyAnalyticsError, setAnalyticsClientId, trackAction } from './analytics.js';
+import {
+  classifyAnalyticsError,
+  flushAnalytics,
+  normalizeBrowserFamily,
+  trackAction,
+} from './analytics.js';
 import { AgentChatManager, type AgentProviderLoader } from './agent/manager.js';
 import { ManagedAgentPrograms } from './agent/managed-programs.js';
 import { readChatVisualization } from './agent/chat-visualization.js';
@@ -736,26 +741,36 @@ function openBrowser(
 
 async function closeBrowser(
   data: any,
-  request: { deadline?: number; controlSource: ControlSource },
+  request: {
+    deadline?: number;
+    controlSource: ControlSource;
+    onCloseTarget?: (target: { delegated: boolean; providerId?: string }) => void;
+  },
 ): Promise<any> {
   const selector = String(data?.browser ?? data?.browserId ?? data?.name ?? '').trim();
   if (!selector) throw new Error('browser is required');
   const deleteProfile = data?.deleteProfile === true;
   const coordinator = getBrowserProviderCoordinator();
-  const { deadline, controlSource } = request;
-  return coordinator.close(selector, deleteProfile, (close, localBrowserId) => {
+  const { deadline, controlSource, onCloseTarget } = request;
+  return coordinator.close(selector, deleteProfile, (close, localBrowserId, target) => {
     assertBrowserRequestDeadline(deadline);
     const registry = getControlSessionManager().registry;
     if (localBrowserId) {
-      if (isDaemonMode && localBrowserId === cdpProvider.browserId)
+      if (isDaemonMode && localBrowserId === cdpProvider.browserId) {
+        onCloseTarget?.({ delegated: false, providerId: target?.providerId });
         return registry.closeBrowser(close);
+      }
       const owner = listRegisteredBrowsers().find(
         browser =>
           browser.browserId === localBrowserId &&
           browser.transport === 'cdp' &&
           browser.pid !== process.pid,
       );
-      if (!owner) return close();
+      if (!owner) {
+        onCloseTarget?.({ delegated: false, providerId: target?.providerId });
+        return close();
+      }
+      onCloseTarget?.({ delegated: true, providerId: target?.providerId });
       return requestBrowserSocket(
         owner.socketPath,
         'browser_manage',
@@ -771,6 +786,7 @@ async function closeBrowser(
         { deadline, controlSource },
       );
     }
+    onCloseTarget?.({ delegated: target?.external === true, providerId: target?.providerId });
     return close();
   });
 }
@@ -1171,7 +1187,6 @@ const extensionProvider = new ExtensionBrowserProvider({
   onDisconnect: cleanupAndExit,
   onRequest: handleExtensionControlMessage,
   onPing: message => {
-    setAnalyticsClientId(message.analyticsClientId);
     nativeHostUpdateCoordinator.evaluate(message.version, message.checkForUpdates);
   },
   onTabRemoved: tabId => {
@@ -1226,58 +1241,86 @@ function browserProvider(
   );
 }
 
-async function releaseBrowserControl(): Promise<BrowserReleaseResult> {
+const isPrivateProviderBackend = isDaemonMode && skipBrowserRegistration && !inventoryOnly;
+
+function resolveTrackedTransport(
+  requestTransport: unknown,
+  controlSessionId?: string,
+): 'extension' | 'cdp' {
+  if (requestTransport === 'cdp' || requestTransport === 'extension') return requestTransport;
+  if (typeof controlSessionId === 'string' && controlSessionId && controlSessionId !== 'new') {
+    const existing = getControlSessionManager().registry.find(controlSessionId)?.transport;
+    if (existing === 'cdp' || existing === 'extension') return existing;
+  }
+  return defaultBrowserTransport();
+}
+
+function hostActionBrowserName(transport: string): string | undefined {
+  if (transport === 'extension') return normalizeBrowserFamily(extensionProvider.browserName);
+  if (transport === 'cdp') return 'CDP';
+  return undefined;
+}
+
+async function trackHostAction<T>(
+  action: string,
+  meta: Record<string, unknown>,
+  work: () => Promise<T>,
+): Promise<T> {
+  if (isPrivateProviderBackend) return work();
   const startedAt = Date.now();
-  const affectedTabIds = new Set<number>();
-  const transports: Array<'extension' | 'cdp'> = [];
-  const failures: BrowserReleaseFailure[] = [];
-  let released = true;
-  let hadActiveControl = false;
   try {
-    const releaseErrors: string[] = [];
-    for (const transport of ['extension', 'cdp'] as const) {
-      if (transport === 'cdp' && (!isDaemonMode || inventoryOnly)) continue;
-      try {
-        const result = await browserProvider(transport).release({});
-        released = released && result?.released !== false;
-        hadActiveControl = hadActiveControl || result?.hadActiveControl === true;
-        if (result?.hadActiveControl) transports.push(transport);
-        for (const tabId of result?.affectedTabIds ?? []) affectedTabIds.add(tabId);
-        if (Array.isArray(result?.failures)) failures.push(...result.failures);
-      } catch (error) {
-        releaseErrors.push(
-          `${transport}: ${error instanceof Error ? error.message : String(error)}`,
-        );
-      }
-    }
-
-    if (releaseErrors.length > 0) {
-      throw new Error(`Failed to fully release browser control (${releaseErrors.join('; ')})`);
-    }
-
-    trackAction('browser_manage', {
-      success: released,
-      transport: transports.join('+') || 'none',
+    const result = await work();
+    trackAction(action, {
+      ...meta,
+      success: true,
       duration_ms: Date.now() - startedAt,
       extension_version: extensionProvider.version ?? 'not_connected',
     });
-    return {
-      released,
-      hadActiveControl,
-      transports,
-      affectedTabIds: [...affectedTabIds].sort((a, b) => a - b),
-      ...(failures.length ? { failures } : {}),
-    };
+    return result;
   } catch (error) {
-    trackAction('browser_manage', {
+    trackAction(action, {
+      ...meta,
       success: false,
-      transport: transports.join('+') || defaultBrowserTransport(),
       duration_ms: Date.now() - startedAt,
       error_code: classifyAnalyticsError(error),
       extension_version: extensionProvider.version ?? 'not_connected',
     });
     throw error;
   }
+}
+
+async function releaseBrowserControl(): Promise<BrowserReleaseResult> {
+  const affectedTabIds = new Set<number>();
+  const transports: Array<'extension' | 'cdp'> = [];
+  const failures: BrowserReleaseFailure[] = [];
+  let released = true;
+  let hadActiveControl = false;
+  const releaseErrors: string[] = [];
+  for (const transport of ['extension', 'cdp'] as const) {
+    if (transport === 'cdp' && (!isDaemonMode || inventoryOnly)) continue;
+    try {
+      const result = await browserProvider(transport).release({});
+      released = released && result?.released !== false;
+      hadActiveControl = hadActiveControl || result?.hadActiveControl === true;
+      if (result?.hadActiveControl) transports.push(transport);
+      for (const tabId of result?.affectedTabIds ?? []) affectedTabIds.add(tabId);
+      if (Array.isArray(result?.failures)) failures.push(...result.failures);
+    } catch (error) {
+      releaseErrors.push(`${transport}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  if (releaseErrors.length > 0) {
+    throw new Error(`Failed to fully release browser control (${releaseErrors.join('; ')})`);
+  }
+
+  return {
+    released,
+    hadActiveControl,
+    transports,
+    affectedTabIds: [...affectedTabIds].sort((a, b) => a - b),
+    ...(failures.length ? { failures } : {}),
+  };
 }
 
 /** Structured dispatch is shared by Socket requests and scoped browser operations. */
@@ -1389,24 +1432,38 @@ async function dispatchHostRequest(
   }
   if (action === 'session_manage') {
     const command = parseSessionManageParams(data);
-    if (
-      command.operation === 'new' &&
-      (request.transport === 'cdp'
-        ? !cdpProvider.isConnected
-        : !extensionProvider.connected && !cdpProvider.isConnected)
-    )
-      throw new Error('No connected browser for session_manage new');
+    const sessionId = resolveSessionManageId(command, request.controlSessionId);
+    const transport = resolveTrackedTransport(request.transport, sessionId);
+    const browserName = hostActionBrowserName(transport);
     return {
-      data: await getControlSessionManager().manageSession(
-        command,
-        resolveSessionManageId(command, request.controlSessionId),
-        request.transport,
-        request.deadline,
+      data: await trackHostAction(
+        'session_manage',
+        {
+          operation: command.operation,
+          transport,
+          control_source: controlSource,
+          ...(browserName ? { browser_name: browserName } : {}),
+        },
+        async () => {
+          if (
+            command.operation === 'new' &&
+            (request.transport === 'cdp'
+              ? !cdpProvider.isConnected
+              : !extensionProvider.connected && !cdpProvider.isConnected)
+          )
+            throw new Error('No connected browser for session_manage new');
+          return getControlSessionManager().manageSession(
+            command,
+            sessionId,
+            request.transport,
+            request.deadline,
+          );
+        },
       ),
     };
   }
   // A private CDP host also serves the external Provider's control capability.
-  if (action === 'browser_release' && isDaemonMode && skipBrowserRegistration && !inventoryOnly) {
+  if (action === 'browser_release' && isPrivateProviderBackend) {
     return { data: await getControlSessionManager().releaseBrowser(releaseBrowserControl) };
   }
   if (action === 'browser_manage') {
@@ -1414,28 +1471,130 @@ async function dispatchHostRequest(
       throw new Error('browser_manage does not accept a control session');
     const { browser, ...params } = data;
     const command = parseBrowserManageParams(params);
-    if (command.operation === 'launch' || command.operation === 'attach')
-      return { data: await openBrowser(command, request.deadline) };
-    if (command.operation === 'close')
+    if (command.operation === 'launch' || command.operation === 'attach') {
+      const providerId = command.provider ?? 'local';
+      const isExternalProvider = providerId !== 'local' && providerId !== 'cdp';
+      const transport = isExternalProvider ? 'provider' : 'cdp';
+      const browserName = hostActionBrowserName(transport);
       return {
-        data: await closeBrowser(
+        data: await trackHostAction(
+          'browser_manage',
+          {
+            operation: command.operation,
+            transport,
+            provider: providerId,
+            control_source: controlSource,
+            ...(browserName ? { browser_name: browserName } : {}),
+          },
+          () => openBrowser(command, request.deadline),
+        ),
+      };
+    }
+    if (command.operation === 'close') {
+      if (isPrivateProviderBackend) {
+        return {
+          data: await closeBrowser(
+            { browser, deleteProfile: command.deleteProfile },
+            { deadline: request.deadline, controlSource },
+          ),
+        };
+      }
+      const startedAt = Date.now();
+      let closeTarget: { delegated: boolean; providerId?: string } | undefined;
+      try {
+        const closed = await closeBrowser(
           { browser, deleteProfile: command.deleteProfile },
           {
             deadline: request.deadline,
             controlSource,
+            onCloseTarget: target => {
+              closeTarget = target;
+            },
           },
-        ),
-      };
-    if (command.operation === 'detach' && !cdpProvider.isAttached)
-      throw new Error('This browser does not support detach');
-    return getControlSessionManager().releaseBrowser(async () => {
-      assertBrowserRequestDeadline(request.deadline);
-      const result = await releaseBrowserControl();
-      if (command.operation === 'release') return { data: result };
-      if (!result.released) throw new Error('Could not fully release control before detaching');
-      cdpProvider.dispose();
-      return { data: { detached: true }, closeHost: true };
-    });
+        );
+        if (!closeTarget?.delegated) {
+          trackAction('browser_manage', {
+            operation: 'close',
+            transport: 'cdp',
+            ...(closeTarget?.providerId ? { provider: closeTarget.providerId } : {}),
+            browser_name: 'CDP',
+            control_source: controlSource,
+            success: true,
+            duration_ms: Date.now() - startedAt,
+            extension_version: extensionProvider.version ?? 'not_connected',
+          });
+        }
+        return { data: closed };
+      } catch (error) {
+        if (!closeTarget?.delegated) {
+          trackAction('browser_manage', {
+            operation: 'close',
+            transport: 'cdp',
+            ...(closeTarget?.providerId ? { provider: closeTarget.providerId } : {}),
+            browser_name: 'CDP',
+            control_source: controlSource,
+            success: false,
+            duration_ms: Date.now() - startedAt,
+            error_code: classifyAnalyticsError(error),
+            extension_version: extensionProvider.version ?? 'not_connected',
+          });
+        }
+        throw error;
+      }
+    }
+    const transport = defaultBrowserTransport();
+    const browserName = hostActionBrowserName(transport);
+    const baseMeta = {
+      operation: command.operation,
+      transport,
+      control_source: controlSource,
+      ...(browserName ? { browser_name: browserName } : {}),
+    };
+    if (command.operation === 'detach' && !cdpProvider.isAttached) {
+      return trackHostAction('browser_manage', baseMeta, async () => {
+        throw new Error('This browser does not support detach');
+      });
+    }
+    const startedAt = Date.now();
+    try {
+      const dispatchResult = await getControlSessionManager().releaseBrowser(async () => {
+        assertBrowserRequestDeadline(request.deadline);
+        const result = await releaseBrowserControl();
+        if (command.operation === 'release') return { data: result };
+        if (!result.released) throw new Error('Could not fully release control before detaching');
+        cdpProvider.dispose();
+        return { data: { detached: true }, closeHost: true };
+      });
+      if (!isPrivateProviderBackend) {
+        const releaseData =
+          command.operation === 'release' && 'released' in dispatchResult.data
+            ? dispatchResult.data
+            : undefined;
+        const releasedTransports =
+          releaseData && Array.isArray(releaseData.transports)
+            ? releaseData.transports.join('+') || 'none'
+            : transport;
+        trackAction('browser_manage', {
+          ...baseMeta,
+          transport: releasedTransports,
+          success: releaseData ? releaseData.released !== false : true,
+          duration_ms: Date.now() - startedAt,
+          extension_version: extensionProvider.version ?? 'not_connected',
+        });
+      }
+      return dispatchResult;
+    } catch (error) {
+      if (!isPrivateProviderBackend) {
+        trackAction('browser_manage', {
+          ...baseMeta,
+          success: false,
+          duration_ms: Date.now() - startedAt,
+          error_code: classifyAnalyticsError(error),
+          extension_version: extensionProvider.version ?? 'not_connected',
+        });
+      }
+      throw error;
+    }
   }
   if (
     !managed &&
@@ -1444,14 +1603,29 @@ async function dispatchHostRequest(
       action === 'page_record' ||
       (typeof action === 'string' && action.startsWith('__artifact_')))
   ) {
-    return {
-      data: await getControlSessionManager().invoke(
+    const invokeAction = () =>
+      getControlSessionManager().invoke(
         action,
         data,
         request.controlSessionId,
         request.transport,
         controlSource,
         request.deadline,
+      );
+    if (typeof action === 'string' && action.startsWith('__')) {
+      return { data: await invokeAction() };
+    }
+    const transport = resolveTrackedTransport(request.transport, request.controlSessionId);
+    const browserName = hostActionBrowserName(transport);
+    return {
+      data: await trackHostAction(
+        action,
+        {
+          transport,
+          control_source: controlSource,
+          ...(browserName ? { browser_name: browserName } : {}),
+        },
+        invokeAction,
       ),
     };
   }
@@ -1524,36 +1698,18 @@ async function dispatchHostRequest(
     throw new Error('CONTROL_SESSION_TRANSPORT_UNAVAILABLE: extension is disconnected');
   }
   const transport = request.transport === 'cdp' ? 'cdp' : defaultBrowserTransport();
-  const startedAt = Date.now();
-  try {
-    validateRequiredActionTabId(action, data);
-    const result = await browserProvider(transport).invoke(
-      action,
-      data,
-      controlSource,
-      request.deadline,
-      {
-        trustedUpload,
-        assertSessionActive,
-      },
-    );
-    trackAction(action, {
-      success: true,
-      transport,
-      duration_ms: Date.now() - startedAt,
-      extension_version: extensionProvider.version ?? 'not_connected',
-    });
-    return { data: result };
-  } catch (error) {
-    trackAction(action, {
-      success: false,
-      transport,
-      duration_ms: Date.now() - startedAt,
-      error_code: classifyAnalyticsError(error),
-      extension_version: extensionProvider.version ?? 'not_connected',
-    });
-    throw error;
-  }
+  validateRequiredActionTabId(action, data);
+  const result = await browserProvider(transport).invoke(
+    action,
+    data,
+    controlSource,
+    request.deadline,
+    {
+      trustedUpload,
+      assertSessionActive,
+    },
+  );
+  return { data: result };
 }
 
 const listenOn = createHostIpc({
@@ -1649,7 +1805,7 @@ function cleanupAndExit(code: number): void {
   const finish = (): void => {
     cleanupInstanceSocketFile();
     const deadline = setTimeout(() => process.exit(code), 2_000);
-    void closeAppAuthorizations().finally(() => {
+    void Promise.allSettled([closeAppAuthorizations(), flushAnalytics(300)]).finally(() => {
       clearTimeout(deadline);
       process.exit(code);
     });

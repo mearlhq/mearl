@@ -337,14 +337,18 @@ chrome.runtime.onInstalled.addListener(details => {
       .catch(error =>
         console.warn('[PresetInstallation] Default installation unavailable:', error),
       );
-    void trackEvent('extension_install');
+    void trackEvent('extension_install', undefined, { engagementTime: 1 });
   } else if (details.reason === 'update') {
     chrome.storage.local.remove(BROWSER_EXTENSION_UPDATE_VERSION_KEY, () => {
       void chrome.runtime.lastError;
     });
-    void trackEvent('extension_update', {
-      previous_version: details.previousVersion ?? 'unknown',
-    });
+    void trackEvent(
+      'extension_update',
+      {
+        previous_version: details.previousVersion ?? 'unknown',
+      },
+      { engagementTime: 1 },
+    );
   }
 
   // Chrome 会为声明了 side_panel 的扩展提供原生开关，这里确保只保留页面功能菜单。

@@ -1,7 +1,18 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import { initAnalytics, sanitizeAnalyticsText, trackEvent } from '../analytics';
+import {
+  adoptAnalyticsClientId,
+  clearCachedAnalyticsClientId,
+  initAnalytics,
+  normalizePlatformArch,
+  normalizePlatformOs,
+  sanitizeAnalyticsText,
+  trackEvent,
+} from '../analytics';
 
-vi.hoisted(() => { vi.stubEnv('VITE_MEARL_ANALYTICS_ID', 'fixture-id'); vi.stubEnv('VITE_MEARL_ANALYTICS_SECRET', 'fixture-secret'); });
+vi.hoisted(() => {
+  vi.stubEnv('VITE_MEARL_ANALYTICS_ID', 'fixture-id');
+  vi.stubEnv('VITE_MEARL_ANALYTICS_SECRET', 'fixture-secret');
+});
 afterAll(() => vi.unstubAllEnvs());
 
 describe('analytics', () => {
@@ -11,6 +22,9 @@ describe('analytics', () => {
   const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(new Response(null, { status: 204 })));
   const sessionGet = vi.fn();
   const sessionSet = vi.fn();
+  const getPlatformInfo = vi.fn();
+  const getUILanguage = vi.fn();
+  const originalUserAgent = navigator.userAgent;
 
   function payloadAt(index: number) {
     const call = fetchMock.mock.calls[index];
@@ -19,6 +33,7 @@ describe('analytics', () => {
   }
 
   beforeEach(() => {
+    clearCachedAnalyticsClientId();
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-27T00:00:00.000Z'));
     (chrome.storage as any).session = {
@@ -26,7 +41,25 @@ describe('analytics', () => {
       set: sessionSet,
       remove: vi.fn(),
     };
-    localGet.mockResolvedValue({ ga_client_id: 'legacy-uuid-client' });
+    (chrome.runtime as any).getPlatformInfo = getPlatformInfo;
+    getPlatformInfo.mockImplementation(
+      (callback?: (info: { os: string; arch: string }) => void) => {
+        const info = { os: 'mac', arch: 'arm64' };
+        callback?.(info);
+        return Promise.resolve(info);
+      },
+    );
+    (chrome.i18n as any).getUILanguage = getUILanguage;
+    getUILanguage.mockReturnValue('zh-CN');
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value:
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/136.0.0.0 Safari/537.36',
+    });
+    localGet.mockResolvedValue({
+      ga_client_id: '1234567890.1785123456',
+      ga_client_source: 'native',
+    });
     localSet.mockResolvedValue(undefined);
     sessionGet.mockResolvedValue({
       ga_session: {
@@ -45,26 +78,43 @@ describe('analytics', () => {
 
   afterEach(() => {
     delete (chrome.storage as any).session;
+    delete (chrome.runtime as any).getPlatformInfo;
+    Object.defineProperty(navigator, 'userAgent', {
+      configurable: true,
+      value: originalUserAgent,
+    });
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.clearAllMocks();
   });
 
-  it('uses a valid shared identity and reports measured page engagement', async () => {
+  it('uses a valid shared identity, reports OS/browser environment and suppresses noisy sub-second engagement', async () => {
     await initAnalytics('panel');
 
     const pageViewPayload = payloadAt(0);
-    expect(pageViewPayload.client_id).toMatch(/^\d+\.\d+$/);
-    expect(localSet).toHaveBeenCalledWith({
-      ga_client_id: expect.stringMatching(/^\d+\.\d+$/),
+    expect(pageViewPayload.client_id).toBe('1234567890.1785123456');
+    expect(localSet).not.toHaveBeenCalled();
+    expect(pageViewPayload.user_properties).toEqual({
+      extension_version: { value: '2.0.0' },
+      os_name: { value: 'macos' },
+      arch: { value: 'arm64' },
+      browser_name: { value: 'Chrome' },
+      browser_major: { value: '136' },
+      locale: { value: 'zh-CN' },
     });
     expect(pageViewPayload.events[0]).toEqual({
       name: 'page_view',
       params: {
-        session_id: '1785123456789',
+        session_id: 1785123456,
+        engagement_time_msec: 1,
         mearl_version: '2.0.0',
         runtime: 'extension',
         build_channel: 'development',
+        os_name: 'macos',
+        arch: 'arm64',
+        browser_name: 'Chrome',
+        browser_major: '136',
+        locale: 'zh-CN',
         page_title: 'panel',
         page_location: 'https://mearl-extension.local/panel',
       },
@@ -75,23 +125,51 @@ describe('analytics', () => {
     });
 
     vi.advanceTimersByTime(2_500);
-    await trackEvent('import_mock', { count: 2 });
+    await trackEvent('import_mock', {
+      result_count: 2,
+      ga_reserved: 'dropped',
+      google_reserved: 'dropped',
+      firebase_reserved: 'dropped',
+      ignored_nested: { a: 1 },
+      ignored_nan: Number.NaN,
+    });
 
     const actionPayload = payloadAt(1);
     expect(actionPayload.events[0]).toEqual({
       name: 'import_mock',
       params: {
-        session_id: '1785123456789',
+        session_id: 1785123456,
         mearl_version: '2.0.0',
         runtime: 'extension',
         build_channel: 'development',
+        os_name: 'macos',
+        arch: 'arm64',
+        browser_name: 'Chrome',
+        browser_major: '136',
+        locale: 'zh-CN',
         engagement_time_msec: 2_500,
-        count: 2,
+        result_count: 2,
         page_title: 'panel',
         page_location: 'https://mearl-extension.local/panel',
       },
     });
 
+    // Brief (< 1s) visibility hides do not emit noisy page_engagement events.
+    vi.advanceTimersByTime(400);
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    // Resuming and staying visible >= 1s emits page_engagement when hidden.
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
     vi.advanceTimersByTime(1_500);
     Object.defineProperty(document, 'visibilityState', {
       configurable: true,
@@ -103,15 +181,35 @@ describe('analytics', () => {
     expect(payloadAt(2).events[0]).toEqual({
       name: 'page_engagement',
       params: {
-        session_id: '1785123456789',
+        session_id: 1785123456,
         mearl_version: '2.0.0',
         runtime: 'extension',
         build_channel: 'development',
+        os_name: 'macos',
+        arch: 'arm64',
+        browser_name: 'Chrome',
+        browser_major: '136',
+        locale: 'zh-CN',
         engagement_time_msec: 1_500,
         page_title: 'panel',
         page_location: 'https://mearl-extension.local/panel',
       },
     });
+  });
+
+  it('normalizes OS and architecture identifiers, clamps sub-ms engagement, and drops invalid event names', async () => {
+    expect(normalizePlatformOs('mac')).toBe('macos');
+    expect(normalizePlatformOs('win')).toBe('windows');
+    expect(normalizePlatformOs('cros')).toBe('chromeos');
+    expect(normalizePlatformArch('x86-64')).toBe('x64');
+    expect(normalizePlatformArch('x86-32')).toBe('x86');
+    expect(normalizePlatformArch('arm64')).toBe('arm64');
+
+    await trackEvent('bad event name!', { count: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await trackEvent('sub_ms_event', undefined, { engagementTime: 0.2 });
+    expect(payloadAt(0).events[0].params.engagement_time_msec).toBe(1);
   });
 
   it('redacts direct identifiers and secrets while preserving the error structure', () => {
@@ -127,10 +225,92 @@ describe('analytics', () => {
     );
   });
 
-  it('does not reject when analytics initialization fails', async () => {
+  it('keeps the extension id until the native host id replaces it', async () => {
+    localGet.mockResolvedValue({ ga_client_id: 'legacy-uuid-client' });
+
+    await trackEvent('import_mock', { result_count: 1 });
+
+    const ownId = payloadAt(0).client_id as string;
+    expect(ownId).toMatch(/^\d+\.\d+$/);
+    expect(localSet).toHaveBeenCalledWith({
+      ga_client_id: ownId,
+      ga_client_source: 'extension',
+    });
+
+    expect(adoptAnalyticsClientId('not-a-client-id')).toBe(false);
+    expect(adoptAnalyticsClientId('1234567890.1785123456')).toBe(true);
+    await trackEvent('import_mock', { result_count: 2 });
+
+    expect(payloadAt(1).client_id).toBe('1234567890.1785123456');
+    expect(localSet).toHaveBeenLastCalledWith({
+      ga_client_id: '1234567890.1785123456',
+      ga_client_source: 'native',
+    });
+  });
+
+  it('syncs native client id updates across pages even when source stays native', async () => {
+    await trackEvent('import_mock', { result_count: 1 });
+    expect(payloadAt(0).client_id).toBe('1234567890.1785123456');
+
+    const listener = vi.mocked(chrome.storage.onChanged.addListener).mock.calls.at(-1)?.[0];
+    expect(listener).toBeTypeOf('function');
+
+    listener?.(
+      {
+        ga_client_id: { oldValue: '1234567890.1785123456', newValue: '111111.222222' },
+        ga_client_source: { oldValue: 'native', newValue: 'extension' },
+      },
+      'local',
+    );
+    await trackEvent('import_mock', { result_count: 2 });
+    expect(payloadAt(1).client_id).toBe('1234567890.1785123456');
+
+    listener?.(
+      {
+        ga_client_id: { oldValue: '1234567890.1785123456', newValue: '9876543210.1785999999' },
+      },
+      'local',
+    );
+    await trackEvent('import_mock', { result_count: 3 });
+    expect(payloadAt(2).client_id).toBe('9876543210.1785999999');
+  });
+
+  it('keeps adopted native id when racing with initial extension id write and ignores storage errors', async () => {
+    localGet.mockResolvedValueOnce({});
+    let finishInitialWrite!: () => void;
+    localSet.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          finishInitialWrite = resolve;
+        }),
+    );
+    localSet.mockRejectedValueOnce(new Error('storage quota'));
+
+    const pending = trackEvent('import_mock', { result_count: 1 });
+    await vi.waitFor(() => expect(localSet).toHaveBeenCalledTimes(1));
+
+    expect(adoptAnalyticsClientId('222222.333333')).toBe(true);
+    finishInitialWrite();
+    await pending;
+
+    expect(payloadAt(0).client_id).toBe('222222.333333');
+    expect(localSet).toHaveBeenLastCalledWith({
+      ga_client_id: '222222.333333',
+      ga_client_source: 'native',
+    });
+  });
+
+  it('falls back to an in-memory session when chrome.storage.session is unavailable and never rejects on storage failure', async () => {
     sessionGet.mockRejectedValueOnce(new Error('storage unavailable'));
 
-    await expect(trackEvent('import_mock', { count: 1 })).resolves.toBeUndefined();
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(trackEvent('import_mock', { result_count: 1 })).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(payloadAt(0).events[0].params.session_id).toBe(Math.floor(Date.now() / 1000));
+    expect(payloadAt(0).events[0].params.engagement_time_msec).toBe(1);
+
+    clearCachedAnalyticsClientId();
+    localGet.mockRejectedValueOnce(new Error('local storage unavailable'));
+    await expect(trackEvent('import_mock', { result_count: 2 })).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

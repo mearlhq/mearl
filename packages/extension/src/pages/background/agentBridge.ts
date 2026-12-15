@@ -135,7 +135,7 @@ import {
   type PageUploadChunkRequest,
 } from '@mearl/browser-core';
 import { isAgentDomainAuthorized } from '../../shared/proxyPermissions';
-import { getAnalyticsClientId } from '../../shared/analytics';
+import { adoptAnalyticsClientId } from '../../shared/analytics';
 import { startExtensionNavigationObserver } from './agentHandlers/navigationObserver';
 import { isAgentActionAllowedByInternalBoundary } from './agentMessageTrust';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
@@ -573,6 +573,9 @@ export class AgentBridge {
         if (this.nativePort !== connection) return;
         if (message.type === 'pong') {
           console.log('[AgentBridge] Native host responded to ping, connection stable');
+          if (typeof message.analyticsClientId === 'string') {
+            adoptAnalyticsClientId(message.analyticsClientId);
+          }
           this.currentConnectionGotPong = true;
           this.missingNativeHostCandidates.clear();
           this.missingNativeHostsReported = false;
@@ -709,12 +712,8 @@ export class AgentBridge {
       const port = this.nativePort;
       const checkForUpdates = !nativeHostUpdateCheckConsumed;
       this.currentConnectionChecksForUpdates = checkForUpdates;
-      const analyticsClientIdPromise = getAnalyticsClientId().catch(error => {
-        console.warn('[AgentBridge] Failed to load analytics identity:', error);
-        return undefined;
-      });
-      Promise.all([this.ensureBrowserIdentity(), analyticsClientIdPromise])
-        .then(([identity, analyticsClientId]) => {
+      this.ensureBrowserIdentity()
+        .then(identity => {
           // The port may have been torn down while we were reading storage.
           if (this.nativePort !== port) return;
           port.postMessage({
@@ -729,7 +728,6 @@ export class AgentBridge {
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
-            ...(analyticsClientId ? { analyticsClientId } : {}),
           });
         })
         .catch(error => {

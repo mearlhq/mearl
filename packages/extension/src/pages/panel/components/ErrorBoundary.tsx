@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<Props, State> {
   componentDidCatch(error: unknown, errorInfo: ErrorInfo) {
     const normalizedError = toError(error);
     console.error('Error caught by boundary:', error, errorInfo);
-    this.reportError(normalizedError, 'react', errorInfo.componentStack);
+    this.reportError(normalizedError, 'react');
     this.setState({
       error: normalizedError,
       errorInfo,
@@ -44,15 +44,14 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   // 将捕获到的异常上报到分析后台，便于线上排查
-  reportError(error: Error, source: ErrorSource, componentStack?: string | null) {
+  reportError(error: Error, source: ErrorSource) {
     try {
       trackEvent('exception', {
         fatal: true,
-        source,
+        error_source: source,
         // GA4 文本参数有长度上限，做截断避免被丢弃
-        name: sanitizeAnalyticsText(error?.name || 'Error', 100),
+        error_name: sanitizeAnalyticsText(error?.name || 'Error', 100),
         description: sanitizeAnalyticsText(error?.message || String(error), 100),
-        stack: sanitizeAnalyticsText(componentStack || error?.stack || '', 100),
       }).catch(() => {});
     } catch {
       // 上报失败不应影响错误边界自身的渲染

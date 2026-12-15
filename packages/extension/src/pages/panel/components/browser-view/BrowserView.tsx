@@ -504,7 +504,9 @@ export function BrowserView<
         return null;
       }
       if (method === 'analytics') {
-        await trackEvent(String(input.name), input.params);
+        if (typeof input.name === 'string') {
+          await trackEvent(input.name, input.params);
+        }
         return null;
       }
       if (method === 'clipboard.writeText') return copyToClipboard(String(input.text));

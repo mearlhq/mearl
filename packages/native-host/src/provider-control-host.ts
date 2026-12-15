@@ -33,14 +33,24 @@ import {
   PROVIDER_APP_RESOURCE_PROTOCOL_VERSION,
   PROVIDER_TASK_SESSION_VERSION,
   getDomainPermissionFailure,
+  normalizeControlSource,
 } from '@mearl/browser-core';
 import { acceptedAppResources, ProviderAppResourceService } from './provider-app-resources.js';
 import { Utf8LineBuffer } from './socketLines.js';
 import { NATIVE_HOST_VERSION } from './version.js';
 import { assertProviderProtocolVersion, MEARL_PROVIDER_PROTOCOL_VERSION } from '@mearl/provider';
 import { providerRequestTimeoutMs } from './provider-request-timeout.js';
+import { classifyAnalyticsError, flushAnalytics, trackAction } from './analytics.js';
+import { nativeCapabilities } from './native-capability-services.js';
+
+const SKIPPED_PROVIDER_ANALYTICS_ACTIONS = new Set([
+  'get_versions',
+  'get_browser_access_url',
+  'browser_instances',
+]);
 
 export async function runProviderControlHost(token: string): Promise<void> {
+  await nativeCapabilities.refresh().catch(() => {});
   const file = providerControlHostFile();
   const owner = readRecord<ProviderControlHostRecord>(file);
   if (!owner || owner.token !== token)
@@ -233,15 +243,60 @@ export async function runProviderControlHost(token: string): Promise<void> {
           throw new Error('Invalid action payload');
         if (request.transport && request.transport !== 'provider')
           throw new Error('A session cannot change transport');
-        result = await service.invoke(
-          request.providerTarget,
-          request.action,
-          data,
-          request.controlSessionId,
-          request.controlSource ?? 'local',
-          request.host,
-          request.deadline,
-        );
+        const controlSource = normalizeControlSource(request.controlSource);
+        const shouldTrack =
+          !request.action.startsWith('__') &&
+          !SKIPPED_PROVIDER_ANALYTICS_ACTIONS.has(request.action);
+        const targetBrowser = shouldTrack
+          ? listRegisteredBrowsers().find(item => item.browserId === request.providerTarget)
+          : undefined;
+        const operation =
+          (request.action === 'session_manage' || request.action === 'browser_manage') &&
+          typeof data.operation === 'string'
+            ? data.operation
+            : undefined;
+        const analyticsMeta = {
+          transport: 'provider',
+          control_source: controlSource,
+          ...(targetBrowser?.provider?.id ? { provider: targetBrowser.provider.id } : {}),
+          ...(operation ? { operation } : {}),
+        };
+        const startedAt = Date.now();
+        try {
+          result = await service.invoke(
+            request.providerTarget,
+            request.action,
+            data,
+            request.controlSessionId,
+            controlSource,
+            request.host,
+            request.deadline,
+          );
+          if (shouldTrack) {
+            const releaseFailed =
+              request.action === 'browser_manage' &&
+              operation === 'release' &&
+              result !== null &&
+              typeof result === 'object' &&
+              'released' in result &&
+              (result as { released?: unknown }).released === false;
+            trackAction(request.action, {
+              ...analyticsMeta,
+              success: !releaseFailed,
+              duration_ms: Date.now() - startedAt,
+            });
+          }
+        } catch (error) {
+          if (shouldTrack) {
+            trackAction(request.action, {
+              ...analyticsMeta,
+              success: false,
+              duration_ms: Date.now() - startedAt,
+              error_code: classifyAnalyticsError(error),
+            });
+          }
+          throw error;
+        }
       }
       if (!socket.destroyed)
         socket.write(JSON.stringify({ id, success: true, data: result }) + '\n');
@@ -300,6 +355,6 @@ export async function runProviderControlHost(token: string): Promise<void> {
     for (const socket of connections) socket.destroy();
     server.close();
     if (process.platform !== 'win32') rmSync(socketPath, { force: true });
-    await service.dispose();
+    await Promise.allSettled([service.dispose(), flushAnalytics(300)]);
   }
 }

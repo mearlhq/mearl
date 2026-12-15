@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BrowserView } from '../BrowserView';
 import { showToast } from '../../../utils/toast';
+import { trackEvent } from '../../../../../shared/analytics';
 import type { SelectedBrowserView } from '@mearl/preset/bundles';
 vi.mock('../../../utils/i18n', () => ({
   t: (key: string) => key,
@@ -458,11 +459,60 @@ it('preserves nested login geometry, including a resize during preparation, and 
 });
 
 it('preserves explicit toast duration and uses the host default for invalid values', async () => {
-  render(<BrowserView selected={selected} isOpen context={{}} onAccepted={vi.fn()} onRefresh={vi.fn(async () => {})} onCall={vi.fn(async () => {})} />);
-  await receive({ type: 'view-call', id: 1, method: 'toast', input: { message: 'Capture failed', type: 'error', duration: 5000 } });
+  render(
+    <BrowserView
+      selected={selected}
+      isOpen
+      context={{}}
+      onAccepted={vi.fn()}
+      onRefresh={vi.fn(async () => {})}
+      onCall={vi.fn(async () => {})}
+    />,
+  );
+  await receive({
+    type: 'view-call',
+    id: 1,
+    method: 'toast',
+    input: { message: 'Capture failed', type: 'error', duration: 5000 },
+  });
   expect(showToast).toHaveBeenLastCalledWith('Capture failed', 'error', 5000);
   for (const duration of [undefined, -1, NaN, Infinity, '5000']) {
-    await receive({ type: 'view-call', id: 2, method: 'toast', input: { message: 'Capture failed', type: 'error', duration } });
+    await receive({
+      type: 'view-call',
+      id: 2,
+      method: 'toast',
+      input: { message: 'Capture failed', type: 'error', duration },
+    });
     expect(showToast).toHaveBeenLastCalledWith('Capture failed', 'error', undefined);
   }
+});
+
+it('forwards string analytics event names and ignores non-string event names', async () => {
+  vi.mocked(trackEvent).mockClear();
+  render(
+    <BrowserView
+      selected={selected}
+      isOpen
+      context={{}}
+      onAccepted={vi.fn()}
+      onRefresh={vi.fn(async () => {})}
+      onCall={vi.fn(async () => {})}
+    />,
+  );
+  await receive({
+    type: 'view-call',
+    id: 90,
+    method: 'analytics',
+    input: { name: 'import_mock', params: { result_count: 2 } },
+  });
+  expect(trackEvent).toHaveBeenCalledTimes(1);
+  expect(trackEvent).toHaveBeenCalledWith('import_mock', { result_count: 2 });
+
+  await receive({
+    type: 'view-call',
+    id: 91,
+    method: 'analytics',
+    input: { name: 123, params: { result_count: 1 } },
+  });
+  expect(trackEvent).toHaveBeenCalledTimes(1);
 });

@@ -130,7 +130,11 @@ it('keeps toolbox browser calls available as Ego enters and leaves discovery', a
     receive({ type: 'ping', browserId: 'ego-extension', version: '3.1.0', agentAccessProtocol: 1 });
     await vi.waitFor(() =>
       expect(send).toHaveBeenCalledWith(
-        expect.objectContaining({ type: 'pong', agentPolicy: { revision: 0, providerIds: [] } }),
+        expect.objectContaining({
+          type: 'pong',
+          analyticsClientId: expect.stringMatching(/^\d+\.\d+$/),
+          agentPolicy: { revision: 0, providerIds: [] },
+        }),
       ),
     );
     setAgentAccess(true);

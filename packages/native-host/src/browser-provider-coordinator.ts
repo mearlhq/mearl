@@ -132,18 +132,23 @@ export class BrowserProviderCoordinator {
   async close(
     selector: string,
     deleteProfile = false,
-    withClose?: (close: () => Promise<unknown>, localBrowserId?: string) => Promise<unknown>,
+    withClose?: (
+      close: () => Promise<unknown>,
+      localBrowserId?: string,
+      target?: { external: boolean; providerId?: string },
+    ) => Promise<unknown>,
   ): Promise<unknown> {
     const match = await this.requireOne(selector);
     if ('external' in match) {
       const close = () => closeProviderBrowser(match.external, { deleteProfile });
-      return withClose ? withClose(close) : close();
+      const target = { external: true, providerId: match.external.provider?.id };
+      return withClose ? withClose(close, undefined, target) : close();
     }
     const { browserId } = match.browser;
+    const providerId = match.runtime.definition.descriptor.providerId;
     const close = () => match.runtime.close({ browserId, deleteData: deleteProfile });
-    const localBrowserId =
-      match.runtime.definition.descriptor.providerId === 'local' ? browserId : undefined;
-    return withClose ? withClose(close, localBrowserId) : close();
+    const localBrowserId = providerId === 'local' ? browserId : undefined;
+    return withClose ? withClose(close, localBrowserId, { external: false, providerId }) : close();
   }
 
   async start(selector: string): Promise<ManagedBrowserInfo> {

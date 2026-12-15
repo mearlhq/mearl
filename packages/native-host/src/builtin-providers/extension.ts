@@ -32,6 +32,7 @@ import {
 import { createExtensionRequestMessage } from '../internal-extension-actions.js';
 import { PRESET_INSTALLATION_PROTOCOL } from '../preset-installation.js';
 import { createToolboxExtensionInvoker, extensionResponseError } from '../toolbox-permissions.js';
+import { getAnalyticsClientId, isAnalyticsDisabled } from '../analytics.js';
 import { NATIVE_HOST_VERSION } from '../version.js';
 import { providerRequestTimeoutMs } from '../provider-request-timeout.js';
 import { toTimeoutMs } from './action-timeout.js';
@@ -110,6 +111,10 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
 
   get browserId(): string {
     return this.record?.browserId ?? 'default';
+  }
+
+  get browserName(): string | null {
+    return this.record?.browserName ?? null;
   }
 
   get discoveryAllowed(): boolean {
@@ -450,6 +455,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
           rpcVersion: EXTENSION_RPC_VERSION,
           presetInstallationRevision,
           presetInstallationProtocol: PRESET_INSTALLATION_PROTOCOL,
+          ...(isAnalyticsDisabled() ? {} : { analyticsClientId: getAnalyticsClientId() }),
           agentPolicy,
         }),
       );

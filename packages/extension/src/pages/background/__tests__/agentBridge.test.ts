@@ -7,7 +7,7 @@ const enhancementMocks = vi.hoisted(() => ({ handleBrowserEnhancement: vi.fn() }
 vi.mock('../browserEnhancements', () => enhancementMocks);
 
 const analyticsMocks = vi.hoisted(() => ({
-  getAnalyticsClientId: vi.fn(),
+  adoptAnalyticsClientId: vi.fn(),
 }));
 const actionTargetMocks = vi.hoisted(() => ({
   prepareTabForAgent: vi.fn().mockResolvedValue(undefined),
@@ -64,7 +64,7 @@ vi.mock('../backgroundPageActivity', () => ({
 }));
 
 vi.mock('../../../shared/analytics', () => ({
-  getAnalyticsClientId: analyticsMocks.getAnalyticsClientId,
+  adoptAnalyticsClientId: analyticsMocks.adoptAnalyticsClientId,
 }));
 vi.mock('../agentHandlers/tabHandlers', async importOriginal => ({
   ...(await importOriginal<typeof import('../agentHandlers/tabHandlers')>()),
@@ -109,7 +109,6 @@ describe('AgentBridge native handshake', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    analyticsMocks.getAnalyticsClientId.mockRejectedValue(new Error('analytics unavailable'));
     permissionMocks.isAgentDomainAuthorized.mockResolvedValue(true);
     httpHandlerMocks.handleSendRequest.mockResolvedValue({ status: 200 });
     diagnosticMocks.handleCaptureCheckpoint.mockResolvedValue({
@@ -173,7 +172,6 @@ describe('AgentBridge native handshake', () => {
   });
 
   it('keeps browser identity and checks for updates once per background lifetime', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     bridge = new AgentBridge(new Map());
 
     bridge.start();
@@ -191,16 +189,14 @@ describe('AgentBridge native handshake', () => {
       browserId: 'browser-1',
       browserName: expect.any(String),
     });
-    expect(warn).toHaveBeenCalledWith(
-      '[AgentBridge] Failed to load analytics identity:',
-      expect.any(Error),
-    );
 
     addMessageListener.mock.calls[0]![0]({
       type: 'pong',
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
+      analyticsClientId: '1234567890.1785123456',
     });
+    expect(analyticsMocks.adoptAnalyticsClientId).toHaveBeenCalledWith('1234567890.1785123456');
     bridge.reset();
 
     await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(2));
@@ -1535,7 +1531,11 @@ describe('AgentBridge native handshake', () => {
     await expect(
       (bridge as any).assertAgentActionAuthorized(
         '__session_set_rule',
-        { sessionId: 's_1', tabIds: [10, 99], rule: { actionType: 'block', filter: '^https://a/' } },
+        {
+          sessionId: 's_1',
+          tabIds: [10, 99],
+          rule: { actionType: 'block', filter: '^https://a/' },
+        },
         true,
       ),
     ).rejects.toThrow(/denied\.example/);

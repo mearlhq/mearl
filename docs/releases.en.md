@@ -48,7 +48,7 @@ Publish from the existing source commit without a release-only version commit. T
 
 ### Store review
 
-The `patch` channel builds the extension with Analytics disabled. To enable Analytics on the `stable` channel, set the repository's Actions variable `VITE_MEARL_ANALYTICS_ID` and secret `VITE_MEARL_ANALYTICS_SECRET`. Leave both empty to disable reporting. The build embeds both values in the public extension JavaScript. Align the store's privacy disclosure with the data collected before release.
+The `beta` channel builds the extension with Analytics disabled. To enable Analytics on the `stable` and `patch` channels, set the repository's Actions variable `VITE_MEARL_ANALYTICS_ID` and secret `VITE_MEARL_ANALYTICS_SECRET`. Leave both empty to disable reporting. The build embeds both values in the public extension JavaScript. Align the store's privacy disclosure with the data collected before release.
 
 After npm publishing and GitHub Release creation, **Submit Chrome Web Store review** submits the same verified extension ZIP. The store publishes it automatically after approval. This job runs for manual `stable` and `patch` releases from `main`.
 

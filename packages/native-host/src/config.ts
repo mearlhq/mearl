@@ -4,6 +4,7 @@ import path from 'node:path';
 
 export interface MearlConfig {
   clientId?: string;
+  analyticsDisabled?: boolean;
   [key: string]: unknown;
 }
 

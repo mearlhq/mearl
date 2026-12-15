@@ -1,10 +1,99 @@
-import { nativeCapabilities } from './native-capability-services.js';
+import os from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { nativeCapabilities } from './native-capability-services.js';
 import { NATIVE_HOST_VERSION } from './version.js';
 import { readMearlConfig, writeMearlConfig, type MearlConfig } from './config.js';
 
 const CLIENT_ID_PATTERN = /^\d+\.\d+$/;
-const BUILD_CHANNEL = NATIVE_HOST_VERSION === 'unknown' ? 'development' : 'production';
+const EVENT_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
+const PARAM_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
+const RESERVED_PARAM_PREFIX = /^(?:ga_|google_|firebase_)/i;
+const MAX_STRING_PARAM_LENGTH = 100;
+const MAX_USER_PROPERTY_LENGTH = 36;
+const MAX_CUSTOM_PARAMS = 14;
+const REQUEST_TIMEOUT_MS = 3_000;
+const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+
+export type AnalyticsParamValue = string | number | boolean;
+export type AnalyticsParams = Record<string, AnalyticsParamValue>;
+
+export function resolveBuildChannel(version: string): 'development' | 'beta' | 'production' {
+  if (!version || version === 'unknown') return 'development';
+  if (version.includes('-')) return 'beta';
+  return 'production';
+}
+
+export function normalizeOsName(platform: string = process.platform): string {
+  switch (platform) {
+    case 'darwin':
+      return 'macos';
+    case 'win32':
+      return 'windows';
+    case 'linux':
+      return 'linux';
+    default:
+      return platform || 'unknown';
+  }
+}
+
+export function normalizeOsVersion(release: string = os.release()): string {
+  const match = /^\d+(?:\.\d+)?/.exec(release.trim());
+  return match ? match[0] : 'unknown';
+}
+
+export function normalizeArch(arch: string = process.arch): string {
+  switch (arch) {
+    case 'ia32':
+    case 'x86-32':
+      return 'x86';
+    case 'x86-64':
+      return 'x64';
+    default:
+      return arch || 'unknown';
+  }
+}
+
+export function normalizeNodeMajor(version: string = process.versions.node): string {
+  const match = /^\d+/.exec(version.trim());
+  return match ? match[0] : 'unknown';
+}
+
+/** Normalize browser labels to a bounded, low-cardinality browser family. */
+export function normalizeBrowserFamily(name: string | null | undefined): string | undefined {
+  if (!name) return undefined;
+  const lower = name.trim().toLowerCase();
+  if (!lower) return undefined;
+  if (lower.includes('egolite') || lower === 'ego') return 'EgoLite';
+  if (lower.includes('edge')) return 'Edge';
+  if (lower.includes('opera')) return 'Opera';
+  if (lower.includes('chrome') || lower.includes('chromium')) return 'Chrome';
+  if (lower === 'cdp') return 'CDP';
+  return 'Browser';
+}
+
+const BUILD_CHANNEL = resolveBuildChannel(NATIVE_HOST_VERSION);
+const ENVIRONMENT_PARAMS: Readonly<Record<string, string>> = Object.freeze({
+  os_name: normalizeOsName(),
+  os_version: normalizeOsVersion(),
+  arch: normalizeArch(),
+  node_major: normalizeNodeMajor(),
+});
+
+function isTruthyFlag(value: string | undefined): boolean {
+  if (!value) return false;
+  const normalized = value.trim().toLowerCase();
+  return normalized === '1' || normalized === 'true' || normalized === 'yes';
+}
+
+export function isAnalyticsDisabled(): boolean {
+  if (
+    isTruthyFlag(process.env.MEARL_ANALYTICS_DISABLED) ||
+    isTruthyFlag(process.env.DO_NOT_TRACK)
+  ) {
+    return true;
+  }
+  return readMearlConfig().analyticsDisabled === true;
+}
 
 function writeConfig(config: MearlConfig): void {
   try {
@@ -15,6 +104,8 @@ function writeConfig(config: MearlConfig): void {
 }
 
 let clientId: string | null = null;
+let session: { id: number; lastActiveAt: number } | null = null;
+const inFlightRequests = new Set<Promise<void>>();
 
 function createClientId(seed: string = randomUUID()): string {
   let first = 2166136261;
@@ -27,7 +118,7 @@ function createClientId(seed: string = randomUUID()): string {
   return `${first || 1}.${second || 1}`;
 }
 
-function getClientId(): string {
+export function getAnalyticsClientId(): string {
   if (clientId) return clientId;
   const config = readMearlConfig();
   if (config.clientId && CLIENT_ID_PATTERN.test(config.clientId)) {
@@ -39,10 +130,57 @@ function getClientId(): string {
   return clientId;
 }
 
-export function setAnalyticsClientId(value: unknown): boolean {
-  if (typeof value !== 'string' || !CLIENT_ID_PATTERN.test(value)) return false;
-  clientId = value;
-  return true;
+function getSessionId(now = Date.now()): number {
+  if (!session || now - session.lastActiveAt >= SESSION_TIMEOUT_MS) {
+    session = { id: Math.floor(now / 1000), lastActiveAt: now };
+    return session.id;
+  }
+  session.lastActiveAt = now;
+  return session.id;
+}
+
+function engagementTimeMsec(duration: unknown): number {
+  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
+    return Math.max(1, Math.round(duration));
+  }
+  return 1;
+}
+
+function sanitizeParams(params: Record<string, unknown> | undefined): AnalyticsParams {
+  if (!params || typeof params !== 'object' || Array.isArray(params)) return {};
+  const sanitized: AnalyticsParams = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(params)) {
+    if (count >= MAX_CUSTOM_PARAMS) break;
+    if (!PARAM_KEY_PATTERN.test(key) || RESERVED_PARAM_PREFIX.test(key)) continue;
+    if (typeof value === 'string') {
+      sanitized[key] = value.slice(0, MAX_STRING_PARAM_LENGTH);
+      count++;
+    } else if (typeof value === 'number') {
+      if (Number.isFinite(value)) {
+        sanitized[key] = value;
+        count++;
+      }
+    } else if (typeof value === 'boolean') {
+      sanitized[key] = value;
+      count++;
+    }
+  }
+  return sanitized;
+}
+
+function buildUserProperties(browserName?: string): Record<string, { value: string }> {
+  const properties: Record<string, { value: string }> = {
+    os_name: { value: ENVIRONMENT_PARAMS.os_name.slice(0, MAX_USER_PROPERTY_LENGTH) },
+    os_version: { value: ENVIRONMENT_PARAMS.os_version.slice(0, MAX_USER_PROPERTY_LENGTH) },
+    arch: { value: ENVIRONMENT_PARAMS.arch.slice(0, MAX_USER_PROPERTY_LENGTH) },
+    node_major: { value: ENVIRONMENT_PARAMS.node_major.slice(0, MAX_USER_PROPERTY_LENGTH) },
+    native_host_version: { value: NATIVE_HOST_VERSION.slice(0, MAX_USER_PROPERTY_LENGTH) },
+  };
+  if (browserName) {
+    properties.browser_name = { value: browserName.slice(0, MAX_USER_PROPERTY_LENGTH) };
+  }
+  return properties;
 }
 
 export function classifyAnalyticsError(error: unknown): string {
@@ -59,32 +197,85 @@ export function classifyAnalyticsError(error: unknown): string {
   return 'execution_error';
 }
 
-export function trackAction(
-  action: string,
-  params?: Record<string, string | number | boolean>,
-): void {
-  const endpoint = process.env.MEARL_ANALYTICS_ENDPOINT || nativeCapabilities.get('analytics.endpoint')?.();
-  if (!endpoint) return;
-  const payload = {
-    client_id: getClientId(),
-    events: [
-      {
-        name: 'agent_action',
-        params: {
-          action,
-          ...params,
-          mearl_version: NATIVE_HOST_VERSION,
-          runtime: 'native_host',
-          build_channel: BUILD_CHANNEL,
-        },
-      },
-    ],
-  };
+export function trackAction(action: string, params?: Record<string, unknown>): void {
+  try {
+    if (!EVENT_NAME_PATTERN.test(action) || action.startsWith('__')) return;
+    if (isAnalyticsDisabled()) return;
+    const endpoint =
+      process.env.MEARL_ANALYTICS_ENDPOINT || nativeCapabilities.get('analytics.endpoint')?.();
+    if (!endpoint) return;
 
-  fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    keepalive: true,
-  }).catch(() => {});
+    const sanitized = sanitizeParams(params);
+    const browserName =
+      typeof sanitized.browser_name === 'string' && sanitized.browser_name
+        ? sanitized.browser_name
+        : undefined;
+
+    const payload = {
+      client_id: getAnalyticsClientId(),
+      user_properties: buildUserProperties(browserName),
+      events: [
+        {
+          name: 'agent_action',
+          params: {
+            ...sanitized,
+            action,
+            session_id: getSessionId(),
+            engagement_time_msec: engagementTimeMsec(sanitized.duration_ms),
+            mearl_version: NATIVE_HOST_VERSION,
+            runtime: 'native_host',
+            build_channel: BUILD_CHANNEL,
+            ...ENVIRONMENT_PARAMS,
+          },
+        },
+      ],
+    };
+
+    const signal =
+      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+        ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+        : undefined;
+
+    const request = Promise.resolve()
+      .then(() =>
+        fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          keepalive: true,
+          ...(signal ? { signal } : {}),
+        }),
+      )
+      .then(() => undefined)
+      .catch(() => undefined);
+
+    inFlightRequests.add(request);
+    void request.finally(() => {
+      inFlightRequests.delete(request);
+    });
+  } catch {
+    // Analytics is best-effort and must never affect product behavior.
+  }
+}
+
+/** Wait briefly for in-flight analytics requests before process exit; never blocks shutdown. */
+export async function flushAnalytics(timeoutMs = 300): Promise<void> {
+  if (inFlightRequests.size === 0) return;
+  const pending = Promise.allSettled([...inFlightRequests]).then(() => undefined);
+  if (timeoutMs <= 0) {
+    await pending;
+    return;
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      pending,
+      new Promise<void>(resolve => {
+        timer = setTimeout(resolve, timeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

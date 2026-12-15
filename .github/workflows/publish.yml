@@ -113,8 +113,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           MEARL_WEBSITE_URL: ${{ vars.MEARL_WEBSITE_URL }}
-          VITE_MEARL_ANALYTICS_ID: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && vars.VITE_MEARL_ANALYTICS_ID || '' }}
-          VITE_MEARL_ANALYTICS_SECRET: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.channel == 'stable' && secrets.VITE_MEARL_ANALYTICS_SECRET || '' }}
+          VITE_MEARL_ANALYTICS_ID: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || inputs.channel == 'patch') && vars.VITE_MEARL_ANALYTICS_ID || '' }}
+          VITE_MEARL_ANALYTICS_SECRET: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || inputs.channel == 'patch') && secrets.VITE_MEARL_ANALYTICS_SECRET || '' }}
         run: |
           if [[ -n "$VITE_MEARL_ANALYTICS_ID" && -z "$VITE_MEARL_ANALYTICS_SECRET" || -z "$VITE_MEARL_ANALYTICS_ID" && -n "$VITE_MEARL_ANALYTICS_SECRET" ]]; then
             printf '%s\n' 'Configure both extension Analytics settings or leave both unset.' >&2
