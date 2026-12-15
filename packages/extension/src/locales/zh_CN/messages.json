@@ -3332,6 +3332,9 @@
   "presetInstallIntegrityFailed": {
     "message": "安装数据未通过完整性校验。请检查 Mearl 安装状态，当前 Preset 已保留。"
   },
+  "presetInstallHostOutdated": {
+    "message": "浏览器部分已先安装完成，但本机服务（native-host）版本过低，无法安装本地部分。请运行下方命令更新，完成后重启浏览器。"
+  },
   "presetInstallConfigurationFailed": {
     "message": "此 Preset 与当前 Mearl 不兼容。请更新 Mearl 或联系 Preset 提供方。当前 Preset 已保留。"
   },

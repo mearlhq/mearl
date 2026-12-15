@@ -3340,6 +3340,9 @@
   "presetInstallIntegrityFailed": {
     "message": "Installation data failed integrity checks. Check your Mearl installation. Your current Preset is preserved."
   },
+  "presetInstallHostOutdated": {
+    "message": "The browser part is installed, but your local service (native host) is too old to install the local part. Update it with the command below, then restart the browser."
+  },
   "presetInstallConfigurationFailed": {
     "message": "This Preset is incompatible with the current Mearl version. Update Mearl or contact the Preset publisher. Your current Preset is preserved."
   },

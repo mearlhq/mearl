@@ -36,6 +36,7 @@ export interface InstallationView {
   localComponentCount: number;
   localStatus?: 'none' | 'setup-required' | 'ready' | 'pending';
   localIssues?: Array<{ id: string; reason: string }>;
+  hostUpdateRequired?: boolean;
   sourceRequest?:
     | { catalogUrl: string; requestingPage: string; presetUrl?: never }
     | { presetUrl: string; catalogUrl?: never; requestingPage?: never };

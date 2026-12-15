@@ -79,6 +79,7 @@ type InstallationSession = {
   nativeSelection?: string | null;
   nativeReceipt?: string;
   browserRequired?: boolean;
+  hostUpdateRequired?: boolean;
   localComponentCount?: number;
   catalogUrl?: string;
   requestingPage?: string;
@@ -539,6 +540,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       ...state,
       localStatus,
       localIssues,
+      ...(session.hostUpdateRequired ? { hostUpdateRequired: true } : {}),
       browserRequired,
       ready:
         (!browserRequired || state.browserReady) &&
@@ -953,6 +955,13 @@ export function createInstallationService(dependencies: InstallationDependencies
     return result;
   }
 
+  function isHostIncompatible(error: unknown): boolean {
+    const text = error instanceof Error ? error.message : String(error);
+    return /INVALID_PRESET_INSTALLATION_REQUEST|PRESET_INVALID|BUNDLE_INVALID|PRESET_INCOMPATIBLE|BUNDLE_INCOMPATIBLE|PROTOCOL_MISMATCH|UNSUPPORTED_ACTION/.test(
+      text,
+    );
+  }
+
   async function perform(
     session: InstallationSession,
     authorize: boolean,
@@ -976,31 +985,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         AbortSignal.any([controller.signal, AbortSignal.timeout(120_000)]),
       );
       try {
-        if (session.nativeSelection !== undefined && dependencies.native) {
-          nativeSessions.set(session.id, { session, load, resources: new Map(), bytes: 0 });
-          const result = await dependencies.native.request(
-            {
-              operation: session.nativeReceipt ? 'resume' : session.automatic ? 'update' : 'apply',
-              session: session.id,
-              source: session.preset.source,
-              presetId: session.presetId,
-              expectedRevision: session.nativeSelection,
-              ...(replaceSkills?.length ? { replaceSkills } : {}),
-            },
-            1_200_000,
-          );
-          if (
-            !result ||
-            result.id !== session.presetId ||
-            typeof result.revision !== 'string' ||
-            !/^[a-f0-9]{64}$/.test(result.revision)
-          )
-            throw new Error('INVALID_NATIVE_INSTALLATION_RESULT');
-          session.nativeReceipt = result.revision;
-          session.browserRequired = result.browserSyncRequired !== false;
-          if (Number.isSafeInteger(result.localComponentCount) && result.localComponentCount >= 0)
-            session.localComponentCount = result.localComponentCount;
-        } else {
+        const installBrowserOnly = async () => {
           const target = createBrowserCapabilityRegistry(
             new BrowserBundleStore({ mearlApiVersion: BROWSER_BUNDLE_API_VERSION }),
             load,
@@ -1020,7 +1005,47 @@ export function createInstallationService(dependencies: InstallationDependencies
             session.browserRequired = false;
             session.localComponentCount = result.pending.length;
           }
+        };
+        let nativeApplied = false;
+        if (session.nativeSelection !== undefined && dependencies.native) {
+          try {
+            nativeSessions.set(session.id, { session, load, resources: new Map(), bytes: 0 });
+            const result = await dependencies.native.request(
+              {
+                operation: session.nativeReceipt
+                  ? 'resume'
+                  : session.automatic
+                    ? 'update'
+                    : 'apply',
+                session: session.id,
+                source: session.preset.source,
+                presetId: session.presetId,
+                expectedRevision: session.nativeSelection,
+                ...(replaceSkills?.length ? { replaceSkills } : {}),
+              },
+              1_200_000,
+            );
+            if (
+              !result ||
+              result.id !== session.presetId ||
+              typeof result.revision !== 'string' ||
+              !/^[a-f0-9]{64}$/.test(result.revision)
+            )
+              throw new Error('INVALID_NATIVE_INSTALLATION_RESULT');
+            session.nativeReceipt = result.revision;
+            session.browserRequired = result.browserSyncRequired !== false;
+            if (Number.isSafeInteger(result.localComponentCount) && result.localComponentCount >= 0)
+              session.localComponentCount = result.localComponentCount;
+            nativeApplied = true;
+          } catch (error) {
+            // An outdated local service cannot read newer Preset or protocol formats. The browser
+            // part does not depend on it, so install that first and ask for a service update.
+            if (!isHostIncompatible(error)) throw error;
+            delete session.nativeReceipt;
+            session.hostUpdateRequired = true;
+          }
         }
+        if (!nativeApplied) await installBrowserOnly();
       } finally {
         nativeSessions.delete(session.id);
         controller.abort();

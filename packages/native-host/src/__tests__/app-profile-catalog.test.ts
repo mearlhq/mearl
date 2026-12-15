@@ -48,7 +48,10 @@ describe('installed app profile catalog', () => {
     const snapshot = await listInstalledAppProfiles({ refresh: false });
     expect(snapshot.errors).toEqual([]);
     expect(snapshot.profiles.map(item => item.id)).toEqual(['maps/sample']);
-    writeFileSync(entry, `export const appProfiles = ${JSON.stringify({ version: 1, profiles: [profile] })};`);
+    writeFileSync(
+      entry,
+      `export const appProfiles = ${JSON.stringify({ version: 1, profiles: [profile] })};`,
+    );
     const catalog = await listInstalledAppProfiles();
     expect(catalog.errors).toEqual([]);
     expect(catalog.profiles.find(item => item.id === 'maps/sample')).toMatchObject({
@@ -64,6 +67,8 @@ describe('installed app profile catalog', () => {
   });
   it('requires a capability before any App can be activated', async () => {
     expect((await listInstalledAppProfiles()).profiles).toEqual([]);
-    await expect(resolveInstalledAppProfile('shop')).rejects.toThrow('Install an App simulation capability');
+    await expect(resolveInstalledAppProfile('shop')).rejects.toThrow(
+      'Install an app profile capability',
+    );
   });
 });

@@ -20,7 +20,7 @@ describe('installed profile compilation', () => {
     expect(listBuiltinAppProfiles()).toEqual([]);
     for (const name of APP_PROFILE_NAMES)
       expect(() => resolveUnregisteredAppProfile(name)).toThrow(
-        'Install an App simulation capability',
+        'Install an app profile capability',
       );
   });
 });

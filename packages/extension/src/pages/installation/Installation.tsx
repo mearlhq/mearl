@@ -725,7 +725,15 @@ export function Installation({
             )}
           </>
         )}
-        {((phase === 'done' && pending > 0 && !allReady && view?.localStatus !== 'pending') ||
+        {phase === 'done' && view?.hostUpdateRequired && (
+          <p role="status" className="text-xs leading-relaxed text-amber-600">
+            {t('presetInstallHostOutdated')}
+          </p>
+        )}
+        {((phase === 'done' &&
+          (pending > 0 || view?.hostUpdateRequired) &&
+          !allReady &&
+          view?.localStatus !== 'pending') ||
           nativeSync) &&
           view && (
             <div className="space-y-2">
