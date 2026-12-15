@@ -3436,6 +3436,12 @@
   "presetManagementLink": {
     "message": "Preset link"
   },
+  "presetManagementLinkPlaceholderUpdate": {
+    "message": "Update default Preset, or paste a link"
+  },
+  "presetManagementLinkPlaceholderInstall": {
+    "message": "Install default Preset, or paste a link"
+  },
   "presetManagementInvalidLink": {
     "message": "Enter a valid HTTPS link to a Preset."
   },

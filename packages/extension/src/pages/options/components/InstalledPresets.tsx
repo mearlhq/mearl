@@ -281,7 +281,13 @@ export function InstalledPresets() {
                     type="url"
                     maxLength={4096}
                     aria-label={t('presetManagementLink')}
-                    placeholder={t('presetManagementLink')}
+                    placeholder={
+                      currentPreset
+                        ? t('presetManagementLinkPlaceholderUpdate')
+                        : canInstall
+                          ? t('presetManagementLinkPlaceholderInstall')
+                          : t('presetManagementLink')
+                    }
                     title={source || undefined}
                     className="min-w-0 flex-1 rounded border border-border bg-bg-primary pl-8 pr-2.5 text-xs text-text-primary focus-visible:outline focus-visible:outline-accent-blue"
                     value={source}
