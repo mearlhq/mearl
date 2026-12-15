@@ -20,7 +20,7 @@ const manifest = {
   name: 'Example Device Provider',
   version: '0.2.0',
   protocolVersion: 1,
-  browserType: { name: '真机', parameters: [] },
+  browserType: { name: 'Real device', parameters: [] },
   packageName: '@example/mearl-provider-device',
   packageRoot: '/global/node_modules/@example/mearl-provider-device',
   entryPath: '/global/node_modules/@example/mearl-provider-device/dist/runtime.js',

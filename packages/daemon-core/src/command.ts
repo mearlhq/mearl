@@ -92,7 +92,7 @@ export interface CommandResult {
 
 export interface RunCommandOptions {
   capture?: boolean;
-  /** 显示并捕获输出，同时继承 stdin 以保留安装器交互。 */
+  /** Shows and captures output while inheriting stdin to preserve installer interaction. */
   tee?: boolean;
   cwd?: string;
   env?: NodeJS.ProcessEnv;

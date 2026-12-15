@@ -1,31 +1,31 @@
 /**
- * 通用的"向页面元素输入文本"逻辑，供 extension（chrome.scripting / chrome.debugger）
- * 与 native-host（CDP Runtime.evaluate）共享。
+ * Generic "type text into a page element" logic, shared by extension (chrome.scripting / chrome.debugger)
+ * and native-host (CDP Runtime.evaluate).
  *
- * ⚠️ 重要约束：本函数会被 .toString() 序列化后注入到目标页面执行，因此：
- *   1. 不能引用任何外部作用域的变量或 import
- *   2. 不能使用 async / generator / 装饰器 / enum / 私有字段（#x）等会引入 TS helper 的语法
- *   3. 所有依赖必须通过参数显式传入
+ * ⚠️ Important constraint: this function is serialized with .toString() and injected into the target page, so:
+ *   1. It must not reference variables or imports from outer scope
+ *   2. It must not use syntax that introduces TS helpers (async / generators / decorators / enum / private fields (#x))
+ *   3. All dependencies must be passed explicitly as parameters
  *
- * 支持三类目标：
+ * Supports three kinds of targets:
  *   - <input>
  *   - <textarea>
- *   - contenteditable 元素（ChatGPT / Notion / Lark / Gemini 等富文本输入）
+ *   - contenteditable elements (rich-text inputs such as ChatGPT / Notion / Lark / Gemini)
  *
- * 对于 <input>/<textarea>，使用 prototype 上的原生 setter 写值，并按
- *   beforeinput → input → change 顺序派发事件，兼容 React/Vue/Preact 受控组件
- *   以及 Slate/Lexical/antd 等监听 beforeinput 的框架。
+ * For <input>/<textarea>, the value is written with the native setter on the prototype, and events are dispatched in the order
+ *   beforeinput → input → change in that order, supporting React/Vue/Preact controlled components
+ *   and frameworks that listen to beforeinput such as Slate/Lexical/antd.
  *
- * 对于 contenteditable：
- *   - 含换行符的多行文本优先派发 ClipboardEvent('paste')（DataTransfer text/plain），
- *     让 Quill/ProseMirror/Lexical/Slate 等富文本框架按自身文档模型安全写入多行，
- *     避免 execCommand('insertText') 遇 \n 触发 insertParagraph/Enter 导致聊天框误提交。
- *   - 未被自定义 paste 处理器消费时，按行切分并用 execCommand('insertText') 与
- *     execCommand('insertLineBreak')（软换行）逐段写入，不支持 execCommand 时降级为
- *     Range/DOM 节点插入并补发 input 事件。
- *   - 单行文本优先 execCommand('insertText')（浏览器原生派发 beforeinput/input），
- *     仅当命令未生效且 DOM 未变化时降级写入并补发 beforeinput/input。
- *   - 不派发 change（contenteditable 标准里没有 change）。
+ * For contenteditable:
+ *   - Multi-line text with newlines first dispatches ClipboardEvent('paste') (DataTransfer text/plain),
+ *     letting rich-text frameworks such as Quill/ProseMirror/Lexical/Slate write multiple lines safely via their own document model,
+ *     and avoiding execCommand('insertText') turning \n into insertParagraph/Enter, which could submit a chat box by mistake.
+ *   - If no custom paste handler consumes it, split by line and write each part with execCommand('insertText') and
+ *     execCommand('insertLineBreak') (soft break); if execCommand is unsupported, fall back to
+ *     Range/DOM node insertion and dispatch input events manually.
+ *   - Single-line text prefers execCommand('insertText') (the browser dispatches beforeinput/input natively),
+ *     falling back to a direct write plus manual beforeinput/input only if the command had no effect and the DOM is unchanged.
+ *   - Does not dispatch change (contenteditable has no change event in the standard).
  */
 export function typeIntoElement(
   el: Element | null,
@@ -70,8 +70,8 @@ export function typeIntoElement(
   // ── 1. <input> / <textarea> ────────────────────────────────────────────
   if (isFormField) {
     const f = el as HTMLInputElement | HTMLTextAreaElement;
-    // 必须按目标元素的具体类型挑 prototype，HTMLInputElement 的 setter
-    // 对 HTMLTextAreaElement 调用会抛 TypeError，反之亦然。
+    // The prototype must be chosen by the element's concrete type: the HTMLInputElement setter
+    // throws TypeError when called on an HTMLTextAreaElement, and vice versa.
     const proto = isTextArea ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
     const nativeSetter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
     const setVal = (v: string) => {
@@ -105,7 +105,7 @@ export function typeIntoElement(
   const selection = window.getSelection();
 
   if (shouldClear) {
-    // 已有文本时才全选并触发 delete，避免在空富文本编辑器（如 <p><br></p>）上误清空结构
+    // Select all and delete only when text exists, to avoid wiping the structure of an empty rich-text editor (e.g. <p><br></p>)
     const existingText = htmlEl.textContent ?? '';
     if (existingText !== '') {
       if (selection) {
@@ -147,7 +147,7 @@ export function typeIntoElement(
       return { typed: true, tag: tagName };
     }
     if (selection) {
-      // 把光标放到末尾，避免 insertText 插到开头
+      // Move the caret to the end so insertText does not insert at the start
       const range = document.createRange();
       range.selectNodeContents(htmlEl);
       range.collapse(false);

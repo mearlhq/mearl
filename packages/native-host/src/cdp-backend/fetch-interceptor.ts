@@ -63,11 +63,11 @@ function createInterceptionState(session: PageSession): FetchInterceptionState {
       try {
         if (await handler(context)) return;
       } catch {
-        // 单个功能失败时继续交给下一处理器，最终保证请求被恢复。
+        // When one feature fails, continue to the next handler so the request is always resumed in the end.
       }
     }
 
-    // 处理器可替换 request.headers 并返回 false，让后续规则继续组合这些头部。
+    // A handler may replace request.headers and return false so later rules keep combining those headers.
     await continuePausedRequest(
       session,
       params,
@@ -110,7 +110,7 @@ function synchronizePatterns(session: PageSession, state: FetchInterceptionState
   return operation;
 }
 
-/** 注册一个有序 Fetch 处理器；同一 page session 只启用一个 CDP Fetch 监听器。 */
+/** Registers an ordered Fetch handler; only one CDP Fetch listener is enabled per page session. */
 export async function registerCdpFetchPauseHandler(
   session: PageSession,
   key: string,
@@ -136,7 +136,7 @@ export async function registerCdpFetchPauseHandler(
   }
 }
 
-/** 移除一个处理器；没有其它功能依赖 Fetch 时恢复 CDP 默认网络行为。 */
+/** Removes a handler; restores default CDP network behavior when no other feature depends on Fetch. */
 export async function unregisterCdpFetchPauseHandler(
   session: PageSession,
   key: string,
@@ -156,7 +156,7 @@ export async function unregisterCdpFetchPauseHandler(
   await session.client.sendCommand('Fetch.disable', {}).catch(() => {});
 }
 
-/** 释放浏览器控制 使用：丢弃指定会话注册表；底层 CDP 连接随后关闭并恢复默认网络行为。 */
+/** Used when releasing browser control: discards the given session's registry; the underlying CDP connection is then closed and default network behavior restored. */
 export function clearCdpFetchInterceptionState(sessions?: Iterable<PageSession>): void {
   if (!sessions) {
     interceptionStates = new WeakMap();

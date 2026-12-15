@@ -1,4 +1,4 @@
-// Playwright/jQuery 私有伪类，原生 document.querySelector 不支持。
+// Playwright/jQuery-specific pseudo-classes, not supported by native document.querySelector.
 const UNSUPPORTED_NATIVE_SELECTOR_PSEUDOS = [
   ':has-text',
   ':text(',
@@ -31,7 +31,7 @@ export function validatePageElementSelector(
   if (!selector || typeof selector !== 'string') {
     throw new Error(
       `${toolName}: "selector" must be a non-empty string. ` +
-        `Pass a native CSS selector (e.g. "[aria-label='提交']") or a snapshot ref like "@e3". ` +
+        `Pass a native CSS selector (e.g. "[aria-label='Submit']") or a snapshot ref like "@e3". ` +
         `Note: the field name is "selector", not "ref".`,
     );
   }

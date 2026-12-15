@@ -35,7 +35,7 @@ export async function preparePausedDebuggerTarget<T>(
   try {
     await withDeadline(resume, 'resume');
   } catch (error) {
-    // 恢复未确认时不能继续执行文档脚本；准备失败时保留原始错误。
+    // Document scripts must not continue until resume is confirmed; on preparation failure the original error is kept.
     if (!preparationFailed) throw error;
   }
   if (preparationFailed) throw preparationError;

@@ -40,7 +40,7 @@ export function serializeMockResponse(
       JSON.parse(responseData);
       json = responseData;
     } catch {
-      // 字符串 mock 是 JSONP 回调的值，序列化后可避免生成无效 JavaScript。
+      // A string mock is the JSONP callback value; serializing it avoids generating invalid JavaScript.
     }
   }
   return { body: `${callback}(${json});`, isJsonp: true };

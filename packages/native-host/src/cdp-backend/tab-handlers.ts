@@ -84,7 +84,7 @@ export async function cdpTabOpen(
   controlSource: ControlSource = 'local',
   deadline?: number,
 ): Promise<any> {
-  // group（标签页分组）仅扩展模式支持：CDP 没有 tab group API，此处忽略
+  // group (tab grouping) is supported in extension mode only: CDP has no tab group API, so it is ignored here
   const { url, active = false, emulation, reuse = 'never', match, appProfile } = data;
 
   if (!url || typeof url !== 'string') {
@@ -103,7 +103,7 @@ export async function cdpTabOpen(
     throw new Error('tab_open bridgeConfig requires appProfile.');
   }
 
-  // 档案名和设备参数在创建 target 前解析，错误输入不会留下空白标签页。
+  // The profile name and device parameters are resolved before the target is created, so invalid input leaves no blank tab.
   const installed = appProfile ? await resolveInstalledAppProfile(appProfile) : undefined;
   const resolvedProfile = appProfile
     ? resolveCdpAppProfile(
@@ -174,7 +174,7 @@ export async function cdpTabOpen(
     }
   }
 
-  // 先建空白 tab 并下发 emulation，再导航到目标 URL，确保首个请求和首屏均为移动态。
+  // Create a blank tab and send emulation first, then navigate to the target URL, so the first request and first paint are both in mobile mode.
   assertBrowserRequestDeadline(deadline);
   const beforeTargets = await browserClient.sendCommand('Target.getTargets', {}).catch(() => null);
   const beforePageIds = Array.isArray(beforeTargets?.targetInfos)
@@ -193,11 +193,11 @@ export async function cdpTabOpen(
   const activation = active ? await activateCdpTarget(browserClient, targetId) : undefined;
   const tabId = await session.registerTarget(targetId);
 
-  // registerTarget 已创建并附加 page session
+  // registerTarget already created and attached the page session
   const pageSession = await session.getPageSession(tabId);
   const webmcp = watchCdpWebMcp(pageSession);
 
-  // 导航前注册受控标识，首屏文档即带 Mearl favicon
+  // Register the controlled indicator before navigation so the first document already has the Mearl favicon
   await ensureControlledIndicator(pageSession, controlSource);
   const capture = currentCapture(pageSession);
 

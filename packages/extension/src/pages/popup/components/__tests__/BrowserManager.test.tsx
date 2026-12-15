@@ -194,7 +194,7 @@ const cloudProvider = {
 const localProvider = {
   provider: { id: 'local', name: 'Local Chrome', builtin: true },
   browserType: {
-    name: '本地浏览器',
+    name: 'Local Browser',
     inputSchema: {
       type: 'object' as const,
       required: ['name'],
@@ -1862,7 +1862,7 @@ describe('BrowserManager', () => {
             {
               provider: { id: 'local', name: 'Local Chrome', builtin: true },
               browserType: {
-                name: '本地浏览器',
+                name: 'Local Browser',
                 inputSchema: {
                   type: 'object',
                   required: ['name'],

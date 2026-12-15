@@ -101,7 +101,7 @@ function localDefinition(deps: LocalBrowserProviderDependencies): BrowserProvide
       builtin: true,
     },
     browserType: {
-      name: '本地浏览器',
+      name: 'Local Browser',
       inputSchema: {
         type: 'object',
         required: ['name'],

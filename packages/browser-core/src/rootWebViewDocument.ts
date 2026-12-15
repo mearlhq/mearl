@@ -1,4 +1,4 @@
-/** 文档交付协议在 document_start 执行；函数体可独立序列化到浏览器。 */
+/** The document delivery protocol runs at document_start; the function body can be serialized into the browser on its own. */
 export function installRootWebViewDocumentTransport(): void {
   const browser = window as Window & {
     __mearlRootDocumentUrl__?: (url: string) => string;
@@ -11,7 +11,7 @@ export function installRootWebViewDocumentTransport(): void {
         history.replaceState(history.state, '', original.href);
       }
     } catch {
-      // 无效交付地址保留原路径，不导航到未经校验的地址。
+      // An invalid delivery address keeps the original path and does not navigate to an unvalidated address.
     }
   }
   if (
@@ -36,7 +36,10 @@ export function installRootWebViewDocumentTransport(): void {
     };
     if (frame?.hasAttribute('data-mearl-root-webview')) {
       const animationId = 'mearl-root-webview-enter';
-      frame.getAnimations().find(animation => animation.id === animationId)?.cancel();
+      frame
+        .getAnimations()
+        .find(animation => animation.id === animationId)
+        ?.cancel();
       if (syncShellUrl() && !browser.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         frame.animate([{ opacity: 0.75 }, { opacity: 1 }], {
           duration: 160,
@@ -50,8 +53,7 @@ export function installRootWebViewDocumentTransport(): void {
   }
   browser.__mearlRootDocumentUrl__ = (url: string): string => {
     const navigation = performance.getEntriesByType('navigation')[0] as
-      | PerformanceNavigationTiming
-      | undefined;
+      PerformanceNavigationTiming | undefined;
     const token = navigation?.serverTiming?.find(
       entry => entry.name === 'mearl-document',
     )?.description;

@@ -1,12 +1,12 @@
 /**
- * 通用的"点击页面元素"逻辑，供 extension（chrome.scripting / chrome.debugger）
- * 与 native-host（CDP Runtime.evaluate / callFunctionOn）共享。
+ * Generic "click a page element" logic, shared by extension (chrome.scripting / chrome.debugger)
+ * and native-host (CDP Runtime.evaluate / callFunctionOn).
  *
- * ⚠️ 重要约束（与 domTyping.ts 相同）：
- *   1. 导出的函数会被 .toString() 序列化后注入到目标页面执行
- *   2. 不能引用任何外部作用域的变量或 import
- *   3. 不能使用 async / generator / 装饰器 / enum / 私有字段等会引入 TS helper 的语法
- *   4. 所有依赖必须通过参数显式传入
+ * ⚠️ Important constraints (same as domTyping.ts):
+ *   1. Exported functions are serialized with .toString() and injected into the target page
+ *   2. They must not reference variables or imports from outer scope
+ *   3. They must not use syntax that introduces TS helpers (async / generators / decorators / enum / private fields)
+ *   4. All dependencies must be passed explicitly as parameters
  */
 
 export type PageClickTargetStrategy =
@@ -314,10 +314,10 @@ export function describePageClickDispatchAttempt(
 }
 
 /**
- * 在目标页面中执行 JS 点击：drill-down 到真正的交互元素 → scrollIntoView → touch 模拟 → click。
+ * Performs a JS click in the target page: drill down to the real interactive element → scrollIntoView → touch simulation → click.
  *
- * 设计用于通过 Runtime.callFunctionOn (bindThis = 目标 DOM 节点) 调用。
- * 返回点击目标的 tag、text 和视口中心坐标，供调用方做 indicator 展示。
+ * Designed to be called via Runtime.callFunctionOn (bindThis = target DOM node).
+ * Returns the click target's tag, text, and viewport center coordinates for the caller's indicator.
  */
 export function clickElementViaJS(
   this: any,
@@ -342,8 +342,8 @@ export function clickElementViaJS(
     text: (el.textContent || '').trim().slice(0, 100),
   };
 
-  // <option> 无法通过 click 选中（原生下拉在浏览器 UI 层渲染）：
-  // 改为设置父 <select> 的值并派发 input/change，用原生 setter 兼容 React 受控组件。
+  // <option> cannot be selected by click (native dropdowns render in the browser UI layer):
+  // set the parent <select> value and dispatch input/change instead, using the native setter to support React controlled components.
   if (el.tagName === 'OPTION') {
     const select = el.closest('select');
     if (select) {
@@ -741,11 +741,11 @@ export function clickElementViaJS(
 }
 
 /**
- * 页面内 JS 点击（通过 selector 定位）。设计用于 chrome.scripting.executeScript 或
- * Runtime.evaluate 注入执行。
+ * In-page JS click (located by selector). Designed to be injected via chrome.scripting.executeScript or
+ * Runtime.evaluate.
  *
- * @param selector - CSS 选择器
- * @param invalidSelectorHint - querySelector 报错时附带的引导文案
+ * @param selector - CSS selector
+ * @param invalidSelectorHint - guidance text appended when querySelector throws
  */
 export function clickElementBySelector(
   selector: string,
@@ -791,7 +791,7 @@ export function clickElementBySelector(
     };
   }
 
-  // <option> 无法通过 click 选中：改为设置父 <select> 的值并派发 input/change（兼容 React）
+  // <option> cannot be selected by click: set the parent <select> value and dispatch input/change instead (React-compatible)
   if (element.tagName === 'OPTION') {
     const select = element.closest('select');
     if (select) {
@@ -1138,7 +1138,7 @@ export function clickElementBySelector(
 }
 
 /**
- * 获取元素坐标（用于 CDP 真实事件派发路径）。通过 querySelector 定位后返回中心点。
+ * Gets element coordinates (for the CDP real-event dispatch path). Locates via querySelector and returns the center point.
  */
 export function getClickCoordsFromSelector(
   selector: string,
@@ -1449,8 +1449,8 @@ export function getClickCoordsFromSelector(
 }
 
 /**
- * 通过 callFunctionOn 获取 backendNode 的坐标（含 drill-down）。
- * 用于 CDP 真实事件派发路径（clickAtBackendNode）。
+ * Gets a backendNode's coordinates via callFunctionOn (including drill-down).
+ * Used by the CDP real-event dispatch path (clickAtBackendNode).
  */
 export function getClickCoordsFromNode(
   this: any,
@@ -1803,12 +1803,12 @@ export function getClickCoordsFromNode(
 }
 
 /**
- * 在页面指定坐标显示点击可视化指示器。
- * 设计用于 chrome.scripting.executeScript 注入执行。
+ * Shows a click indicator at the given page coordinates.
+ * Designed to be injected via chrome.scripting.executeScript.
  *
- * @param px - 视口 X 坐标
- * @param py - 视口 Y 坐标
- * @param mode - 'js' = 蓝色, 'cdp' = 红色
+ * @param px - viewport X coordinate
+ * @param py - viewport Y coordinate
+ * @param mode - 'js' = blue, 'cdp' = red
  */
 export function showClickIndicator(px: number, py: number, mode: string): void {
   const color = mode === 'js' ? 'rgba(59,130,246,0.8)' : 'rgba(239,68,68,0.8)';

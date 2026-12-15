@@ -160,14 +160,14 @@ it('repairs a current client without the plugin export', async () => {
 it('does not downgrade a newer incompatible client', async () => {
   putPackage('client', '999.0.0', false);
   const runner = vi.fn();
-  await expect(ensurePluginRuntime(runner)).rejects.toThrow('缺少插件入口');
+  await expect(ensurePluginRuntime(runner)).rejects.toThrow('missing the plugin entry');
   expect(runner).not.toHaveBeenCalled();
 });
 
 it('reports failed updates and a stale PATH after a successful installer exit', async () => {
   putPackage('client', '1.0.0');
   await expect(ensurePluginRuntime(vi.fn().mockResolvedValue({ code: 3 }))).rejects.toThrow(
-    '安装失败',
+    'failed to install',
   );
   await expect(ensurePluginRuntime(vi.fn().mockResolvedValue({ code: 0 }))).rejects.toThrow('PATH');
 });
@@ -178,5 +178,5 @@ it('reports a native-host initialization failure', async () => {
     putPackage('native-host');
     return { code: args[0] === '--init' ? 1 : 0, stdout: '', stderr: '' };
   });
-  await expect(ensurePluginRuntime(runner)).rejects.toThrow('初始化失败');
+  await expect(ensurePluginRuntime(runner)).rejects.toThrow('failed to initialize');
 });

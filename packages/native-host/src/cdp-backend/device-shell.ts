@@ -24,7 +24,7 @@ import {
 export type CdpDeviceShellCommandClient = CdpClient | CdpChildSession;
 
 type DeviceShellConfig = DeviceChromeViewConfig & {
-  /** App 运行时负责根容器与系统栏时，仅保留 CDP iframe 路由。 */
+  /** When the App runtime owns the root container and system bars, only the CDP iframe routing is kept. */
   rootContainerManagedByApp?: boolean;
 };
 
@@ -69,7 +69,7 @@ export function setCdpDeviceShellNavigationProxy(
   else navigationProxies.delete(session);
 }
 
-/** 响应覆盖仍通过根文档交付，避免 Mock HTML 再次导航到业务地址。 */
+/** Response overrides are still delivered through the root document, so mock HTML does not navigate to the business address again. */
 export async function fulfillCdpDeviceShellDocument(
   session: PageSession,
   params: WebViewNavigationRequest,
@@ -277,7 +277,7 @@ async function handleRootNavigation(
     if (deviceShellStates.get(session) === state && (await state.navigation.handle(params, client)))
       return;
   } catch {
-    // 未被迁移处理器消费的请求继续沿原 WebView 加载。
+    // Requests not consumed by the migrated handler continue loading in the original WebView.
   }
   await client
     .sendCommand(

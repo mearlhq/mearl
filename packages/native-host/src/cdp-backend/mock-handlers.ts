@@ -24,14 +24,14 @@ import {
 interface MockEntry {
   apiName: string;
   responseData: any;
-  /** 完整响应时长（毫秒）：mock 的总耗时，绕过真实服务器精确控制 */
+  /** Full response duration (ms): total time of the mock; bypasses the real server for precise control */
   duration?: number;
-  /** 生效条件：请求 query / body 字段子集匹配，命中才生效；为空则始终生效 */
+  /** Conditions: the mock applies only when request query / body fields match as a subset; always applies when empty */
   conditions?: Record<string, any>;
   enabled: boolean;
 }
 
-// 每个 apiName 一个列表，支持同接口按不同 conditions 配置多条 mock
+// One list per apiName, allowing multiple mocks with different conditions for the same API
 let mockStores = new WeakMap<PageSession, Map<string, MockEntry[]>>();
 function pageMocks(session: PageSession): Map<string, MockEntry[]> {
   let store = mockStores.get(session);
@@ -45,12 +45,12 @@ export function clearCdpPageMocks(session: PageSession): void {
   mockStores.delete(session);
 }
 
-/** 释放浏览器控制 使用：丢弃所有依赖当前 CDP 会话的 mock 状态。 */
+/** Used when releasing browser control: discards all mock state tied to the current CDP session. */
 export function clearCdpMockState(): void {
   mockStores = new WeakMap();
 }
 
-// ─── Conditions matching（与扩展 shared/isSubset + matchesConditions 行为一致） ──
+// ─── Conditions matching (behavior matches the extension's shared/isSubset + matchesConditions) ──
 
 function tryParseJson(value: string): any {
   try {
@@ -105,14 +105,14 @@ function matchesConditions(mock: MockEntry, request: { url?: string; postData?: 
   }
 
   if (isSubset(mock.conditions, requestData)) return true;
-  // 兼容简写：条件直接写 data 内层字段时，也尝试匹配 requestData.data
+  // Shorthand support: when conditions list inner data fields directly, also try matching requestData.data
   if (requestData.data && typeof requestData.data === 'object') {
     return isSubset(mock.conditions, requestData.data);
   }
   return false;
 }
 
-// 找到该请求命中的 mock（按 apiName 子串匹配 + conditions，取插入顺序首个）
+// Finds the mock matching this request (apiName substring match + conditions; first in insertion order)
 function findMatchedMock(session: PageSession, url: string, postData?: string): MockEntry | null {
   for (const list of pageMocks(session).values()) {
     for (const mock of list) {
@@ -128,7 +128,7 @@ function findMatchedMock(session: PageSession, url: string, postData?: string): 
   return null;
 }
 
-// 生效条件是否等价（均空 / 同键同值），用于去重复用
+// Whether conditions are equivalent (both empty / same keys and values), used for dedup and reuse
 function sameConditions(a?: Record<string, any>, b?: Record<string, any>): boolean {
   const aKeys = a ? Object.keys(a) : [];
   const bKeys = b ? Object.keys(b) : [];
@@ -146,8 +146,8 @@ async function handleMockRequest({
 }: CdpFetchPauseContext): Promise<boolean> {
   const url: string = params.request?.url ?? '';
 
-  // 预检请求与业务请求可能使用完全相同的 URL。替换 OPTIONS 会丢失服务端 CORS
-  // 响应头，使真正的业务请求在发送前就被浏览器拦截。
+  // A preflight request and the business request may use the exact same URL. Replacing OPTIONS would lose the server's CORS
+  // response headers, causing the browser to block the real business request before it is sent.
   if (params.request?.method === 'OPTIONS') {
     return false;
   }
@@ -183,7 +183,7 @@ async function handleMockRequest({
 
   try {
     if (!isResponseStage) {
-      // 请求阶段：配置了 duration 则 sleep 后直接 fulfill，绕过真实服务器（总耗时 == duration）
+      // Request stage: if duration is set, sleep then fulfill directly, bypassing the real server (total time == duration)
       if (matchedMock.duration !== undefined) {
         if (matchedMock.duration > 0) {
           await new Promise(r => setTimeout(r, matchedMock!.duration));
@@ -198,7 +198,7 @@ async function handleMockRequest({
         );
         await fulfillMock(matchedMock, 200, ensureCorsHeaders(responseHeaders, params.request));
       } else {
-        // 未配置 duration：交还调度器放行到服务器，响应阶段再替换 mock 内容
+        // No duration: hand back to the scheduler to continue to the server, then replace the content with the mock in the response stage
         return false;
       }
       return true;
@@ -233,7 +233,7 @@ export async function cdpSetMock(session: PageSession, data: SetMockParams): Pro
     throw new Error('Invalid apiName');
   }
 
-  // enabled 省略时默认启用；仅显式 false 才禁用（清除该接口全部 mock）
+  // enabled defaults to on when omitted; only an explicit false disables it (clears all mocks of this API)
   if (enabled === false) {
     mockStore.delete(apiName);
     return { success: true, affectedCount: 1, message: `Mock disabled for ${apiName}` };
@@ -286,7 +286,7 @@ export async function cdpSetMock(session: PageSession, data: SetMockParams): Pro
     enabled: true,
   };
 
-  // 同接口下按 conditions 去重：命中同条件则替换，否则追加（支持多条不同条件的 mock）
+  // Dedup by conditions within the same API: replace on identical conditions, otherwise append (multiple mocks with different conditions)
   const list = mockStore.get(apiName) ?? [];
   const idx = list.findIndex(m => sameConditions(m.conditions, normConditions));
   if (idx >= 0) {

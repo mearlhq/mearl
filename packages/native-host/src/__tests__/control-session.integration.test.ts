@@ -357,7 +357,10 @@ describe.skipIf(process.env.MEARL_RUN_CONTROL_INTEGRATION !== '1')(
         );
         assert(targets.some((entry: { url: string }) => entry.url === url));
         assert.equal(chrome.exitCode, null);
-        await assert.rejects(client.invoke('tab_list', {}, { local: true, browser }), /未找到匹配/);
+        await assert.rejects(
+          client.invoke('tab_list', {}, { local: true, browser }),
+          /No browser matches/,
+        );
         browser = undefined;
 
         staleRecord = keyedConfigFile('browsers', attached.browserId);
@@ -547,7 +550,7 @@ describe.skipIf(process.env.MEARL_RUN_CONTROL_INTEGRATION !== '1')(
             return { action, release };
           };
           const first = await startRequest();
-          await assert.rejects(evaluate('document.title = "late write"', 0.25), /请求超时/);
+          await assert.rejects(evaluate('document.title = "late write"', 0.25), /timed out/);
           first.release();
           assert.equal((await first.action).result, 'done');
           assert.equal((await evaluate('document.title')).result, 'fixture');

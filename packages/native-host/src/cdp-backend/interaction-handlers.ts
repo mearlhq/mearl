@@ -768,7 +768,7 @@ export async function cdpPageType(session: PageSession, data: PageTypeParams): P
   if (!selector || typeof selector !== 'string') {
     throw new PageActionPreconditionError(
       '"selector" must be a non-empty string. ' +
-        'Pass a native CSS selector (e.g. "[aria-label=\'提交\']") or a snapshot ref like "@e3". ' +
+        'Pass a native CSS selector (e.g. "[aria-label=\'Submit\']") or a snapshot ref like "@e3". ' +
         'Note: the field name is "selector", not "ref".',
     );
   }
@@ -1221,7 +1221,7 @@ export async function cdpSetDeviceEmulation(
         await waitForPageLoad(session, 30000);
         reloaded = true;
       } catch {
-        // 清除命令已经生效，reload 失败不回滚设备状态。
+        // The clear command already took effect; a reload failure does not roll back the device state.
       }
     }
     return { enabled: false, deviceShell: false, splitScreen: false, reloaded };
@@ -1280,7 +1280,7 @@ export async function cdpSetDeviceEmulation(
       else await waitForPageLoad(session, 30000);
       reloaded = true;
     } catch {
-      // reload 失败不致命，emulation 已生效
+      // A reload failure is not fatal; emulation is already in effect
     }
   }
 

@@ -91,7 +91,7 @@ function isJsonValue(value: unknown, seen = new Set<object>()): boolean {
   return valid;
 }
 
-/** 校验并复制用户提供的声明式桥配置。 */
+/** Validates and copies user-provided declarative bridge config. */
 export function validateAppBridgeConfig(value: unknown): AppBridgeConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('bridgeConfig must be an object');
@@ -160,7 +160,7 @@ export function validateAppBridgeConfig(value: unknown): AppBridgeConfig {
   return normalized;
 }
 
-/** 后传配置按方法覆盖前传配置，供扩展本地配置与单次 Agent 参数组合。 */
+/** Later config overrides earlier config per method, to combine local extension config with per-call Agent parameters. */
 export function mergeAppBridgeConfigs(
   ...configs: Array<AppBridgeConfig | undefined>
 ): AppBridgeConfig | undefined {
@@ -171,7 +171,7 @@ export function mergeAppBridgeConfigs(
   return validateAppBridgeConfig({ methods });
 }
 
-/** 将声明式方法覆盖编译进运行时动作表，不修改档案的静态数据。 */
+/** Compiles declarative method overrides into the runtime action table without modifying the profile's static data. */
 export function applyAppBridgeConfig(
   actions: BridgeActionMap,
   config?: AppBridgeConfig,
@@ -206,26 +206,26 @@ export interface ResolveAppProfileOptions extends AppProfileOptions {
   os?: AppProfileOs;
   appVersion?: string;
   language?: string;
-  /** App 读取到的机型名；不影响所选设备的物理外观。 */
+  /** Model name read by the App; does not affect the physical appearance of the selected device. */
   deviceModel?: string;
-  /** App 系统栏与安全区使用的设备 preset，默认跟随 os 的推荐设备。 */
+  /** Device preset used for the App system bars and safe areas; defaults to the device recommended for os. */
   devicePreset?: BrowserDevicePresetName;
   orientation?: 'portrait' | 'landscape';
-  /** 按方法覆盖档案内置桥配置 */
+  /** Overrides the profile's built-in bridge config per method */
   bridgeConfig?: AppBridgeConfig;
 }
 
-/** resolve 结果：UA + 注入配置 + 推荐设备模拟 preset */
+/** resolve result: UA + injected config + recommended device emulation preset */
 export interface ResolvedAppProfile {
   profile: AppProfileName;
   label: string;
   ua: string;
   injected: InjectedAppProfileConfig;
-  /** 推荐配合的视口 preset（browser-core DEVICE_PRESETS 键名） */
+  /** Recommended viewport preset (browser-core DEVICE_PRESETS key) */
   recommendedPreset: BrowserDevicePresetName;
 }
 
-/** 构造容器 UA。os 默认 ios；uaTokens 中的 {v} 替换为 appVersion */
+/** Builds the container UA. os defaults to ios; {v} in uaTokens is replaced with appVersion */
 export function buildAppProfileUa(
   profile: AppProfile,
   options: ResolveAppProfileOptions = {},
@@ -275,8 +275,8 @@ export function buildAppProfileUa(
 }
 
 /**
- * 解析容器档案为可下发配置。
- * @throws profile 名不存在时抛错，错误信息列出全部可用档案
+ * Resolves an app profile into a deliverable config.
+ * @throws throws when the profile name does not exist; the message lists all available profiles
  */
 export function listBuiltinAppProfiles(): AppProfileCatalogEntry[] {
   return [];
@@ -289,7 +289,7 @@ export function resolveAppProfile(
 ): ResolvedAppProfile {
   const definition = pinnedDefinition ?? APP_PROFILES[name as BuiltinAppProfileName];
   if (!definition || definition.name !== name) {
-    throw new Error(`Unknown app profile "${name}". Install an App simulation capability first.`);
+    throw new Error(`Unknown app profile "${name}". Install an app profile capability first.`);
   }
   return resolveAppProfileDefinition(definition, options);
 }
@@ -405,13 +405,13 @@ export function resolveAppProfileDefinition(
         cutout: emulation.appearance.cutout,
       },
       language: options.language ?? profile.policies?.defaultLanguage ?? 'zh-Hans',
-      // UA 随注入配置一起下发，供 DNR、页内运行时和动态 WebView 导航前刷新使用
+      // The UA is delivered with the injected config for DNR, the in-page runtime, and refresh before dynamic WebView navigation
       userAgent: ua,
       navigatorPlatform:
         os === 'android'
           ? 'Linux armv8l'
           : (matchingDevice?.appProfileIosIdentity?.navigatorPlatform ?? 'iPhone'),
-      // systemInfo 使用产品系统版本；Safari UA 中的系统 token 可能是兼容性固定值。
+      // systemInfo uses the product OS version; the OS token in the Safari UA may be a frozen compatibility value.
       platform: os === 'android' ? 'Android' : 'iOS',
       systemVersion:
         os === 'android'

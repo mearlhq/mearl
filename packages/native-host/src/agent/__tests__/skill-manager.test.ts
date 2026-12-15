@@ -217,7 +217,7 @@ describe('sidebar Skill plugin registration', () => {
 
     await manager.install({ ...global, source: 'example/skills' });
     await expect(manager.install({ ...project, source: 'example/skills' })).rejects.toThrow(
-      '已由其他 Skill 注册',
+      'already registered by another Skill',
     );
     expect(findPluginRegistration('notebook')?.entry).toBe(join(installed, 'scripts', 'main.mjs'));
 
@@ -235,7 +235,7 @@ describe('sidebar Skill plugin registration', () => {
         source: 'example/skills',
         scope: 'global',
       }),
-    ).rejects.toThrow('Skill 安装完成但找不到安装目录');
+    ).rejects.toThrow('Skill installed but its install directory was not found');
     expect(findPluginRegistration('notebook')).toBeUndefined();
   });
 });

@@ -1,11 +1,11 @@
 /**
- * CDP 模式的受控页面视觉标识。
+ * Visual indicator for controlled pages in CDP mode.
  *
- * 与扩展模式共享同一套 Mearl favicon 变体，本地操作显示绿色圆点角标，云端操作
- * 显示紫色云朵角标。图标通过 data URL 内联到新文档脚本，不依赖扩展资源或网络。
+ * Shares the same Mearl favicon variants as extension mode: local operations show a green dot badge and cloud operations
+ * show a purple cloud badge. Icons are inlined into the new-document script as data URLs, so no extension resources or network are needed.
  *
- * 注入通过 Page.addScriptToEvaluateOnNewDocument + runImmediately 完成：脚本在
- * PageSession 存续期内跨导航生效；控制来源变化时替换脚本并立即更新当前文档。
+ * Injection uses Page.addScriptToEvaluateOnNewDocument + runImmediately: the script stays
+ * active across navigations for the PageSession's lifetime; when the control source changes, the script is replaced and the current document updated immediately.
  */
 
 import { createControlledFaviconDataUrl, type ControlSource } from '@mearl/browser-core';
@@ -17,9 +17,9 @@ interface InjectedIndicator {
   controlSource: ControlSource;
 }
 
-/** page session → 当前跨导航脚本及其控制来源 */
+/** page session → current cross-navigation script and its control source */
 const injectedSessions = new WeakMap<PageSession, InjectedIndicator>();
-/** 同一会话串行切换和释放，确保每个跨导航脚本的 identifier 都能被回收。 */
+/** Switching and releasing are serialized per session so every cross-navigation script identifier is reclaimed. */
 const indicatorQueues = new WeakMap<PageSession, Promise<void>>();
 
 function enqueueIndicatorOperation(
@@ -116,8 +116,8 @@ const RESTORE_FAVICON_SCRIPT = `(() => {
 })();`;
 
 /**
- * 确保受控标识已注入到该 page session。相同来源幂等；来源变化时替换跨导航脚本，
- * runImmediately 同步更新当前文档。任何异常都不阻断 agent 动作本身。
+ * Ensures the controlled indicator is injected into this page session. Idempotent for the same source; when the source changes the cross-navigation script is replaced and
+ * runImmediately updates the current document synchronously. Any error never blocks the agent action itself.
  */
 export async function ensureControlledIndicator(
   session: PageSession,
@@ -151,7 +151,7 @@ export async function ensureControlledIndicator(
   });
 }
 
-/** 释放浏览器控制 使用：停止跨导航注入并恢复当前文档的 favicon。 */
+/** Used when releasing browser control: stops cross-navigation injection and restores the current document's favicon. */
 export async function releaseControlledIndicator(session: PageSession): Promise<void> {
   return enqueueIndicatorOperation(session, async () => {
     const current = injectedSessions.get(session);

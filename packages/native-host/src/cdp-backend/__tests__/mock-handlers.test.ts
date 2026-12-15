@@ -53,7 +53,7 @@ describe('CDP mock handlers', () => {
     });
   });
 
-  it('fields 使用最近的业务响应作为基线并跳过 OPTIONS', async () => {
+  it('fields uses the latest business response as the baseline and skips OPTIONS', async () => {
     const apiName = 'sample.reader.feed.pattern.home';
     const realResponse = {
       ret: ['SUCCESS::调用成功'],
@@ -113,7 +113,7 @@ describe('CDP mock handlers', () => {
     });
   });
 
-  it('透传预检并在响应阶段保留状态码和 CORS 响应头', async () => {
+  it('passes preflight through and keeps the status code and CORS headers in the response stage', async () => {
     const apiName = 'sample.reader.feed.pattern.home';
     const { session, sendCommand, paused } = createSession();
     await cdpSetMock(session, { apiName, mockData: { data: { title: 'test' } } });
@@ -164,7 +164,7 @@ describe('CDP mock handlers', () => {
     });
   });
 
-  it('请求阶段的 duration mock 为跨域请求补齐 CORS 头', async () => {
+  it('the request-stage duration mock adds CORS headers for cross-origin requests', async () => {
     const apiName = 'mtop.test.api';
     const { session, sendCommand, paused } = createSession();
     await cdpSetMock(session, { apiName, mockData: { ok: true }, duration: 0 });
@@ -193,7 +193,7 @@ describe('CDP mock handlers', () => {
     );
   });
 
-  it('请求阶段的 duration mock 保留 JSONP 传输', async () => {
+  it('the request-stage duration mock keeps JSONP transport', async () => {
     const apiName = 'mtop.test.jsonp';
     const { session, sendCommand, paused } = createSession();
     await cdpSetMock(session, { apiName, mockData: { data: { mocked: true } }, duration: 0 });
@@ -217,7 +217,7 @@ describe('CDP mock handlers', () => {
     });
   });
 
-  it('响应阶段的 mock 保留 JSONP 传输和响应元数据', async () => {
+  it('the response-stage mock keeps JSONP transport and response metadata', async () => {
     const apiName = 'mtop.test.jsonp.response';
     const { session, sendCommand, paused } = createSession();
     await cdpSetMock(session, { apiName, mockData: { ret: ['SUCCESS::调用成功'] } });

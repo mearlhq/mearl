@@ -1,6 +1,6 @@
 /**
- * 在 CDP `Accessibility.getFullAXTree` 的输出里按可见文本（AX name）定位元素。
- * extension 与 native-host 共用，避免 page_click `text` 分支两边实现飘移。
+ * Locates elements by visible text (AX name) in the output of CDP `Accessibility.getFullAXTree`.
+ * Shared by extension and native-host so the page_click `text` branch does not diverge.
  */
 
 export interface AXTextMatchNode {
@@ -13,9 +13,9 @@ export interface AXTextMatchNode {
 
 export interface AXTextMatchOptions {
   text: string;
-  /** 限定 AX role 消歧（如 "button"、"link"）。 */
+  /** Restrict by AX role to disambiguate (e.g. "button", "link"). */
   role?: string;
-  /** 默认 true（精确匹配）；false 时按子串匹配。 */
+  /** Default true (exact match); false matches by substring. */
   exact?: boolean;
 }
 
@@ -63,7 +63,7 @@ export function matchAXNodesByText(
   return { hits };
 }
 
-/** 把多匹配候选格式化为面向 agent 的提示行。 */
+/** Formats multiple match candidates as hint lines for the agent. */
 export function formatAXTextMatchCandidates(hits: AXTextMatchHit[], limit = 5): string {
   return hits
     .slice(0, limit)

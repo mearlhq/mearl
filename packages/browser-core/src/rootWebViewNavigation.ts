@@ -21,7 +21,7 @@ export interface WebViewNavigationRequest {
 export interface WebViewDocumentResponse {
   responseCode: number;
   responseHeaders?: Array<{ name: string; value: string }>;
-  /** CDP Fetch.fulfillRequest 格式的 base64 响应体。 */
+  /** Base64 response body in CDP Fetch.fulfillRequest format. */
   body: string;
 }
 
@@ -30,7 +30,7 @@ export interface RootWebViewNavigationOptions {
   shellHeaders(forDocument: boolean): Promise<Array<{ name: string; value: string }> | undefined>;
   /** The host supports loading same-origin documents directly in the root frame. */
   keepSameOriginNavigation?: boolean;
-  /** 开发代理把业务路径保存在外层 origin 中，不迁移该 origin。 */
+  /** The dev proxy keeps the business path in the outer origin; that origin is not migrated. */
   preserveOrigin?(current: URL, destination: URL): Promise<boolean> | boolean;
 }
 
@@ -114,8 +114,8 @@ async function readDocumentBody(client: WebViewNavigationClient, requestId: stri
 }
 
 /**
- * 根 WebView 在现有外壳内完成同源导航。顶层导航的 HTML 响应通过内部地址
- * 一次性交付给根 WebView，避免重放登录回调；非 HTML 和下载保持浏览器语义。
+ * The root WebView completes same-origin navigation inside the existing shell. HTML responses of top-level navigations are delivered to the root WebView
+ * once through an internal address, avoiding replay of login callbacks; non-HTML responses and downloads keep browser semantics.
  */
 export function createRootWebViewNavigation(options: RootWebViewNavigationOptions) {
   let handoff: { url: string; headers?: Record<string, string> } | undefined;
@@ -248,7 +248,7 @@ export function createRootWebViewNavigation(options: RootWebViewNavigationOption
       });
     } catch {
       if (generation === deliveryGeneration) clearDocument();
-      // 已读取的回调响应不能回退为再次 GET；终止本次导航，避免重复消费凭证。
+      // A callback response that has been read must not fall back to another GET; abort this navigation to avoid consuming the credential twice.
       await requestClient
         .sendCommand('Fetch.failRequest', { requestId: params.requestId, errorReason: 'Aborted' })
         .catch(() => {});
@@ -366,7 +366,7 @@ export function createRootWebViewNavigation(options: RootWebViewNavigationOption
         }
       }
     },
-    /** Mock 与真实响应共用交付入口，保持浏览器 URL 和一次性文档语义一致。 */
+    /** Mock and real responses share the delivery entry, keeping the browser URL and one-time document semantics consistent. */
     async fulfillResponse(
       params: WebViewNavigationRequest,
       response: WebViewDocumentResponse,
@@ -416,7 +416,7 @@ export function createRootWebViewNavigation(options: RootWebViewNavigationOption
           destination.origin === cached.origin &&
           destination.pathname === DOCUMENT_PREFIX + cached.token
         ) {
-          // 根文档由一次性交付 token 识别，不能把最先附加的广告 iframe 当成根页。
+          // The root document is identified by the one-time delivery token; the first attached ad iframe must not be mistaken for the root page.
           rootFrameId = params.frameId;
           clearDocument();
           await requestClient.sendCommand('Fetch.fulfillRequest', {
@@ -521,7 +521,7 @@ export function createRootWebViewNavigation(options: RootWebViewNavigationOption
           readDocumentBody(requestClient, params.requestId),
         );
       }
-      // Fetch 暂停时查询 renderer 可能与导航互等，frame 身份只使用提前登记的 Page 事件。
+      // Querying the renderer while Fetch is paused may deadlock with navigation, so frame identity uses only previously registered Page events.
       if (responseStage || params.frameId !== rootFrameId || params.request.method !== 'GET')
         return false;
       const current = new URL(mainFrame.url);

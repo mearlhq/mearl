@@ -622,7 +622,7 @@ export const BROWSER_DEVICE_PRESET_NAMES = [
   'ipad-mini-a17-pro',
   'galaxy-s26',
   'pura-x-max',
-  // 旧名称保留具体机型语义，供已有调用与历史回归基线继续使用。
+  // Legacy names keep model-specific semantics so existing callers and historical regression baselines keep working.
   'iphone-15-pro',
   'iphone-se',
   'pixel-8',
@@ -642,16 +642,16 @@ export interface BrowserEmulationOptions {
   userAgent?: string;
   orientation?: 'portrait' | 'landscape';
   touch?: boolean;
-  /** 在 iframe WebView 外渲染顶部状态栏和底部操作区；默认 false。 */
+  /** Render the top status bar and bottom action area outside the iframe WebView; default false. */
   deviceShell?: boolean;
-  /** App 容器横屏时将根页面与业务页面分置左右 WebView，需要同时开启 deviceShell 和端模拟。 */
+  /** In landscape, the App container splits the root page and business page into left and right WebViews; requires deviceShell and an app profile. */
   splitScreen?: boolean;
 }
 
 /** Provider-defined behavior ID; core does not execute or enumerate business behaviors. */
 export type AppBridgeConfigBehavior = string;
 
-/** 单个桥方法的声明式覆盖；行为、固定回包、成功空实现三选一。 */
+/** Declarative override for a single bridge method; choose one of behavior, fixed response, or empty success. */
 export interface AppBridgeMethodConfig {
   behavior?: AppBridgeConfigBehavior;
   response?: unknown;
@@ -659,7 +659,7 @@ export interface AppBridgeMethodConfig {
   silent?: boolean;
 }
 
-/** 追加或覆盖端模拟配置中的桥方法。配置保持 JSON 可序列化。 */
+/** Add or override bridge methods in the app profile. Must stay JSON-serializable. */
 export interface AppBridgeConfig {
   methods: Record<string, AppBridgeMethodConfig>;
 }
@@ -681,13 +681,13 @@ export interface TabOpenParams {
   emulation?: BrowserEmulationOptions;
   group?: string;
   /**
-   * 端模拟配置 ID，通过 get_capabilities 查询。该配置提供容器 UA、环境变量、JSBridge 和桥协议。
-   * 设备视口由 emulation 配置，系统栏由 emulation.deviceShell 控制。
+   * App profile ID, queried via get_capabilities. The profile provides the container UA, environment variables, JSBridge, and bridge protocol.
+   * The device viewport is set by emulation; the system bars by emulation.deviceShell.
    */
   appProfile?: AppProfileName;
-  /** 与 appProfile 配合使用；容器系统，默认 ios */
+  /** Used with appProfile; container OS, default ios */
   os?: 'ios' | 'android';
-  /** 与 appProfile 配合使用，按方法覆盖端模拟的内置桥配置。 */
+  /** Used with appProfile; overrides the profile's built-in bridge config per method. */
   bridgeConfig?: AppBridgeConfig;
 }
 
@@ -722,32 +722,32 @@ export type AppProfileName = string;
 
 export interface SetAppProfileParams {
   tabId: number;
-  /** false 时清除该 tab 的容器模拟并刷新 */
+  /** When false, clears container emulation for the tab and reloads */
   enabled: boolean;
-  /** 端模拟配置 ID（enabled=true 时必填）。 */
+  /** App profile ID (required when enabled=true). */
   profile?: AppProfileName;
   /** Immediately use the latest installed definition while preserving explicit options. */
   refreshDefinition?: boolean;
-  /** 固定当前端模拟配置。默认在下次文档导航时自动采用可用更新。 */
+  /** Pin the current app profile. By default, available updates are adopted on the next document navigation. */
   lockDefinition?: boolean;
   os?: 'ios' | 'android';
   appVersion?: string;
-  /** 端定义支持的语言选项。 */
+  /** Language options supported by the app profile. */
   language?: string;
   deviceModel?: string;
-  /** 按方法覆盖端模拟的内置桥配置，仅支持受控行为、固定 JSON 回包和成功空实现。 */
+  /** Override the profile's built-in bridge config per method; only controlled behaviors, fixed JSON responses, and empty success are supported. */
   bridgeConfig?: AppBridgeConfig;
   /**
-   * 可选已安装的网络控件选择；null 清除，省略时保持当前设置。
-   * 仅作用于目标 tab，扩展模式与该 tab 的快捷设置共享。
+   * Optional installed network control selection; null clears it, omitted keeps the current setting.
+   * Applies to the target tab only; in extension mode it is shared with that tab's quick settings.
    */
   networkControl?: NetworkControlSelection | null;
   /**
-   * 可选设备联动参数。传入时显式字段覆盖端模拟的推荐设备，空对象使用推荐设备且默认开启
-   * deviceShell；省略时不设置或清除该 tab 的设备状态。
+   * Optional device linkage. When provided, explicit fields override the profile's recommended device; an empty object uses the recommended device and enables
+   * deviceShell by default; when omitted, the tab's device state is not set or is cleared.
    */
   emulation?: BrowserEmulationOptions;
-  /** 默认 true：应用/清除后刷新页面使注入生效 */
+  /** Default true: reload the page after applying/clearing so injection takes effect */
   reload?: boolean;
 }
 
@@ -793,9 +793,9 @@ export interface PageClickParams {
   selector?: string;
   text?: string;
   point?: { x: number; y: number };
-  /** CSS/text 查询的目标 frame；省略时容器模式自动使用当前业务 frame。 */
+  /** Target frame for CSS/text queries; when omitted, container mode uses the current business frame. */
   frameId?: string;
-  /** point 的坐标空间；手机壳预览默认 active-frame，其他页面默认 outer-viewport。 */
+  /** Coordinate space for point; defaults to active-frame in the phone-shell preview and outer-viewport elsewhere. */
   coordinateSpace?: 'outer-viewport' | 'active-frame';
   role?: string;
   exact?: boolean;

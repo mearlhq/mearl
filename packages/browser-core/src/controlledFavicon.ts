@@ -27,8 +27,8 @@ const SOURCE_BADGES: Record<ControlSource, string> = {
 };
 
 /**
- * 生成受控页面 favicon：保留 Mearl 主图形，仅用右下角高对比角标区分控制来源。
- * SVG 在浏览器和 Node.js 中都能直接生成，扩展与 CDP 因而共享完全一致的图标。
+ * Generates the controlled-page favicon: keeps the main Mearl glyph and only uses a high-contrast bottom-right badge to show the control source.
+ * The SVG can be generated in both browsers and Node.js, so the extension and CDP share the identical icon.
  */
 export function createControlledFaviconDataUrl(source: ControlSource): string {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" data-control-source="${source}">

@@ -125,7 +125,7 @@ export async function listToolboxPluginTools(
             : await refresh(plugin);
         return { plugin, registration };
       } catch {
-        // 不完整的本地更新保留上一次有效快照，打开工具时会报告具体错误。
+        // An incomplete local update keeps the last valid snapshot; the specific error is reported when the tool is opened.
         try {
           return { plugin, registration: find(plugin) };
         } catch {
@@ -210,7 +210,7 @@ export function setToolboxSkillEnabled(
   const registration = (dependencies.findRegistration ?? findPluginRegistration)(plugin);
   if (!registration?.toolbox) throw new Error(`Tool is not registered: ${id}`);
   if (basename(dirname(registration.entry)) !== 'scripts') {
-    throw new Error('找不到工具对应的 Skill 目录');
+    throw new Error('Skill directory for the tool not found');
   }
   setSkillEnabled(dirname(dirname(resolve(registration.entry))), enabled);
   return { enabled };

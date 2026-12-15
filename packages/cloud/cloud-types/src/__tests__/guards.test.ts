@@ -65,7 +65,7 @@ describe('isHeartbeatMessage', () => {
 
   it('rejects other shapes', () => {
     expect(isHeartbeatMessage({ type: 'data' })).toBe(false);
-    // 谓词以真值判定语义使用（if (isHeartbeatMessage(x))），null/undefined 入参回落为假值而非字面 false。
+    // Predicates are used for truthiness (if (isHeartbeatMessage(x))); null/undefined inputs fall back to a falsy value rather than a literal false.
     expect(isHeartbeatMessage(null)).toBeFalsy();
     expect(isHeartbeatMessage(undefined)).toBeFalsy();
   });

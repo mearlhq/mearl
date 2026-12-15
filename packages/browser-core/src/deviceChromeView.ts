@@ -2,7 +2,7 @@ export interface DeviceChromeViewConfig {
   platform: 'ios' | 'android';
   statusBarHeight: number;
   bottomBarHeight: number;
-  /** 右侧系统控件区域宽度；Duo 纵向系统栏使用。 */
+  /** Width of the right-side system control area; used by Duo's vertical system bar. */
   sideBarWidth?: number;
   cutout: 'none' | 'dynamic-island' | 'notch' | 'side-camera';
 }

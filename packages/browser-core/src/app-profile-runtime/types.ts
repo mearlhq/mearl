@@ -6,20 +6,20 @@ import type {
 import type { BrowserDevicePresetName } from '../browserActionProtocol.js';
 import type { DeviceCutout } from '../deviceEmulation.js';
 
-/** 桥调用风格，与页面适配器使用的端内调用约定一一对应。 */
+/** Bridge call style, matching one-to-one the in-app calling conventions used by page adapters. */
 export type AppBridgeStyle = string;
 
 export interface AppBridgeSpec {
   global: string;
   style: AppBridgeStyle;
-  /** 页面脚本重设全局对象时仍保留桥叶子，同时接纳页面对象上的其他 API。 */
+  /** Keeps the bridge leaves when page scripts reset the global object, while accepting other APIs on the page object. */
   persistent?: boolean;
 }
 
 /** Provider-defined identifier, interpreted by its installed page runtime. */
 export type AppBridgeBehavior = string;
 
-/** 桥方法名到标准化动作的映射。命名空间桥使用 `Class.method`，其余使用 api 名。 */
+/** Maps bridge method names to normalized actions. Namespaced bridges use `Class.method`; others use the api name. */
 export interface BridgeActionMap {
   open: string[];
   close: string[];
@@ -40,10 +40,10 @@ export interface BridgeActionMap {
 
 export interface AppSchemeRule {
   match: string;
-  /** 规则仅在目标或当前页面 host 命中这些根域时生效。 */
+  /** The rule applies only when the target or current page host matches these root domains. */
   hostSuffixes?: string[];
   param?: string;
-  /** 将参数解出的 H5 地址保留 path/query/hash，并投影到当前页面 origin。 */
+  /** Keeps path/query/hash of the H5 address decoded from the parameter and projects it onto the current page origin. */
   useCurrentOrigin?: boolean;
   targetPath?: string;
   targetHostPrefix?: string;
@@ -51,47 +51,47 @@ export interface AppSchemeRule {
 }
 
 export interface AppMiniProgramPaymentRoute {
-  /** 小程序支付中转页 pathname。 */
+  /** Pathname of the mini-program payment relay page. */
   pathname: string;
-  /** 限制业务根域，避免同名小程序路由被其他项目接管。 */
+  /** Restricts the business root domain so same-named mini-program routes are not taken over by other projects. */
   hostSuffixes?: string[];
-  /** JSON 字符串形式的支付桥入参。 */
+  /** Payment bridge input as a JSON string. */
   paymentParamsParam: string;
-  /** 按顺序读取的支付成功回跳参数，前者为空时使用后者。 */
+  /** Payment-success redirect parameters read in order; a later one is used when the earlier is empty. */
   successUrlParams: string[];
-  /** 按顺序读取的支付失败或取消回跳参数。 */
+  /** Payment-failure or cancel redirect parameters read in order. */
   failureUrlParams: string[];
-  /** 支付成功结果写入回跳 URL 的参数名。 */
+  /** Parameter name used to write the payment success result into the redirect URL. */
   successResultParam?: string;
-  /** 从支付页路由透传到回跳 URL 的默认参数。 */
+  /** Default parameters passed through from the payment page route to the redirect URL. */
   forwardParams?: string[];
-  /** 将回跳 H5 的 path/query/hash 投影到当前页面 origin。 */
+  /** Projects the redirect H5's path/query/hash onto the current page origin. */
   useCurrentOrigin?: boolean;
 }
 
 export type AppMiniProgramMessageAction = 'stageBackData' | 'closeAll';
 
 export interface AppMiniProgramMessageRule {
-  /** H5 通过 wx.miniProgram.postMessage 发送的 type。 */
+  /** The type sent by H5 via wx.miniProgram.postMessage. */
   type: string;
-  /** 容器只提供有限的页面栈动作，业务消息名由档案映射。 */
+  /** The container provides only limited page-stack actions; business message names are mapped by the profile. */
   action: AppMiniProgramMessageAction;
-  /** 限制发送消息的 H5 根域。 */
+  /** Restricts the H5 root domains allowed to send messages. */
   hostSuffixes?: string[];
 }
 
 export type AppMiniProgramNativeAction = 'navigateMiniProgram' | 'subscribeMessage';
 
 export interface AppMiniProgramNativeRoute {
-  /** 承接原生能力的小程序页面 pathname。 */
+  /** Pathname of the mini-program page that hosts native capabilities. */
   pathname: string;
-  /** 该页面允许模拟的固定原生动作，动作名读取 URL 的 action 参数。 */
+  /** Fixed native actions this page may emulate; the action name is read from the URL's action parameter. */
   actions: AppMiniProgramNativeAction[];
-  /** 限制业务根域，避免其他小程序的同名页面被接管。 */
+  /** Restricts the business root domain so same-named pages of other mini-programs are not taken over. */
   hostSuffixes?: string[];
 }
 
-/** 小程序容器相关规则统一收口，避免为每种业务页增加顶层配置。 */
+/** Mini-program container rules are grouped here to avoid adding top-level config for each business page. */
 export interface AppMiniProgramConfig {
   paymentRoutes?: AppMiniProgramPaymentRoute[];
   nativeRoutes?: AppMiniProgramNativeRoute[];
@@ -110,20 +110,20 @@ export interface AppImagePickerConfig {
 }
 
 export interface AppOverlayConfig {
-  /** 半弹层最大 CSS 像素宽度，仍受所在视口和 maxWidth 比例参数约束。 */
+  /** Maximum CSS pixel width of the half-sheet; still bounded by the viewport and the maxWidth ratio parameter. */
   maxWidthPx?: number;
-  /** 最大宽度限制开始生效的客户端版本，未设置时适用于所有版本。 */
+  /** Client version from which the max-width limit applies; applies to all versions when unset. */
   maxWidthMinAppVersion?: string;
   enabledParam: string;
   topRatioParam: string;
-  /** 弹层高度占屏比例参数，与 topRatioParam 二选一即可。 */
+  /** Parameter for the sheet height as a fraction of the screen; use either this or topRatioParam. */
   heightRatioParam?: string;
   radiusParam: string;
   maskAlphaParam: string;
   tapCloseParam: string;
-  /** 蒙层关闭时优先触发当前 WebView 内的关闭控件，以复用页面定义的回传逻辑。 */
+  /** On mask dismissal, trigger the close control inside the current WebView first to reuse the page's own callback logic. */
   tapCloseSelectors?: string[];
-  /** 蒙层点击只退出当前 WebView，不调用页面关闭控件或打开回调。 */
+  /** A mask click only exits the current WebView, without invoking the page close control or open callback. */
   silentTapClose?: boolean;
   defaultTopRatio: number;
   defaultRadius: number;
@@ -132,11 +132,11 @@ export interface AppOverlayConfig {
 }
 
 export interface AppNativeBackConfig {
-  /** 原生返回键触发的 document 事件。 */
+  /** Document event triggered by the native back key. */
   event?: string;
-  /** 返回 true 时由页面接管返回，再分发 event。 */
+  /** When it returns true the page handles back itself, then event is dispatched. */
   controlFunction?: string;
-  /** 原生返回键直接调用的 window 函数。 */
+  /** Window function called directly by the native back key. */
   handler?: string;
 }
 
@@ -157,7 +157,7 @@ export interface AppTitleBarConfig {
 }
 
 export interface AppTitleBarHostStyle {
-  /** 同时匹配该 host 与其全部子域，配置值不含前导点。 */
+  /** Matches this host and all its subdomains; the configured value has no leading dot. */
   hostSuffix: string;
   titleBarBackgroundColor?: string;
   statusBarBackgroundColor?: string;
@@ -170,7 +170,7 @@ export interface AppSafeAreaInsets {
   left: number;
 }
 
-/** App 运行时使用的设备外观快照，避免通过机型字符串反推物理特征。 */
+/** Device appearance snapshot used by the App runtime, avoiding inferring physical traits from model strings. */
 export interface AppDeviceAppearance {
   preset: BrowserDevicePresetName;
   orientation: 'portrait' | 'landscape';
@@ -187,17 +187,20 @@ export interface AppRootContainerCookie {
 export interface AppRootContainerConfig {
   enabled: boolean;
   initialCookies?: AppRootContainerCookie[];
-  /** 横屏设备外壳中保留根页面，并将后续业务 WebView 呈现在右半屏。 */
+  /** Keeps the root page in the landscape device shell and presents later business WebViews on the right half. */
   splitScreen?: boolean;
 }
 
 /** Accepted host modules are referenced by digest; their code stays in the browser resource store. */
 export interface AppProfileHostCapabilities {
-  modules: Record<string, { sha256: string; revision: string; handlers: string[]; config?: Record<string, unknown> }>;
+  modules: Record<
+    string,
+    { sha256: string; revision: string; handlers: string[]; config?: Record<string, unknown> }
+  >;
   bindings: Record<string, { module: string; handler: string }>;
 }
 
-/** 注入页内的运行时配置，可经 Server-Timing 或 CDP new-document 脚本传输。 */
+/** Runtime config injected into the page; can be transported via Server-Timing or a CDP new-document script. */
 export interface InjectedAppProfileConfig {
   hostCapabilities?: AppProfileHostCapabilities;
   pageRuntime?: { id: string; sha256: string };
@@ -214,7 +217,7 @@ export interface InjectedAppProfileConfig {
   maxTouchPoints: number;
   statusBarHeight: number;
   safeAreaInsets?: AppSafeAreaInsets;
-  /** 可选，以兼容未携带设备外观快照的持久化配置。 */
+  /** Optional, for compatibility with persisted configs that lack a device appearance snapshot. */
   deviceAppearance?: AppDeviceAppearance;
   userAgent: string;
   navigatorPlatform: string;
@@ -227,9 +230,9 @@ export interface InjectedAppProfileConfig {
   miniProgram?: AppMiniProgramConfig;
   imagePicker?: AppImagePickerConfig;
   overlay?: AppOverlayConfig;
-  /** URL 参数为真时以新 WebView 替换当前业务层。 */
+  /** When the URL parameter is truthy, replaces the current business layer with a new WebView. */
   popBeforeOpenParam?: string;
-  /** 跨 WebView 消息抵达 opener 时分发的 document 事件。 */
+  /** Document event dispatched when a cross-WebView message reaches the opener. */
   messageEvent?: string;
   nativeBack?: AppNativeBackConfig;
   layerUrlProxy?: AppLayerUrlProxyConfig;
@@ -239,6 +242,6 @@ export interface InjectedAppProfileConfig {
   titleBar?: AppTitleBarConfig;
   rootContainer?: AppRootContainerConfig;
   simulateSystemBars?: boolean;
-  /** 物理状态栏与底部操作区由独立设备运行时渲染；本运行时只保留客户端导航栏。 */
+  /** The physical status bar and bottom action area are rendered by a separate device runtime; this runtime keeps only the client navigation bar. */
   externalDeviceChrome?: boolean;
 }

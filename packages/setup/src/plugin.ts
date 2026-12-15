@@ -42,10 +42,10 @@ import { runCommand, withOwnedCommands, type CommandRunner } from '@mearl/daemon
 const registrationContext = {
   options: {},
   invoke: async () => {
-    throw new Error('注册时不能执行浏览器操作');
+    throw new Error('Browser operations are not allowed during registration');
   },
   progress: () => {
-    throw new Error('注册时不能报告执行进度');
+    throw new Error('Progress cannot be reported during registration');
   },
 };
 
@@ -59,7 +59,7 @@ function defaultPluginName(target: string, entry: string): string {
   try {
     if (statSync(resolvedTarget).isDirectory()) return basename(resolvedTarget);
   } catch {
-    // resolvePluginEntry 会提供具体的路径错误。
+    // resolvePluginEntry provides the specific path error.
   }
   const entryDirectory = dirname(entry);
   return basename(entryDirectory) === 'scripts'
@@ -96,7 +96,7 @@ export async function ensureOfficialPlugin(
 ): Promise<'existing' | 'installed'> {
   const accepted = readOfficialPluginCatalog();
   const definition = accepted?.plugins[name];
-  if (!definition) throw new Error(`未知官方插件: ${name}`);
+  if (!definition) throw new Error(`Unknown official plugin: ${name}`);
   const existing = findPluginRegistration(name);
   if (existing) {
     if (!accepted.selection || existing.managedBy !== OFFICIAL_PLUGIN_MANAGER) return 'existing';
@@ -130,9 +130,10 @@ export async function ensureOfficialPlugin(
             throw new Error('PLUGIN_CATALOG_SELECTION_CHANGED');
         },
       });
-      if (code !== 0) throw new Error(`官方插件 ${name} 安装失败 (exit ${code})`);
+      if (code !== 0) throw new Error(`Official plugin ${name} failed to install (exit ${code})`);
       const registration = findPluginRegistration(name);
-      if (!registration) throw new Error(`官方插件 ${name} 安装完成后仍未注册`);
+      if (!registration)
+        throw new Error(`Official plugin ${name} is still not registered after installation`);
       return 'installed' as const;
     });
   } finally {
@@ -183,7 +184,7 @@ function globalSkill(entry: string): SkillLocation | undefined {
       }
     }
   } catch {
-    // 全局 Skill 目录不可读时保留本地插件的普通卸载路径。
+    // When the global Skill directory is unreadable, keep the normal uninstall path for local plugins.
   }
   return undefined;
 }
@@ -267,10 +268,10 @@ export async function uninstallPlugin(
         });
   const cli =
     !managedBy || entryCli?.id === managedBy ? entryCli : await captureSkillsCli(cliOptions);
-  if (!cli) throw new Error('未找到 skills 或 npx，插件注册已保留。');
+  if (!cli) throw new Error('skills or npx not found; the plugin registration is kept.');
   if (managedBy && managedBy !== OFFICIAL_PLUGIN_MANAGER && cli.id !== managedBy)
     throw new Error(
-      `此插件由 ${managedBy} 安装，请使用对应的 setup 入口或 Preset 卸载。插件注册已保留。`,
+      `This plugin was installed by ${managedBy}; uninstall it with the matching setup entry or Preset. The plugin registration is kept.`,
     );
   let placeholderCreated = false;
   if (!existsSync(skillDirectory)) {
@@ -290,7 +291,7 @@ export async function uninstallPlugin(
     );
   } catch (error) {
     throw new Error(
-      `skills remove ${skillName} 执行失败：${error instanceof Error ? error.message : String(error)}；插件注册已保留。`,
+      `skills remove ${skillName} failed: ${error instanceof Error ? error.message : String(error)}; the plugin registration is kept.`,
       { cause: error },
     );
   } finally {
@@ -298,12 +299,14 @@ export async function uninstallPlugin(
       try {
         rmdirSync(skillDirectory);
       } catch {
-        /* skills 已移除，或目录中出现了新内容。 */
+        /* skills removed, or new content appeared in the directory. */
       }
     }
   }
   if (removed.code !== 0) {
-    throw new Error(`skills remove ${skillName} 失败（exit ${removed.code}）；插件注册已保留。`);
+    throw new Error(
+      `skills remove ${skillName} failed (exit ${removed.code}); the plugin registration is kept.`,
+    );
   }
 
   if (
@@ -312,7 +315,9 @@ export async function uninstallPlugin(
     ) ||
     existsSync(skillDirectory)
   ) {
-    throw new Error(`skills remove ${skillName} 未完成；插件注册已保留。`);
+    throw new Error(
+      `skills remove ${skillName} did not complete; the plugin registration is kept.`,
+    );
   }
 
   for (const pluginName of unregisteredNames) unregisterPlugin(pluginName);
@@ -324,7 +329,7 @@ export async function uninstallPlugin(
   };
 }
 
-/** Skills 的 Installed 区块列出成功路径；计数校验避免输出变化导致漏注册。 */
+/** The Skills Installed block lists successful paths; the count check prevents missed registrations when the output changes. */
 export function parseInstalledPluginPaths(output: string, listed: InstalledSkill[] = []): string[] {
   const paths: string[] = [];
   let expected = 0;
@@ -349,20 +354,24 @@ export function parseInstalledPluginPaths(output: string, listed: InstalledSkill
       ? listed.filter(skill => skill.scope === 'global' && skill.name === copied[1])
       : [];
     if (copied && matches.length !== 1)
-      throw new Error('无法从 Skills JSON 清单确认复制的 Skill 安装路径。');
+      throw new Error(
+        'Cannot confirm the installed path of the copied Skill from the Skills JSON manifest.',
+      );
     const installedPath = copied ? matches[0].path : value;
     const skillPath = resolve(
       installedPath.startsWith('~/') ? join(homedir(), installedPath.slice(2)) : installedPath,
     );
     if (dirname(skillPath) !== join(homedir(), '.agents', 'skills')) {
       throw new Error(
-        `无法识别全局 skill 安装路径: ${item[1]}。请使用 setup plugin [name] <path> 注册。`,
+        `Unrecognized global skill install path: ${item[1]}. Register it with setup plugin [name] <path>.`,
       );
     }
     paths.push(skillPath);
   }
   if (paths.length !== expected)
-    throw new Error('Skills 安装结果格式无法识别，请使用 setup plugin [name] <path> 注册。');
+    throw new Error(
+      'Unrecognized Skills install result format; register it with setup plugin [name] <path>.',
+    );
   return [...new Set(paths)];
 }
 
@@ -382,7 +391,9 @@ export async function installPlugins(
   } = {},
 ): Promise<number> {
   if (args.includes('--')) {
-    throw new Error('plugin install 不支持 -- 参数分隔符，以确保全局安装选项生效。');
+    throw new Error(
+      'plugin install does not support the -- argument separator, so that the global install option takes effect.',
+    );
   }
   const cli = await captureSkillsCli({
     env: options.registry
@@ -393,7 +404,7 @@ export async function installPlugins(
     selection:
       options.selection || options.expectedSkill || options.usePresetManager ? undefined : 'entry',
   });
-  if (!cli) throw new Error('未找到 skills 或 npx，请检查 Node.js 安装。');
+  if (!cli) throw new Error('skills or npx not found; check your Node.js installation.');
   if (
     options.selection &&
     (cli.selection?.path !== options.selection.path ||
@@ -463,7 +474,8 @@ export async function installPlugins(
   let listed: InstalledSkill[] = [];
   if (/✓[^\n]*\(copied\)/.test(stripAnsi(output))) {
     const result = await cli.run(['list', '--global', '--json'], { capture: true });
-    if (result.code !== 0) throw new Error('无法读取 Skills JSON 清单；插件尚未注册。');
+    if (result.code !== 0)
+      throw new Error('Cannot read the Skills JSON manifest; the plugin is not registered yet.');
     listed = parseInstalledSkills(result.stdout);
   }
   const paths = parseInstalledPluginPaths(output, listed);
@@ -478,7 +490,9 @@ export async function installPlugins(
   if (paths.length === 0) {
     if (args.length === 0 || query || /\b(?:installation\s+)?cancel(?:led|ed)\b/i.test(output))
       return 0;
-    throw new Error('Skills 安装成功但无法识别安装结果，请使用 setup plugin [name] <path> 注册。');
+    throw new Error(
+      'Skills installed successfully but the result is unrecognized; register it with setup plugin [name] <path>.',
+    );
   }
 
   const plugins = new Map<
@@ -495,7 +509,7 @@ export async function installPlugins(
   >();
   for (const skillPath of paths) {
     if (!statSync(skillManifestPath(skillPath) ?? join(skillPath, 'SKILL.md')).isFile())
-      throw new Error(`安装结果缺少 SKILL.md: ${skillPath}`);
+      throw new Error(`Install result is missing SKILL.md: ${skillPath}`);
     const entry = findPluginDirectoryEntry(skillPath);
     if (!entry) continue;
     const plugin = await loadPlugin(entry, registrationContext);
@@ -504,7 +518,9 @@ export async function installPlugins(
     if (options.expectedPluginName && name !== options.expectedPluginName)
       throw new Error('PLUGIN_CATALOG_ALIAS_MISMATCH');
     if (plugins.has(name))
-      throw new Error(`多个 skill 使用插件名称 ${name}，请调整入口的 name metadata。`);
+      throw new Error(
+        `Multiple skills use the plugin name ${name}; adjust the entry's name metadata.`,
+      );
     plugins.set(name, {
       entry,
       setup: plugin.setup,
@@ -517,7 +533,7 @@ export async function installPlugins(
   }
   if (plugins.size === 0) {
     console.error(
-      '未找到 scripts/main.mjs 或 scripts/main.py 插件入口；自定义入口可用 setup plugin [name] <path> 注册。',
+      'No plugin entry found at scripts/main.mjs or scripts/main.py; register a custom entry with setup plugin [name] <path>.',
     );
     return 0;
   }

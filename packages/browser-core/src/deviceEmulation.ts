@@ -1,11 +1,11 @@
 /**
- * 移动端模拟（device emulation）共享逻辑
+ * Shared logic for mobile device emulation
  *
- * 同时被以下两条路径复用：
- * - extension：通过 chrome.debugger.sendCommand 下发 CDP 指令
- * - native-host CDP backend：通过 cdp-session client 下发同样的指令
+ * Reused by both paths:
+ * - extension: sends CDP commands via chrome.debugger.sendCommand
+ * - native-host CDP backend: sends the same commands via the cdp-session client
  *
- * 两条路径共享 preset 表 / 默认值推导 / 入参校验，确保对外行为完全一致。
+ * Both paths share the preset table, default derivation, and input validation so external behavior is identical.
  */
 
 import type { BrowserDevicePresetName, BrowserEmulationOptions } from './browserActionProtocol.js';
@@ -14,29 +14,29 @@ import type { DeviceChromeViewConfig } from './deviceChromeView.js';
 export interface DevicePreset {
   width: number;
   height: number;
-  /** 设备自然展开形态的方向；尺寸仍按竖屏宽高存储。 */
+  /** Orientation of the device's natural unfolded form; sizes are still stored as portrait width/height. */
   defaultOrientation?: 'portrait' | 'landscape';
   deviceScaleFactor: number;
   mobile: boolean;
-  /** 是否启用触摸事件；未配置时跟随 mobile */
+  /** Whether touch events are enabled; follows mobile when unset */
   touch?: boolean;
   userAgent: string;
   platform: string;
-  // CDP UserAgentMetadata 强制要求的字段
+  // Fields required by CDP UserAgentMetadata
   platformVersion: string;
   architecture: string;
   model: string;
-  /** CSS env(safe-area-inset-*) 对应的竖屏安全区，单位为 CSS px */
+  /** Portrait safe area for CSS env(safe-area-inset-*), in CSS px */
   safeAreaInsets: SafeAreaInsets;
-  /** 横屏安全区；未配置时按竖屏四边旋转 */
+  /** Landscape safe area; when unset, the portrait insets are rotated */
   landscapeSafeAreaInsets?: SafeAreaInsets;
-  /** App 容器对外暴露的设备型号，与 CDP Client Hints 的 model 独立。 */
+  /** Device model exposed by the App container; independent of the CDP Client Hints model. */
   appProfileModel: string;
-  /** 与设备配套的 App 容器系统。 */
+  /** App container OS paired with the device. */
   appProfileOs: 'ios' | 'android';
-  /** iPad 的桌面 Safari 与 App WebView 使用不同的平台标识。 */
+  /** iPad desktop Safari and the App WebView use different platform identifiers. */
   appProfileIosIdentity?: { uaPlatform: string; systemVersion: string; navigatorPlatform: 'iPad' };
-  /** 竖屏时设备屏幕顶部的物理外观。 */
+  /** Physical appearance of the top of the screen in portrait. */
   appearance: DeviceAppearance;
 }
 
@@ -80,7 +80,7 @@ export function getDeviceChromeViewConfig(
 
 const IPHONE_DUO_SIDE_BAR_WIDTH = 84;
 
-/** Duo 除内屏竖屏外使用纵向系统栏，业务 WebView 避让屏幕右边缘。 */
+/** Except in inner-screen portrait, Duo uses a vertical system bar and the business WebView avoids the right screen edge. */
 export function getDeviceSideBarWidth(
   preset: BrowserDevicePresetName | undefined,
   orientation: 'portrait' | 'landscape',
@@ -94,19 +94,19 @@ export function getDeviceSideBarWidth(
   return 0;
 }
 
-// Safari 26 将 iPhone UA 的系统版本固定为 18_6，实际系统版本通过平台元数据表达。
+// Safari 26 freezes the iPhone UA OS version at 18_6; the real OS version is conveyed via platform metadata.
 const IPHONE_SAFARI_26_USER_AGENT =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Mobile/15E148 Safari/604.1';
-// Safari 27 沿用 WebKit 冻结的 iPhone OS 版本段；Duo 在两块屏上保持 iPhone 身份。
+// Safari 27 keeps WebKit's frozen iPhone OS version segment; Duo keeps its iPhone identity on both screens.
 const IPHONE_SAFARI_27_USER_AGENT =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1';
 
-// Chrome 的精简 UA 隐藏 Android 版本与机型，完整信息由 User-Agent Client Hints 提供。
+// Chrome's reduced UA hides the Android version and model; full details come from User-Agent Client Hints.
 const ANDROID_CHROME_152_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Mobile Safari/537.36';
 
-// 当前机型参考厂商规格、系统设计尺寸与浏览器 UA；历史机型保持原参数用于兼容。
-// Duo 采用 Xcode 设备 profile 的渲染尺寸；纵向系统栏为业务 WebView 保留 84 CSS px。
+// Current models follow vendor specs, system design sizes, and browser UAs; legacy models keep their original parameters for compatibility.
+// Duo uses the Xcode device profile's render size; the vertical system bar reserves 84 CSS px for the business WebView.
 export const DEVICE_PRESETS: Record<BrowserDevicePresetName, DevicePreset> = {
   'iphone-duo-folded': {
     width: 466,
@@ -193,7 +193,7 @@ export const DEVICE_PRESETS: Record<BrowserDevicePresetName, DevicePreset> = {
     width: 744,
     height: 1133,
     deviceScaleFactor: 2,
-    // iPad Safari 默认使用 desktop-class UA，但仍保留真实触摸能力。
+    // iPad Safari uses a desktop-class UA by default but keeps real touch capability.
     mobile: false,
     touch: true,
     userAgent:
@@ -230,7 +230,7 @@ export const DEVICE_PRESETS: Record<BrowserDevicePresetName, DevicePreset> = {
     appearance: { cutout: 'none' },
   },
   'pura-x-max': {
-    // 单一视口覆盖展开内屏；横屏时即为设备常用的 939 × 664 vp 形态。
+    // A single viewport covers the unfolded inner screen; in landscape it is the device's usual 939 × 664 vp form.
     width: 664,
     height: 939,
     deviceScaleFactor: 2.75,
@@ -302,7 +302,7 @@ export const DEVICE_PRESETS: Record<BrowserDevicePresetName, DevicePreset> = {
     width: 768,
     height: 1024,
     deviceScaleFactor: 2,
-    // iPad 现行 Safari UA 默认 desktop class，mobile flag 设 false 以匹配真机表现
+    // Current iPad Safari UA is desktop class by default; set the mobile flag to false to match real devices
     mobile: false,
     touch: true,
     userAgent:
@@ -364,10 +364,10 @@ export interface SetDeviceEmulationInput extends BrowserEmulationOptions {
 }
 
 /**
- * 把外部入参 + preset 表归一化为可直接下发 CDP 的配置。
- * 校验失败时抛出 Error，描述清楚缺什么 / 哪个 preset 不存在。
+ * Normalizes external input plus the preset table into a config that can be sent to CDP directly.
+ * Throws an Error on validation failure, stating what is missing or which preset does not exist.
  *
- * `enabled: false` 不会走这里 —— 调用方应直接下发 clear 指令。
+ * `enabled: false` does not come through here; callers should send the clear commands directly.
  */
 export function resolveEmulationConfig(input: SetDeviceEmulationInput): ResolvedEmulationConfig {
   if (input.preset && !(input.preset in DEVICE_PRESETS)) {
@@ -395,7 +395,7 @@ export function resolveEmulationConfig(input: SetDeviceEmulationInput): Resolved
     throw new Error('set_device_emulation: "scale" must be a finite positive number');
   }
 
-  // landscape 时对调宽高（在覆盖之后再换，让用户传的 width/height 是 portrait 视角）
+  // Swap width/height for landscape (after overrides, so user-supplied width/height are in portrait terms)
   const [finalWidth, finalHeight] = orientation === 'landscape' ? [height, width] : [width, height];
 
   const userAgent = input.userAgent ?? preset?.userAgent ?? '';
@@ -440,7 +440,7 @@ export function resolveEmulationConfig(input: SetDeviceEmulationInput): Resolved
 export interface CdpCommand {
   method: string;
   params: Record<string, unknown>;
-  /** 实验性 CDP 能力在旧版 Chrome 不存在时可安全跳过 */
+  /** Experimental CDP capabilities can be safely skipped when missing in older Chrome */
   optional?: boolean;
 }
 
@@ -449,7 +449,7 @@ export type DeviceEnvironmentConfig = Omit<
   'width' | 'height' | 'deviceScaleFactor' | 'scale' | 'presetName'
 >;
 
-/** 构造不接管 viewport 的设备环境指令，供自适应模式与 DevTools 设备栏组合使用。 */
+/** Builds device-environment commands that do not take over the viewport, for combining adaptive mode with the DevTools device toolbar. */
 export function buildEnableDeviceEnvironmentCommands(
   config: DeviceEnvironmentConfig,
 ): CdpCommand[] {
@@ -473,7 +473,7 @@ export function buildEnableDeviceEnvironmentCommands(
       method: 'Emulation.setTouchEmulationEnabled',
       params: config.touch ? { enabled: true, maxTouchPoints: 5 } : { enabled: false },
     },
-    // 让 Input.dispatchMouseEvent 自动产出 touch 事件，swiper/fastclick 才能识别
+    // Make Input.dispatchMouseEvent emit touch events so swiper/fastclick recognize them
     {
       method: 'Emulation.setEmitTouchEventsForMouse',
       params: { enabled: config.touch, configuration: 'mobile' },
@@ -497,7 +497,7 @@ export function buildEnableDeviceEnvironmentCommands(
   ];
 }
 
-/** 构造启用模拟所需的 CDP 指令序列，两端按顺序下发即可 */
+/** Builds the CDP command sequence that enables emulation; both sides just send it in order */
 export function buildEnableEmulationCommands(config: ResolvedEmulationConfig): CdpCommand[] {
   return [
     {
@@ -517,7 +517,7 @@ export function buildEnableEmulationCommands(config: ResolvedEmulationConfig): C
         },
       },
     },
-    // 合成缩放不改变 Chrome 的显示区域，区域尺寸需与缩放后的设备画面一致。
+    // Synthetic zoom does not change Chrome's visible area; the area size must match the scaled device display.
     ...((config.scale ?? 1) !== 1
       ? [
           {
@@ -533,7 +533,7 @@ export function buildEnableEmulationCommands(config: ResolvedEmulationConfig): C
   ];
 }
 
-/** 构造清除模拟所需的 CDP 指令序列 */
+/** Builds the CDP command sequence that clears emulation */
 export function buildDisableEmulationCommands(): CdpCommand[] {
   return [
     { method: 'Emulation.clearDeviceMetricsOverride', params: {} },

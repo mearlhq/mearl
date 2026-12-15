@@ -18,9 +18,9 @@ export * from './deviceEmulation.js';
 export * from './deviceEnvironmentObservation.js';
 export * from './debuggerTarget.js';
 export * from './rootWebViewNavigation.js';
-// appProfileRuntime 的值导出只经子路径 '@mearl/browser-core/appProfileRuntime' 暴露：
-// early-inject（classic content script）必须自包含单文件，若主入口再 re-export 运行时函数，
-// 多入口打包会把它抽成共享 chunk。主入口仅保留类型导出（编译后擦除，不进运行时模块图）。
+// Value exports of appProfileRuntime are exposed only via the subpath '@mearl/browser-core/appProfileRuntime':
+// early-inject (a classic content script) must be a self-contained single file; if the main entry re-exported runtime functions,
+// multi-entry bundling would extract them into a shared chunk. The main entry keeps type exports only (erased at compile time, not in the runtime module graph).
 export type {
   AppBridgeStyle,
   AppBridgeSpec,

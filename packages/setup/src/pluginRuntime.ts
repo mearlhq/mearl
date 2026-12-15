@@ -15,7 +15,7 @@ import { nativeHostRegistrationCommands, ownedNativeHostExtensionIds } from './n
 const require = createRequire(import.meta.url);
 export const PLUGIN_RUNTIME_VERSION: string = require('../package.json').version;
 
-/** 插件使用当前 setup 同版本的运行时；已安装的更高版本保持不动。 */
+/** Plugins use the runtime of the same version as the current setup; a newer installed version is left untouched. */
 export async function ensurePluginRuntime(
   runner: CommandRunner = runCommand,
   registry?: string,
@@ -52,7 +52,7 @@ export async function ensurePluginRuntime(
         compareMearlReleaseVersions(before.version, PLUGIN_RUNTIME_VERSION) > 0
       ) {
         throw new Error(
-          `${packageName}@${before.version} 缺少插件入口，请修复该版本的安装后重试。`,
+          `${packageName}@${before.version} is missing the plugin entry; repair that installation and retry.`,
         );
       }
       const manager = detectGlobalPackage(packageName, [bin]) ?? resolveInvokingPackageManager();
@@ -62,7 +62,9 @@ export async function ensurePluginRuntime(
         [packageName],
         PLUGIN_RUNTIME_VERSION,
       );
-      console.error(`${packageName}: ${before.version ?? '未安装'} → ${PLUGIN_RUNTIME_VERSION}`);
+      console.error(
+        `${packageName}: ${before.version ?? 'not installed'} → ${PLUGIN_RUNTIME_VERSION}`,
+      );
       const result = await runner(command.command, command.args, {
         env: prependCommandPath(
           command.command,
@@ -70,11 +72,13 @@ export async function ensurePluginRuntime(
         ),
       });
       if (result.code !== 0)
-        throw new Error(`${packageName} 安装失败 (exit ${result.code})，插件尚未注册。`);
+        throw new Error(
+          `${packageName} failed to install (exit ${result.code}); the plugin is not registered yet.`,
+        );
       ready = inspect();
       if (!ready.ready || !ready.installed) {
         throw new Error(
-          `${packageName} 更新后仍不可用，请检查 PATH 中的 ${bin} 是否指向 >= ${PLUGIN_RUNTIME_VERSION} 的有效安装。`,
+          `${packageName} is still unavailable after the update; check that ${bin} on PATH points to a valid installation >= ${PLUGIN_RUNTIME_VERSION}.`,
         );
       }
     }
@@ -84,7 +88,7 @@ export async function ensurePluginRuntime(
         const initialized = await runner(executable, args, { env: prependCommandPath(executable) });
         if (initialized.code !== 0)
           throw new Error(
-            `native-host ${mode} 初始化失败 (exit ${initialized.code})，插件尚未注册。`,
+            `native-host ${mode} failed to initialize (exit ${initialized.code}); the plugin is not registered yet.`,
           );
       }
     }

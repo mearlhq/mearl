@@ -155,7 +155,7 @@ it('derives CLI visibility from public commands for toolbox-only plugins', async
   writeFileSync(
     entry,
     `export const name='translate';
-    export const toolbox={version:1,title:'翻译',displayMode:'popup',page:{type:'sandbox',entry:'assets/toolbox/index.html',commands:['start']}};
+    export const toolbox={version:1,title:'Translate',displayMode:'popup',page:{type:'sandbox',entry:'assets/toolbox/index.html',commands:['start']}};
     export default app=>app.toolboxCommand('start',()=>{throw new Error('must not execute');});`,
   );
   await setupPlugin(directory);
@@ -275,7 +275,7 @@ function installPythonSkill(name: string) {
 description = "Python plugin"
 
 def register(app):
-    app.command("hello", lambda input: "hello", "问候")
+    app.command("hello", lambda input: "hello", "Greeting")
 `,
   );
   return pythonEntry;
@@ -353,12 +353,12 @@ it('parses only successful result paths, strips ANSI, and supports absolute and 
 
 it('rejects changed or incomplete result formats and paths outside the shared skill directory', () => {
   expect(() => parseInstalledPluginPaths(report('sample').replace('✓', '→'))).toThrow(
-    '格式无法识别',
+    'Unrecognized Skills install result format',
   );
   expect(() => parseInstalledPluginPaths(report('sample').replace('1 skill', '2 skills'))).toThrow(
-    '格式无法识别',
+    'Unrecognized Skills install result format',
   );
-  expect(() => parseInstalledPluginPaths(report('../outside'))).toThrow('安装路径');
+  expect(() => parseInstalledPluginPaths(report('../outside'))).toThrow('install path');
   expect(parseInstalledPluginPaths('Installation cancelled')).toEqual([]);
 });
 
@@ -478,7 +478,7 @@ it('installs an official plugin by catalog name and records official ownership',
     managedBy: OFFICIAL_PLUGIN_MANAGER,
   });
   await expect(ensureOfficialPlugin('identity', runner)).resolves.toBe('existing');
-  await expect(ensureOfficialPlugin('unknown', runner)).rejects.toThrow('未知官方插件');
+  await expect(ensureOfficialPlugin('unknown', runner)).rejects.toThrow('Unknown official plugin');
 });
 
 it('installs Headers only when its official plugin is requested', async () => {
@@ -558,9 +558,11 @@ it.each([
 
 it('rejects ambiguous pass-through and successful output that cannot identify installed skills', async () => {
   const runner = vi.fn().mockResolvedValue({ code: 0, stdout: 'Added one skill', stderr: '' });
-  await expect(installPlugins(['source', '--'], runner)).rejects.toThrow('不支持 -- 参数分隔符');
+  await expect(installPlugins(['source', '--'], runner)).rejects.toThrow(
+    'does not support the -- argument separator',
+  );
   expect(runner).not.toHaveBeenCalled();
-  await expect(installPlugins(['source'], runner)).rejects.toThrow('无法识别安装结果');
+  await expect(installPlugins(['source'], runner)).rejects.toThrow('result is unrecognized');
   expect(ensurePluginRuntime).not.toHaveBeenCalled();
 });
 
@@ -576,7 +578,7 @@ it('validates all new namespaces before registering any', async () => {
     );
     return { code: 0, stdout: report('first', 'second'), stderr: '' };
   });
-  await expect(installPlugins(['source'], runner)).rejects.toThrow('多个 skill');
+  await expect(installPlugins(['source'], runner)).rejects.toThrow('Multiple skills');
   expect(findPluginEntry('same')).toBeUndefined();
   expect(ensurePluginRuntime).not.toHaveBeenCalled();
 });
@@ -633,7 +635,7 @@ it('rejects an unconfirmed or escaped copied Skill without registering anything'
     parseInstalledPluginPaths(report, [
       { name: 'copied', path: '/outside/copied', scope: 'global' },
     ]),
-  ).toThrow('全局');
+  ).toThrow('global');
   const runner = vi.fn(async (_command: string, args: string[]) => ({
     code: 0,
     stdout: args.includes('list') ? '[]' : report,
@@ -769,7 +771,7 @@ it.each(['Failed to remove 1 skill(s)', ''])(
     const managedEntry = installSkill('sample');
     registerPlugin('sample', managedEntry, undefined, { managedBy: OFFICIAL_PLUGIN_MANAGER });
     const runner = vi.fn(async () => ({ code: 0, stdout: output, stderr: '' }));
-    await expect(uninstallPlugin('sample', runner)).rejects.toThrow('注册已保留');
+    await expect(uninstallPlugin('sample', runner)).rejects.toThrow('registration is kept');
     expect(findPluginEntry('sample')).toBe(managedEntry);
     expect(existsSync(managedEntry)).toBe(true);
   },

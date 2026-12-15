@@ -409,7 +409,9 @@ function snapshotNodeMatchesQuery(node: SnapshotNodeBase, query: PageSnapshotQue
 export function resolvePageSnapshotQuery(query: unknown): PageSnapshotQuery | undefined {
   if (query === undefined) return undefined;
   if (!query || typeof query !== 'object' || Array.isArray(query)) {
-    throw new Error('page_snapshot: query must be an object, for example {"query":{"text":"提交","exact":false}}.');
+    throw new Error(
+      'page_snapshot: query must be an object, for example {"query":{"text":"Submit","exact":false}}.',
+    );
   }
 
   const { text, role, exact } = query as Record<string, unknown>;
