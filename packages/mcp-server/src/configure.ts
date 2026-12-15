@@ -1,12 +1,12 @@
 /**
- * mearl-mcp-configure - 配置 Native Messaging Host 和 MCP 客户端
+ * mearl-mcp-configure - Configure the Native Messaging Host and MCP clients
  *
- * 使用方式：
- *   mearl-mcp-configure                              # 交互式配置（会询问是否使用自定义 Extension ID）
- *   mearl-mcp-configure --extension-id=YOUR_ID       # 直接指定自定义 Extension ID
- *   mearl-mcp-configure --yes                        # 配置所有已检测客户端，不询问
- *   mearl-mcp-configure --skip-mcp                   # 跳过 MCP 配置
- *   mearl-mcp-configure --get                        # 查看当前配置
+ * Usage:
+ *   mearl-mcp-configure                              # interactive (asks whether to use a custom Extension ID)
+ *   mearl-mcp-configure --extension-id=YOUR_ID       # specify a custom Extension ID directly
+ *   mearl-mcp-configure --yes                        # configure all detected clients without prompting
+ *   mearl-mcp-configure --skip-mcp                   # skip MCP configuration
+ *   mearl-mcp-configure --get                        # show current configuration
  */
 
 import { installNativeHost, resolveHostDir } from '@mearl/native-host';
@@ -24,7 +24,7 @@ import {
   isClientInstalled,
 } from './mcp-clients.js';
 
-// 日志输出
+// Log output
 const log = (...args: any[]) => {
   console.log('[Configure]', ...args);
 };
@@ -101,7 +101,7 @@ Options:
   --help, -h           Show this help`);
 }
 
-// 替换或追加 TOML 中的 mcp_servers.xxx 节
+// Replace or append the mcp_servers.xxx section in TOML
 function replaceTOMLSection(
   content: string,
   serverName: string,
@@ -133,7 +133,7 @@ function replaceTOMLSection(
   return [...before, ...newSectionLines, '', ...after].join('\n');
 }
 
-// 添加或更新 Codex TOML 配置
+// Add or update the Codex TOML config
 function updateTomlMCPConfig(configPath: string, useNpx: boolean): boolean {
   try {
     const dir = dirname(configPath);
@@ -158,12 +158,14 @@ function updateTomlMCPConfig(configPath: string, useNpx: boolean): boolean {
     writeFileSync(configPath, content);
     return true;
   } catch (error) {
-    console.error(`   ❌ 配置失败: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `   ❌ Configuration failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return false;
   }
 }
 
-// 添加或更新 MCP 配置
+// Add or update MCP config
 export function updateMCPConfig(
   configPath: string,
   clientConfig: MCPClientConfig,
@@ -180,7 +182,7 @@ export function updateMCPConfig(
       if (updated !== null) writeFileSync(configPath, updated);
       return true;
     }
-    // 确保目录存在
+    // Ensure the directory exists
     const dir = dirname(configPath);
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true });
@@ -188,10 +190,10 @@ export function updateMCPConfig(
 
     const useServersFormat = clientConfig.useServersFormat;
 
-    // 读取或创建配置文件
+    // Read or create the config file
     let config: any;
     if (useServersFormat) {
-      // VS Code 格式
+      // VS Code format
       config = { inputs: [], servers: {} };
       if (existsSync(configPath)) {
         try {
@@ -205,15 +207,15 @@ export function updateMCPConfig(
           }
         } catch (error) {
           console.error(
-            `   ⚠️  配置文件格式错误，将创建新配置: ${error instanceof Error ? error.message : String(error)}`,
+            `   ⚠️  Invalid config file format, creating a new one: ${error instanceof Error ? error.message : String(error)}`,
           );
           config = { inputs: [], servers: {} };
         }
       }
-      // 添加或更新 mearl 配置
+      // Add or update the mearl entry
       config.servers['mearl'] = getMCPServerConfig(true, useNpx);
     } else {
-      // Claude Code/Cursor 格式
+      // Claude Code/Cursor format
       config = { mcpServers: {} };
       if (existsSync(configPath)) {
         try {
@@ -224,49 +226,51 @@ export function updateMCPConfig(
           }
         } catch (error) {
           console.error(
-            `   ⚠️  配置文件格式错误，将创建新配置: ${error instanceof Error ? error.message : String(error)}`,
+            `   ⚠️  Invalid config file format, creating a new one: ${error instanceof Error ? error.message : String(error)}`,
           );
           config = { mcpServers: {} };
         }
       }
-      // 添加或更新 mearl 配置
+      // Add or update the mearl entry
       config.mcpServers['mearl'] = getMCPServerConfig(false, useNpx);
     }
 
-    // 写回文件
+    // Write back to file
     writeFileSync(configPath, JSON.stringify(config, null, 2));
     return true;
   } catch (error) {
-    console.error(`   ❌ 配置失败: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `   ❌ Configuration failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return false;
   }
 }
-// 查看当前配置
+// show current configuration
 function showCurrentConfig() {
-  console.log('📋 当前 Native Messaging 配置\n');
+  console.log('📋 Current Native Messaging configuration\n');
 
   try {
     const manifestPath = join(resolveHostDir(), `${HOST_NAME}.json`);
 
     if (!existsSync(manifestPath)) {
-      console.log('❌ 未找到配置文件');
-      console.log(`   路径: ${manifestPath}`);
-      console.log('\n💡 运行 "mearl-mcp-configure" 进行配置\n');
+      console.log('❌ Config file not found');
+      console.log(`   Path: ${manifestPath}`);
+      console.log('\n💡 Run "mearl-mcp-configure" to configure\n');
       return;
     }
 
     const content = readFileSync(manifestPath, 'utf-8');
     const manifest = JSON.parse(content);
 
-    console.log('✅ 配置文件已存在');
-    console.log(`📍 路径: ${manifestPath}\n`);
-    console.log('📝 配置内容:');
+    console.log('✅ Config file exists');
+    console.log(`📍 Path: ${manifestPath}\n`);
+    console.log('📝 Config contents:');
     console.log(`   Name: ${manifest.name}`);
     console.log(`   Path: ${manifest.path}`);
     console.log(`   Type: ${manifest.type}`);
 
     if (manifest.allowed_origins && manifest.allowed_origins.length > 0) {
-      console.log('\n🔑 允许的扩展 ID:');
+      console.log('\n🔑 Allowed extension IDs:');
       manifest.allowed_origins.forEach((origin: string) => {
         const match = origin.match(/chrome-extension:\/\/([^/]+)\//);
         if (match) {
@@ -275,17 +279,20 @@ function showCurrentConfig() {
       });
     }
 
-    // 检查 wrapper 脚本是否存在
+    // Check whether the wrapper script exists
     if (existsSync(manifest.path)) {
-      console.log('\n✅ Wrapper 脚本存在');
+      console.log('\n✅ Wrapper script exists');
     } else {
-      console.log('\n⚠️  Wrapper 脚本不存在，需要重新配置');
+      console.log('\n⚠️  Wrapper script missing, reconfiguration required');
     }
 
     console.log('');
   } catch (error) {
-    console.error('❌ 读取配置失败:', error instanceof Error ? error.message : String(error));
-    console.log('\n💡 运行 "mearl-mcp-configure" 重新配置\n');
+    console.error(
+      '❌ Failed to read config:',
+      error instanceof Error ? error.message : String(error),
+    );
+    console.log('\n💡 Run "mearl-mcp-configure" to reconfigure\n');
   }
 }
 
@@ -303,24 +310,24 @@ export async function runConfigure(argv: string[] = process.argv.slice(2)): Prom
     return;
   }
 
-  // 如果是查看配置，显示后退出
+  // If showing config, print and exit
   if (get) {
     showCurrentConfig();
     return;
   }
 
-  console.log('🔧 Mearl MCP 配置\n');
+  console.log('🔧 Mearl MCP configuration\n');
 
-  // 检测 npx 模式
+  // Detect npx mode
   const useNpx = shouldUseNpx(globalInstall);
   if (useNpx) {
-    log('检测到 npx 模式，将生成 npx 配置');
+    log('npx mode detected, generating npx config');
   } else if (globalInstall) {
-    log('使用全局 mearl-mcp-server 命令生成配置');
+    log('Using the global mearl-mcp-server command for config');
   }
 
-  // 配置 Native Messaging Host
-  console.log('\n📦 配置 Chrome Native Messaging Host...');
+  // Configure the Native Messaging Host
+  console.log('\n📦 Configuring Chrome Native Messaging Host...');
 
   // Install both host manifests so MCP and Skills integrations can be used at
   // the same time (they share the same Unix socket and handlers).
@@ -330,16 +337,16 @@ export async function runConfigure(argv: string[] = process.argv.slice(2)): Prom
     silent: true,
   });
   if (!nativeHostInstalled) {
-    throw new Error('Native Messaging Host 配置失败');
+    throw new Error('Native Messaging Host configuration failed');
   }
 
-  console.log('✅ 配置完成\n');
+  console.log('✅ Configuration complete\n');
 
-  // 配置 MCP 客户端
+  // Configure MCP clients
   if (skipMcp) {
-    console.log('跳过 MCP 客户端配置\n');
+    console.log('Skipping MCP client configuration\n');
   } else {
-    // 列出全部支持的客户端，已检测到安装的默认预选
+    // List all supported clients; detected ones are preselected
     const allClients = Object.entries(MCP_CLIENTS).map(([key, client]) => {
       const selected = isClientInstalled(key);
       return {
@@ -354,42 +361,44 @@ export async function runConfigure(argv: string[] = process.argv.slice(2)): Prom
 
     if (yes) {
       if (detectedClients.length === 0) {
-        throw new Error('未检测到可配置的 MCP 客户端；请交互式运行 mearl-mcp-configure 进行选择');
+        throw new Error(
+          'No configurable MCP client detected; run mearl-mcp-configure interactively to choose',
+        );
       }
       selectedClients = detectedClients.map(client => client.value);
-      console.log(`\n将配置已检测到的客户端: ${detectedNames.join(', ')}\n`);
+      console.log(`\nConfiguring detected clients: ${detectedNames.join(', ')}\n`);
     } else {
       const response = await prompts({
         type: 'confirm',
         name: 'setupMcp',
-        message: '配置 MCP 客户端？',
+        message: 'Configure MCP clients?',
         initial: true,
       });
 
       if (response.setupMcp === undefined) {
-        throw new Error('MCP 客户端配置已取消');
+        throw new Error('MCP client configuration cancelled');
       }
       if (response.setupMcp) {
         if (detectedNames.length > 0) {
-          console.log(`\n已检测到: ${detectedNames.join(', ')}\n`);
+          console.log(`\nDetected: ${detectedNames.join(', ')}\n`);
         } else {
-          console.log('\n未检测到已安装的客户端，可手动选择\n');
+          console.log('\nNo installed clients detected; you can select manually\n');
         }
 
         const clientResponse = await prompts({
           type: 'multiselect',
           name: 'clients',
-          message: '选择要配置的客户端:',
+          message: 'Select clients to configure:',
           choices: allClients,
           instructions: false,
-          hint: '空格选择，回车确认',
+          hint: 'space to select, enter to confirm',
         });
         selectedClients = clientResponse.clients;
         if (!selectedClients || selectedClients.length === 0) {
-          throw new Error('未选择要配置的 MCP 客户端');
+          throw new Error('No MCP client selected');
         }
       } else {
-        console.log('跳过 MCP 客户端配置\n');
+        console.log('Skipping MCP client configuration\n');
       }
     }
 
@@ -402,21 +411,21 @@ export async function runConfigure(argv: string[] = process.argv.slice(2)): Prom
           console.log(`✅ ${client.name}`);
         } else {
           configured = false;
-          console.log(`❌ ${client.name} 配置失败`);
+          console.log(`❌ ${client.name} configuration failed`);
         }
       }
       console.log('');
       if (!configured) {
-        throw new Error('部分 MCP 客户端配置失败');
+        throw new Error('Some MCP clients failed to configure');
       }
     }
   }
 
-  console.log('\n✅ 全部配置完成！');
-  console.log('\n💡 后续步骤:');
-  console.log('   1. 重启 MCP 客户端');
-  console.log('   2. 打开需要调试的页面');
-  console.log('   3. 在 AI 中测试: "获取最近 5 个请求"\n');
+  console.log('\n✅ All done!');
+  console.log('\n💡 Next steps:');
+  console.log('   1. Restart your MCP client');
+  console.log('   2. Open the page you want to debug');
+  console.log('   3. Try in your AI: "Get the last 5 requests"\n');
 }
 
 export async function main(argv: string[] = process.argv.slice(2)): Promise<number> {

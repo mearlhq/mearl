@@ -3,16 +3,16 @@
 /**
  * Mearl MCP Server
  *
- * 提供 MCP 工具让 AI 能够与浏览器交互:
- * - browser_manage / session_manage / browser_tab: 浏览器、会话与标签页管理
- * - browser_page_snapshot / inspect / screenshot / navigate / click / type / interact / wait / eval / media: 页面感知与操作
- * - browser_diagnostics / browser_intercept / browser_environment / browser_send_request: 调试、Mock/规则、环境与代理请求
- * - browser_run_actions / browser_run_code / plugin_invoke: 批量动作、脚本编排与 Skill 插件调用
+ * Provides MCP tools that let AI interact with the browser:
+ * - browser_manage / session_manage / browser_tab: browser, session and tab management
+ * - browser_page_snapshot / inspect / screenshot / navigate / click / type / interact / wait / eval / media: page perception and actions
+ * - browser_diagnostics / browser_intercept / browser_environment / browser_send_request: debugging, mock/rules, environment and proxied requests
+ * - browser_run_actions / browser_run_code / plugin_invoke: batch actions, script orchestration and Skill plugin calls
  *
- * 命令行参数:
- * - configure / --configure: 运行配置向导
- * - uninstall / --uninstall: 卸载并清理配置
- * - --extension-id=ID: 指定 Chrome Extension ID
+ * Command-line arguments:
+ * - configure / --configure: run the configuration wizard
+ * - uninstall / --uninstall: uninstall and clean up configuration
+ * - --extension-id=ID: specify the Chrome Extension ID
  */
 
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
@@ -28,7 +28,7 @@ import { registerToolHandlers } from './toolHandlers.js';
 const require = createRequire(import.meta.url);
 const MCP_SERVER_VERSION = (require('../package.json') as { version: string }).version;
 
-// 日志输出到 stderr（不影响 stdio 通信）
+// Log to stderr (does not affect stdio communication)
 const LOG_FILE = join(tmpdir(), 'mearl-mcp-server.log');
 const log = (...args: any[]) => {
   const msg = `[${new Date().toISOString()}] [MCP Server] ${args.join(' ')}\n`;
@@ -84,7 +84,7 @@ async function main() {
     return;
   }
 
-  // 如果是配置命令，执行配置脚本并退出
+  // For the configure command, run the configure script and exit
   if (cliArgs.mode === 'configure') {
     const __filename = fileURLToPath(import.meta.url);
     const __dirname = dirname(__filename);
@@ -101,7 +101,7 @@ async function main() {
     return;
   }
 
-  // 如果是卸载命令，执行卸载脚本并退出
+  // For the uninstall command, run the uninstall script and exit
   if (cliArgs.mode === 'uninstall') {
     const __filename = fileURLToPath(import.meta.url);
     const __dirname = dirname(__filename);
@@ -118,14 +118,14 @@ async function main() {
     return;
   }
 
-  // 初始化日志文件
+  // Initialize the log file
   writeFileSync(LOG_FILE, `=== Mearl MCP Server Started at ${new Date().toISOString()} ===\n`);
 
   log('Starting Mearl MCP Server...');
 
   log('MCP Server initialized, will connect to Chrome Extension when tools are called');
 
-  // 创建 MCP Server
+  // Create the MCP Server
   const server = new Server(
     {
       name: 'mearl',
@@ -136,20 +136,20 @@ async function main() {
         tools: {},
       },
       instructions:
-        '取得 tabId 后持续显式复用，默认后台操作。首次进入或导航后取一次 browser_page_snapshot，按 viewport、局部根节点或 query 控制范围；AX 稀疏时才用 dom，每次快照只用本次新 ref。交互默认返回 { action, observation }，先检查 action.success 再核验业务效果；precondition 表示未派发，没有 observation/diagnostics；dispatch-uncertain 表示可能已生效，先检查 action.attempt 与可用观察或最小快照，避免直接重试。delta 优先复用 effects 中的 ref/selector，changed=true 且 effects 为空不表示失败；navigation 的 ready 表示就绪，openedTabs 已提供可操作 tabId。增量缺少下一步目标、ref 失效、需要新滚动视口或 fullSnapshotRecommended 提示时补最小快照，不固定追加 wait/snapshot/screenshot。布局、遮挡与 frame 列表用 browser_page_inspect，视觉任务用 browser_page_screenshot，结构化工具无法表达或调用 WebMCP 工具时用 browser_page_eval。observe:false 且未开启 diagnostics 时返回裸动作结果，没有 action/observation；仅开启诊断时返回 { action, diagnostics }，诊断不等待 DOM/导航稳定。browser_page_eval 默认返回 { result }。browser_run_actions 只用于无需中间判断的紧密序列，步骤没有内置观察。按用户目标核验终态；建立控制会话后必须在任务完成或退出前使用 session_manage end 收尾；清理整个浏览器的调试状态时使用 browser_manage release。',
+        'Once you have a tabId, keep reusing it explicitly; operate in the background by default. After first entering or navigating, take one browser_page_snapshot, scoping it by viewport, a local root node or query; use dom only when the AX tree is sparse, and use only refs from the latest snapshot. Interactions return { action, observation } by default: check action.success first, then verify the business effect. precondition means nothing was dispatched, with no observation/diagnostics; dispatch-uncertain means the action may have taken effect, so check action.attempt and any available observation or a minimal snapshot before retrying. For delta, prefer reusing ref/selector from effects; changed=true with empty effects is not a failure; navigation ready means the page is ready, and openedTabs already provides usable tabIds. Take a minimal snapshot when the delta lacks the next target, a ref is stale, a new scroll viewport is needed, or fullSnapshotRecommended is hinted; do not always append wait/snapshot/screenshot. Use browser_page_inspect for layout, occlusion and frame lists, browser_page_screenshot for visual tasks, and browser_page_eval when structured tools cannot express the need or to call WebMCP tools. With observe:false and diagnostics off, the bare action result is returned, with no action/observation; with only diagnostics on, { action, diagnostics } is returned and diagnostics do not wait for DOM/navigation to settle. browser_page_eval returns { result } by default. Use browser_run_actions only for tight sequences needing no intermediate judgment; steps have no built-in observation. Verify the final state against the user goal; after establishing a control session, you must call session_manage end before finishing or exiting; to clean up debug state for a whole browser, use browser_manage release.',
     },
   );
 
   registerToolHandlers(server, log);
 
-  // 使用 stdio 传输层启动服务器
+  // Start the server over the stdio transport
   const transport = new StdioServerTransport();
   await server.connect(transport);
 
   log('MCP Server started and ready');
 }
 
-// 错误处理
+// Error handling
 process.on('uncaughtException', error => {
   console.error('[MCP Server] Uncaught exception:', error);
   process.exit(1);
@@ -160,7 +160,7 @@ process.on('unhandledRejection', error => {
   process.exit(1);
 });
 
-// 启动服务器
+// Start the server
 main().catch(error => {
   console.error('[MCP Server] Failed to start:', error);
   process.exit(1);

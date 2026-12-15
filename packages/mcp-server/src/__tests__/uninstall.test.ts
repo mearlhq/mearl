@@ -148,7 +148,9 @@ describe('runUninstall', () => {
     });
 
     await expect(runUninstall(['--managed-by-setup'], deps)).resolves.toBe(false);
-    expect(deps.logError).toHaveBeenCalledWith('\n❌ 卸载未完整完成，请检查上述错误');
+    expect(deps.logError).toHaveBeenCalledWith(
+      '\n❌ Uninstall incomplete, please check the errors above',
+    );
   });
 
   it('cleans every discovered client without prompting when --yes is set', async () => {
@@ -180,7 +182,7 @@ describe('runUninstall', () => {
     });
 
     await expect(runUninstall(['--managed-by-setup', '--yes'], deps)).resolves.toBe(true);
-    expect(deps.log).toHaveBeenCalledWith('未找到 VSCode Copilot 配置');
+    expect(deps.log).toHaveBeenCalledWith('No VSCode Copilot config found');
     expect(fs.readFileSync(configPath, 'utf8')).toBe('');
   });
 

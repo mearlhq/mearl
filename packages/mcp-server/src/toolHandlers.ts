@@ -330,7 +330,7 @@ export function registerToolHandlers(
                   session: {
                     type: 'string',
                     description:
-                      '首次 browser_tab open / browser_page_snapshot 传 new；后续复用返回的 session.sessionId',
+                      'Pass new on the first browser_tab open / browser_page_snapshot; reuse the returned session.sessionId afterwards',
                   },
                 },
               },

@@ -1,17 +1,17 @@
 import { MEARL_NATIVE_HOST_NAMES } from '@mearl/client/native-host';
 /**
- * MCP Server 共享常量
+ * Shared MCP Server constants
  */
 
-// 响应体大小限制
-export const DEFAULT_MAX_BODY_SIZE = 50000; // 默认最大 50KB，避免传输过大数据
+// Response body size limit
+export const DEFAULT_MAX_BODY_SIZE = 50000; // default max 50KB to avoid transferring too much data
 
-// MCP 响应大小阈值
-export const RESPONSE_SIZE_SMALL = 50 * 1024; // 50KB - 小响应，格式化输出
-export const RESPONSE_SIZE_MEDIUM = 200 * 1024; // 200KB - 中等响应，格式化+提示
-export const RESPONSE_SIZE_LARGE = 500 * 1024; // 500KB - 大响应，压缩+提示
-export const RESPONSE_SIZE_MAX = 1024 * 1024; // 1MB - 超大响应，截断+建议
+// MCP response size thresholds
+export const RESPONSE_SIZE_SMALL = 50 * 1024; // 50KB - small response, pretty-printed
+export const RESPONSE_SIZE_MEDIUM = 200 * 1024; // 200KB - medium response, pretty-printed + hint
+export const RESPONSE_SIZE_LARGE = 500 * 1024; // 500KB - large response, compact + hint
+export const RESPONSE_SIZE_MAX = 1024 * 1024; // 1MB - oversized response, truncated + suggestions
 
-// Native Messaging Host 配置
+// Native Messaging Host config
 export const HOST_NAME = MEARL_NATIVE_HOST_NAMES.mcp;
 export const DEFAULT_EXTENSION_ID = 'aoehhjnofngknnjefamjbplchbolghkm';

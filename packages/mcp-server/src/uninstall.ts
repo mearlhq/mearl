@@ -1,9 +1,9 @@
 /**
- * mearl-mcp-uninstall - 卸载清理脚本
+ * mearl-mcp-uninstall - uninstall/cleanup script
  *
- * 使用方式：
+ * Usage:
  *   npx @mearl/mcp-server --uninstall
- *   或 mearl-mcp-uninstall (如果全局安装)
+ *   or mearl-mcp-uninstall (if installed globally)
  */
 
 import { existsSync, readFileSync, writeFileSync } from 'fs';
@@ -15,7 +15,7 @@ import { MCP_CLIENTS, MCPClientConfig } from './mcp-clients.js';
 import { uninstallNativeHost } from '@mearl/native-host';
 import { editClientConfig } from './client-config.js';
 
-// 检查是否全局安装
+// Check for a global install
 function isGloballyInstalled(): boolean {
   try {
     const cmd = platform() === 'win32' ? 'where' : 'which';
@@ -43,7 +43,7 @@ function removeTomlMCPSection(content: string): string | null {
   return [...lines.slice(0, sectionStart), ...lines.slice(sectionEnd)].join('\n');
 }
 
-// 清理 MCP 配置文件中的 mearl
+// Remove mearl from MCP config files
 export function cleanMCPConfig(
   configPath: string,
   clientConfig: MCPClientConfig,
@@ -74,13 +74,13 @@ export function cleanMCPConfig(
     let hasConfig = false;
 
     if (useServersFormat) {
-      // VS Code 格式：检查 servers
+      // VS Code format: check servers
       if (config.servers && config.servers['mearl']) {
         delete config.servers['mearl'];
         hasConfig = true;
       }
     } else {
-      // Claude Code/Cursor 格式：检查 mcpServers
+      // Claude Code/Cursor format: check mcpServers
       if (config.mcpServers && config.mcpServers['mearl']) {
         delete config.mcpServers['mearl'];
         hasConfig = true;
@@ -91,12 +91,12 @@ export function cleanMCPConfig(
       return 'not-found';
     }
 
-    // 写回文件
+    // Write back to file
     writeFileSync(configPath, JSON.stringify(config, null, 2));
     return 'removed';
   } catch (error) {
     console.error(
-      `   ⚠️  清理配置失败 (${configPath}): ${error instanceof Error ? error.message : String(error)}`,
+      `   ⚠️  Failed to clean config (${configPath}): ${error instanceof Error ? error.message : String(error)}`,
     );
     return 'failed';
   }
@@ -158,7 +158,7 @@ export function parseUninstallArgs(argv: string[]): ParsedUninstallArgs {
   };
 }
 
-// 卸载主函数
+// Main uninstall function
 export async function runUninstall(
   argv: string[] = process.argv.slice(2),
   dependencies: MCPUninstallDependencies = {},
@@ -184,33 +184,35 @@ Options:
   }
   const { managedBySetup, yes } = parsed;
 
-  log('🗑️  Mearl MCP 卸载\n');
+  log('🗑️  Mearl MCP uninstall\n');
 
   try {
     let completed = true;
 
-    // 1. 清理 Native Messaging Host 配置
-    log('清理 Native Messaging Host...');
+    // 1. Clean up Native Messaging Host config
+    log('Cleaning up Native Messaging Host...');
     const nativeHostRemoved = await removeNativeHost({ mode: 'mcp', silent: true });
     log(
-      nativeHostRemoved ? '✅ Native Messaging Host 已清理' : '⚠️  Native Messaging Host 清理失败',
+      nativeHostRemoved
+        ? '✅ Native Messaging Host removed'
+        : '⚠️  Native Messaging Host cleanup failed',
     );
     completed = nativeHostRemoved;
 
-    // 2. 检查全局安装
+    // 2. Check global install
     if (!managedBySetup) {
-      log('\n检查 npm 全局安装...');
+      log('\nChecking npm global install...');
       if (detectGlobalInstallation()) {
-        log('⚠️  请手动卸载: npm uninstall -g @mearl/mcp-server');
+        log('⚠️  Please uninstall manually: npm uninstall -g @mearl/mcp-server');
       } else {
-        log('✅ 未检测到全局安装');
+        log('✅ No global install detected');
       }
     }
 
-    // 3. 清理 MCP 客户端配置
-    log('\n清理 MCP 客户端配置...');
+    // 3. Clean up MCP client config
+    log('\nCleaning up MCP client config...');
 
-    // 检测哪些客户端有配置文件
+    // Detect which clients have config files
     const availableClients = Object.entries(clients)
       .filter(([_, client]) =>
         (client.cleanupPaths ?? [client.configPath]).some(path => fileExists(path)),
@@ -221,7 +223,7 @@ Options:
       }));
 
     if (availableClients.length === 0) {
-      log('未找到 MCP 配置');
+      log('No MCP config found');
     } else {
       const selectedClients = yes
         ? availableClients.map(client => client.value)
@@ -229,10 +231,10 @@ Options:
             await prompt({
               type: 'multiselect',
               name: 'clients',
-              message: '选择要清理的客户端:',
+              message: 'Select clients to clean up:',
               choices: availableClients,
               instructions: false,
-              hint: '空格选择，回车确认',
+              hint: 'space to select, enter to confirm',
             })
           ).clients;
 
@@ -242,27 +244,27 @@ Options:
           for (const configPath of client.cleanupPaths ?? [client.configPath]) {
             const result = cleanConfig(configPath, client);
             if (result === 'removed') {
-              log(`✅ 已清理 ${client.name}`);
+              log(`✅ Cleaned up ${client.name}`);
             } else if (result === 'not-found') {
-              log(`未找到 ${client.name} 配置`);
+              log(`No ${client.name} config found`);
             } else {
               completed = false;
             }
           }
         }
       } else {
-        log('已取消');
+        log('Cancelled');
       }
     }
 
     if (completed) {
-      log('\n✅ 卸载完成！');
+      log('\n✅ Uninstall complete!');
     } else {
-      logError('\n❌ 卸载未完整完成，请检查上述错误');
+      logError('\n❌ Uninstall incomplete, please check the errors above');
     }
     return completed;
   } catch (error: unknown) {
-    logError(`\n❌ 卸载失败: ${error instanceof Error ? error.message : String(error)}`);
+    logError(`\n❌ Uninstall failed: ${error instanceof Error ? error.message : String(error)}`);
     return false;
   }
 }

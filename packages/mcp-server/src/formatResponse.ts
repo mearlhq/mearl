@@ -11,7 +11,7 @@ export type ResponseActionName =
   client.BrowserAction | typeof RUN_CODE_TOOL_NAME | typeof PLUGIN_INVOKE_TOOL_NAME;
 
 /**
- * 分析响应数据，提供统计信息
+ * Analyze response data and collect statistics
  */
 function analyzeResponseData(result: any): {
   largestFields?: Array<{ path: string; size: number }>;
@@ -23,7 +23,7 @@ function analyzeResponseData(result: any): {
     if (result && typeof result === 'object' && result.meta) {
       stats.meta = result.meta;
 
-      // 分析实际数据数组
+      // Analyze the actual data array
       const dataArray = result.requests || result.logs;
       if (Array.isArray(dataArray) && dataArray.length > 0) {
         const sample = dataArray[0];
@@ -36,20 +36,20 @@ function analyzeResponseData(result: any): {
           }
         }
 
-        // 按大小排序，取前 3 个
+        // Sort by size, take the top 3
         fieldSizes.sort((a, b) => b.size - a.size);
         stats.largestFields = fieldSizes.slice(0, 3);
       }
     }
   } catch {
-    // 忽略分析错误
+    // Ignore analysis errors
   }
 
   return stats;
 }
 
 /**
- * 根据工具名称和参数生成优化建议
+ * Generate optimization hints from the tool name and arguments
  */
 function getOptimizationSuggestions(
   toolName: ResponseActionName,
@@ -65,12 +65,12 @@ function getOptimizationSuggestions(
     const includeBody = args.includeBody ?? !hasFields;
     const keysOnly = args.keysOnly === true;
 
-    // 最优先建议：使用字段提取
+    // Top suggestion: use field extraction
     if (!keysOnly && !hasFields && includeBody) {
       suggestions.push('Use "keysOnly: true" to preview data structure first');
       suggestions.push('Use "fields: [...]" to extract only needed fields');
 
-      // 基于实际数据推荐字段
+      // Recommend fields based on the actual data
       if (stats.largestFields && stats.largestFields.length > 0) {
         const fieldNames = stats.largestFields
           .filter(f => !['responseBody', 'postData'].includes(f.path))
@@ -81,7 +81,7 @@ function getOptimizationSuggestions(
       }
     }
 
-    // Body 相关建议
+    // Body-related suggestions
     if (includeBody) {
       const hasLargeBody = stats.largestFields?.some(
         f => ['responseBody', 'postData'].includes(f.path) && f.size > 10000,
@@ -95,17 +95,17 @@ function getOptimizationSuggestions(
       }
     }
 
-    // 数量建议
+    // Count suggestions
     if (count > 10) {
       suggestions.push(`Reduce "count" from ${count} to fewer requests`);
     }
 
-    // 过滤建议
+    // Filter suggestions
     if (!args.filter) {
       suggestions.push('Add "filter" regex to match specific APIs (e.g., ".*\\.cart\\..*")');
     }
 
-    // Headers 建议
+    // Headers suggestions
     if (args.includeHeaders) {
       suggestions.push('Set "includeHeaders: false" to omit headers (often not needed)');
     }
@@ -128,28 +128,28 @@ function getOptimizationSuggestions(
 }
 
 /**
- * 智能格式化响应，根据大小决定格式化策略和是否添加提示
+ * Format the response, choosing a strategy and whether to add hints based on size
  */
 export function formatResponseWithSizeCheck(
   result: any,
   toolName: ResponseActionName,
   args: any,
 ): Array<{ type: 'text'; text: string }> {
-  // 先序列化为压缩格式测量大小
+  // Serialize compactly first to measure size
   const compactStr = JSON.stringify(result);
   const compactSize = Buffer.byteLength(compactStr, 'utf-8');
 
-  // 预估格式化后的大小（约 1.7 倍）
+  // Estimate the formatted size (about 1.7x)
   const estimatedFormattedSize = compactSize * 1.7;
 
   const sizeKB = Math.round(compactSize / 1024);
   const formattedSizeKB = Math.round(estimatedFormattedSize / 1024);
 
-  // 分析数据特征
+  // Analyze data characteristics
   const stats = analyzeResponseData(result);
 
-  // 策略 1: 小响应（<50KB 压缩）- 直接格式化输出，无需前置说明
-  // meta 信息已经在 JSON 中，AI 可以直接读取
+  // Strategy 1: small response (<50KB compact) - pretty-print directly, no preface
+  // meta is already in the JSON, so the AI can read it directly
   if (compactSize < RESPONSE_SIZE_SMALL) {
     return [
       {
@@ -159,7 +159,7 @@ export function formatResponseWithSizeCheck(
     ];
   }
 
-  // 策略 2: 中等响应（50-200KB 压缩）- 格式化 + 简要提示
+  // Strategy 2: medium response (50-200KB compact) - pretty-print + brief hint
   if (compactSize < RESPONSE_SIZE_MEDIUM) {
     const suggestions = getOptimizationSuggestions(toolName, args, result, stats);
     let header = `💡 Response size: ${formattedSizeKB}KB (formatted)`;
@@ -177,14 +177,14 @@ export function formatResponseWithSizeCheck(
     ];
   }
 
-  // 策略 3: 大响应（200-500KB 压缩）- 压缩格式 + 优化提示
+  // Strategy 3: large response (200-500KB compact) - compact format + optimization hints
   if (compactSize < RESPONSE_SIZE_LARGE) {
     const suggestions = getOptimizationSuggestions(toolName, args, result, stats);
 
     let header = `⚠️ Large response: ${sizeKB}KB (compact format to save space)\n`;
     header += `Formatted size would be ~${formattedSizeKB}KB\n`;
 
-    // 如果有 meta，提取关键信息到头部
+    // If meta exists, lift key info into the header
     if (stats.meta) {
       header += `\n📊 Data: ${stats.meta.count} items returned`;
       if (stats.meta.totalMatched > stats.meta.count) {
@@ -212,7 +212,7 @@ export function formatResponseWithSizeCheck(
     ];
   }
 
-  // 策略 4: 超大响应（500KB-1MB 压缩）- 压缩格式 + 详细建议
+  // Strategy 4: very large response (500KB-1MB compact) - compact format + detailed suggestions
   if (compactSize < RESPONSE_SIZE_MAX) {
     const suggestions = getOptimizationSuggestions(toolName, args, result, stats);
 
@@ -249,7 +249,7 @@ export function formatResponseWithSizeCheck(
     ];
   }
 
-  // 策略 5: 超超大响应（>1MB 压缩）- 返回可解析的诊断信息
+  // Strategy 5: oversized response (>1MB compact) - return parseable diagnostics
   const suggestions = getOptimizationSuggestions(toolName, args, result, stats);
   const diagnostic = {
     error: {

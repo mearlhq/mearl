@@ -9,7 +9,7 @@ export function networkTools() {
     {
       name: 'browser_diagnostics',
       description:
-        '查询指定标签页的诊断采集数据或设置增量检查点。operation: checkpoint（建立日志/请求/埋点增量边界并返回 cursor）、requests（历史网络/协议请求）、logs（控制台日志与异常）、events（已安装埋点能力解析的跟踪事件）。不传 after 时返回最新项，传 after 时从最早未读项分页。',
+        'Query diagnostic data for a tab or set an incremental checkpoint. operation: checkpoint (set an incremental boundary for logs/requests/tracking and return a cursor), requests (historical network/protocol requests), logs (console logs and exceptions), events (tracking events parsed by installed tracking capabilities). Without after, returns the latest items; with after, pages from the earliest unread item.',
       annotations: { destructiveHint: false },
       inputSchema: {
         type: 'object',
@@ -17,72 +17,75 @@ export function networkTools() {
           operation: {
             type: 'string',
             enum: Object.keys(MCP_DIAGNOSTICS_OPERATIONS),
-            description: '诊断操作类型',
+            description: 'Diagnostic operation',
           },
           tabId: {
             type: 'number',
-            description: '目标标签页 ID（从 browser_tab open/list 获取）',
+            description: 'Target tab ID (from browser_tab open/list)',
           },
           filter: {
             type: 'string',
             description:
-              '正则过滤：requests 匹配 URL/API 名，logs 匹配日志内容，events 匹配 name/url',
+              'Regex filter: for requests matches URL/API name, for logs matches log content, for events matches name/url',
           },
           since: {
             type: 'number',
-            description: '仅返回最近 N 秒内的数据（requests/logs/events）',
+            description: 'Only return data from the last N seconds (requests/logs/events)',
           },
           after: {
             type: 'string',
-            description: 'checkpoint 或上次查询返回的 cursor，仅返回其后的增量数据',
+            description: 'Cursor from checkpoint or a previous query; only returns data after it',
           },
           source: {
             type: 'string',
             description:
-              '数据来源过滤。requests 可选 protocol/requests/all（默认 all）；events 为已安装追踪来源名或 all（默认 all）',
+              'Source filter. requests: protocol/requests/all (default all); events: an installed tracking source name or all (default all)',
           },
           limit: {
             type: 'number',
             description:
-              '返回条数上限。logs 默认 100，events 默认 20；用于 requests 时等价于 count',
+              'Max items returned. Default 100 for logs, 20 for events; for requests equivalent to count',
           },
           count: {
             type: 'number',
-            description: 'requests 返回条数，默认 10，最多 1000',
+            description: 'requests: number of items returned, default 10, max 1000',
           },
           includeBody: {
             type: 'boolean',
-            description: 'requests 是否包含请求/响应体；指定 fields 时默认 false，否则默认 true',
+            description:
+              'requests: include request/response bodies; defaults to false when fields is set, otherwise true',
           },
           includeHeaders: {
             type: 'boolean',
-            description: 'requests 是否包含请求/响应头，默认 false',
+            description: 'requests: include request/response headers, default false',
           },
           maxBodySize: {
             type: 'number',
-            description: 'requests 单个请求/响应体最大字节数，默认 50000',
+            description: 'requests: max bytes per request/response body, default 50000',
           },
           fields: {
             type: 'array',
             items: { type: 'string' },
-            description: 'requests 从响应体提取的字段路径（如 ["data.result.list", "data.total"]）',
+            description:
+              'requests: field paths to extract from the response body (e.g. ["data.result.list", "data.total"])',
           },
           keysOnly: {
             type: 'boolean',
-            description: 'requests 仅返回响应体数据结构（路径与类型），不返回叶子值，默认 false',
+            description:
+              'requests: return only the response body structure (paths and types) without leaf values, default false',
           },
           level: {
             type: 'string',
             enum: ['log', 'warn', 'error', 'info', 'all'],
-            description: 'logs 日志级别过滤，默认 all',
+            description: 'logs: log level filter, default all',
           },
           event_type: {
             type: 'string',
-            description: 'events 事件类型正则过滤（如 "CLK"、"PV"）',
+            description: 'events: regex filter on event type (e.g. "CLK", "PV")',
           },
           includeRaw: {
             type: 'boolean',
-            description: 'events 是否返回完整 tracking URL、_raw 和 _context，默认 false',
+            description: 'events: return the full tracking URL, _raw, and _context, default false',
           },
         },
         required: ['operation', 'tabId'],
@@ -91,36 +94,41 @@ export function networkTools() {
     {
       name: 'browser_intercept',
       description:
-        '管理标签页 API Mock 与浏览器请求规则。operation: get_mocks / set_mock（按 tabId 读写 API Mock），get_rules / set_rule（读写浏览器请求规则；enabled=false 且传 ruleId 时删除规则）。',
+        'Manage per-tab API mocks and browser request rules. operation: get_mocks / set_mock (read/write API mocks by tabId), get_rules / set_rule (read/write browser request rules; with enabled=false and ruleId the rule is deleted).',
       inputSchema: {
         type: 'object',
         properties: {
           operation: {
             type: 'string',
             enum: Object.keys(MCP_INTERCEPT_OPERATIONS),
-            description: 'Mock 或请求规则操作类型',
+            description: 'Mock or request rule operation',
           },
           tabId: {
             type: 'number',
-            description: 'get_mocks / set_mock 必填：目标标签页 ID',
+            description: 'Required for get_mocks / set_mock: target tab ID',
           },
           apiName: {
             type: 'string',
-            description: 'set_mock 必填、get_mocks 可选：API 名称或正则表达式',
+            description:
+              'Required for set_mock, optional for get_mocks: API name or regular expression',
           },
           mockData: {
             type: ['object', 'string'],
             description:
-              'set_mock 完整 Mock 响应对象（与 fields 二选一，同时提供优先 fields）；大响应体可传 "@/abs/resp.json"',
+              'set_mock: full mock response object (alternative to fields; fields wins if both are given); for large bodies pass "@/abs/resp.json"',
           },
           fields: {
             type: 'array',
-            description: 'set_mock 基于真实响应按路径修改字段（与 mockData 二选一）',
+            description:
+              'set_mock: modify fields of the real response by path (alternative to mockData)',
             items: {
               type: 'object',
               properties: {
-                path: { type: 'string', description: '字段路径，支持点号与数组索引' },
-                value: { description: '要设置的值' },
+                path: {
+                  type: 'string',
+                  description: 'Field path; supports dots and array indexes',
+                },
+                value: { description: 'Value to set' },
               },
               required: ['path', 'value'],
             },
@@ -128,42 +136,45 @@ export function networkTools() {
           enabled: {
             type: 'boolean',
             description:
-              'set_mock 默认 true，false 禁用并恢复真实数据；set_rule 省略或 true 添加规则，false 配合 ruleId 删除规则',
+              'set_mock: default true, false disables the mock and restores real data; set_rule: omit or true adds the rule, false with ruleId deletes it',
           },
           duration: {
             type: 'number',
-            description: 'set_mock 完整响应时长（毫秒），用于模拟加载或超时',
+            description: 'set_mock: total response duration in ms, to simulate loading or timeouts',
           },
           conditions: {
             type: 'object',
             additionalProperties: true,
-            description: 'set_mock 请求 query/body 子集匹配规则；保留字段 $index 从 0 指定调用顺序',
+            description:
+              'set_mock: match a subset of request query/body; reserved field $index selects call order from 0',
           },
           payloadFile: {
             type: 'string',
-            description: 'set_mock 从本地 JSON 文件读取配置（与 mockData/fields 互斥，优先级最高）',
+            description:
+              'set_mock: read config from a local JSON file (mutually exclusive with mockData/fields; highest priority)',
           },
           ruleId: {
             type: 'integer',
             minimum: 1,
-            description: 'set_rule 删除时必填：从 get_rules 获取的规则 ID',
+            description: 'Required for set_rule deletion: rule ID from get_rules',
           },
           actionType: {
             type: 'string',
             enum: ['redirect', 'block', 'allow', 'upgradeScheme', 'modifyHeaders'],
-            description: 'set_rule 添加时必填：规则动作类型',
+            description: 'Required for set_rule add: rule action type',
           },
           filter: {
             type: 'string',
-            description: 'set_rule 添加时必填：URL 匹配正则表达式',
+            description: 'Required for set_rule add: URL-matching regular expression',
           },
           redirectUrl: {
             type: 'string',
-            description: 'set_rule actionType=redirect 必填：目标 URL，支持 \\1 \\2 捕获组',
+            description:
+              'Required for set_rule actionType=redirect: target URL; supports \\1 \\2 capture groups',
           },
           requestHeaders: {
             type: 'array',
-            description: 'set_rule actionType=modifyHeaders 请求头修改列表',
+            description: 'set_rule actionType=modifyHeaders: request header modifications',
             items: {
               type: 'object',
               properties: {
@@ -176,7 +187,7 @@ export function networkTools() {
           },
           responseHeaders: {
             type: 'array',
-            description: 'set_rule actionType=modifyHeaders 响应头修改列表',
+            description: 'set_rule actionType=modifyHeaders: response header modifications',
             items: {
               type: 'object',
               properties: {
@@ -189,11 +200,11 @@ export function networkTools() {
           },
           initiatorDomains: {
             type: 'string',
-            description: 'set_rule 发起方域名限制（逗号分隔）',
+            description: 'set_rule: initiator domain restriction (comma-separated)',
           },
           resourceTypes: {
             type: 'array',
-            description: 'set_rule 资源类型限制',
+            description: 'set_rule: resource type restriction',
             items: {
               type: 'string',
               enum: [
@@ -210,11 +221,11 @@ export function networkTools() {
           },
           priority: {
             type: 'number',
-            description: 'set_rule 规则优先级，数字越大越高，默认 1',
+            description: 'set_rule: rule priority, higher number wins, default 1',
           },
           description: {
             type: 'string',
-            description: 'set_rule 规则说明',
+            description: 'set_rule: rule description',
           },
         },
         required: ['operation'],
@@ -223,38 +234,39 @@ export function networkTools() {
     {
       name: 'browser_send_request',
       description:
-        '通过浏览器发起 HTTP 代理请求，自动携带目标域名 Cookie（使用当前浏览器登录态）。支持 JSON、multipart 文本字段和文件上传；扩展模式下非内置域需先用 browser_manage request_permission 授权。',
+        'Send an HTTP proxy request through the browser, automatically carrying cookies for the target domain (using the current browser login session). Supports JSON, multipart text fields, and file uploads; in extension mode, non-built-in domains must first be authorized with browser_manage request_permission.',
       inputSchema: {
         type: 'object',
         properties: {
           url: {
             type: 'string',
-            description: '目标请求 URL，必须是完整 URL（含 http:// 或 https://）',
+            description: 'Target request URL; must be a full URL (including http:// or https://)',
           },
           method: {
             type: 'string',
             enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD', 'OPTIONS'],
-            description: 'HTTP 请求方法，默认 GET',
+            description: 'HTTP method, default GET',
             default: 'GET',
           },
           headers: {
             type: 'object',
-            description: '自定义请求头（键值对），会与自动生成的 Cookie 头合并',
+            description:
+              'Custom request headers (key-value pairs), merged with the auto-generated Cookie header',
             additionalProperties: { type: 'string' },
           },
           params: {
             type: 'object',
-            description: 'URL 查询参数（键值对），会追加到 URL 中',
+            description: 'URL query parameters (key-value pairs), appended to the URL',
             additionalProperties: { type: 'string' },
           },
           body: {
             description:
-              '请求体。传入对象时自动序列化为 JSON 并设置 Content-Type: application/json；传入字符串时原样发送',
+              'Request body. An object is serialized as JSON with Content-Type: application/json; a string is sent as-is',
           },
           formData: {
             type: 'object',
             description:
-              'multipart/form-data 文本字段（值支持 string/number/boolean）；不能与 body 同时使用',
+              'multipart/form-data text fields (values may be string/number/boolean); cannot be used with body',
             additionalProperties: {
               anyOf: [{ type: 'string' }, { type: 'number' }, { type: 'boolean' }],
             },
@@ -262,16 +274,25 @@ export function networkTools() {
           files: {
             type: 'array',
             description:
-              'multipart 文件列表，最多 20 个且总计不超过 40 MiB。本地传绝对 filePath；远程传 base64 + filename（Base64 总计不超过 7 MiB）',
+              'multipart file list, up to 20 files and 40 MiB total. Locally pass an absolute filePath; remotely pass base64 + filename (Base64 total up to 7 MiB)',
             maxItems: 20,
             items: {
               type: 'object',
               properties: {
-                fieldName: { type: 'string', description: 'multipart 字段名' },
-                filePath: { type: 'string', description: 'native-host 所在机器上的绝对文件路径' },
-                base64: { type: 'string', description: '文件 Base64 内容；与 filePath 二选一' },
-                filename: { type: 'string', description: '上传文件名；使用 base64 时必填' },
-                contentType: { type: 'string', description: '文件 MIME 类型；默认按文件名推断' },
+                fieldName: { type: 'string', description: 'multipart field name' },
+                filePath: {
+                  type: 'string',
+                  description: 'Absolute file path on the machine running native-host',
+                },
+                base64: {
+                  type: 'string',
+                  description: 'File content as Base64; alternative to filePath',
+                },
+                filename: { type: 'string', description: 'Upload filename; required with base64' },
+                contentType: {
+                  type: 'string',
+                  description: 'File MIME type; inferred from filename by default',
+                },
               },
               required: ['fieldName'],
               oneOf: [{ required: ['filePath'] }, { required: ['base64', 'filename'] }],
@@ -279,19 +300,19 @@ export function networkTools() {
           },
           withCookies: {
             type: 'boolean',
-            description: '是否自动携带目标域名 Cookie，默认 true',
+            description: 'Carry cookies for the target domain automatically, default true',
             default: true,
           },
           responseType: {
             type: 'string',
             enum: ['json', 'text', 'auto'],
             description:
-              '响应解析方式，默认 auto；二进制内容在 auto 模式下返回 base64 字符串（bodyType="base64"）',
+              'Response parsing mode, default auto; in auto mode binary content is returned as a base64 string (bodyType="base64")',
             default: 'auto',
           },
           timeout: {
             type: 'number',
-            description: '请求超时时间（毫秒），默认 30000',
+            description: 'Request timeout in ms, default 30000',
             default: 30000,
           },
         },

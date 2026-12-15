@@ -1,5 +1,5 @@
 /**
- * MCP 客户端配置定义
+ * MCP client config definitions
  */
 
 import { join, dirname, resolve } from 'path';
@@ -10,13 +10,13 @@ import { OFFICIAL_NPM_REGISTRY } from '@mearl/setup/npm-registry';
 export interface MCPClientConfig {
   name: string;
   configPath: string;
-  // VS Code 使用 servers 格式，其他使用 mcpServers 格式
+  // VS Code uses the servers format; others use mcpServers
   useServersFormat?: boolean;
-  // Codex 使用 TOML 格式
+  // Codex uses TOML
   useTomlFormat?: boolean;
   format?: 'opencode' | 'mcp-servers' | 'dsh';
   cleanupPaths?: string[];
-  // 目录存在即视为已安装；未指定时默认检查 configPath 所在目录
+  // Installed if the directory exists; defaults to the directory containing configPath
   detectPaths?: string[];
 }
 
@@ -31,9 +31,9 @@ function openCodeConfigPaths(): string[] {
 }
 
 /**
- * 获取跨平台的配置文件路径
- * @param paths 不同平台的路径配置
- * @returns 当前平台对应的完整路径
+ * Get the cross-platform config file path
+ * @param paths per-platform path config
+ * @returns full path for the current platform
  */
 function getPlatformConfigPath(paths: { win32?: string; darwin?: string; linux?: string }): string {
   const os = platform();
@@ -47,7 +47,7 @@ function getPlatformConfigPath(paths: { win32?: string; darwin?: string; linux?:
     return join(basePath, paths.linux);
   }
 
-  // Fallback: 使用 darwin 路径作为默认
+  // Fallback: use the darwin path as default
   return join(basePath, paths.darwin || paths.linux || paths.win32 || '');
 }
 
@@ -135,27 +135,27 @@ export const MCP_CLIENTS: Record<string, MCPClientConfig> = {
   },
 };
 
-// 检测是否通过 npx 运行
+// Detect whether running via npx
 export function isNpxMode(): boolean {
-  // 检查 npm_execpath 环境变量
+  // Check the npm_execpath env var
   const execPath = process.env.npm_execpath || '';
   if (execPath.includes('npx')) {
     return true;
   }
 
-  // 检查 npm_config_user_agent
+  // Check npm_config_user_agent
   const userAgent = process.env.npm_config_user_agent || '';
   if (userAgent.includes('npx')) {
     return true;
   }
 
-  // 检查 process.argv[1] 是否包含 _npx
+  // Check whether process.argv[1] contains _npx
   const argv1 = process.argv[1] || '';
   if (argv1.includes('_npx') || argv1.includes('.npm/_npx')) {
     return true;
   }
 
-  // 检查 npm_command 是否为 exec (npx 使用 npm exec)
+  // Check whether npm_command is exec (npx uses npm exec)
   const npmCommand = process.env.npm_command || '';
   if (npmCommand === 'exec') {
     return true;
@@ -164,7 +164,7 @@ export function isNpxMode(): boolean {
   return false;
 }
 
-// 获取 MCP Server 配置模板
+// Get the MCP Server config template
 export function getMCPServerConfig(useServersFormat?: boolean, useNpx?: boolean): any {
   const npxArgs = [
     '-y',
@@ -173,7 +173,7 @@ export function getMCPServerConfig(useServersFormat?: boolean, useNpx?: boolean)
     '@mearl/mcp-server',
   ];
   if (useServersFormat) {
-    // VS Code 格式
+    // VS Code format
     if (useNpx) {
       return {
         type: 'stdio',
@@ -186,7 +186,7 @@ export function getMCPServerConfig(useServersFormat?: boolean, useNpx?: boolean)
       command: 'mearl-mcp-server',
     };
   }
-  // Claude Code/Cursor 格式
+  // Claude Code/Cursor format
   if (useNpx) {
     return {
       command: 'npx',
@@ -202,8 +202,8 @@ export function getMCPServerConfig(useServersFormat?: boolean, useNpx?: boolean)
 }
 
 /**
- * 检测已安装的 MCP 客户端
- * @returns 已安装的客户端 ID 列表
+ * Detect installed MCP clients
+ * @returns list of installed client IDs
  */
 export function detectInstalledClients(): string[] {
   const installed: string[] = [];
@@ -218,9 +218,9 @@ export function detectInstalledClients(): string[] {
 }
 
 /**
- * 检测单个 MCP 客户端是否已安装
- * @param clientId 客户端 ID
- * @returns 是否已安装
+ * Detect whether a single MCP client is installed
+ * @param clientId client ID
+ * @returns whether it is installed
  */
 export function isClientInstalled(clientId: string): boolean {
   const config = MCP_CLIENTS[clientId];

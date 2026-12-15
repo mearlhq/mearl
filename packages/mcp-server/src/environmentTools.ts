@@ -9,97 +9,106 @@ export function environmentTools() {
     {
       name: 'browser_environment',
       description:
-        '配置标签页运行环境与非分区 Cookie。' +
-        'operation: device（切换或清除移动端设备模拟，需 tabId + enabled）、' +
-        'app_profile（应用或清除已安装 App Profile 与 JSBridge，需 tabId + enabled，可用 browser_manage capabilities 查可用 ID）、' +
-        'timezone（覆盖或清除 IANA 时区，需 tabId + timezone，空字符串恢复默认）、' +
-        'get_cookie（读取单个非分区非 HttpOnly Cookie，需 name 与 url/tabId 至少其一）、' +
-        'set_cookie（设置非分区 session Cookie，需 name + value 与 url/tabId 至少其一）。',
+        'Configure tab environment and unpartitioned cookies.' +
+        'operation: device (enable or clear mobile device emulation; needs tabId + enabled), ' +
+        'app_profile (emulate an app container: apply or clear an installed app profile and its JSBridge; needs tabId + enabled; list available IDs with browser_manage capabilities), ' +
+        'timezone (override or clear the IANA time zone; needs tabId + timezone, empty string restores default), ' +
+        'get_cookie (read one unpartitioned non-HttpOnly cookie; needs name and url and/or tabId), ' +
+        'set_cookie (set an unpartitioned session cookie; needs name + value and url and/or tabId).',
       inputSchema: {
         type: 'object',
         properties: {
           operation: {
             type: 'string',
             enum: Object.keys(MCP_ENVIRONMENT_OPERATIONS),
-            description: '环境或 Cookie 操作类型',
+            description: 'Environment or cookie operation',
           },
           tabId: {
             type: 'number',
             description:
-              '目标标签页 ID（device/app_profile/timezone 必填；cookie 可选，reload=true 时必填）',
+              'Target tab ID (required for device/app_profile/timezone; optional for cookies, required when reload=true)',
           },
           enabled: {
             type: 'boolean',
-            description: 'device / app_profile 必填：true 启用，false 清除',
+            description: 'Required for device / app_profile: true to enable, false to clear',
           },
           preset: {
             type: 'string',
             enum: [...BROWSER_DEVICE_PRESET_NAMES],
-            description: 'device 内置设备预设，一键提供视口/DPR/UA，可被显式字段覆盖',
+            description:
+              'Built-in device preset providing viewport/DPR/UA; explicit fields override it',
           },
-          width: { type: 'number', description: 'device 视口宽度' },
-          height: { type: 'number', description: 'device 视口高度' },
+          width: { type: 'number', description: 'device viewport width' },
+          height: { type: 'number', description: 'device viewport height' },
           deviceScaleFactor: { type: 'number', description: 'device DPR' },
           scale: {
             type: 'number',
             exclusiveMinimum: 0,
-            description: 'device 画面视觉比例，默认 1',
+            description: 'device pixel ratio, default 1',
           },
-          mobile: { type: 'boolean', description: 'device 是否启用移动渲染模式' },
-          userAgent: { type: 'string', description: 'device 自定义 UA（无 preset 时必填）' },
+          mobile: { type: 'boolean', description: 'device: enable mobile rendering mode' },
+          userAgent: { type: 'string', description: 'device custom UA (required without preset)' },
           orientation: {
             type: 'string',
             enum: ['portrait', 'landscape'],
-            description: 'device 横竖屏，默认 portrait',
+            description: 'device orientation, default portrait',
           },
-          touch: { type: 'boolean', description: 'device 是否启用触摸事件' },
+          touch: { type: 'boolean', description: 'device: enable touch events' },
           deviceShell: {
             type: 'boolean',
-            description: 'device 是否使用 iframe WebView 并渲染顶部状态栏与底部操作区，默认 false',
+            description:
+              'device: use an iframe WebView with a top status bar and bottom action area, default false',
           },
           splitScreen: {
             type: 'boolean',
-            description: 'device 横屏 App 容器左右分屏（需端模拟 + deviceShell=true + landscape）',
+            description:
+              'device: split-screen App container in landscape (needs an app profile + deviceShell=true + landscape)',
           },
           reload: {
             type: 'boolean',
-            description: 'device / app_profile 默认 true；set_cookie 默认 false',
+            description: 'Default true for device / app_profile; default false for set_cookie',
           },
           profile: {
             type: 'string',
-            description: 'app_profile enabled=true 时必填：已安装的 Profile ID',
+            description: 'Required for app_profile with enabled=true: installed Profile ID',
           },
           os: {
             type: 'string',
             enum: ['ios', 'android'],
-            description: 'app_profile 容器系统，默认 ios',
+            description: 'app_profile container OS, default ios',
           },
           refreshDefinition: {
             type: 'boolean',
-            description: 'app_profile 立即采用最新 Profile 并保留显式设置',
+            description:
+              'app_profile: adopt the latest Profile immediately, keeping explicit settings',
           },
           lockDefinition: {
             type: 'boolean',
-            description: 'app_profile 固定当前定义，默认下次导航自动更新',
+            description:
+              'app_profile: pin the current definition; by default it updates on next navigation',
           },
-          appVersion: { type: 'string', description: 'app_profile 覆盖默认 App 版本号' },
-          deviceModel: { type: 'string', description: 'app_profile Android 机型名' },
+          appVersion: {
+            type: 'string',
+            description: 'app_profile: override the default app version',
+          },
+          deviceModel: { type: 'string', description: 'app_profile: Android device model name' },
           bridgeConfig: {
             type: 'object',
             description:
-              'app_profile 声明式覆盖桥方法，形如 { methods: { api: { behavior|response|noop, silent? } } }',
+              'app_profile: declarative bridge method overrides, e.g. { methods: { api: { behavior|response|noop, silent? } } }',
           },
           networkControl: {
             type: ['object', 'null'],
             properties: { id: { type: 'string' }, value: { type: 'string' } },
             required: ['id', 'value'],
             additionalProperties: false,
-            description: 'app_profile 可选网络控件 { id, value }；null 清除，省略保持当前设置',
+            description:
+              'app_profile: optional network control { id, value }; null clears, omit to keep current',
           },
           emulation: {
             type: 'object',
             description:
-              'app_profile 联动设备模拟参数（空对象使用推荐设备，deviceShell 默认 true）；省略不改设备状态',
+              'app_profile: linked device emulation params (empty object uses the recommended device; deviceShell defaults to true); omit to leave device state unchanged',
             properties: {
               preset: { type: 'string', enum: [...BROWSER_DEVICE_PRESET_NAMES] },
               width: { type: 'number' },
@@ -116,27 +125,31 @@ export function environmentTools() {
           },
           timezone: {
             type: 'string',
-            description: 'timezone 必填：IANA 时区标识（如 Asia/Shanghai），空字符串恢复默认',
+            description:
+              'Required for timezone: IANA time zone ID (e.g. Asia/Shanghai); empty string restores default',
           },
           name: {
             type: 'string',
-            description: 'get_cookie / set_cookie 必填：Cookie 名称（不支持列举全部）',
+            description:
+              'Required for get_cookie / set_cookie: cookie name (listing all is unsupported)',
           },
           value: {
             type: 'string',
-            description: 'set_cookie 必填：Cookie 值（空字符串不会删除 Cookie）',
+            description:
+              'Required for set_cookie: cookie value (an empty string does not delete the cookie)',
           },
           url: {
             type: 'string',
-            description: 'get_cookie / set_cookie 查询或目标 URL；未传 tabId 时必填',
+            description: 'get_cookie / set_cookie: URL to query or target; required without tabId',
           },
           domain: {
             type: 'string',
-            description: 'get_cookie / set_cookie 精确域（仅允许目标 URL host 或其父域）',
+            description:
+              'get_cookie / set_cookie: exact domain (only the target URL host or a parent domain)',
           },
           path: {
             type: 'string',
-            description: 'get_cookie / set_cookie 路径（set_cookie 默认 /）',
+            description: 'get_cookie / set_cookie: path (set_cookie defaults to /)',
           },
         },
         required: ['operation'],
