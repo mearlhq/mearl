@@ -15,6 +15,15 @@ interface Props { locale: Locale }
 const { locale } = Astro.props;
 const copy = homeCopy[locale];
 const t = siteCopy[locale];
+const heroLines = [copy.heroTitleLine1, copy.heroTitleLine2].map((line) => {
+  const index = copy.heroTitleAccent ? line.indexOf(copy.heroTitleAccent) : -1;
+  if (index === -1) return { before: line, accent: '', after: '' };
+  return {
+    before: line.slice(0, index),
+    accent: copy.heroTitleAccent,
+    after: line.slice(index + copy.heroTitleAccent.length),
+  };
+});
 ---
 
 <BaseLayout title={copy.metaTitle} description={copy.metaDescription} {locale} page="home">
@@ -29,13 +38,20 @@ const t = siteCopy[locale];
         </div>
 
         <h1 id="hero-title">
-          <span>{copy.heroTitleLine1}</span>
-          <span class="hero-line-accent">
-            {copy.heroTitleLine2}
-            <svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true">
-              <path d="M3 13 Q154 -3 397 7 Q264 6 198 13" />
-            </svg>
-          </span>
+          {heroLines.map((line) => (
+            <span>
+              {line.before}
+              {line.accent && (
+                <span class="hero-line-accent">
+                  <span class="hero-accent-text">{line.accent}</span>
+                  <svg viewBox="0 0 400 16" preserveAspectRatio="none" aria-hidden="true">
+                    <path d="M3 13 Q154 -3 397 7 Q264 6 198 13" />
+                  </svg>
+                </span>
+              )}
+              {line.after}
+            </span>
+          ))}
         </h1>
 
         <p class="hero-lead-copy">{copy.heroLead}</p>

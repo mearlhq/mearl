@@ -97,6 +97,7 @@ export interface HomeCopy {
   eyebrowScope: string;
   heroTitleLine1: string;
   heroTitleLine2: string;
+  heroTitleAccent: string;
   heroLead: string;
   ctaPrimary: string;
   demo: Walkthrough;
@@ -146,6 +147,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     eyebrowScope: '网页 · 桌面 · 手机',
     heroTitleLine1: '网页、桌面与手机',
     heroTitleLine2: '让 Agent 实景验证',
+    heroTitleAccent: '实景验证',
     heroLead:
       '从你已登录的 Chrome 起步，无需下载浏览器——一条命令接入 CLI、Skill 或可选 MCP，操作页面、查看请求、原地 Mock 接口以验证异常分支，或免开标签页带 Cookie 调接口。需要跨端时，按需安装 Provider，用同一套命令延伸到桌面原生 App 与手机真机。',
     ctaPrimary: '开始安装',
@@ -731,6 +733,7 @@ mearl browser_list`,
     eyebrowScope: 'Web · Desktop · Mobile',
     heroTitleLine1: 'Let AI agents verify',
     heroTitleLine2: 'web, desktop & mobile',
+    heroTitleAccent: 'verify',
     heroLead:
       'Start right in your signed-in Chrome—no extra browser download. One command sets up CLI, Skill, or optional MCP to operate pages, inspect traffic, mock live APIs, and send cookie-backed requests. Add optional Providers whenever you need native desktop apps or real phones.',
     ctaPrimary: 'Get started',
