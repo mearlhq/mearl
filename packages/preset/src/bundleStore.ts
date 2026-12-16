@@ -12,13 +12,44 @@ import {
   verifyPreparedBrowserPreset,
   type BrowserPresetSnapshot,
 } from './browserPreset.js';
+import { verifyBundleV2, type PreparedBundleV2 } from './capabilityV2.js';
+import {
+  verifyPreparedBrowserPresetV2,
+  verifyPresetSnapshotV2,
+  type PresetSnapshotV2,
+} from './prepareV2.js';
+import { migrateV1OverridesToV2, type PresetDefaultsV2 } from './presetV2.js';
 import { mergePresetDefaults } from './resolve.js';
-import type { JsonObject } from './types.js';
+import type { BrowserProjectionRevision, InstallationRevision, JsonObject } from './types.js';
 
 export interface BrowserPresetInstallation {
   revision: string;
   browserRevision: string;
   overrides: JsonObject;
+}
+
+export interface BrowserPresetInstallationV2 {
+  revision: InstallationRevision;
+  browserRevision: BrowserProjectionRevision;
+  overrides: PresetDefaultsV2;
+}
+
+function installationMetadataV2(value: BrowserPresetInstallationV2): BrowserPresetInstallationV2 {
+  if (
+    !value ||
+    Object.keys(value).some(key => !['revision', 'browserRevision', 'overrides'].includes(key)) ||
+    !/^[a-f0-9]{64}$/.test(value.revision) ||
+    !/^[a-f0-9]{64}$/.test(value.browserRevision)
+  )
+    throw new BundleError('BUNDLE_INVALID', 'Invalid browser v2 installation identity');
+  const overrides = migrateV1OverridesToV2(value.overrides as unknown as JsonObject);
+  if (new TextEncoder().encode(JSON.stringify(overrides)).byteLength > 262144)
+    throw new BundleError('BUNDLE_QUOTA', 'Browser user overrides exceed 256 KiB');
+  return {
+    revision: value.revision,
+    browserRevision: value.browserRevision,
+    overrides,
+  };
 }
 
 function installationMetadata(value: BrowserPresetInstallation): BrowserPresetInstallation {
@@ -43,7 +74,7 @@ interface StoredBundle {
   id: string;
   revision: string;
   byteLength: number;
-  bundle: Omit<PreparedBundle, 'resources'>;
+  bundle: Omit<PreparedBundle, 'resources'> | Omit<PreparedBundleV2, 'resources'>;
 }
 interface StoredObject {
   sha256: string;
@@ -81,7 +112,7 @@ function checkRevisions(records: StoredBundle[], expected?: Record<string, strin
     );
 }
 
-function storedBundle(bundle: PreparedBundle): StoredBundle {
+function storedBundle(bundle: PreparedBundle | PreparedBundleV2): StoredBundle {
   const { resources, ...metadata } = bundle;
   return {
     id: bundle.manifest.id,
@@ -113,7 +144,7 @@ function referencedObjects(
   return resources.filter(resource => referenced.has(resource.sha256));
 }
 
-function bundleObjects(bundles: PreparedBundle[]): StoredObject[] {
+function bundleObjects(bundles: Array<PreparedBundle | PreparedBundleV2>): StoredObject[] {
   const result = new Map<string, StoredObject>();
   for (const bundle of bundles)
     for (const [name, resource] of Object.entries(bundle.manifest.resources))
@@ -276,7 +307,7 @@ export class BrowserBundleStore {
       resources[name] = object.bytes;
     }
     const bundle = await verifyBundle(
-      { ...record.bundle, resources },
+      { ...(record.bundle as Omit<PreparedBundle, 'resources'>), resources },
       this.options.mearlApiVersion,
     );
     if (
@@ -369,6 +400,292 @@ export class BrowserBundleStore {
         reject(transaction.error ?? new Error('Preset read failed'));
     });
     return active ? verifyBrowserPreset(active, this.options.mearlApiVersion) : undefined;
+  }
+
+  /** Reads and verifies an active v2 browser preset; returns undefined if none or legacy v1 is stored. */
+  async activePresetV2() {
+    const database = await this.open();
+    const active = await new Promise<
+      (BrowserPresetSnapshot & { schemaVersion?: number }) | PresetSnapshotV2<'browser'> | undefined
+    >((resolve, reject) => {
+      const transaction = database.transaction(PRESET, 'readonly');
+      const request = transaction.objectStore(PRESET).get('active');
+      transaction.oncomplete = () => resolve(request.result);
+      transaction.onabort = transaction.onerror = () =>
+        reject(transaction.error ?? new Error('Preset read failed'));
+    });
+    if (!active || active.schemaVersion !== 2) return undefined;
+    return verifyPresetSnapshotV2(
+      active as PresetSnapshotV2<'browser'>,
+      this.options.mearlApiVersion,
+    );
+  }
+
+  async listV2() {
+    const database = await this.open();
+    const {
+      records,
+      objects,
+      active,
+      installation: storedInstallation,
+      installationToken,
+    } = await new Promise<{
+      records: StoredBundle[];
+      objects: StoredObject[];
+      active?: (BrowserPresetSnapshot & { schemaVersion?: number }) | PresetSnapshotV2<'browser'>;
+      installation?: BrowserPresetInstallation | BrowserPresetInstallationV2;
+      installationToken: string | null;
+    }>((resolve, reject) => {
+      const transaction = database.transaction([STORE, PRESET, OBJECTS], 'readonly');
+      const recordsRequest = transaction.objectStore(STORE).getAll();
+      const objectsRequest = transaction.objectStore(OBJECTS).getAll();
+      const presetStore = transaction.objectStore(PRESET);
+      const activeRequest = presetStore.get('active');
+      const installationRequest = presetStore.get('installation');
+      const tokenRequest = presetStore.get('installationToken');
+      transaction.oncomplete = () =>
+        resolve({
+          records: recordsRequest.result,
+          objects: objectsRequest.result,
+          active: activeRequest.result,
+          installation: installationRequest.result,
+          installationToken: tokenRequest.result ?? null,
+        });
+      transaction.onabort = transaction.onerror = () =>
+        reject(transaction.error ?? new Error('Bundle list failed'));
+    });
+
+    if (active && active.schemaVersion !== 2) {
+      return {
+        bundles: [] as PreparedBundleV2[],
+        errors: [] as Array<{ id: string; error: string }>,
+        activation: undefined,
+        activationError: undefined,
+        installation: undefined,
+        installationError: undefined,
+        installationToken,
+        activeRevision: active.revision ?? null,
+        revisions: Object.fromEntries(records.map(record => [record.id, record.revision])),
+        legacyV1ActiveRevision: active.revision ?? null,
+        legacyV1Overrides: storedInstallation?.overrides
+          ? migrateV1OverridesToV2(storedInstallation.overrides as JsonObject)
+          : undefined,
+      };
+    }
+
+    const byHash = new Map(objects.map(entry => [entry.sha256, entry.bytes]));
+    const bundles: PreparedBundleV2[] = [];
+    const errors: Array<{ id: string; error: string }> = [];
+    for (const record of records) {
+      if ((record.bundle.manifest as { schemaVersion?: number }).schemaVersion !== 2) continue;
+      try {
+        const manifest = record.bundle.manifest as PreparedBundleV2['manifest'];
+        const resources: Record<string, Uint8Array> = {};
+        for (const [name, entry] of Object.entries(manifest.resources ?? {})) {
+          const bytes = byHash.get(entry.sha256);
+          if (!bytes) throw new BundleError('BUNDLE_INTEGRITY', `Missing stored resource: ${name}`);
+          resources[name] = bytes;
+        }
+        bundles.push(
+          await verifyBundleV2(
+            { ...(record.bundle as Omit<PreparedBundleV2, 'resources'>), resources },
+            this.options.mearlApiVersion,
+          ),
+        );
+      } catch (error) {
+        errors.push({
+          id: record.id,
+          error: error instanceof Error ? error.message : 'Invalid stored v2 bundle',
+        });
+      }
+    }
+
+    let activation: Awaited<ReturnType<typeof verifyPresetSnapshotV2<'browser'>>> | undefined;
+    let activationError: string | undefined;
+    let installation: BrowserPresetInstallationV2 | undefined;
+    let installationError: string | undefined;
+    if (active && active.schemaVersion === 2) {
+      try {
+        activation = await verifyPresetSnapshotV2(
+          active as PresetSnapshotV2<'browser'>,
+          this.options.mearlApiVersion,
+        );
+      } catch (error) {
+        activation = undefined;
+        activationError = error instanceof Error ? error.message : 'Invalid active v2 preset';
+      }
+      if (activation) {
+        for (const [id, revision] of Object.entries(activation.snapshot.bundleRevisions)) {
+          if (
+            !bundles.some(bundle => bundle.manifest.id === id && bundle.revision === revision) &&
+            !errors.some(error => error.id === id)
+          ) {
+            errors.push({
+              id,
+              error: 'BUNDLE_INTEGRITY: An active preset package is missing or corrupt',
+            });
+          }
+        }
+      }
+    }
+    if (storedInstallation !== undefined) {
+      try {
+        installation = installationMetadataV2(storedInstallation as BrowserPresetInstallationV2);
+        if (!activation || installation.browserRevision !== activation.snapshot.revision)
+          throw new BundleError(
+            'BUNDLE_INTEGRITY',
+            'Browser installation does not match its active v2 preset',
+          );
+      } catch (error) {
+        installation = undefined;
+        installationError = error instanceof Error ? error.message : 'Invalid browser installation';
+      }
+    }
+    return {
+      bundles,
+      errors,
+      activation,
+      activationError,
+      installation,
+      installationError,
+      installationToken,
+      activeRevision: active?.revision ?? null,
+      revisions: Object.fromEntries(records.map(record => [record.id, record.revision])),
+      legacyV1ActiveRevision: null,
+      legacyV1Overrides: undefined,
+    };
+  }
+
+  /** Atomically activates a v2 browser preset snapshot (including upgrading from a legacy v1 preset). */
+  async activatePresetV2(
+    input: PresetSnapshotV2<'browser'>,
+    replacements: Array<{ bundle: PreparedBundleV2; expectedRevision: string | null }>,
+    expectedRevision: string | null,
+    association?: {
+      installation: BrowserPresetInstallationV2;
+      expectedInstallationToken: string | null;
+    },
+    expectedBundles?: Record<string, string>,
+  ): Promise<void> {
+    const selection = captureRevisions(expectedBundles);
+    const accepted = association
+      ? {
+          installation: installationMetadataV2(association.installation),
+          expectedInstallationToken: association.expectedInstallationToken,
+        }
+      : undefined;
+    if (accepted && accepted.installation.browserRevision !== input.revision)
+      throw new BundleError(
+        'BUNDLE_INTEGRITY',
+        'Browser installation does not match this v2 preset',
+      );
+    if (
+      replacements.reduce(
+        (sum, item) =>
+          sum +
+          Object.values(item.bundle.resources).reduce((acc, bytes) => acc + bytes.byteLength, 0),
+        0,
+      ) > MAX_BROWSER_STORAGE_BYTES
+    ) {
+      throw new BundleError('BUNDLE_QUOTA', 'Preset packages exceed the browser storage budget');
+    }
+    const expected = replacements.map(item => item.expectedRevision);
+    const { snapshot, bundles } = await verifyPreparedBrowserPresetV2(
+      { snapshot: input, bundles: replacements.map(item => item.bundle) },
+      this.options.mearlApiVersion,
+    );
+    const next = bundles.map((bundle, index) => ({ bundle, expectedRevision: expected[index] }));
+    const token = accepted ? await bundleDigest(crypto.getRandomValues(new Uint8Array(32))) : null;
+    const database = await this.open();
+    await new Promise<void>((resolve, reject) => {
+      const transaction = database.transaction([STORE, PRESET, OBJECTS, PINS], 'readwrite');
+      const store = transaction.objectStore(STORE);
+      const presets = transaction.objectStore(PRESET);
+      const records = store.getAll();
+      const runtimeStore = transaction.objectStore(OBJECTS);
+      const retained = runtimeStore.getAll();
+      const pins = transaction.objectStore(PINS).getAll();
+      const installation = presets.get('installationToken');
+      const active = presets.get('active');
+      let failure: Error | undefined;
+      active.onsuccess = () => {
+        try {
+          checkRevisions(records.result, selection);
+        } catch (error) {
+          failure = error as Error;
+          transaction.abort();
+          return;
+        }
+        if (
+          (active.result?.revision ?? null) !== expectedRevision ||
+          (association &&
+            (installation.result ?? null) !== association.expectedInstallationToken) ||
+          next.some(
+            item =>
+              (records.result.find(record => record.id === item.bundle.manifest.id)?.revision ??
+                null) !== item.expectedRevision,
+          )
+        ) {
+          failure = new BundleError(
+            'BUNDLE_CONFLICT',
+            'Preset or packages changed while activation was being prepared',
+          );
+          transaction.abort();
+          return;
+        }
+        const replacing = new Set(next.map(item => item.bundle.manifest.id));
+        const previousManaged = new Set(Object.keys(active.result?.bundleRevisions ?? {}));
+        if (
+          accepted &&
+          next.some(
+            item =>
+              !previousManaged.has(item.bundle.manifest.id) &&
+              records.result.some(record => record.id === item.bundle.manifest.id),
+          )
+        ) {
+          failure = new BundleError(
+            'BUNDLE_CONFLICT',
+            'A preset package conflicts with an independently installed browser package',
+          );
+          transaction.abort();
+          return;
+        }
+        const result = (records.result as StoredBundle[]).filter(
+          record => !replacing.has(record.id) && !previousManaged.has(record.id),
+        );
+        for (const { bundle } of next) result.push(storedBundle(bundle));
+        const resources = bundleObjects(next.map(item => item.bundle));
+        const cache = new Map(
+          (retained.result as StoredObject[]).map(runtime => [runtime.sha256, runtime]),
+        );
+        for (const runtime of resources) cache.set(runtime.sha256, runtime);
+        const keeping = referencedObjects(result, [...cache.values()], pins.result);
+        try {
+          checkStorageBudget(result, keeping);
+        } catch (error) {
+          failure = error as Error;
+          transaction.abort();
+          return;
+        }
+        for (const record of result) if (replacing.has(record.id)) store.put(record);
+        for (const id of previousManaged) if (!replacing.has(id)) store.delete(id);
+        for (const runtime of resources) runtimeStore.put(runtime);
+        const keep = new Set(keeping.map(runtime => runtime.sha256));
+        for (const runtime of retained.result as StoredObject[])
+          if (!keep.has(runtime.sha256)) runtimeStore.delete(runtime.sha256);
+        presets.put(snapshot, 'active');
+        if (accepted) {
+          presets.put(accepted.installation, 'installation');
+          presets.put(token, 'installationToken');
+        } else {
+          presets.delete('installation');
+          presets.delete('installationToken');
+        }
+      };
+      transaction.oncomplete = () => resolve();
+      transaction.onabort = transaction.onerror = () =>
+        reject(failure ?? transaction.error ?? new Error('Preset v2 activation failed'));
+    });
   }
 
   /** Verified browser modules remain addressable while a bound document retains them. */

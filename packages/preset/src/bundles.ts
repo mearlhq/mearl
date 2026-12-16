@@ -35,7 +35,7 @@ export type {
 export { createBundleFetchLoader } from './bundleFetch.js';
 export { parseProfileSource, resolveProfileSource } from './profileSource.js';
 export { BrowserBundleStore } from './bundleStore.js';
-export type { BrowserPresetInstallation } from './bundleStore.js';
+export type { BrowserPresetInstallation, BrowserPresetInstallationV2 } from './bundleStore.js';
 export {
   prepareBrowserPreset,
   presetRequiresBrowser,
