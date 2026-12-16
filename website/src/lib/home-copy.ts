@@ -139,15 +139,15 @@ export interface HomeCopy {
 
 export const homeCopy: Record<Locale, HomeCopy> = {
   'zh-CN': {
-    metaTitle: 'Mearl · 面向 AI Agent 的浏览器工作环境',
+    metaTitle: 'Mearl · 跨网页、桌面与手机，让 AI Agent 实景验证',
     metaDescription:
-      '用 Mearl 让 AI Agent 操作已登录的浏览器，查看请求和日志，用 Mock 和设备模拟验证页面。安装 Provider 后还可以操作桌面应用和手机。',
+      '从已登录的 Chrome 与 CLI/Skill 起步，无需下载浏览器：让 AI Agent 操作页面、抓包、原地 Mock 接口并发送带 Cookie 请求，完成真实环境下的页面与接口验证；按需安装 Provider 可延伸至桌面原生 App 与手机真机。',
     eyebrowLicense: 'Apache-2.0 开源',
     eyebrowScope: '网页 · 桌面 · 手机',
-    heroTitleLine1: '让 AI Agent',
-    heroTitleLine2: '操作你的浏览器',
+    heroTitleLine1: '网页、桌面与手机',
+    heroTitleLine2: '让 Agent 实景验证',
     heroLead:
-      'Mearl 让 Agent 在你已登录的 Chrome 里操作网页、查看请求、验证结果。装上对应的 Provider，还能操作桌面应用和手机。',
+      '从你已登录的 Chrome 起步，无需下载浏览器——一条命令接入 CLI、Skill 或可选 MCP，操作页面、查看请求、原地 Mock 接口以验证异常分支，或免开标签页带 Cookie 调接口。需要跨端时，按需安装 Provider，用同一套命令延伸到桌面原生 App 与手机真机。',
     ctaPrimary: '开始安装',
     shortcuts: [
       {
@@ -724,15 +724,15 @@ mearl browser_list`,
   },
 
   en: {
-    metaTitle: 'Mearl · The browser work environment for AI agents',
+    metaTitle: 'Mearl · Let AI agents verify web, desktop, and mobile',
     metaDescription:
-      'Let AI agents use your signed-in Chrome for page actions, live network diagnostics, mocks, and device emulation — and extend to native desktop apps and phones via official Providers.',
+      'Start in your signed-in Chrome with CLI, Skill, or optional MCP—no browser download. Operate pages, inspect traffic, mock live APIs, and send cookie-backed requests; add optional Providers for desktop apps and phones.',
     eyebrowLicense: 'Apache-2.0 licensed',
     eyebrowScope: 'Web · Desktop · Mobile',
-    heroTitleLine1: 'Let AI agents use',
-    heroTitleLine2: 'your browser',
+    heroTitleLine1: 'Let AI agents verify',
+    heroTitleLine2: 'web, desktop & mobile',
     heroLead:
-      'With Mearl, agents can use your signed-in Chrome, inspect requests, and verify results. Install a Provider to work with desktop apps and phones too.',
+      'Start right in your signed-in Chrome—no extra browser download. One command sets up CLI, Skill, or optional MCP to operate pages, inspect traffic, mock live APIs, and send cookie-backed requests. Add optional Providers whenever you need native desktop apps or real phones.',
     ctaPrimary: 'Get started',
     shortcuts: [
       {

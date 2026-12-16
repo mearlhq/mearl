@@ -7,7 +7,7 @@
 
 <h1>Mearl</h1>
 
-<p><strong>Browser, desktop, and mobile automation for AI agents.</strong></p>
+<p><strong>Let AI agents verify web, desktop, and mobile.</strong></p>
 
 <p>
   <a href="https://mearlhq.github.io/mearl/en.html">Website</a> ·
@@ -31,7 +31,7 @@
 
 </div>
 
-Let your agent interact with web pages, inspect network requests and console logs, and verify results. Reuse open tabs and signed-in sessions in Chrome, and install official Providers to control native desktop apps and phones with the same workflow.
+Start right in the signed-in Chrome you already use—one `npx @mearl/setup` command sets up the CLI, Agent Skill, or optional MCP server with no extra browser download. Your agent reuses open tabs and cookies to interact with pages, inspect network traffic and console logs, mock API responses in place, or send cookie-backed HTTP requests without opening a tab, and saves recurring checks as Skills or a Toolbox. When you need native desktop apps or real phones, add official Providers on demand using the exact same commands.
 
 https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 

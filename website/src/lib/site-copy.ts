@@ -8,7 +8,8 @@ export const siteCopy = {
     light: 'Switch to light mode',
     dark: 'Switch to dark mode',
     language: '简体中文',
-    footerLead: 'The browser, desktop, and mobile work environment for AI agents.',
+    footerLead:
+      'Verify web pages in your signed-in Chrome with AI agents, and extend to native desktop apps and phones via optional Providers.',
     footerStart: 'Get started',
     footerCapabilities: 'Capabilities',
     footerDevelopers: 'Developers',
@@ -37,7 +38,8 @@ export const siteCopy = {
     releases: 'Releases',
     issues: 'Report an issue',
     security: 'Security policy',
-    ogImageAlt: 'Mearl — Let AI agents use your browser. Install with npx @mearl/setup.',
+    ogImageAlt:
+      'Mearl — Let AI agents verify web, desktop, and mobile. Install with npx @mearl/setup.',
     onPage: 'On this page',
     source: 'View on GitHub',
     start: 'Get started',
@@ -45,9 +47,9 @@ export const siteCopy = {
     copied: 'Copied',
     copyFailed: 'Copy failed',
     openSource: 'Open source · Apache-2.0',
-    headline: 'Browser, desktop, and mobile automation for AI agents',
+    headline: 'Let AI agents verify web, desktop, and mobile',
     heroLead:
-      'Automate and debug web pages in your signed-in Chrome with network requests and console logs, and install official Providers to control native desktop apps and phones.',
+      'Start in your signed-in Chrome with CLI or Skill—no browser download—to operate pages, inspect network traffic and console logs, mock live APIs, and send cookie-backed requests. Add official Providers on demand for native desktop apps and phones.',
     mobileGuide: 'Device emulation guide',
     capabilityOverview: 'What you can do with Mearl',
     capabilityGroups: {
@@ -157,7 +159,8 @@ export const siteCopy = {
     light: '切换到亮色模式',
     dark: '切换到暗色模式',
     language: 'English',
-    footerLead: '面向 AI Agent 的浏览器、桌面与手机工作环境。',
+    footerLead:
+      '让 AI Agent 在已登录 Chrome 中实景操作与验证，按需通过 Provider 延伸至桌面与手机。',
     footerStart: '开始使用',
     footerCapabilities: '核心能力',
     footerDevelopers: '开发与社区',
@@ -186,7 +189,7 @@ export const siteCopy = {
     releases: '版本发布',
     issues: '问题反馈',
     security: '安全策略',
-    ogImageAlt: 'Mearl 让 AI Agent 操作你的浏览器。运行 npx @mearl/setup 安装。',
+    ogImageAlt: 'Mearl — 跨网页、桌面与手机，让 AI Agent 实景验证。运行 npx @mearl/setup 安装。',
     onPage: '本页内容',
     source: '在 GitHub 上查看',
     start: '开始使用',
@@ -194,9 +197,9 @@ export const siteCopy = {
     copied: '已复制',
     copyFailed: '复制失败',
     openSource: '开源 · Apache-2.0',
-    headline: '用 AI Agent 操作网页、桌面与手机',
+    headline: '跨网页、桌面与手机，让 AI Agent 实景验证',
     heroLead:
-      'Agent 可以在你已登录的 Chrome 标签页里操作网页、查看网络请求和日志，核对操作结果。安装官方 Provider 后，还能操作桌面应用和手机。',
+      '从已登录的 Chrome 与 CLI/Skill 起步，无需下载浏览器，即可操作页面、抓包、原地 Mock 接口并发送带 Cookie 请求；按需安装官方 Provider，用同一套命令延伸到桌面原生 App 与手机真机，完成多端实景验证。',
     mobileGuide: '设备模拟指南',
     capabilityOverview: '用 Mearl 可以做什么',
     capabilityGroups: {
