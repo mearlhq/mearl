@@ -64,6 +64,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   private rpcVersion: number | null = null;
   private uploadTransfer = false;
   private sessionRules = false;
+  private chunkedMessages = false;
   private record?: Parameters<typeof registerBrowser>[0];
   private agentAllowed = false;
   private messaging?: ReturnType<typeof startExtensionNativeMessaging>;
@@ -132,12 +133,13 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   dispose(): void {
     this.messaging?.dispose();
     this.messaging = undefined;
+    this.chunkedMessages = false;
     this.discovery.close();
     if (this.record) unregisterBrowser();
   }
 
   send(message: Record<string, any>): void {
-    this.messaging?.send(message);
+    this.messaging?.send(message, { chunked: this.chunkedMessages });
   }
 
   async request(
@@ -158,16 +160,22 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
         reject(new Error(`Request timeout after ${timeoutMs}ms`));
       }, timeoutMs);
       this.pending.set(id, { resolve, reject, timer });
-      this.send(
-        createExtensionRequestMessage(
-          id,
-          action,
-          data,
-          trustedInternal,
-          controlSource,
-          controlSession,
-        ),
-      );
+      try {
+        this.send(
+          createExtensionRequestMessage(
+            id,
+            action,
+            data,
+            trustedInternal,
+            controlSource,
+            controlSession,
+          ),
+        );
+      } catch (error) {
+        clearTimeout(timer);
+        this.pending.delete(id);
+        reject(error instanceof Error ? error : new Error(String(error)));
+      }
     });
   }
 
@@ -411,6 +419,7 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     this.rpcVersion = typeof message.rpcVersion === 'number' ? message.rpcVersion : null;
     this.uploadTransfer = message.pageUploadTransfer === true;
     this.sessionRules = message.sessionRules === true;
+    this.chunkedMessages = message.chunkedNativeMessages === true;
     if (message.version) {
       this.extensionVersion = message.version;
       this.options.log(
@@ -490,12 +499,16 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     if (!pending) {
       if (message.action) {
         this.handleRequest(message).catch(error => {
-          this.send({
-            id: message.id,
-            success: false,
-            error: error instanceof Error ? error.message : String(error),
-            code: extensionRpcErrorCode(error),
-          });
+          try {
+            this.send({
+              id: message.id,
+              success: false,
+              error: error instanceof Error ? error.message : String(error),
+              code: extensionRpcErrorCode(error),
+            });
+          } catch (sendError) {
+            this.options.log('Failed to send extension error response:', String(sendError));
+          }
         });
       }
       return;
@@ -509,6 +522,16 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   private async handleRequest(message: any): Promise<void> {
     if (isExtensionUiServiceAction(message.action) || message.action === 'preset_installation')
       this.assertRpcVersion(message.rpcVersion);
-    return this.options.onRequest(message, response => this.send(response));
+    return this.options.onRequest(message, response => {
+      try {
+        this.send(response);
+      } catch (error) {
+        this.send({
+          id: message.id,
+          success: false,
+          error: error instanceof Error ? error.message : String(error),
+        });
+      }
+    });
   }
 }

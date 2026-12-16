@@ -643,7 +643,11 @@ function getAgentChatManager(): AgentChatManager {
         },
       ],
       event => {
-        extensionProvider.send({ type: 'agent_chat_event', data: event });
+        try {
+          extensionProvider.send({ type: 'agent_chat_event', data: event });
+        } catch (error) {
+          log('Failed to send agent chat event to extension:', String(error));
+        }
       },
       {
         installedProviders: () => {
@@ -2024,7 +2028,13 @@ async function main(): Promise<void> {
   initCloudConnector({
     log,
     isDaemonMode,
-    sendToExtension: message => extensionProvider.send(message),
+    sendToExtension: message => {
+      try {
+        extensionProvider.send(message);
+      } catch (error) {
+        log('Failed to forward cloud connector message to extension:', String(error));
+      }
+    },
     version: NATIVE_HOST_VERSION,
   });
 

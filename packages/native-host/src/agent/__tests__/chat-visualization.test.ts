@@ -39,8 +39,13 @@ describe('readChatVisualization', () => {
       await writeFile(chart, html);
 
       await expect(readChatVisualization(chart)).resolves.toEqual({ html });
-      for (const otherOutput of [path.join(directory, 'output'), path.join(directory, 'work', 'output')]) {
-        await expect(readChatVisualization(path.join(otherOutput, 'chart.html'))).rejects.toThrow('outside');
+      for (const otherOutput of [
+        path.join(directory, 'output'),
+        path.join(directory, 'work', 'output'),
+      ]) {
+        await expect(readChatVisualization(path.join(otherOutput, 'chart.html'))).rejects.toThrow(
+          'outside',
+        );
       }
     } finally {
       home.mockRestore();
@@ -52,14 +57,20 @@ describe('readChatVisualization', () => {
     await writeFile(privateFile, 'private');
     await symlink(privateFile, path.join(output, 'linked.html'));
 
-    await expect(readChatVisualization(path.join(output, 'chart.json'), [output])).rejects.toThrow('HTML path');
-    await expect(readChatVisualization(path.join(output, '..', 'private.html'), [output])).rejects.toThrow('outside');
-    await expect(readChatVisualization(path.join(output, 'linked.html'), [output])).rejects.toThrow('outside');
+    await expect(readChatVisualization(path.join(output, 'chart.json'), [output])).rejects.toThrow(
+      'HTML path',
+    );
+    await expect(
+      readChatVisualization(path.join(output, '..', 'private.html'), [output]),
+    ).rejects.toThrow('outside');
+    await expect(readChatVisualization(path.join(output, 'linked.html'), [output])).rejects.toThrow(
+      'outside',
+    );
   });
 
   it('bounds the JSON response including string escaping', async () => {
     const file = path.join(output, 'chart.html');
-    await writeFile(file, '"'.repeat(600 * 1024));
+    await writeFile(file, '"'.repeat(5 * 1024 * 1024));
     await expect(readChatVisualization(file, [output])).rejects.toThrow('too large');
   });
 
@@ -68,6 +79,8 @@ describe('readChatVisualization', () => {
     await symlink(output, alias, 'junction');
     await writeFile(path.join(output, 'chart.html'), '<svg></svg>');
 
-    await expect(readChatVisualization(path.join(alias, 'chart.html'), [alias])).rejects.toThrow('outside');
+    await expect(readChatVisualization(path.join(alias, 'chart.html'), [alias])).rejects.toThrow(
+      'outside',
+    );
   });
 });

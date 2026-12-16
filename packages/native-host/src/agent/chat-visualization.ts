@@ -4,8 +4,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { DAEMON_HOME } from '@mearl/daemon-core';
 
-// Leave space in the 1 MiB Native Messaging frame for the RPC envelope.
-const MAX_VISUALIZATION_BYTES = 1024 * 1024 - 4096;
+// Keep rendered HTML fragments bounded for sidepanel memory and responsiveness.
+const MAX_VISUALIZATION_BYTES = 8 * 1024 * 1024;
 
 export function chatVisualizationOutputDirectory(): string {
   return path.join(DAEMON_HOME, 'visualizations');
@@ -57,7 +57,10 @@ export async function readChatVisualization(
     throw new Error('Visualization is outside the output directories');
   }
 
-  const file = await open(resolved, constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW);
+  const file = await open(
+    resolved,
+    constants.O_RDONLY | constants.O_NONBLOCK | constants.O_NOFOLLOW,
+  );
   try {
     const stat = await file.stat();
     if (!stat.isFile()) throw new Error('Visualization must be a regular file');

@@ -182,6 +182,7 @@ describe('AgentBridge native handshake', () => {
       pageUploadTransfer: true,
       providerTaskServices: true,
       sessionRules: true,
+      chunkedNativeMessages: true,
       timestamp: expect.any(Number),
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
@@ -205,6 +206,7 @@ describe('AgentBridge native handshake', () => {
       pageUploadTransfer: true,
       providerTaskServices: true,
       sessionRules: true,
+      chunkedNativeMessages: true,
       timestamp: expect.any(Number),
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
@@ -1548,5 +1550,83 @@ describe('AgentBridge native handshake', () => {
         true,
       ),
     ).rejects.toThrow(/Enhancement target URL is unavailable/);
+  });
+
+  it('advertises chunkedNativeMessages on ping and reassembles >1 MiB chunked native messages', async () => {
+    const { encodeNativeMessageFrames } = await import('@mearl/browser-core');
+    bridge = new AgentBridge(new Map());
+    bridge.start();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    expect(postMessage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: 'ping',
+        chunkedNativeMessages: true,
+      }),
+    );
+
+    const onMessage = addMessageListener.mock.calls[0]?.[0] as ((msg: any) => void) | undefined;
+    expect(onMessage).toBeTypeOf('function');
+
+    const largePayload = 'm'.repeat(1_200_000);
+    const originalMessage = {
+      id: 'req_chunked_1',
+      action: 'send_request',
+      data: { url: 'https://allowed.example/api', method: 'POST', body: largePayload },
+    };
+    const encoded = encodeNativeMessageFrames(originalMessage, {
+      chunked: true,
+      chunkId: 'bridge-chunk-1',
+    });
+    expect(encoded.chunked).toBe(true);
+    expect(encoded.frames.length).toBeGreaterThan(1);
+
+    for (const frame of encoded.frames) {
+      onMessage!(JSON.parse(frame));
+    }
+
+    await vi.waitFor(() => {
+      expect(httpHandlerMocks.handleSendRequest).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://allowed.example/api',
+          body: largePayload,
+        }),
+        undefined,
+      );
+    });
+  });
+
+  it('clears partial chunk buffers on destroy and ignores malformed chunks without breaking subsequent messages', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const { encodeNativeMessageFrames } = await import('@mearl/browser-core');
+    bridge = new AgentBridge(new Map());
+    bridge.start();
+    await new Promise(resolve => setTimeout(resolve, 0));
+
+    const onMessage = addMessageListener.mock.calls[0]?.[0] as ((msg: any) => void) | undefined;
+    expect(onMessage).toBeTypeOf('function');
+
+    // Malformed chunk logs a warning and does not break the listener
+    onMessage!({
+      type: '__native_chunk',
+      chunkId: '',
+      index: 0,
+      total: 1,
+      totalBytes: 5,
+      data: '',
+    });
+    expect(warn).toHaveBeenCalled();
+
+    // Partial chunk is buffered, then cleared on destroy()
+    const encoded = encodeNativeMessageFrames(
+      { id: 'req_partial', action: 'send_request', data: { body: 'x'.repeat(900_000) } },
+      { chunked: true, chunkId: 'partial-1' },
+    );
+    onMessage!(JSON.parse(encoded.frames[0]!));
+    expect((bridge as any).chunkReassembler.pendingCount).toBe(1);
+
+    bridge.destroy();
+    expect((bridge as any).chunkReassembler.pendingCount).toBe(0);
+    expect((bridge as any).chunkReassembler.currentBufferedBytes).toBe(0);
   });
 });

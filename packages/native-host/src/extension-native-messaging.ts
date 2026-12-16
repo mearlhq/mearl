@@ -1,7 +1,13 @@
+import { encodeNativeMessageFrames } from '@mearl/browser-core';
+
 interface ExtensionMessagingOptions {
   onMessage(message: unknown): void;
   onDisconnect(code: number): void;
   log(...args: unknown[]): void;
+}
+
+export interface SendExtensionMessageOptions {
+  chunked?: boolean;
 }
 
 /** Native Messaging is the extension's framed stdio channel. */
@@ -38,12 +44,17 @@ export function startExtensionNativeMessaging(options: ExtensionMessagingOptions
   stdin.on('error', failed);
 
   return {
-    send(message: Record<string, unknown>): void {
-      const json = Buffer.from(JSON.stringify(message));
-      const header = Buffer.alloc(4);
-      header.writeUInt32LE(json.length);
-      stdout.write(header);
-      stdout.write(json);
+    send(message: Record<string, unknown>, sendOptions?: SendExtensionMessageOptions): void {
+      const { frames } = encodeNativeMessageFrames(message, {
+        chunked: sendOptions?.chunked === true,
+      });
+      for (const frame of frames) {
+        const json = Buffer.from(frame, 'utf8');
+        const packet = Buffer.allocUnsafe(4 + json.length);
+        packet.writeUInt32LE(json.length, 0);
+        json.copy(packet, 4);
+        stdout.write(packet);
+      }
     },
     dispose(): void {
       stdin.off('readable', read);

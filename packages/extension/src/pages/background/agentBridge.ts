@@ -8,7 +8,11 @@ import { handleGetCapabilities } from './capabilityDiscovery';
 import { handleBrowserEnhancement } from './browserEnhancements';
 import { getEnhancementTabUrl } from './browserEnhancementTarget';
 import { runSerializedQuickSimulationUpdate } from './quickSimulationUpdateQueue';
-import { MEARL_NATIVE_HOST_NAMES } from '@mearl/browser-core';
+import {
+  MEARL_NATIVE_HOST_NAMES,
+  NativeMessageChunkReassembler,
+  isNativeMessageChunk,
+} from '@mearl/browser-core';
 import { getExtensionVersion } from '../../shared/extensionVersion';
 import { BROWSER_ID_STORAGE_KEY, readStoredBrowserId } from '../../shared/browserIdentity';
 import {
@@ -249,6 +253,7 @@ export class AgentBridge {
     }
   >();
   private nativePort: chrome.runtime.Port | null = null;
+  private readonly chunkReassembler = new NativeMessageChunkReassembler();
   private activityLifetime = new AbortController();
   private pendingSessionInteractions = new Map<AbortController, number>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -448,6 +453,7 @@ export class AgentBridge {
       this.nativePort.disconnect();
       this.nativePort = null;
     }
+    this.chunkReassembler.clear();
 
     this.isStarted = false;
     this.reconnectAttempts = 0;
@@ -559,6 +565,7 @@ export class AgentBridge {
     this.nativeHostVersion = null;
     this.nativeRpcVersion = null;
     this.nativePresetInstallationProtocol = 0;
+    this.chunkReassembler.clear();
     this.resolveHandshake();
     this.handshakeReady = new Promise(resolve => {
       this.resolveHandshake = resolve;
@@ -569,8 +576,19 @@ export class AgentBridge {
       this.nativePort = chrome.runtime.connectNative(hostName);
       const connection = this.nativePort;
 
-      this.nativePort.onMessage.addListener((message: any) => {
+      this.nativePort.onMessage.addListener((rawMessage: any) => {
         if (this.nativePort !== connection) return;
+        let message = rawMessage;
+        if (isNativeMessageChunk(rawMessage)) {
+          try {
+            const reassembled = this.chunkReassembler.push(rawMessage);
+            if (!reassembled) return;
+            message = reassembled;
+          } catch (error) {
+            console.warn('[AgentBridge] Failed to reassemble chunked native message:', error);
+            return;
+          }
+        }
         if (message.type === 'pong') {
           console.log('[AgentBridge] Native host responded to ping, connection stable');
           if (typeof message.analyticsClientId === 'string') {
@@ -665,6 +683,7 @@ export class AgentBridge {
       this.nativePort.onDisconnect.addListener(() => {
         if (this.nativePort !== connection) return;
         this.nativePort = null;
+        this.chunkReassembler.clear();
         this.agentAccess?.changed(false);
         this.agentAccessRevision++;
         this.activityLifetime.abort();
@@ -725,6 +744,7 @@ export class AgentBridge {
             pageUploadTransfer: true,
             providerTaskServices: true,
             sessionRules: true,
+            chunkedNativeMessages: true,
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
@@ -742,6 +762,7 @@ export class AgentBridge {
               pageUploadTransfer: true,
               providerTaskServices: true,
               sessionRules: true,
+              chunkedNativeMessages: true,
               checkForUpdates,
             });
           }

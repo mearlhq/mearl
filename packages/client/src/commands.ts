@@ -364,7 +364,7 @@ export const COMMANDS = [
     notes: [
       'When enabled, provide mockData or non-empty fields; non-empty fields win. Each fields item is { path: string, value: any }; path supports dots and array indexes.',
       'Multiple unconditional mocks for the same apiName overwrite each other; conditions subset-match query/body (including the inner data), and mocks with different conditions can coexist; $index controls call order from 0 and does not take part in field matching.',
-      'For large fields, use a top-level @<absolute path> file reference or --payload-file; once expanded, the payload is still bound by the Native Messaging per-message size limit.',
+      'For large fields, use a top-level @<absolute path> file reference or --payload-file; payloads up to 64 MiB are chunked automatically over Native Messaging.',
     ],
     examples: [
       `set_mock --payload '{"tabId":12345,"apiName":"cart.query","mockData":{"ret":["SUCCESS::OK"]}}'`,
