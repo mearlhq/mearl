@@ -101,7 +101,7 @@ interface ToolboxProps {
   chatAvailable?: boolean;
   onToolsChange?: (tools: ToolboxPluginTool[]) => void;
   onSelectionChange?: (toolId: string | null) => void;
-  onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules' | 'browsers') => void;
+  onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules') => void;
   onOrderChange?: (order: string[]) => void;
   onPinnedCountChange?: (count: number) => void;
   initialSelectionOverride?: StoredToolboxSelection | null;
@@ -888,13 +888,6 @@ export function Toolbox({
       description: t('toolboxChatDescription'),
       icon: Bot,
       onClick: () => onSelectBuiltIn?.('chat'),
-    },
-    {
-      id: 'builtin:browsers',
-      title: t('popupToolBrowsers'),
-      description: t('toolboxBrowsersDescription'),
-      icon: Monitor,
-      onClick: () => onSelectBuiltIn?.('browsers'),
     },
     {
       id: 'builtin:rules',

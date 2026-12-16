@@ -7,6 +7,7 @@
 
 import * as esbuild from 'esbuild';
 import { writeBundleNotices } from '../../scripts/bundle-notices.mjs';
+import { buildBrowserManagerUi } from './build-browser-manager-ui.mjs';
 import { resolve, dirname } from 'path';
 import { fileURLToPath } from 'url';
 import { chmodSync, readFileSync } from 'fs';
@@ -99,5 +100,7 @@ execSync('tsc --emitDeclarationOnly --declaration --outDir dist', {
   cwd: __dirname,
   stdio: 'inherit',
 });
+
+await buildBrowserManagerUi();
 
 console.log('[native-host] Built runtime and public modules (with .d.ts)');

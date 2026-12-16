@@ -188,3 +188,14 @@ it('keeps diagnostic exports inside the hosting plugin scope', async () => {
   ).rejects.toThrow('Invalid diagnostic options');
   expect(mocks.requestToolbox).not.toHaveBeenCalled();
 });
+
+it('restricts host.browserManager.* capabilities to the built-in browser-manager tool', async () => {
+  await expect(
+    invokeToolboxHostCapability('plugin:other', 'host.browserManager.context', {}),
+  ).rejects.toThrow('not allowed');
+  await expect(
+    invokeToolboxHostCapability('plugin:browser-manager', 'host.browserManager.requestOrigins', {
+      origins: ['file:///*'],
+    }),
+  ).rejects.toThrow('Invalid origins');
+});

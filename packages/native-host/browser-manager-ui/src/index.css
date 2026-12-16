@@ -1,0 +1,73 @@
+@import "../../../extension/node_modules/tailwindcss/index.css";
+
+@theme {
+  --text-3xs: 0.5625rem;
+  --text-2xs: 0.625rem;
+  --text-xxs: 0.6875rem;
+
+  --color-toolbar: var(--mearl-toolbar, #f3f3f3);
+  --color-toolbar-border: var(--mearl-toolbar-border, #d0d0d0);
+  --color-text-primary: var(--mearl-text-primary, #2c2c2c);
+  --color-text-secondary: var(--mearl-text-secondary, #6e6e6e);
+  --color-bg-primary: var(--mearl-bg-primary, #ffffff);
+  --color-bg-secondary: var(--mearl-bg-secondary, #f8f9fa);
+  --color-bg-list: var(--mearl-bg-list, #fafbfc);
+  --color-bg-hover: var(--mearl-bg-hover, #f0f1f3);
+  --color-bg-selected: var(--mearl-bg-selected, #f5f5f5);
+  --color-border: var(--mearl-border, #e1e4e8);
+  --color-accent-blue: var(--mearl-accent, #2a57c9);
+  --color-accent-bg: #e8e8e8;
+  --color-warning-bg: #fef9c3;
+  --color-warning-border: #fde68a;
+  --color-warning-text: #92400e;
+  --color-warning-btn: #b45309;
+  --color-scrollbar-track: var(--mearl-scrollbar-track, #f6f8fa);
+  --color-scrollbar-thumb: var(--mearl-scrollbar-thumb, #d1d5db);
+  --color-scrollbar-thumb-hover: #9ca3af;
+  --color-json-string: #00c951;
+  --color-json-number: #2b7fff;
+  --color-json-boolean: #ad46ff;
+  --color-json-null: #6e6e6e;
+  --color-json-key: #2a57c9;
+}
+
+:root[data-mearl-theme="dark"] {
+  --color-accent-bg: #0c2d6b;
+  --color-warning-bg: #1c1500;
+  --color-warning-border: #4a3500;
+  --color-warning-text: #fbbf24;
+  --color-warning-btn: #d97706;
+  --color-scrollbar-thumb-hover: #555555;
+  --color-json-string: #7ee787;
+  --color-json-number: #79c0ff;
+  --color-json-boolean: #d2a8ff;
+  --color-json-null: #a1a1aa;
+  --color-json-key: #58a6ff;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-mearl-theme="light"]) {
+    --color-accent-bg: #0c2d6b;
+    --color-warning-bg: #1c1500;
+    --color-warning-border: #4a3500;
+    --color-warning-text: #fbbf24;
+    --color-warning-btn: #d97706;
+    --color-scrollbar-thumb-hover: #555555;
+    --color-json-string: #7ee787;
+    --color-json-number: #79c0ff;
+    --color-json-boolean: #d2a8ff;
+    --color-json-null: #a1a1aa;
+    --color-json-key: #58a6ff;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: var(--color-bg-primary);
+  color: var(--color-text-primary);
+}

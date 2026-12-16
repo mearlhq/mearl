@@ -1,11 +1,10 @@
-import { requestBrowserSessions } from '../../../shared/browserManager';
-import { nativeHostServiceUpdateInfo } from '../../../shared/extensionServiceRequest';
+import { focusHostTab, requestBrowserSessions } from '../host/mearl';
 import { useCallback, useEffect, useState } from 'react';
 import { Bot, ExternalLink, Hand, LoaderCircle, LogOut, Play } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { ControlSessionInfo } from '@mearl/browser-core';
-import { t } from '../../panel/utils/i18n';
-import { showToast } from '../../panel/utils/toast';
+import { t } from '../host/i18n';
+import { showToast } from '../host/toast';
 
 type ControlOperation = 'handoff' | 'resume' | 'release';
 
@@ -21,18 +20,13 @@ export function useControlSessions() {
       const response = await requestBrowserSessions({ operation: 'list' });
       setSessions(response.sessions);
     } catch (failure) {
-      if (reportError && !(await nativeHostServiceUpdateInfo(failure))) {
+      if (reportError) {
         showToast(errorMessage(failure), 'error');
       }
     }
   }, []);
   useEffect(() => {
     void refresh();
-    const listener = (message: { action?: string }) => {
-      if (message.action === 'controlSessionsChanged') void refresh();
-    };
-    chrome.runtime.onMessage.addListener(listener);
-    return () => chrome.runtime.onMessage.removeListener(listener);
   }, [refresh]);
   const update = useCallback(
     async (sessionId: string, operation: ControlOperation) => {
@@ -54,9 +48,7 @@ export function useControlSessions() {
   );
   const view = useCallback(async (tabId: number) => {
     try {
-      const tab = await chrome.tabs.update(tabId, { active: true });
-      if (typeof tab.windowId === 'number')
-        await chrome.windows.update(tab.windowId, { focused: true });
+      await focusHostTab(tabId);
     } catch (failure) {
       showToast(errorMessage(failure), 'error');
     }

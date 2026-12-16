@@ -816,6 +816,146 @@ function appendWarnings<T extends { warnings?: string[] }>(result: T, warnings: 
   return { ...result, ...(merged.length > 0 ? { warnings: merged } : {}) };
 }
 
+async function invokeBuiltinBrowserManagerCommand(
+  command: string,
+  input: Record<string, unknown>,
+): Promise<unknown> {
+  switch (command) {
+    case 'list': {
+      const providerWarnings = await ensureInstalledProvidersRunning();
+      const inventory = await listBrowserInventory(
+        getBrowserProviderCoordinator().providerRuntimes,
+      );
+      return appendWarnings(inventory, providerWarnings);
+    }
+    case 'providers':
+      return getBrowserProviderCoordinator().definitions();
+    case 'configure': {
+      if (typeof input.provider !== 'string' || !input.provider.trim()) {
+        throw new Error('provider is required');
+      }
+      return getBrowserProviderCoordinator().configure(input.provider, input.options as never);
+    }
+    case 'launchForm': {
+      if (typeof input.provider !== 'string' || !input.provider.trim()) {
+        throw new Error('provider is required');
+      }
+      return getBrowserProviderCoordinator().getLaunchForm(input.provider, {
+        variant: typeof input.variant === 'string' ? input.variant : undefined,
+        values: (input.values ?? {}) as never,
+      });
+    }
+    case 'launch': {
+      const parsed = parseBrowserManageParams(
+        input.operation === 'attach'
+          ? {
+              operation: 'attach',
+              provider: typeof input.provider === 'string' ? input.provider : '',
+              providerOptions: input.providerOptions,
+            }
+          : { ...input, operation: 'launch' },
+      );
+      if (parsed.operation !== 'launch' && parsed.operation !== 'attach') {
+        throw new Error('Invalid browser launch operation');
+      }
+      const providerResult = parsed.provider
+        ? await openProviderTaskFromExtension(
+            parsed.operation,
+            parsed.provider,
+            parsed.providerOptions ?? {},
+          )
+        : undefined;
+      return providerResult ?? (await openBrowser(parsed));
+    }
+    case 'close': {
+      const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
+      if (!browser) throw new Error('browser is required');
+      return closeBrowser(
+        { browser, deleteProfile: Boolean(input.deleteProfile) },
+        { controlSource: 'local' },
+      );
+    }
+    case 'detach': {
+      const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
+      if (!browser) throw new Error('browser is required');
+      return getBrowserProviderCoordinator().detach(browser);
+    }
+    case 'start': {
+      const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
+      if (!browser) throw new Error('browser is required');
+      return getBrowserProviderCoordinator().start(browser);
+    }
+    case 'syncCookies': {
+      const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
+      if (!browser) throw new Error('browser is required');
+      return getBrowserProviderCoordinator().syncCookies(browser, input.scope as never);
+    }
+    case 'access': {
+      const browserAccess = await getManagedBrowserAccess(input as never);
+      return { browserAccess };
+    }
+    case 'invoke': {
+      const reply = (await handleBrowserInstanceInvoke({
+        ...input,
+        operation: 'invoke',
+      })) as unknown as
+        | { kind: 'value'; value: unknown }
+        | { kind: 'resource'; resource: { id: string; chunks: number } };
+      if (reply.kind === 'value') return reply.value;
+      if (reply.kind !== 'resource' || !reply.resource) return reply;
+      const resource = reply.resource;
+      const buffers: Buffer[] = [];
+      try {
+        for (let index = 0; index < resource.chunks; index += 1) {
+          const chunk = (await handleBrowserInstanceInvoke({
+            operation: 'result_chunk',
+            resourceId: resource.id,
+            index,
+          })) as { data: string };
+          buffers.push(Buffer.from(chunk.data, 'base64'));
+        }
+      } finally {
+        await handleBrowserInstanceInvoke({
+          operation: 'result_release',
+          resourceId: resource.id,
+        }).catch(() => {});
+      }
+      return JSON.parse(Buffer.concat(buffers).toString('utf8'));
+    }
+    case 'sessions': {
+      if (input.operation === 'list') {
+        return {
+          sessions: [
+            ...getControlSessionManager().registry.list(),
+            ...(await listProviderControlSessions()),
+          ],
+        };
+      }
+      if (
+        !['handoff', 'resume', 'release'].includes(String(input.operation)) ||
+        typeof input.sessionId !== 'string' ||
+        !input.sessionId
+      ) {
+        throw new Error('Invalid browser session operation');
+      }
+      const operation = input.operation as 'handoff' | 'resume' | 'release';
+      let session;
+      try {
+        getControlSessionManager().registry.info(input.sessionId);
+        session = await getControlSessionManager().userControl(input.sessionId, operation);
+      } catch (error) {
+        if (!(error instanceof Error) || !error.message.startsWith('CONTROL_SESSION_NOT_FOUND')) {
+          throw error;
+        }
+        session = await updateProviderControlSession(input.sessionId, operation);
+      }
+      return { session };
+    }
+    default:
+      throw new Error(`Unsupported browser manager command: ${command}`);
+  }
+}
+
 async function handleExtensionControlMessage(
   message: any,
   sendToExtension: (message: Record<string, any>) => void,
@@ -1050,7 +1190,10 @@ async function handleExtensionControlMessage(
         result = await handleToolboxTask(data, context);
         break;
       case 'toolbox_tool_invoke':
-        result = await invokeToolboxPluginTool(data?.id, data?.command, data?.input, context);
+        result = await invokeToolboxPluginTool(data?.id, data?.command, data?.input, context, {
+          invokeBuiltinBrowserManager: (command, input) =>
+            invokeBuiltinBrowserManagerCommand(command, input),
+        });
         break;
       case 'toolbox_tool_result':
         result = readToolboxPluginResult(data?.id, data);

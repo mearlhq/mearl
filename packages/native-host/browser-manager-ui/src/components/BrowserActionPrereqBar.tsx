@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BookmarkPlus, LoaderCircle, RefreshCw, ScanSearch, Sparkles } from 'lucide-react';
 import type { BrowserInstanceInvokeAction, ControlSessionInfo, TabInfo } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { t } from '../../panel/utils/i18n';
+import { t } from '../host/i18n';
 import {
   extractSnapshotPreview,
   type BrowserActionFormValues,

@@ -2,7 +2,7 @@ import { useId, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { BrowserCapabilityCatalog } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { t } from '../../panel/utils/i18n';
+import { t } from '../host/i18n';
 import { BrowserOptionSwitch } from './BrowserProviderFields';
 import {
   fieldOptions,

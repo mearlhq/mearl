@@ -282,7 +282,42 @@ describe('toolbox service', () => {
         uninstallPlugin,
       }),
     ).rejects.toThrow('Tool is not registered');
+    await expect(uninstallToolboxPlugin('plugin:browser-manager')).rejects.toThrow(
+      'Built-in tool cannot be uninstalled',
+    );
     expect(uninstallPlugin).toHaveBeenCalledTimes(1);
+  });
+
+  it('exposes the built-in browser-manager toolbox page and routes its commands', async () => {
+    const listed = await listToolboxPluginTools({
+      listPlugins: () => [],
+      includeBuiltinTools: true,
+    });
+    const browserManager = listed.tools.find(tool => tool.id === 'plugin:browser-manager');
+    expect(browserManager).toMatchObject({
+      id: 'plugin:browser-manager',
+      plugin: 'browser-manager',
+      displayMode: 'both',
+      icon: 'laptop',
+    });
+
+    const opened = await openToolboxPluginTool('plugin:browser-manager', { invoke: vi.fn() });
+    expect(opened.page.type).toBe('sandbox');
+    expect(opened.page.chunks).toBeGreaterThanOrEqual(1);
+    const chunk = readToolboxPluginPageChunk('plugin:browser-manager', opened.page.hash, 0);
+    expect(Buffer.from(chunk.data, 'base64').toString('utf8')).toContain('data-mearl-bridge');
+
+    const invokeBuiltinBrowserManager = vi.fn().mockResolvedValue({ browsers: [] });
+    await expect(
+      invokeToolboxPluginTool(
+        'plugin:browser-manager',
+        'list',
+        {},
+        { invoke: vi.fn() },
+        { invokeBuiltinBrowserManager },
+      ),
+    ).resolves.toEqual({ result: { browsers: [] } });
+    expect(invokeBuiltinBrowserManager).toHaveBeenCalledWith('list', {});
   });
 
   it('keeps the registered tool usable when its Skill is disabled and restored', async () => {

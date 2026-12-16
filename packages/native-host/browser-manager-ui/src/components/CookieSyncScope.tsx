@@ -2,7 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Check, ChevronRight, Plus, X } from 'lucide-react';
 import { normalizeDomainInputToOrigin, type CookieCopyScope } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { t } from '../../panel/utils/i18n';
+import { listHostTabs, requestHostOrigins } from '../host/mearl';
+import { t } from '../host/i18n';
 
 const COOKIE_SYNC_SCOPE_STORAGE_KEY = 'mearl.browserManager.cookieSyncScope';
 
@@ -104,11 +105,7 @@ export function requestCookieSyncPermissions(selection: CookieSyncSelection): Pr
     .map(domain => normalizeDomainInputToOrigin(domain))
     .filter((origin): origin is string => Boolean(origin));
   if (origins.length === 0) return Promise.resolve(true);
-  return new Promise(resolve => {
-    chrome.permissions.request({ origins }, granted => {
-      resolve(!chrome.runtime.lastError && Boolean(granted));
-    });
-  });
+  return requestHostOrigins(origins).catch(() => false);
 }
 
 interface CookieSyncOptionProps {
@@ -215,11 +212,14 @@ export function CookieSyncScopeEditor({
 
   useEffect(() => {
     let active = true;
-    chrome.tabs
-      .query({ active: true, lastFocusedWindow: true })
+    listHostTabs()
       .then(tabs => {
         if (!active) return;
-        const url = tabs[0]?.url;
+        const url = (
+          tabs.find(tab => tab.active && tab.currentWindow) ??
+          tabs.find(tab => tab.active) ??
+          tabs[0]
+        )?.url;
         if (!url) return;
         try {
           const domain = normalizeDomainInput(url);

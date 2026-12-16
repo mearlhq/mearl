@@ -9,15 +9,15 @@ import type {
 } from '@mearl/browser-core';
 import { browserProviderFormOperation, declaresProviderTaskSessions } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { requestBrowserManager, type BrowserProviderSummary } from '../../../shared/browserManager';
-import { Modal, ModalContent, ModalFooter, ModalHeader } from '../../panel/components/modal';
-import { t } from '../../panel/utils/i18n';
+import { requestBrowserManager, type BrowserProviderSummary } from '../host/mearl';
+import { Modal, ModalContent, ModalFooter, ModalHeader } from '../host/Modal';
+import { t } from '../host/i18n';
 import {
   isLaunchIdentityLoginError,
   resolveLaunchIdentityUrl,
   withLaunchIdentityAutoLogin,
   type LaunchIdentityOption,
-} from '../../panel/utils/launchIdentities';
+} from '../host/launchIdentities';
 import { persistCookieSyncSelection, requestCookieSyncPermissions } from './CookieSyncScope';
 import {
   providerText,

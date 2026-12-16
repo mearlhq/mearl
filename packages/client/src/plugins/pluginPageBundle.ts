@@ -720,7 +720,19 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
     } while (cursor);
     return { tasks };
   };
-  const api = { invoke, subscribe, readTaskResult, waitTask, listTasks, onContextChange, ready: async () => { await ready; return context; }, runAgentTask, setAgentGuides, setAgentPanelVisible, mountComponent, setQueryParam };
+  const headerActionListeners = new Set();
+  const setHeader = header => {
+    const normalized = header && typeof header === 'object' ? header : {};
+    void ready.then(() => {
+      port?.postMessage({ type: 'page-header', header: normalized });
+    });
+  };
+  const onHeaderAction = listener => {
+    if (typeof listener !== 'function') throw new Error('Header action listener must be a function');
+    headerActionListeners.add(listener);
+    return () => headerActionListeners.delete(listener);
+  };
+  const api = { invoke, subscribe, readTaskResult, waitTask, listTasks, onContextChange, ready: async () => { await ready; return context; }, runAgentTask, setAgentGuides, setAgentPanelVisible, mountComponent, setQueryParam, setHeader, onHeaderAction };
   const ui = globalThis.__mearlToolboxUi;
   if (ui !== undefined) {
     if (!ui || typeof ui !== 'object' || ui.runtime !== 'preact') {
@@ -851,6 +863,13 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
           }
         } catch (error) {
           console.error('Host component event handler failed', error);
+        }
+        return;
+      }
+      if (response?.type === 'header-action' && typeof response.id === 'string') {
+        for (const listener of headerActionListeners) {
+          try { listener(response.id); }
+          catch (error) { console.error('Header action listener failed', error); }
         }
         return;
       }

@@ -6,7 +6,7 @@ import {
   type BrowserInstanceInvokeAction,
   type TabInfo,
 } from '@mearl/browser-core';
-import { getCurrentLanguage, t } from '../../panel/utils/i18n';
+import { getCurrentLanguage, t } from '../host/i18n';
 
 export interface LocalizedText {
   zh: string;

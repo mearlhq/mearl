@@ -1,8 +1,8 @@
 import { useId, type ReactNode } from 'react';
 import type { BrowserProviderInputSchema, BrowserProviderObjectSchema } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { SearchableSelect } from '../../panel/components/SearchableSelect';
-import { t } from '../../panel/utils/i18n';
+import { SearchableSelect } from '../host/SearchableSelect';
+import { t } from '../host/i18n';
 import {
   CookieSyncOption,
   cookieSyncSelectionToPayload,

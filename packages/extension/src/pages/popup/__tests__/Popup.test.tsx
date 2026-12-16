@@ -202,25 +202,6 @@ vi.mock('../../panel/components/header/QuickSettingsMenu', () => ({
 }));
 vi.mock('../../panel/hooks/useRemoteConfig', () => ({ useRemoteConfig: () => null }));
 vi.mock('../components/UrlQueryPresetButton', () => ({ UrlQueryPresetButton: () => null }));
-vi.mock('../components/BrowserManager', () => ({
-  BrowserManager: ({
-    onBack,
-    headerActions,
-  }: {
-    onBack?: () => void;
-    headerActions?: ReactNode;
-  }) => (
-    <div>
-      browser manager content
-      {onBack && (
-        <button aria-label="toolboxBack" onClick={onBack}>
-          back
-        </button>
-      )}
-      {headerActions}
-    </div>
-  ),
-}));
 vi.mock('../components/Toolbox', async importOriginal => ({
   ...(await importOriginal<typeof import('../components/Toolbox')>()),
   clearStoredToolboxSelection: () =>
@@ -236,7 +217,7 @@ vi.mock('../components/Toolbox', async importOriginal => ({
     initialSelectionOverride?: { id?: string } | null;
     directEntry?: boolean;
     onSelectionChange?: (toolId: string | null) => void;
-    onSelectBuiltIn?: (view: 'chat' | 'rules' | 'browsers') => void;
+    onSelectBuiltIn?: (view: 'chat' | 'rules') => void;
     onPinnedCountChange?: (count: number) => void;
     onToolsChange?: (tools: ToolboxPluginTool[]) => void;
   }) => (
@@ -254,7 +235,6 @@ vi.mock('../components/Toolbox', async importOriginal => ({
       toolbox content
       <button onClick={() => onSelectBuiltIn?.('chat')}>open hidden chat</button>
       <button onClick={() => onSelectBuiltIn?.('rules')}>open hidden rules</button>
-      <button onClick={() => onSelectBuiltIn?.('browsers')}>open hidden browsers</button>
       <button onClick={() => onSelectionChange?.('plugin:notebook')}>select-tool</button>
       <button onClick={() => onSelectionChange?.(null)}>back-to-tools</button>
       <button onClick={() => onPinnedCountChange?.(1)}>pin-one-tool</button>
@@ -515,6 +495,7 @@ describe('Popup Agent side panel shortcut', () => {
         },
       ],
     });
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '2');
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
     expect(screen.queryByRole('button', { name: 'popupToolRules' })).toBeNull();
@@ -524,17 +505,12 @@ describe('Popup Agent side panel shortcut', () => {
     await waitFor(() => expect(document.title).toBe('popupToolRules - Mearl'));
     fireEvent.click(screen.getByRole('button', { name: 'toolboxBack' }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'popupToolBrowsers' }));
-    const browsersContent = await screen.findByText('browser manager content');
-    expect(browsersContent).toBeInTheDocument();
-    await waitFor(() => expect(document.title).toBe('popupToolBrowsers - Mearl'));
-
     fireEvent.click(await screen.findByRole('button', { name: 'popupToolToolbox' }));
     expect(screen.getByText('toolbox content')).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('popupToolToolbox - Mearl'));
 
     fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
-    expect(screen.queryByText('browser manager content')).not.toBeInTheDocument();
+    expect(screen.queryByText('request rules content')).not.toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('popupToolFormatter - Mearl'));
   });
 
@@ -542,13 +518,11 @@ describe('Popup Agent side panel shortcut', () => {
     window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', String(count));
     render(<Popup bootstrapConfig={bootstrapConfig} />);
     expect(Boolean(screen.queryByRole('button', { name: 'popupToolFormatter' }))).toBe(count > 0);
-    expect(Boolean(screen.queryByRole('button', { name: 'popupToolBrowsers' }))).toBe(count >= 3);
-    expect(Boolean(screen.queryByRole('button', { name: 'popupToolRules' }))).toBe(count >= 4);
+    expect(Boolean(screen.queryByRole('button', { name: 'popupToolRules' }))).toBe(count >= 3);
     expect(screen.getByRole('button', { name: 'popupToolToolbox' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
     fireEvent.click(await screen.findByRole('button', { name: 'pin-one-tool' }));
     expect(screen.getByRole('button', { name: 'popupToolFormatter' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'popupToolBrowsers' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'popupToolRules' })).toBeNull();
   });
 
@@ -642,7 +616,7 @@ describe('Popup Agent side panel shortcut', () => {
   it('shows the first three sorted tools in the header and opens a plugin directly', async () => {
     window.localStorage.setItem(
       'mearl.popup.toolbox.order',
-      JSON.stringify(['plugin:notebook', 'builtin:formatter', 'builtin:rules', 'builtin:browsers']),
+      JSON.stringify(['plugin:notebook', 'builtin:formatter', 'builtin:rules']),
     );
     toolboxMocks.list.mockResolvedValue({
       tools: [{ id: 'plugin:notebook', plugin: 'notebook', title: 'Workspace Notes', order: 100 }],
@@ -660,7 +634,6 @@ describe('Popup Agent side panel shortcut', () => {
     );
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-direct-entry', 'true');
     expect(window.localStorage.getItem('mearl.popup.toolbox.activeTool')).toContain('plugin:saved');
-    expect(screen.queryByRole('button', { name: 'popupToolBrowsers' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
     fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-selected-tool', '');
@@ -904,96 +877,79 @@ describe('Popup Agent side panel shortcut', () => {
   it('restores the last selected popup mode and lets an explicit URL mode override it', async () => {
     const first = render(<Popup bootstrapConfig={bootstrapConfig} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'popupToolBrowsers' }));
-    expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('browsers');
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolRules' }));
+    expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('rules');
     first.unmount();
 
     const restored = render(<Popup bootstrapConfig={bootstrapConfig} />);
-    expect(await screen.findByText('browser manager content')).toBeInTheDocument();
+    expect(await screen.findByText('request rules content')).toBeInTheDocument();
     restored.unmount();
 
-    window.history.replaceState({}, '', '?view=rules');
+    window.history.replaceState({}, '', '?view=toolbox');
     render(<Popup bootstrapConfig={bootstrapConfig} />);
-    expect(await screen.findByText('request rules content')).toBeInTheDocument();
+    expect(await screen.findByText('toolbox content')).toBeInTheDocument();
   });
 
-  it.each(['rules', 'browsers'] as const)(
-    'provides tool navigation for an unpinned built-in: %s',
-    async view => {
-      window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
-      window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
-      render(<Popup bootstrapConfig={bootstrapConfig} />);
-      fireEvent.click(await screen.findByRole('button', { name: `open hidden ${view}` }));
-      await screen.findByText(
-        view === 'rules' ? 'request rules content' : 'browser manager content',
-      );
-      expect(screen.getByRole('button', { name: 'toolboxBack' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'toolboxSwitchTool' })).toBeInTheDocument();
-      const entry = screen.getByRole('button', { name: 'popupToolToolbox' });
-      expect(entry).toHaveAttribute('aria-pressed', 'true');
-      expect(entry).toHaveAttribute(
-        'title',
-        view === 'rules' ? 'popupToolRules' : 'popupToolBrowsers',
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'openInNewTab' }));
-      await waitFor(() =>
-        expect(chrome.tabs.create).toHaveBeenCalledWith({
-          url: `chrome-extension://extension-id/src/pages/popup/index.html?view=${view}&standalone=1`,
-          active: true,
-        }),
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'toolboxBack' }));
-      await screen.findByText('toolbox content');
-      expect(screen.queryByRole('button', { name: 'toolboxBack' })).toBeNull();
-      expect(entry.querySelector('svg')).toHaveClass('lucide-wrench');
-    },
-  );
+  it('provides tool navigation for an unpinned built-in: rules', async () => {
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
+    window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
+    render(<Popup bootstrapConfig={bootstrapConfig} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'open hidden rules' }));
+    await screen.findByText('request rules content');
+    expect(screen.getByRole('button', { name: 'toolboxBack' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'toolboxSwitchTool' })).toBeInTheDocument();
+    const entry = screen.getByRole('button', { name: 'popupToolToolbox' });
+    expect(entry).toHaveAttribute('aria-pressed', 'true');
+    expect(entry).toHaveAttribute('title', 'popupToolRules');
+    fireEvent.click(screen.getByRole('button', { name: 'openInNewTab' }));
+    await waitFor(() =>
+      expect(chrome.tabs.create).toHaveBeenCalledWith({
+        url: 'chrome-extension://extension-id/src/pages/popup/index.html?view=rules&standalone=1',
+        active: true,
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'toolboxBack' }));
+    await screen.findByText('toolbox content');
+    expect(screen.queryByRole('button', { name: 'toolboxBack' })).toBeNull();
+    expect(entry.querySelector('svg')).toHaveClass('lucide-wrench');
+  });
 
-  it.each(['rules', 'browsers'] as const)(
-    'remembers the unpinned %s tool across formatter navigation',
-    async view => {
-      window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
-      window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
-      render(<Popup bootstrapConfig={bootstrapConfig} />);
-      fireEvent.click(await screen.findByRole('button', { name: `open hidden ${view}` }));
-      const content = view === 'rules' ? 'request rules content' : 'browser manager content';
-      await screen.findByText(content);
-      const entry = screen.getByRole('button', { name: 'popupToolToolbox' });
-      const title = view === 'rules' ? 'popupToolRules' : 'popupToolBrowsers';
-      fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
-      expect(entry).toHaveAttribute('title', title);
-      expect(entry).toHaveAttribute('aria-pressed', 'false');
-      fireEvent.click(entry);
-      expect(await screen.findByText(content)).toBeInTheDocument();
-      expect(entry).toHaveAttribute('aria-pressed', 'true');
-      expect(screen.queryByText('toolbox content')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'toolboxBack' }));
-      await screen.findByText('toolbox content');
-      fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
-      fireEvent.click(entry);
-      expect(await screen.findByText('toolbox content')).toBeInTheDocument();
-      expect(entry.querySelector('svg')).toHaveClass('lucide-wrench');
-    },
-  );
+  it('remembers the unpinned rules tool across formatter navigation', async () => {
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
+    window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
+    render(<Popup bootstrapConfig={bootstrapConfig} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'open hidden rules' }));
+    await screen.findByText('request rules content');
+    const entry = screen.getByRole('button', { name: 'popupToolToolbox' });
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
+    expect(entry).toHaveAttribute('title', 'popupToolRules');
+    expect(entry).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(entry);
+    expect(await screen.findByText('request rules content')).toBeInTheDocument();
+    expect(entry).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByText('toolbox content')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'toolboxBack' }));
+    await screen.findByText('toolbox content');
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
+    fireEvent.click(entry);
+    expect(await screen.findByText('toolbox content')).toBeInTheDocument();
+    expect(entry.querySelector('svg')).toHaveClass('lucide-wrench');
+  });
 
-  it.each(['rules', 'browsers'] as const)(
-    'remembers an initially open unpinned %s tool',
-    async view => {
-      window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
-      window.localStorage.setItem('mearl.popup.activeView', view);
-      render(<Popup bootstrapConfig={bootstrapConfig} />);
-      const content = view === 'rules' ? 'request rules content' : 'browser manager content';
-      await screen.findByText(content);
-      fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
-      fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
-      expect(await screen.findByText(content)).toBeInTheDocument();
-      expect(screen.queryByText('toolbox content')).toBeNull();
-    },
-  );
+  it('remembers an initially open unpinned rules tool', async () => {
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
+    window.localStorage.setItem('mearl.popup.activeView', 'rules');
+    render(<Popup bootstrapConfig={bootstrapConfig} />);
+    await screen.findByText('request rules content');
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
+    expect(await screen.findByText('request rules content')).toBeInTheDocument();
+    expect(screen.queryByText('toolbox content')).toBeNull();
+  });
 
   it('preserves the collapsed plugin when a pinned built-in is initially open', async () => {
-    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '4');
-    window.localStorage.setItem('mearl.popup.activeView', 'browsers');
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '3');
+    window.localStorage.setItem('mearl.popup.activeView', 'rules');
     window.localStorage.setItem(
       'mearl.popup.toolbox.activeTool',
       JSON.stringify({
@@ -1014,7 +970,7 @@ describe('Popup Agent side panel shortcut', () => {
     ]);
     toolboxMocks.list.mockReturnValue(new Promise(() => {}));
     render(<Popup bootstrapConfig={bootstrapConfig} />);
-    await screen.findByText('browser manager content');
+    await screen.findByText('request rules content');
     const entry = screen.getByRole('button', { name: 'popupToolToolbox' });
     expect(entry).toHaveAttribute('title', 'Workspace Notes');
     fireEvent.click(entry);
@@ -1054,8 +1010,8 @@ describe('Popup Agent side panel shortcut', () => {
         'plugin:notebook',
       ),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'open hidden browsers' }));
-    await screen.findByText('browser manager content');
+    fireEvent.click(screen.getByRole('button', { name: 'open hidden rules' }));
+    await screen.findByText('request rules content');
     fireEvent.keyDown(screen.getByRole('button', { name: 'toolboxSwitchTool' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'Workspace Notes' }));
     expect(await screen.findByText('toolbox content')).toHaveAttribute(
@@ -1068,7 +1024,7 @@ describe('Popup Agent side panel shortcut', () => {
     fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
     fireEvent.click(entry);
     expect(await screen.findByText('toolbox content')).toBeInTheDocument();
-    expect(screen.queryByText('browser manager content')).toBeNull();
+    expect(screen.queryByText('request rules content')).toBeNull();
     expect(entry).toHaveAttribute('title', 'Workspace Notes');
   });
 
@@ -1076,8 +1032,8 @@ describe('Popup Agent side panel shortcut', () => {
     window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
     window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
     render(<Popup bootstrapConfig={bootstrapConfig} />);
-    fireEvent.click(await screen.findByRole('button', { name: 'open hidden browsers' }));
-    await screen.findByText('browser manager content');
+    fireEvent.click(await screen.findByRole('button', { name: 'open hidden chat' }));
+    await screen.findByText('agent chat content');
     fireEvent.keyDown(screen.getByRole('button', { name: 'toolboxSwitchTool' }), { key: 'Enter' });
     fireEvent.click(screen.getByRole('menuitemradio', { name: 'popupToolRules' }));
     await screen.findByText('request rules content');
@@ -1086,14 +1042,43 @@ describe('Popup Agent side panel shortcut', () => {
     expect(await screen.findByText('toolbox content')).toBeInTheDocument();
   });
 
-  it('does not show standalone-page actions in browser management or request rules', () => {
+  it('does not show standalone-page actions in request rules', () => {
     window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '4');
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'popupToolBrowsers' }));
-    expect(screen.queryByTitle('openInNewTab')).toBeNull();
-
     fireEvent.click(screen.getByRole('button', { name: 'popupToolRules' }));
     expect(screen.queryByTitle('openInNewTab')).toBeNull();
+  });
+
+  it('restores a pinned plugin tool when reopening the popup without clobbering collapsed toolbox selection', async () => {
+    window.localStorage.setItem(
+      'mearl.popup.toolbox.order',
+      JSON.stringify(['builtin:formatter', 'plugin:browser-manager', 'builtin:rules']),
+    );
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '3');
+    window.localStorage.setItem(
+      'mearl.popup.toolbox.activeTool',
+      JSON.stringify({ kind: 'plugin', id: 'plugin:saved', title: 'Saved Tool' }),
+    );
+    toolboxMocks.list.mockResolvedValue({
+      tools: [
+        { id: 'plugin:browser-manager', plugin: 'browser-manager', title: 'Browsers', order: 5 },
+      ],
+    });
+    const first = render(<Popup bootstrapConfig={bootstrapConfig} />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Browsers' }));
+    expect(window.localStorage.getItem('mearl.popup.activeView')).toBe('toolbox');
+    expect(window.localStorage.getItem('mearl.popup.activePinnedPlugin')).toContain(
+      'plugin:browser-manager',
+    );
+    expect(window.localStorage.getItem('mearl.popup.toolbox.activeTool')).toContain('plugin:saved');
+    first.unmount();
+
+    render(<Popup bootstrapConfig={bootstrapConfig} />);
+    expect(screen.getByText('toolbox content')).toHaveAttribute(
+      'data-selected-tool',
+      'plugin:browser-manager',
+    );
+    expect(screen.getByText('toolbox content')).toHaveAttribute('data-direct-entry', 'true');
   });
 });

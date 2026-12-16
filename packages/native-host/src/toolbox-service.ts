@@ -28,6 +28,14 @@ import type {
   PluginTaskStartResult,
 } from '@mearl/browser-core';
 import { pluginPageResults } from './plugin-page-results.js';
+import {
+  BUILTIN_BROWSER_MANAGER_COMMANDS,
+  BUILTIN_BROWSER_MANAGER_PLUGIN,
+  BUILTIN_BROWSER_MANAGER_TOOL_ID,
+  getBuiltinBrowserManagerTool,
+  openBuiltinBrowserManagerTool,
+  readBuiltinBrowserManagerChunk,
+} from './builtin-browser-manager-toolbox.js';
 
 const PLUGIN_TOOL_PREFIX = 'plugin:';
 // The response envelope and length prefix share the native messaging limit.
@@ -45,6 +53,11 @@ export interface ToolboxServiceDependencies {
   taskClient?: (plugin: string, context?: PluginExecutionContext) => PluginTaskClient;
   findRegistration?: typeof findPluginRegistration;
   invokePlugin?: typeof invokeRegisteredToolboxPlugin;
+  invokeBuiltinBrowserManager?: (
+    command: string,
+    input: Record<string, unknown>,
+  ) => Promise<unknown>;
+  includeBuiltinTools?: boolean;
   listPlugins?: typeof listPluginNames;
   readPageChunk?: typeof readPluginPageBundleChunk;
   refreshRegistration?: typeof refreshRegisteredPlugin;
@@ -166,16 +179,29 @@ export async function listToolboxPluginTools(
       }
     },
   );
-  candidates.sort(
+  const includeBuiltin = dependencies.includeBuiltinTools ?? dependencies.listPlugins === undefined;
+  const builtinBrowserManager = includeBuiltin ? getBuiltinBrowserManagerTool() : null;
+  const filteredCandidates = builtinBrowserManager
+    ? [
+        {
+          entry: `builtin:${BUILTIN_BROWSER_MANAGER_PLUGIN}`,
+          tool: builtinBrowserManager,
+        },
+        ...candidates.filter(candidate => candidate.tool.id !== BUILTIN_BROWSER_MANAGER_TOOL_ID),
+      ]
+    : candidates;
+  filteredCandidates.sort(
     (left, right) =>
       left.tool.order - right.tool.order ||
       left.tool.title.localeCompare(right.tool.title) ||
       left.tool.plugin.localeCompare(right.tool.plugin),
   );
   const seenEntries = new Set<string>();
-  const tools = candidates.flatMap(({ entry, tool }) => {
-    if (seenEntries.has(entry)) return [];
+  const seenIds = new Set<string>();
+  const tools = filteredCandidates.flatMap(({ entry, tool }) => {
+    if (seenEntries.has(entry) || seenIds.has(tool.id)) return [];
     seenEntries.add(entry);
+    seenIds.add(tool.id);
     return [tool];
   });
   return { tools };
@@ -185,6 +211,9 @@ export async function uninstallToolboxPlugin(
   id: unknown,
   dependencies: ToolboxServiceDependencies = {},
 ): Promise<ToolboxPluginActionResult> {
+  if (id === BUILTIN_BROWSER_MANAGER_TOOL_ID) {
+    throw new Error('Built-in tool cannot be uninstalled');
+  }
   const plugin = pluginNameFromToolId(id);
   const registration = (dependencies.findRegistration ?? findPluginRegistration)(plugin);
   // Already-unregistered tools still succeed so the browser can clear cached pages, menus and stale rows.
@@ -223,6 +252,9 @@ export async function openToolboxPluginTool(
   _context: PluginExecutionContext,
   dependencies: ToolboxServiceDependencies = {},
 ): Promise<ToolboxToolOpenResult> {
+  if (id === BUILTIN_BROWSER_MANAGER_TOOL_ID) {
+    return openBuiltinBrowserManagerTool();
+  }
   const plugin = pluginNameFromToolId(id);
   const find = dependencies.findRegistration ?? findPluginRegistration;
   const registration =
@@ -283,11 +315,14 @@ export function readToolboxPluginPageChunk(
   index: unknown,
   dependencies: ToolboxServiceDependencies = {},
 ): ToolboxPageChunkResult {
-  const plugin = pluginNameFromToolId(id);
   if (typeof hash !== 'string' || !/^[a-f0-9]{64}$/.test(hash)) {
     throw new Error('Tool page hash is invalid');
   }
   if (!Number.isInteger(index)) throw new Error('Tool page chunk index is invalid');
+  if (id === BUILTIN_BROWSER_MANAGER_TOOL_ID) {
+    return readBuiltinBrowserManagerChunk(hash, index as number);
+  }
+  const plugin = pluginNameFromToolId(id);
   return (dependencies.readPageChunk ?? readPluginPageBundleChunk)(plugin, hash, index as number);
 }
 
@@ -298,6 +333,31 @@ export async function invokeToolboxPluginTool(
   context: PluginExecutionContext,
   dependencies: ToolboxServiceDependencies = {},
 ): Promise<ToolboxToolInvokeResult> {
+  if (id === BUILTIN_BROWSER_MANAGER_TOOL_ID) {
+    if (typeof command !== 'string' || !BUILTIN_BROWSER_MANAGER_COMMANDS.has(command)) {
+      throw new Error(`Tool command is not allowed: ${String(command)}`);
+    }
+    if (input !== undefined && (!input || typeof input !== 'object' || Array.isArray(input))) {
+      throw new Error('Tool input must be an object');
+    }
+    if (!dependencies.invokeBuiltinBrowserManager) {
+      throw new Error('Browser manager toolbox handler is unavailable');
+    }
+    const normalizedInput = jsonValue(input ?? {}, 'Tool input', 256 * 1024) as Record<
+      string,
+      unknown
+    >;
+    const result = await dependencies.invokeBuiltinBrowserManager(command, normalizedInput);
+    const serialized = serializeJson(result, 'Tool result');
+    if (Buffer.byteLength(serialized) <= INLINE_TOOL_RESULT_BYTES)
+      return { result: JSON.parse(serialized) };
+    return {
+      resource: pluginPageResults.store(
+        `command:${BUILTIN_BROWSER_MANAGER_PLUGIN}`,
+        Buffer.from(serialized),
+      ),
+    };
+  }
   const prepared = invocation(id, command, input, dependencies);
   const result = await prepared.invoke(
     prepared.plugin,

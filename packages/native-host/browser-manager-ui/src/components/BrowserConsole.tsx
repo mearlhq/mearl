@@ -21,9 +21,9 @@ import {
   type TabInfo,
 } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { requestBrowserManager } from '../../../shared/browserManager';
-import { copyToClipboard } from '../../panel/utils/clipboard';
-import { t } from '../../panel/utils/i18n';
+import { listHostTabs, requestBrowserManager } from '../host/mearl';
+import { copyToClipboard } from '../host/clipboard';
+import { t } from '../host/i18n';
 import { BrowserActionForm } from './BrowserActionForm';
 import {
   BrowserActionPrereqBar,
@@ -86,37 +86,13 @@ function formatTabSummary(tab: TabInfo): string {
   return `#${tab.tabId} · ${title}`;
 }
 
-function isOwnExtensionUrl(url: string | undefined): boolean {
-  if (!url) return false;
-  try {
-    const ownOrigin = chrome.runtime?.getURL?.('');
-    return Boolean(ownOrigin && url.startsWith(ownOrigin));
-  } catch {
-    return url.startsWith('chrome-extension://');
-  }
-}
-
-/**
- * Resolves the user's current active tab when operating on the current browser.
- * In Popup mode this returns the active webpage tab; in Standalone mode it avoids
- * targeting the Mearl extension tab itself and picks the most recently accessed web tab.
- */
 async function resolveCurrentBrowserTabId(): Promise<number | undefined> {
-  if (!chrome.tabs?.query) return undefined;
   try {
-    const currentTabs = await chrome.tabs.query({ active: true, currentWindow: true });
-    const current = currentTabs[0];
-    if (typeof current?.id === 'number' && !isOwnExtensionUrl(current.url)) {
-      return current.id;
-    }
-    const allTabs = await chrome.tabs.query({});
-    const candidates = allTabs
-      .filter(tab => typeof tab.id === 'number' && !isOwnExtensionUrl(tab.url))
-      .sort((a, b) => {
-        if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1;
-        return (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0);
-      });
-    return candidates[0]?.id ?? current?.id;
+    const tabs = await listHostTabs();
+    const activeCurrent = tabs.find(tab => tab.active && tab.currentWindow);
+    if (typeof activeCurrent?.id === 'number') return activeCurrent.id;
+    const anyActive = tabs.find(tab => tab.active);
+    return anyActive?.id ?? tabs[0]?.id;
   } catch {
     return undefined;
   }

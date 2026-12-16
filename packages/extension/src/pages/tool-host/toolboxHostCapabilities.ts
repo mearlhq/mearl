@@ -4,6 +4,26 @@ import { requestToolbox } from '../popup/toolboxRequest';
 import { showToast, type ToastType } from '../panel/utils/toast';
 import { isPluginTaskId, type ToolboxResultRequest } from '@mearl/browser-core';
 import { readChunkedJsonReply } from '../../shared/chunkedJsonReply';
+import { readStoredBrowserId } from '../../shared/browserIdentity';
+import {
+  fetchLaunchIdentities,
+  resolveLaunchIdentityUrl,
+  withLaunchIdentityAutoLogin,
+} from '../panel/utils/launchIdentities';
+import type { BrowserUiProvider } from '../panel/utils/browserUiSettings';
+import { getConfig } from '../panel/utils/config';
+
+const BUILTIN_BROWSER_MANAGER_TOOL_ID = 'plugin:browser-manager';
+
+function isOwnExtensionUrl(url: string | undefined): boolean {
+  if (!url) return false;
+  try {
+    const ownOrigin = chrome.runtime?.getURL?.('');
+    return Boolean(ownOrigin && url.startsWith(ownOrigin));
+  } catch {
+    return url.startsWith('chrome-extension://');
+  }
+}
 
 function readToolboxReply(
   reply: unknown,
@@ -33,6 +53,96 @@ export async function invokeToolboxHostCapability(
   capability: string,
   input: Record<string, unknown>,
 ): Promise<unknown> {
+  if (capability.startsWith('host.browserManager.')) {
+    if (toolId !== BUILTIN_BROWSER_MANAGER_TOOL_ID) {
+      throw new Error(`Capability ${capability} is not allowed for ${toolId}`);
+    }
+    switch (capability) {
+      case 'host.browserManager.context': {
+        const [currentBrowserId, config, identitiesResult] = await Promise.all([
+          readStoredBrowserId().catch(() => undefined),
+          getConfig().catch(() => null),
+          fetchLaunchIdentities({ cachedOnly: true }).catch(() => ({ success: false, data: [] })),
+        ]);
+        const launchIdentities =
+          identitiesResult.success && Array.isArray(identitiesResult.data)
+            ? identitiesResult.data
+            : [];
+        return {
+          currentBrowserId,
+          accountsEnabled: Boolean(config?.accountsEnabled),
+          launchIdentities,
+        };
+      }
+      case 'host.browserManager.fetchLaunchIdentities': {
+        const cachedOnly = input.cachedOnly === true;
+        const { result } = await withLaunchIdentityAutoLogin(() =>
+          fetchLaunchIdentities({ cachedOnly }),
+        );
+        return result;
+      }
+      case 'host.browserManager.listTabs': {
+        const allTabs = await chrome.tabs.query({});
+        const currentWindowTabs = await chrome.tabs.query({ active: true, currentWindow: true });
+        const currentActiveId = currentWindowTabs[0]?.id;
+        return allTabs
+          .filter(
+            tab =>
+              typeof tab.id === 'number' &&
+              typeof tab.url === 'string' &&
+              /^https?:\/\//.test(tab.url) &&
+              !isOwnExtensionUrl(tab.url),
+          )
+          .sort((a, b) => {
+            if (Boolean(a.active) !== Boolean(b.active)) return a.active ? -1 : 1;
+            return (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0);
+          })
+          .map(tab => ({
+            id: tab.id as number,
+            url: tab.url as string,
+            title: tab.title ?? '',
+            active: Boolean(tab.active),
+            currentWindow: tab.id === currentActiveId,
+          }));
+      }
+      case 'host.browserManager.focusTab': {
+        if (!Number.isSafeInteger(input.tabId)) throw new Error('Invalid tabId');
+        const tab = await chrome.tabs.update(Number(input.tabId), { active: true });
+        if (typeof tab?.windowId === 'number') {
+          await chrome.windows.update(tab.windowId, { focused: true });
+        }
+        return null;
+      }
+      case 'host.browserManager.requestOrigins': {
+        if (
+          !Array.isArray(input.origins) ||
+          input.origins.length > 64 ||
+          input.origins.some(
+            origin => typeof origin !== 'string' || !/^https?:\/\/[^/\s]+\/\*$/.test(origin),
+          )
+        ) {
+          throw new Error('Invalid origins');
+        }
+        const origins = input.origins as string[];
+        if (origins.length === 0) return true;
+        return new Promise<boolean>(resolve => {
+          chrome.permissions.request({ origins }, granted => {
+            resolve(!chrome.runtime.lastError && Boolean(granted));
+          });
+        });
+      }
+      case 'host.browserManager.resolveLaunchIdentity': {
+        if (typeof input.id !== 'string' || !input.id) throw new Error('Invalid identity id');
+        const provider =
+          input.provider && typeof input.provider === 'object'
+            ? (input.provider as BrowserUiProvider)
+            : undefined;
+        return resolveLaunchIdentityUrl(input.id, provider);
+      }
+      default:
+        throw new Error(`Unknown toolbox host capability: ${capability}`);
+    }
+  }
   if (capability.startsWith('host.model.')) {
     const operation = capability.slice('host.model.'.length);
     if (!['capabilities', 'list', 'start'].includes(operation))

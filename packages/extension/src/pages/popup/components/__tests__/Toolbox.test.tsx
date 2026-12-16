@@ -262,8 +262,8 @@ describe('Toolbox', () => {
     mocks.openPlugin.mockResolvedValue(undefined);
     window.history.replaceState({}, '', '/');
     window.localStorage.clear();
-    // Most tests assume a stable 3-slot header; the default is covered separately.
-    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '3');
+    // Most tests assume a stable 2-slot header (formatter + rules without chat); the default is covered separately.
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '2');
     mocks.list.mockImplementation(async (action: string) => {
       if (action === 'toolbox_tool_open') {
         return {
@@ -708,12 +708,12 @@ describe('Toolbox', () => {
     window.localStorage.removeItem('mearl.popup.toolbox.pinnedCount');
     render(<Toolbox chatAvailable />);
 
-    await screen.findByRole('button', { name: /Workspace Notes/ });
+    await screen.findByText('toolboxAllToolsInHeader');
     expect(screen.queryByRole('button', { name: /popupToolRules/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /popupToolBrowsers/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Workspace Notes/ })).toBeNull();
   });
 
-  it('lists tools from the fourth position and keeps all tools in the sort dialog', async () => {
+  it('lists tools after the pinned slots and keeps all tools in the sort dialog', async () => {
     const onToolsChange = vi.fn();
     render(<Toolbox chatAvailable onToolsChange={onToolsChange} />);
 
@@ -723,16 +723,12 @@ describe('Toolbox', () => {
     );
     expect(screen.queryByRole('button', { name: /popupToolFormatter/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /agentChatTitle/ })).toBeNull();
-    expect(screen.queryByRole('button', { name: /popupToolBrowsers/ })).toBeNull();
     expect(screen.getByRole('button', { name: /popupToolRules/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
     expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent(
       'popupToolFormatter',
     );
     expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent('popupToolRules');
-    expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent(
-      'popupToolBrowsers',
-    );
     expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toHaveTextContent(
       'Workspace Notes',
     );
@@ -743,10 +739,10 @@ describe('Toolbox', () => {
     const { unmount } = render(<Toolbox chatAvailable onOrderChange={onOrderChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[4]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[3]);
     const order = JSON.parse(window.localStorage.getItem('mearl.popup.toolbox.order') || '[]');
-    expect(order).toHaveLength(5);
-    expect(order[3]).toBe('plugin:notebook');
+    expect(order).toHaveLength(4);
+    expect(order[2]).toBe('plugin:notebook');
     expect(onOrderChange).toHaveBeenCalledWith(order);
     expect(screen.getByRole('button', { name: /Workspace Notes/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /popupToolRules/ })).toBeInTheDocument();
@@ -766,16 +762,13 @@ describe('Toolbox', () => {
     render(<Toolbox chatAvailable onOrderChange={onOrderChange} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[4]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[3]);
 
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSortReset' }));
 
     expect(window.localStorage.getItem('mearl.popup.toolbox.order')).toBeNull();
     expect(onOrderChange).toHaveBeenLastCalledWith([]);
-    const titles = [...document.querySelectorAll('ul > li > button')].map(
-      button => button.textContent,
-    );
-    expect(titles[0]).toContain('Workspace Notes');
+    expect(screen.getByText('toolboxAllToolsInHeader')).toBeInTheDocument();
   });
 
   it('shows only tools after the direct navigation slots', async () => {
@@ -783,7 +776,7 @@ describe('Toolbox', () => {
     render(<Toolbox onSelectBuiltIn={onSelectBuiltIn} />);
     await screen.findByRole('button', { name: /Workspace Notes/ });
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[3]);
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveUp' })[2]);
     fireEvent.click(screen.getByTitle('Close (ESC)'));
 
     expect(screen.queryByRole('button', { name: /Workspace Notes/ })).toBeNull();
@@ -806,13 +799,11 @@ describe('Toolbox', () => {
     expect(screen.getByRole('button', { name: /popupToolFormatter/ })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
     expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '0');
-    fireEvent.keyDown(screen.getByRole('separator'), { key: 'End' });
-    expect(window.localStorage.getItem('mearl.popup.toolbox.pinnedCount')).toBe('5');
-    expect(screen.getByText('toolboxAllToolsInHeader')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'toolboxSortReset' }));
     expect(window.localStorage.getItem('mearl.popup.toolbox.pinnedCount')).toBeNull();
     expect(onPinnedCountChange).toHaveBeenLastCalledWith(4);
     expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '4');
+    expect(screen.getByText('toolboxAllToolsInHeader')).toBeInTheDocument();
   });
 
   it('renders cached tools immediately and applies prepared updates only on click', async () => {
@@ -1006,13 +997,7 @@ describe('Toolbox', () => {
   it('limits the switch menu to the toolbox list after custom ordering', async () => {
     window.localStorage.setItem(
       'mearl.popup.toolbox.order',
-      JSON.stringify([
-        'builtin:formatter',
-        'builtin:rules',
-        'plugin:notebook',
-        'builtin:chat',
-        'builtin:browsers',
-      ]),
+      JSON.stringify(['builtin:formatter', 'builtin:rules', 'plugin:notebook', 'builtin:chat']),
     );
     render(
       <Toolbox
@@ -1030,8 +1015,8 @@ describe('Toolbox', () => {
       key: 'ArrowDown',
     });
     expect(screen.getAllByRole('menuitemradio').map(item => item.textContent)).toEqual([
+      'Workspace Notes',
       'agentChatTitle',
-      'popupToolBrowsers',
     ]);
   });
 

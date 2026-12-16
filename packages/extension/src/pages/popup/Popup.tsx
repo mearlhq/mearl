@@ -89,37 +89,58 @@ const AgentChat = lazy(() =>
   })),
 );
 
-const BrowserManager = lazy(() =>
-  import('./components/BrowserManager').then(module => ({
-    default: module.BrowserManager,
-  })),
-);
-
 interface PopupProps {
   isSidePanel?: boolean;
   bootstrapConfig?: ExtensionConfig;
   bootstrapInput?: JsonInputSnapshot;
 }
 
-type PopupView = 'formatter' | 'chat' | 'browsers' | 'rules' | 'toolbox';
+type PopupView = 'formatter' | 'chat' | 'rules' | 'toolbox';
 const POPUP_VIEW_STORAGE_KEY = 'mearl.popup.activeView';
+const POPUP_PINNED_PLUGIN_STORAGE_KEY = 'mearl.popup.activePinnedPlugin';
+
+type StoredPinnedPlugin = { kind: 'plugin'; id: string; title: string };
+
+function readStoredPinnedPlugin(): StoredPinnedPlugin | null {
+  try {
+    const raw = window.localStorage.getItem(POPUP_PINNED_PLUGIN_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      (parsed as Record<string, unknown>).kind === 'plugin' &&
+      typeof (parsed as Record<string, unknown>).id === 'string' &&
+      typeof (parsed as Record<string, unknown>).title === 'string'
+    ) {
+      return parsed as StoredPinnedPlugin;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredPinnedPlugin(plugin: StoredPinnedPlugin | null): void {
+  try {
+    if (plugin) {
+      window.localStorage.setItem(POPUP_PINNED_PLUGIN_STORAGE_KEY, JSON.stringify(plugin));
+    } else {
+      window.localStorage.removeItem(POPUP_PINNED_PLUGIN_STORAGE_KEY);
+    }
+  } catch {
+    // 存储不可用时仅维持当前 Popup 内的选择。
+  }
+}
 
 function isPopupView(value: string | null): value is PopupView {
-  return (
-    value === 'formatter' ||
-    value === 'chat' ||
-    value === 'browsers' ||
-    value === 'rules' ||
-    value === 'toolbox'
-  );
+  return value === 'formatter' || value === 'chat' || value === 'rules' || value === 'toolbox';
 }
 
 function popupViewTitle(view: PopupView): string {
   switch (view) {
     case 'chat':
       return t('agentChatTitle');
-    case 'browsers':
-      return t('popupToolBrowsers');
     case 'rules':
       return t('popupToolRules');
     case 'toolbox':
@@ -130,7 +151,7 @@ function popupViewTitle(view: PopupView): string {
 }
 
 function isToolboxBuiltInView(view: PopupView): boolean {
-  return view === 'chat' || view === 'rules' || view === 'browsers';
+  return view === 'chat' || view === 'rules';
 }
 
 export function initialPopupView(isSidePanel: boolean): PopupView {
@@ -166,15 +187,17 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const [copied, setCopied] = useState<boolean>(false);
   const [qrCodeCopied, setQrCodeCopied] = useState<boolean>(false);
   const [config, configLoaded] = useExtensionConfig(bootstrapConfig);
-  const { accountsEnabled } = config;
   const agentEnabled = configLoaded && config.agentEnabled;
   const [pluginTools, setPluginTools] = useState(readToolboxNavigationCache);
   const [toolOrder, setToolOrder] = useState(readToolOrder);
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
   const [toolboxKey, setToolboxKey] = useState(0);
   const [initialToolboxSelection] = useState(readStoredToolboxSelection);
+  const [initialPinnedPlugin] = useState(() =>
+    initialPopupView(isSidePanel) === 'toolbox' ? readStoredPinnedPlugin() : null,
+  );
   const [selectedToolboxId, setSelectedToolboxId] = useState<string | null>(
-    () => initialToolboxSelection?.id ?? null,
+    () => initialPinnedPlugin?.id ?? initialToolboxSelection?.id ?? null,
   );
   const [toolboxSelectionOverride, setToolboxSelectionOverride] = useState<
     | {
@@ -184,21 +207,26 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
       }
     | null
     | undefined
-  >(undefined);
+  >(() => initialPinnedPlugin ?? undefined);
   const handleToolboxSelectionChange = useCallback(
     (toolId: string | null) => {
       setSelectedToolboxId(toolId);
       if (toolboxSelectionOverride?.kind !== 'plugin') {
         setToolboxEntryId(toolId);
-      } else if (toolId !== null && toolId !== toolboxSelectionOverride.id) {
+      } else if (toolId === null) {
+        writeStoredPinnedPlugin(null);
+      } else if (toolId !== toolboxSelectionOverride.id) {
         setToolboxEntryId(toolId);
         setToolboxSelectionOverride(undefined);
+        writeStoredPinnedPlugin(null);
       }
     },
     [toolboxSelectionOverride],
   );
   const [activeView, setActiveView] = useState<PopupView>(() => initialPopupView(isSidePanel));
-  const [toolboxEntryId, setToolboxEntryId] = useState(selectedToolboxId);
+  const [toolboxEntryId, setToolboxEntryId] = useState<string | null>(
+    () => initialToolboxSelection?.id ?? null,
+  );
   const initialViewRef = useRef(activeView);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showAgentModal, setShowAgentModal] = useState<boolean>(false);
@@ -556,12 +584,6 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         label: t('agentChatTitle'),
       },
       {
-        id: 'builtin:browsers',
-        view: 'browsers' as PopupView,
-        icon: Monitor,
-        label: t('popupToolBrowsers'),
-      },
-      {
         id: 'builtin:rules',
         view: 'rules' as PopupView,
         icon: GlobeCheck,
@@ -607,6 +629,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     setSelectedToolboxId(null);
     setToolboxEntryId(null);
     setToolboxSelectionOverride(null);
+    writeStoredPinnedPlugin(null);
     setToolboxKey(key => key + 1);
     handleViewChange('toolbox');
   };
@@ -617,6 +640,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         .slice(pinnedCount)
         .find(item => item.id === toolboxEntryId && isToolboxBuiltInView(item.view));
       if (builtIn && activeView !== builtIn.view) {
+        writeStoredPinnedPlugin(null);
         handleViewChange(builtIn.view);
         return;
       }
@@ -636,13 +660,18 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         setToolboxSelectionOverride(undefined);
       }
       setToolboxKey(key => key + 1);
+      writeStoredPinnedPlugin(null);
       handleViewChange('toolbox');
     } else if (tool.id.startsWith('builtin:')) {
+      writeStoredPinnedPlugin(null);
       handleViewChange(tool.view);
     } else {
+      const isPinned = pinnedTools.some(item => item.id === tool.id);
+      const selection: StoredPinnedPlugin = { kind: 'plugin', id: tool.id, title: tool.label };
       setSelectedToolboxId(tool.id);
-      if (!pinnedTools.some(item => item.id === tool.id)) setToolboxEntryId(tool.id);
-      setToolboxSelectionOverride({ kind: 'plugin', id: tool.id, title: tool.label });
+      if (!isPinned) setToolboxEntryId(tool.id);
+      setToolboxSelectionOverride(selection);
+      writeStoredPinnedPlugin(isPinned ? selection : null);
       setToolboxKey(key => key + 1);
       handleViewChange('toolbox');
     }
@@ -806,17 +835,6 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         />
       )}
 
-      {activeView === 'browsers' && (
-        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-          <Suspense fallback={null}>
-            <BrowserManager
-              accountsEnabled={accountsEnabled}
-              onBack={unpinnedBuiltIn ? returnToToolbox : undefined}
-              headerActions={builtInHeaderActions}
-            />
-          </Suspense>
-        </div>
-      )}
       {chatAvailable && activeView === 'chat' && (
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {unpinnedBuiltIn && (

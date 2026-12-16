@@ -5,8 +5,8 @@ import type {
   BrowserProviderLaunchForm,
   BrowserProviderLocales,
 } from '@mearl/browser-core';
-import { type BrowserProviderSummary } from '../../../shared/browserManager';
-import { getCurrentLanguage } from '../../panel/utils/i18n';
+import { type BrowserProviderSummary } from '../host/mearl';
+import { getCurrentLanguage } from '../host/i18n';
 import {
   cookieSyncPayloadToSelection,
   isCookieSyncSelectionValid,

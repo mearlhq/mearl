@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { Check, LoaderCircle } from 'lucide-react';
 import type { ManagedBrowserInfo } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { Modal, ModalContent, ModalFooter, ModalHeader } from '../../panel/components/modal';
-import { t } from '../../panel/utils/i18n';
-import { type LaunchIdentityOption } from '../../panel/utils/launchIdentities';
+import { Modal, ModalContent, ModalFooter, ModalHeader } from '../host/Modal';
+import { t } from '../host/i18n';
+import { type LaunchIdentityOption } from '../host/launchIdentities';
 import {
   CookieSyncScopeEditor,
   isCookieSyncSelectionValid,

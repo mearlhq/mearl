@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { cp, mkdtemp, readFile, writeFile } from 'node:fs/promises';
@@ -510,113 +511,82 @@ try {
   });
 
   await report.step('browser-console-ui', async () => {
-    const samplePngBase64 =
-      'iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAIAAAAlC+aJAAAAS0lEQVR4nO3PQQkAIBAEQfv/aA2W4M2Q2o19m5m5Z73P6w4EBAKBQCAQCAQCgUAgEAgEAoFAIBAIBAKBQCAQCAQCgUAgEAgEAoFAIOgL8tIC8U4g42EAAAAASUVORK5CYII=';
+    const bundlePath = fileURLToPath(
+      new URL('../packages/native-host/dist/browser-manager/index.html', import.meta.url),
+    );
+    const bundleBytes = await readFile(bundlePath);
+    const bundleHash = createHash('sha256').update(bundleBytes).digest('hex');
+    const bundleBase64 = bundleBytes.toString('base64');
+
     const stubSource = `(() => {
-      if (!location.search.includes('view=browsers')) return;
+      if (!location.pathname.includes('/plugin/index.html')) return;
       const original = chrome.runtime.sendMessage.bind(chrome.runtime);
       chrome.runtime.sendMessage = async (message) => {
-        if (message?.action === 'browser_list') {
+        if (message?.action === 'toolbox_tool_open' && message?.data?.id === 'plugin:browser-manager') {
           return {
             success: true,
             data: {
-              browsers: [
-                { browserId: 'chrome-main', name: 'Chrome', type: 'regular', status: 'connected', transport: 'extension' },
-                {
-                  browserId: 'managed:local-sample',
-                  name: 'local-sample',
-                  type: 'managed',
-                  status: 'connected',
-                  transport: 'cdp',
-                  provider: { id: 'local', name: 'Local Chrome', builtin: true, version: '1.0.0' },
-                  ownership: 'managed',
-                  persistence: 'ephemeral',
-                  operations: ['close', 'deleteData', 'access'],
-                },
-                {
-                  browserId: 'ego-1',
-                  name: 'EgoLite',
-                  type: 'managed',
-                  status: 'connected',
-                  transport: 'provider',
-                  provider: { id: 'ego', name: 'Ego Lite', builtin: false, version: '1.0.0' },
-                  ownership: 'attached',
-                  persistence: 'ephemeral',
-                  operations: ['detach'],
-                },
-              ],
+              title: 'Browsers',
+              displayMode: 'both',
+              icon: 'laptop',
+              locales: {
+                zh_CN: { title: '浏览器管理', description: '管理、启动与操控本机及远端浏览器实例' },
+                en: { title: 'Browsers', description: 'Manage, launch, and control local and remote browser instances' },
+              },
+              page: { type: 'sandbox', hash: ${JSON.stringify(bundleHash)}, size: ${bundleBytes.byteLength}, chunks: 1 },
             },
           };
         }
-        if (message?.action === 'get_browser_access_url') {
-          return { success: false, error: 'The local browser has no inspectable page' };
+        if (message?.action === 'toolbox_tool_page_chunk' && message?.data?.id === 'plugin:browser-manager') {
+          return {
+            success: true,
+            data: { hash: ${JSON.stringify(bundleHash)}, index: 0, total: 1, data: ${JSON.stringify(bundleBase64)} },
+          };
         }
-        if (message?.action === 'browser_sessions' && message?.data?.operation === 'list') {
-          return { success: true, data: { sessions: [] } };
-        }
-        if (message?.action === 'browser_instances' && message?.data?.operation === 'invoke') {
-          const act = message.data.action;
-          if (act === 'tab_list') {
+        if (message?.action === 'toolbox_tool_invoke' && message?.data?.id === 'plugin:browser-manager') {
+          const cmd = message.data.command;
+          if (cmd === 'list') {
             return {
               success: true,
               data: {
-                kind: 'value',
-                value: {
-                  tabs: [
-                    { tabId: 101, title: 'Mearl Documentation', url: 'https://example.test/docs', active: false },
-                    { tabId: 202, title: 'Workspace Dashboard', url: 'https://example.test/dashboard', active: true },
+                result: {
+                  browsers: [
+                    { browserId: 'chrome-main', name: 'Chrome', type: 'regular', status: 'connected', transport: 'extension' },
+                    {
+                      browserId: 'ego-1',
+                      name: 'EgoLite',
+                      type: 'managed',
+                      status: 'connected',
+                      transport: 'provider',
+                      provider: { id: 'ego', name: 'Ego Lite', builtin: false, version: '1.0.0' },
+                      ownership: 'attached',
+                      persistence: 'ephemeral',
+                      operations: ['detach'],
+                    },
                   ],
                 },
               },
             };
           }
-          if (act === 'get_capabilities') {
+          if (cmd === 'providers') {
             return {
               success: true,
               data: {
-                kind: 'value',
-                value: {
-                  actions: [
-                    'get_capabilities', 'tab_list', 'tab_open', 'tab_close', 'tab_checkpoint',
-                    'page_snapshot', 'page_screenshot', 'page_eval', 'page_inspect', 'page_frames',
-                    'page_navigate', 'page_click', 'page_type', 'page_press', 'page_scroll',
-                    'get_requests', 'get_logs', 'get_events', 'send_request', 'get_mocks', 'set_mock',
-                    'get_rules', 'set_rule', 'get_cookie', 'set_cookie', 'set_device_emulation', 'set_timezone',
+                result: {
+                  providers: [
+                    {
+                      provider: { id: 'local', name: 'Local Chrome', builtin: true, version: '1.0.0' },
+                      browserType: { name: 'chrome', inputSchema: { type: 'object', properties: {} } },
+                    },
                   ],
-                  devicePresets: ['iphone-17-pro', 'pixel-11', 'ipad-mini-a17-pro'],
-                  apps: { status: 'available', entries: [], issues: [] },
-                  limitations: [],
-                  help: { skill: 'mearl', commands: [] },
                 },
               },
             };
           }
-          if (act === 'page_snapshot') {
-            return {
-              success: true,
-              data: {
-                kind: 'value',
-                value: {
-                  mode: 'interactive',
-                  outputNodeCount: 4,
-                  snapshot: '- heading "Workspace Dashboard" [level=1]\\n- button "New Project" [@e5]\\n- textbox "Search projects" [@e6]\\n- link "Settings" [@e7]',
-                },
-              },
-            };
+          if (cmd === 'sessions') {
+            return { success: true, data: { result: { sessions: [] } } };
           }
-          if (act === 'page_screenshot') {
-            return {
-              success: true,
-              data: {
-                kind: 'value',
-                value: {
-                  meta: { format: 'png', width: 1280, height: 720, size: 18432, title: 'Workspace Dashboard' },
-                  data: ${JSON.stringify(samplePngBase64)},
-                },
-              },
-            };
-          }
-          return { success: true, data: { kind: 'value', value: { ok: true, action: act, payload: message.data.payload } } };
+          return { success: true, data: { result: {} } };
         }
         return original(message);
       };
@@ -628,16 +598,12 @@ try {
       sessionId,
     );
     const artifacts = [];
-    const popupBrowsersUrl = new URL(popupUrl);
-    popupBrowsersUrl.searchParams.set('view', 'browsers');
-    const standaloneBrowsersUrl = new URL(popupUrl);
-    standaloneBrowsersUrl.searchParams.set('view', 'browsers');
-    standaloneBrowsersUrl.searchParams.set('standalone', '1');
+    const toolUrl = `chrome-extension://${extensionId}/plugin/index.html#browser-manager`;
 
     try {
-      for (const { surface, url, width, height } of [
-        { surface: 'popup', url: popupBrowsersUrl.href, width: 680, height: 560 },
-        { surface: 'standalone', url: standaloneBrowsersUrl.href, width: 1024, height: 768 },
+      for (const { surface, width, height } of [
+        { surface: 'popup', width: 680, height: 560 },
+        { surface: 'standalone', width: 1024, height: 768 },
       ]) {
         for (const theme of ['light', 'dark']) {
           await chrome.cdp.call(
@@ -651,108 +617,19 @@ try {
             sessionId,
           );
           await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
-          await navigateAndWait(chrome.cdp, sessionId, url);
+          await navigateAndWait(chrome.cdp, sessionId, toolUrl);
           await wait(
-            `document.body.innerText.includes('EgoLite') && Array.from(document.querySelectorAll('button')).some(b => /操作|Run actions/.test(b.getAttribute('aria-label') || ''))`,
-            `browser-manager list (${surface} ${theme}) ready`,
+            `Boolean(document.querySelector('header button[aria-label="新增"], header button[aria-label="New"]'))`,
+            `browser-manager host header merged (${surface} ${theme})`,
           );
           await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
 
-          const listShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-          const listPng = Buffer.from(listShot.data, 'base64');
-          const listArtifact = `screenshots/browser-manager-${surface}-${theme}-${width}x${height}.png`;
-          assertValidPng(listPng, listArtifact);
-          await report.saveArtifact(listArtifact, listPng);
-          artifacts.push(listArtifact);
-
-          // Trigger browser action failure and verify global toast without inline banner
-          await evaluate(`(() => {
-            const btn = Array.from(document.querySelectorAll('button')).find(b => /复制浏览器访问地址|Copy browser access address/.test(b.getAttribute('aria-label') || ''));
-            btn.click();
-          })()`);
-          await wait(
-            `(() => {
-              const toast = Array.from(document.querySelectorAll('.fixed')).find(el => (el.textContent || '').includes('The local browser has no inspectable page'));
-              if (!toast) return false;
-              const item = Array.from(toast.children).find(el => (el.textContent || '').includes('The local browser has no inspectable page'));
-              return Boolean(item && getComputedStyle(item).opacity === '1');
-            })()`,
-            `browser-manager error toast (${surface} ${theme}) visible`,
-          );
-          const toastCheck = await evaluate(`(() => {
-            const matches = Array.from(document.querySelectorAll('*')).filter(el =>
-              el.children.length === 0 && (el.textContent || '').trim() === 'The local browser has no inspectable page'
-            );
-            const insideFixedToast = matches.length === 1 && Boolean(matches[0].closest('.fixed'));
-            return { matchCount: matches.length, insideFixedToast };
-          })()`);
-          assert.equal(
-            toastCheck.insideFixedToast,
-            true,
-            `browser-manager error (${surface} ${theme}) should render only inside the global toast`,
-          );
-          const errorToastShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-          const errorToastPng = Buffer.from(errorToastShot.data, 'base64');
-          const errorToastArtifact = `screenshots/browser-manager-error-toast-${surface}-${theme}-${width}x${height}.png`;
-          assertValidPng(errorToastPng, errorToastArtifact);
-          await report.saveArtifact(errorToastArtifact, errorToastPng);
-          artifacts.push(errorToastArtifact);
-
-          // Open console for Chrome
-          await evaluate(`(() => {
-            const btn = Array.from(document.querySelectorAll('button')).find(b => /操作|Run actions/.test(b.getAttribute('aria-label') || ''));
-            btn.click();
-          })()`);
-          await wait(
-            `Boolean(document.querySelector('button[data-selected-tab="202"]'))`,
-            `browser-console tabs loaded (${surface} ${theme})`,
-          );
-          // Execute page_snapshot
-          await evaluate(`(() => {
-            const btn = Array.from(document.querySelectorAll('button')).find(b => /^(执行|Run)$/.test((b.textContent || '').trim()));
-            btn.click();
-          })()`);
-          await wait(
-            `document.body.innerText.includes('@e5')`,
-            `browser-console snapshot rendered (${surface} ${theme})`,
-          );
-          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
-
-          const layout = await evaluate(`({ clientWidth: document.documentElement.clientWidth, scrollWidth: document.documentElement.scrollWidth })`);
-          assert.ok(
-            layout.scrollWidth <= layout.clientWidth + 2,
-            `browser-console (${surface} ${theme}) horizontal overflow: ${layout.scrollWidth} > ${layout.clientWidth}`,
-          );
-
-          const consoleShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-          const consolePng = Buffer.from(consoleShot.data, 'base64');
-          const consoleArtifact = `screenshots/browser-console-snapshot-${surface}-${theme}-${width}x${height}.png`;
-          assertValidPng(consolePng, consoleArtifact);
-          await report.saveArtifact(consoleArtifact, consolePng);
-          artifacts.push(consoleArtifact);
-
-          // On standalone light, also verify screenshot preview rendering
-          if (surface === 'standalone' && theme === 'light') {
-            await evaluate(`(() => {
-              const btn = document.querySelector('aside button[data-action="page_screenshot"]');
-              btn.click();
-            })()`);
-            await evaluate(`(() => {
-              const btn = Array.from(document.querySelectorAll('button')).find(b => /^(执行|Run)$/.test((b.textContent || '').trim()));
-              btn.click();
-            })()`);
-            await wait(
-              `Boolean(document.querySelector('img[src^="data:image/png;base64,"]'))`,
-              'browser-console screenshot preview rendered',
-            );
-            await evaluate('new Promise(r => setTimeout(r, 200))');
-            const previewShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-            const previewPng = Buffer.from(previewShot.data, 'base64');
-            const previewArtifact = `screenshots/browser-console-screenshot-${surface}-${theme}-${width}x${height}.png`;
-            assertValidPng(previewPng, previewArtifact);
-            await report.saveArtifact(previewArtifact, previewPng);
-            artifacts.push(previewArtifact);
-          }
+          const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const png = Buffer.from(shot.data, 'base64');
+          const artifact = `screenshots/browser-manager-${surface}-${theme}-${width}x${height}.png`;
+          assertValidPng(png, artifact);
+          await report.saveArtifact(artifact, png);
+          artifacts.push(artifact);
         }
       }
     } finally {

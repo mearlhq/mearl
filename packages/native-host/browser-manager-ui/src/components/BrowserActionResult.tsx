@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import type { BrowserInstanceInvokeAction, TabInfo } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { JsonTree } from '../../panel/components/json-tree/JsonTree';
-import { copyToClipboard } from '../../panel/utils/clipboard';
-import { t } from '../../panel/utils/i18n';
+import { JsonTree } from '../host/JsonTree';
+import { copyToClipboard } from '../host/clipboard';
+import { t } from '../host/i18n';
 import {
   extractScreenshotPreview,
   extractSnapshotPreview,
@@ -207,16 +207,7 @@ export function BrowserActionResult({
   };
 
   const handleOpenScreenshot = () => {
-    if (!screenshot) return;
-    // Chromium blocks top-level navigation to data: URLs; use a Blob URL instead.
-    const blob = dataUrlToBlob(screenshot.dataUrl, `image/${screenshot.format}`);
-    const blobUrl = URL.createObjectURL(blob);
-    blobUrlsRef.current.push(blobUrl);
-    window.open(blobUrl, '_blank', 'noopener,noreferrer');
-    window.setTimeout(() => {
-      URL.revokeObjectURL(blobUrl);
-      blobUrlsRef.current = blobUrlsRef.current.filter(url => url !== blobUrl);
-    }, 60_000);
+    handleDownloadScreenshot();
   };
 
   const availableModes: Array<{ id: ResultViewMode; label: string }> = [];

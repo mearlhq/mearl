@@ -11,7 +11,7 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, Bot, LoaderCircle, Maximize2 } from 'lucide-react';
+import { ArrowLeft, Bot, LoaderCircle, Maximize2, Plus, RefreshCw } from 'lucide-react';
 import {
   isToolboxUiComponent,
   type ToolboxAgentConfig,
@@ -71,6 +71,65 @@ interface SandboxToolPageProps {
   skillUpdate?: ToolboxSkillUpdate;
   title: string;
   toolId: string;
+}
+
+interface PluginHeaderAction {
+  id: string;
+  label?: string;
+  title?: string;
+  icon?: 'refresh' | 'plus';
+  variant?: 'icon' | 'primary' | 'secondary';
+  disabled?: boolean;
+  loading?: boolean;
+}
+
+interface PluginPageHeader {
+  subtitle?: string;
+  actions: PluginHeaderAction[];
+}
+
+interface PluginPageHeaderMessage {
+  type: 'page-header';
+  header?: {
+    subtitle?: unknown;
+    actions?: unknown;
+  };
+}
+
+function normalizePageHeader(input: PluginPageHeaderMessage['header']): PluginPageHeader {
+  const subtitle =
+    typeof input?.subtitle === 'string' && input.subtitle.trim()
+      ? input.subtitle.trim().slice(0, 200)
+      : undefined;
+  const actions: PluginHeaderAction[] = [];
+  const seenIds = new Set<string>();
+  if (Array.isArray(input?.actions)) {
+    for (const raw of input.actions.slice(0, 4)) {
+      if (!raw || typeof raw !== 'object') continue;
+      const item = raw as Record<string, unknown>;
+      if (typeof item.id !== 'string' || !item.id.trim()) continue;
+      const id = item.id.trim().slice(0, 64);
+      if (seenIds.has(id)) continue;
+      seenIds.add(id);
+      const icon = item.icon === 'refresh' || item.icon === 'plus' ? item.icon : undefined;
+      const variant =
+        item.variant === 'primary' || item.variant === 'secondary' || item.variant === 'icon'
+          ? item.variant
+          : icon && !item.label
+            ? 'icon'
+            : 'secondary';
+      actions.push({
+        id,
+        label: typeof item.label === 'string' ? item.label.trim().slice(0, 40) : undefined,
+        title: typeof item.title === 'string' ? item.title.trim().slice(0, 120) : undefined,
+        icon,
+        variant,
+        disabled: Boolean(item.disabled),
+        loading: Boolean(item.loading),
+      });
+    }
+  }
+  return { subtitle, actions };
 }
 
 interface PluginInvokeMessage {
@@ -195,6 +254,7 @@ interface PluginHostComponentEventResultMessage {
 }
 
 type PluginHostMessage =
+  | PluginPageHeaderMessage
   | PluginInvokeMessage
   | PluginPageModalMessage
   | PluginAgentGuidesMessage
@@ -403,6 +463,11 @@ export function SandboxToolPage({
 }: SandboxToolPageProps) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const portRef = useRef<MessagePort | null>(null);
+  const [pageHeader, setPageHeader] = useState<PluginPageHeader>({ actions: [] });
+
+  useEffect(() => {
+    setPageHeader({ actions: [] });
+  }, [toolId, page.hash]);
   const agentTaskSequenceRef = useRef(0);
   // Port requests can arrive before React commits the latest panel key.
   const activeAgentPanelKeyRef = useRef<string | null>(null);
@@ -1351,6 +1416,10 @@ export function SandboxToolPage({
         setAgentTasks(current => [...current, task]);
         return;
       }
+      if (message?.type === 'page-header') {
+        setPageHeader(normalizePageHeader(message.header));
+        return;
+      }
       if (
         message?.type !== 'invoke' ||
         typeof message.requestId !== 'string' ||
@@ -1429,7 +1498,13 @@ export function SandboxToolPage({
     <div
       className={`flex flex-col overflow-hidden bg-bg-primary text-text-primary ${embedded ? 'h-full w-full' : 'h-screen w-screen'}`}
     >
-      {agent || onBack || onOpenInTab || headerActions || skillUpdate ? (
+      {agent ||
+      onBack ||
+      onOpenInTab ||
+      headerActions ||
+      skillUpdate ||
+      pageHeader.subtitle ||
+      pageHeader.actions.length > 0 ? (
         <header
           className={`flex shrink-0 items-center justify-between border-b border-border bg-toolbar py-1.5 text-text-primary ${embedded && !onBack ? 'px-3' : 'px-2'}`}
         >
@@ -1445,9 +1520,45 @@ export function SandboxToolPage({
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             ) : null}
-            <strong className="min-w-0 flex-1 truncate text-xs font-medium">{title}</strong>
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <strong className="shrink-0 text-xs font-medium">{title}</strong>
+              {pageHeader.subtitle ? (
+                <span className="min-w-0 truncate text-3xs text-text-secondary">
+                  {pageHeader.subtitle}
+                </span>
+              ) : null}
+            </div>
           </div>
           <div className="flex shrink-0 items-center gap-1 text-2xs">
+            {pageHeader.actions.map(action => (
+              <button
+                key={action.id}
+                type="button"
+                disabled={action.disabled}
+                onClick={() =>
+                  portRef.current?.postMessage({ type: 'header-action', id: action.id })
+                }
+                title={action.title ?? action.label}
+                aria-label={action.title ?? action.label ?? action.id}
+                className={
+                  action.variant === 'primary'
+                    ? 'flex cursor-pointer items-center gap-1 rounded bg-blue-600 px-1.5 py-0.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50'
+                    : action.variant === 'secondary'
+                      ? 'flex cursor-pointer items-center gap-1 rounded border border-border bg-bg-primary px-1.5 py-0.5 text-2xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-50'
+                      : 'cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-wait disabled:opacity-50'
+                }
+              >
+                {action.icon === 'refresh' ? (
+                  <RefreshCw
+                    className={`h-3.5 w-3.5${action.loading ? ' animate-spin' : ''}`}
+                    aria-hidden="true"
+                  />
+                ) : action.icon === 'plus' ? (
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : null}
+                {action.label ? <span>{action.label}</span> : null}
+              </button>
+            ))}
             {skillUpdateState !== 'none' ? (
               <button
                 type="button"

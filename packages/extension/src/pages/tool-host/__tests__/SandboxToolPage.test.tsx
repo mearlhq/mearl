@@ -1818,4 +1818,51 @@ describe('SandboxToolPage', () => {
       }),
     );
   });
+
+  it('renders page-declared header subtitle and actions and forwards clicks back to the sandbox', async () => {
+    render(
+      <SandboxToolPage
+        toolId="plugin:browser-manager"
+        title="Browsers"
+        page={{ type: 'sandbox', hash: 'h-header', size: 16, chunks: 1 }}
+        initialHtml="<!doctype html><html></html>"
+        onOpenInTab={vi.fn()}
+      />,
+    );
+    const iframe = screen.getByTitle('Browsers') as HTMLIFrameElement;
+    fireEvent.load(iframe);
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          data: { type: 'mearl-plugin-ready' },
+          source: iframe.contentWindow,
+        }),
+      );
+    });
+    act(() => {
+      FakeMessageChannel.latest.port1.onmessage?.({
+        data: {
+          type: 'page-header',
+          header: {
+            subtitle: 'Manage local and remote browsers',
+            actions: [
+              { id: 'refresh', icon: 'refresh', title: 'Refresh', variant: 'icon' },
+              { id: 'new', label: 'New', variant: 'primary' },
+            ],
+          },
+        },
+      } as MessageEvent);
+    });
+    expect(screen.getByText('Manage local and remote browsers')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'New' }));
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'header-action',
+      id: 'refresh',
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'header-action',
+      id: 'new',
+    });
+  });
 });

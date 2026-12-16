@@ -1,7 +1,13 @@
-import { nativeHostServiceUpdateInfo } from '../../../shared/extensionServiceRequest';
+import {
+  getBrowserManagerContext,
+  onHostHeaderAction,
+  requestBrowserManager,
+  setHostHeader,
+  type BrowserProviderSummary,
+} from '../host/mearl';
 import { useControlSessions } from './ControlSessions';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, AlertTriangle, Laptop, LoaderCircle, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Laptop, LoaderCircle } from 'lucide-react';
 import type {
   BrowserInfo,
   BrowserJsonValue,
@@ -10,15 +16,11 @@ import type {
   BrowserProviderOpenOperation,
 } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { requestBrowserManager, type BrowserProviderSummary } from '../../../shared/browserManager';
-import { readStoredBrowserId } from '../../../shared/browserIdentity';
-import {
-  NativeHostUpdateGuide,
-  type NativeHostUpdateInfo,
-} from '../../panel/components/NativeHostUpdateGuide';
-import { useLaunchIdentities } from '../../panel/hooks/useLaunchIdentities';
-import { t } from '../../panel/utils/i18n';
-import { showToast } from '../../panel/utils/toast';
+
+import { useLaunchIdentities } from '../host/useLaunchIdentities';
+import { copyToClipboard } from '../host/clipboard';
+import { t } from '../host/i18n';
+import { showToast } from '../host/toast';
 import { cookieSyncSelectionToPayload, type CookieSyncSelection } from './CookieSyncScope';
 import { type BrowserRowAction, BrowserRow } from './BrowserRow';
 import { BrowserConsole } from './BrowserConsole';
@@ -108,23 +110,17 @@ export function BrowserManager({
   const [syncTarget, setSyncTarget] = useState<ManagedBrowserInfo | null>(null);
   const [consoleBrowserId, setConsoleBrowserId] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
-  const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
 
   const refresh = useCallback(async ({ silent = false }: { silent?: boolean } = {}) => {
     if (!silent) setLoading(true);
     try {
       const result = await requestBrowserManager('list', {});
-      // The list request starts the local handshake, which persists the ID on first use.
-      const browserId = await readStoredBrowserId().catch(() => undefined);
+      const ctx = await getBrowserManagerContext().catch(() => null);
       setBrowsers(result.browsers);
-      setCurrentBrowserId(browserId);
+      setCurrentBrowserId(ctx?.currentBrowserId);
       setWarnings(result.warnings ?? []);
-      setNativeHostUpdate(null);
     } catch (cause) {
-      const update = await nativeHostServiceUpdateInfo(cause);
-      if (update) {
-        setNativeHostUpdate(update);
-      } else if (!silent) {
+      if (!silent) {
         showToast(errorMessage(cause), 'error');
       }
     } finally {
@@ -150,20 +146,6 @@ export function BrowserManager({
 
     return () => window.clearInterval(timer);
   }, [browsers, refresh]);
-
-  const retryNativeHost = useCallback(async () => {
-    setLoading(true);
-    try {
-      const response = await chrome.runtime.sendMessage({ action: 'resetAgentBridge' });
-      if (!response?.success) {
-        throw new Error(response?.error || 'Failed to reset Native Host');
-      }
-      await refresh();
-    } catch (cause) {
-      showToast(errorMessage(cause), 'error');
-      setLoading(false);
-    }
-  }, [refresh]);
 
   const launch = async (
     params: BrowserLaunchParams,
@@ -226,11 +208,16 @@ export function BrowserManager({
   );
 
   const prefetchProviders = useCallback(() => {
-    if (nativeHostUpdate || providersPrefetched.current) return;
+    if (providersPrefetched.current) return;
     providersPrefetched.current = true;
     void loadProviders();
-  }, [loadProviders, nativeHostUpdate]);
+  }, [loadProviders]);
 
+  useEffect(() => {
+    void loadProviders();
+  }, [loadProviders]);
+
+  const openLaunchFormRef = useRef<() => Promise<void>>(async () => {});
   const openLaunchForm = async () => {
     providersPrefetched.current = true;
     setShowLaunchForm(true);
@@ -240,6 +227,47 @@ export function BrowserManager({
     }
     await loadProviders({ reportError: true });
   };
+  openLaunchFormRef.current = openLaunchForm;
+
+  useEffect(() => {
+    if (consoleBrowserId) {
+      setHostHeader({ subtitle: '', actions: [] });
+      return;
+    }
+    setHostHeader({
+      subtitle: t('browserManagerDescription'),
+      actions: [
+        {
+          id: 'refresh',
+          icon: 'refresh',
+          title: t('browserManagerRefresh'),
+          variant: 'icon',
+          disabled: loading,
+          loading: loading && showLoading && browsers.length > 0,
+        },
+        {
+          id: 'new',
+          label: t('browserManagerNew'),
+          variant: 'primary',
+        },
+      ],
+    });
+  }, [browsers.length, consoleBrowserId, loading, showLoading]);
+
+  const refreshAllRef = useRef<() => Promise<void>>(async () => {});
+  refreshAllRef.current = async () => {
+    await Promise.all([refresh(), controlSessions.refresh({ reportError: true })]);
+  };
+
+  useEffect(() => {
+    return onHostHeaderAction(id => {
+      if (id === 'refresh') {
+        void refreshAllRef.current();
+      } else if (id === 'new') {
+        void openLaunchFormRef.current();
+      }
+    });
+  }, []);
 
   const handleAction = async (action: BrowserRowAction, browser: BrowserInfo) => {
     if (action === 'sync') {
@@ -265,7 +293,8 @@ export function BrowserManager({
         showToast(t('browserManagerDetachDone'), 'success');
       } else if (action === 'access') {
         const result = await requestBrowserManager('access', { browser: browser.browserId });
-        await navigator.clipboard.writeText(result.browserAccess.url);
+        const copied = await copyToClipboard(result.browserAccess.url);
+        if (!copied) throw new Error('Failed to copy browser access URL');
         showToast(t('browserManagerCopyAccessDone'), 'success');
       } else {
         await requestBrowserManager('start', { browser: browser.browserId });
@@ -326,60 +355,6 @@ export function BrowserManager({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-bg-primary">
-      <div className="flex items-center justify-between border-b border-border bg-toolbar px-2 py-1.5">
-        <div className="flex min-w-0 items-center gap-1">
-          {onBack && (
-            <button
-              type="button"
-              onClick={onBack}
-              title={t('toolboxBack')}
-              aria-label={t('toolboxBack')}
-              className="shrink-0 cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-          <div className="flex min-w-0 items-baseline gap-2">
-            <h2 className="shrink-0 text-xs font-medium text-text-primary">
-              {t('browserManagerTitle')}
-            </h2>
-            <p className="truncate text-3xs text-text-secondary">
-              {t('browserManagerDescription')}
-            </p>
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          {headerActions}
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() =>
-              void Promise.all([refresh(), controlSessions.refresh({ reportError: true })])
-            }
-            className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-wait disabled:opacity-50"
-            title={t('browserManagerRefresh')}
-            aria-label={t('browserManagerRefresh')}
-          >
-            <RefreshCw
-              className={clsx(
-                'h-3.5 w-3.5',
-                loading && showLoading && browsers.length > 0 && 'animate-spin',
-              )}
-            />
-          </button>
-          <button
-            type="button"
-            disabled={Boolean(nativeHostUpdate)}
-            onPointerEnter={prefetchProviders}
-            onFocus={prefetchProviders}
-            onClick={() => void openLaunchForm()}
-            className="flex cursor-pointer items-center gap-1 rounded bg-blue-600 px-1.5 py-0.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {t('browserManagerNew')}
-          </button>
-        </div>
-      </div>
-
       {warnings.length > 0 && (
         <div className="border-b border-amber-200 bg-amber-50 px-3 py-1.5 text-xxs text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">
           {warnings.map(warning => (
@@ -392,13 +367,7 @@ export function BrowserManager({
       )}
 
       <div className="flex-1 overflow-auto">
-        {nativeHostUpdate ? (
-          <NativeHostUpdateGuide
-            context="browser-manager"
-            update={nativeHostUpdate}
-            retry={retryNativeHost}
-          />
-        ) : loading && browsers.length === 0 ? (
+        {loading && browsers.length === 0 ? (
           showLoading ? (
             <div
               role="status"

@@ -15,8 +15,8 @@ export function readPinnedToolCount(): number {
 export const BUILT_IN_TOOL_IDS = [
   'builtin:formatter',
   'builtin:chat',
-  'builtin:browsers',
   'builtin:rules',
+  'plugin:browser-manager',
 ] as const;
 
 const DEFAULT_TOOL_ORDER_INDEX = new Map<string, number>(

@@ -17,8 +17,8 @@ import {
 } from 'lucide-react';
 import type { BrowserInfo, ManagedBrowserInfo } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { t } from '../../panel/utils/i18n';
-import { generateQrCodeSvgMarkup } from '../../panel/utils/qrCode';
+import { t } from '../host/i18n';
+import { generateQrCodeSvgMarkup } from '../host/qrCode';
 import { providerText } from './browserProviderOptions';
 
 export type BrowserRowAction = 'start' | 'close' | 'cleanup' | 'detach' | 'sync' | 'access';
