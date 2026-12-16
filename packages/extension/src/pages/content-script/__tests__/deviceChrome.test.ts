@@ -768,6 +768,9 @@ describe('Quick device chrome', () => {
     const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');
     const requestToken = vi.fn().mockResolvedValue('preview-token');
     const loadLayout = vi.fn(async () => ({ panelOpen }));
+    const savePanelOpen = vi.fn((open: boolean) => {
+      panelOpen = open;
+    });
     const createManager = () => {
       manager.destroy();
       manager = createQuickDeviceChromeManager({
@@ -783,9 +786,7 @@ describe('Quick device chrome', () => {
           subscribeReady: () => () => {},
           subscribeDevtoolsVisibility: devtoolsHidden,
           loadLayout,
-          savePanelOpen: open => {
-            panelOpen = open;
-          },
+          savePanelOpen,
           saveWidth: vi.fn(),
           saveToolbarCollapsed: vi.fn(),
         },
@@ -816,21 +817,36 @@ describe('Quick device chrome', () => {
     await vi.waitFor(() => expect(toggle).toBeEnabled());
     click(toggle);
     expect(panelOpen).toBe(true);
+    expect(savePanelOpen).toHaveBeenCalledExactlyOnceWith(true);
     toggle = createManager();
     await vi.waitFor(() => expect(toggle).toHaveAttribute('aria-expanded', 'true'));
+    // Narrow bottom-docked mode defaults to closed independently of the right-docked preference.
     resize(550);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await vi.waitFor(() => expect(toggle).toBeEnabled());
+    click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(savePanelOpen).toHaveBeenCalledOnce();
     resize(400);
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(panelOpen).toBe(true);
     resize(550);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
 
     await vi.waitFor(() => expect(toggle).toBeEnabled());
     click(toggle);
-    expect(panelOpen).toBe(false);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(panelOpen).toBe(true);
+    expect(savePanelOpen).toHaveBeenCalledOnce();
     expect(requestToken).toHaveBeenLastCalledWith(false, false);
     resize(1200);
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    // Bottom-docked visibility is session-only and stays closed after loadLayout resolves.
+    width = 550;
+    const loadCallsBefore = loadLayout.mock.calls.length;
+    toggle = createManager();
+    await vi.waitFor(() => expect(loadLayout).toHaveBeenCalledTimes(loadCallsBefore + 1));
+    await loadLayout.mock.results.at(-1)!.value;
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
   });
 

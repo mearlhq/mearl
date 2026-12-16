@@ -381,11 +381,13 @@ function createPreviewControls(
   let preferencesLoaded = initialLayout !== undefined;
   let panelOpen =
     typeof initialLayout?.panelOpen === 'boolean' ? initialLayout.panelOpen : undefined;
+  let bottomOpen = false;
   let devtoolsVisible: boolean | undefined;
+  const isDockedWide = (width: number) => width >= MIN_DOCKED_PREVIEW_WIDTH;
   const shouldOpen = (width: number) =>
     devtoolsVisible === false &&
     width >= MIN_DEBUG_PREVIEW_WIDTH &&
-    (panelOpen ?? (preferencesLoaded && width >= MIN_DOCKED_PREVIEW_WIDTH));
+    (isDockedWide(width) ? (panelOpen ?? preferencesLoaded) : bottomOpen);
   let open = shouldOpen(viewport().width);
   const showStatus = (label = '', isError = false) => {
     statusLabel.textContent = label;
@@ -413,7 +415,7 @@ function createPreviewControls(
         if (applyWidth) requestedWidth = width;
         if (panelOpen === undefined && typeof storedOpen === 'boolean') {
           panelOpen = storedOpen;
-          if (!panelOpen) void request(false);
+          if (!panelOpen && !open) void request(false);
         }
         preferencesLoaded = true;
         onChange();
@@ -580,9 +582,14 @@ function createPreviewControls(
   });
   button.addEventListener('click', event => {
     if (!event.isTrusted || devtoolsVisible !== false) return;
-    panelOpen = !open;
-    options.savePanelOpen(panelOpen);
-    if (!panelOpen) {
+    const nextOpen = !open;
+    if (isDockedWide(viewport().width)) {
+      panelOpen = nextOpen;
+      options.savePanelOpen(panelOpen);
+    } else {
+      bottomOpen = nextOpen;
+    }
+    if (!nextOpen) {
       open = false;
       void request(false);
     }
