@@ -46,12 +46,13 @@ describe('native-host analytics', () => {
     vi.stubGlobal('fetch', fetchMock);
   });
 
-  afterEach(() => {
+  afterEach(async () => {
+    await flushAnalytics(0);
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
   });
 
-  it('reports environment metadata, non-colliding user_properties, measured action time and reuses session', async () => {
+  it('reports environment metadata, stable user_properties, capped engagement time, batches events and reuses session', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-27T00:00:00.000Z'));
     try {
@@ -69,7 +70,9 @@ describe('native-host analytics', () => {
         ignored_object: { nested: true },
         ignored_nan: Number.NaN,
       });
-      await Promise.resolve();
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      await flushAnalytics(100);
 
       const call = fetchMock.mock.calls[0];
       if (!call) throw new Error('Missing analytics request');
@@ -116,26 +119,54 @@ describe('native-host analytics', () => {
 
       vi.advanceTimersByTime(60_000);
       trackAction('tab_list', { duration_ms: 0 });
-      await Promise.resolve();
-      const reused = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
-      expect(reused.events[0].params.session_id).toBe(sessionId);
-      expect(reused.events[0].params.engagement_time_msec).toBe(1);
-
       trackAction('tab_list', { duration_ms: 0.2 });
+      trackAction('page_wait', { duration_ms: 180_000 });
+      vi.advanceTimersByTime(5_000);
       await Promise.resolve();
-      const subMs = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string);
-      expect(subMs.events[0].params.session_id).toBe(sessionId);
-      expect(subMs.events[0].params.engagement_time_msec).toBe(1);
+      const batched = JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string);
+      expect(batched.events).toHaveLength(3);
+      expect(batched.events[0].params.session_id).toBe(sessionId);
+      expect(batched.events[0].params.engagement_time_msec).toBe(1);
+      expect(batched.events[1].params.session_id).toBe(sessionId);
+      expect(batched.events[1].params.engagement_time_msec).toBe(1);
+      expect(batched.events[2].params.duration_ms).toBe(180_000);
+      expect(batched.events[2].params.engagement_time_msec).toBe(60_000);
 
       vi.advanceTimersByTime(30 * 60 * 1000);
       trackAction('tab_list', { duration_ms: 10 });
-      await Promise.resolve();
-      const renewed = JSON.parse(fetchMock.mock.calls[3]?.[1]?.body as string);
-      expect(renewed.events[0].params.session_id).toBe(sessionId + 60 + 30 * 60);
+      await flushAnalytics(100);
+      const renewed = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string);
+      expect(renewed.events[0].params.session_id).toBe(sessionId + 65 + 30 * 60);
       expect(renewed.events[0].params.engagement_time_msec).toBe(10);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('dispatches immediately when a batch reaches the 20-event limit and splits batches on browser change', async () => {
+    for (let index = 0; index < 20; index++) {
+      trackAction('send_request', { duration_ms: 5, browser_name: 'Chrome' });
+    }
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const fullBatch = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(fullBatch.events).toHaveLength(20);
+    expect(fullBatch.user_properties.browser_name).toEqual({ value: 'Chrome' });
+
+    trackAction('tab_list', { browser_name: 'Chrome' });
+    trackAction('tab_list', { browser_name: 'EgoLite' });
+    await flushAnalytics(100);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(
+      JSON.parse(fetchMock.mock.calls[1]?.[1]?.body as string).user_properties.browser_name,
+    ).toEqual({
+      value: 'Chrome',
+    });
+    expect(
+      JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string).user_properties.browser_name,
+    ).toEqual({
+      value: 'EgoLite',
+    });
   });
 
   it('normalizes environment metadata, browser families, and build channels', () => {
@@ -157,11 +188,11 @@ describe('native-host analytics', () => {
     expect(resolveBuildChannel('3.9.0')).toBe('production');
   });
 
-  it('enforces GA4 36-char user_properties limit and survives synchronous fetch throws', async () => {
+  it('enforces GA4 36-char user_properties limit and survives synchronous fetch throws when flushing', async () => {
     trackAction('tab_list', {
       browser_name: 'A'.repeat(60),
     });
-    await Promise.resolve();
+    await flushAnalytics(100);
     const payload = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
     expect(payload.user_properties.browser_name.value).toHaveLength(36);
 
@@ -175,18 +206,18 @@ describe('native-host analytics', () => {
   it('skips private actions, invalid names, and opt-out configurations', async () => {
     trackAction('__extension_reload');
     trackAction('invalid action name');
-    await Promise.resolve();
+    await flushAnalytics(100);
     expect(fetchMock).not.toHaveBeenCalled();
 
     vi.stubEnv('MEARL_ANALYTICS_DISABLED', '1');
     trackAction('tab_list');
-    await Promise.resolve();
+    await flushAnalytics(100);
     expect(fetchMock).not.toHaveBeenCalled();
 
     vi.stubEnv('MEARL_ANALYTICS_DISABLED', '');
     vi.stubEnv('DO_NOT_TRACK', '1');
     trackAction('tab_list');
-    await Promise.resolve();
+    await flushAnalytics(100);
     expect(fetchMock).not.toHaveBeenCalled();
 
     vi.stubEnv('DO_NOT_TRACK', '');
@@ -194,7 +225,7 @@ describe('native-host analytics', () => {
       JSON.stringify({ clientId: '1234567890.1785123456', analyticsDisabled: true }),
     );
     trackAction('tab_list');
-    await Promise.resolve();
+    await flushAnalytics(100);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -233,7 +264,7 @@ describe('native-host analytics', () => {
   it('does not send analytics without a configured endpoint or capability', async () => {
     vi.stubEnv('MEARL_ANALYTICS_ENDPOINT', '');
     trackAction('tab_list');
-    await Promise.resolve();
+    await flushAnalytics(100);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });

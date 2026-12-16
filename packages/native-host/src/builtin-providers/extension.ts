@@ -456,7 +456,8 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
         this.options.log('Preset browser selection unavailable:', String(error));
         return null;
       })
-      .then(presetInstallationRevision =>
+      .then(presetInstallationRevision => {
+        const analyticsDisabled = isAnalyticsDisabled();
         this.send({
           type: 'pong',
           timestamp: Date.now(),
@@ -464,10 +465,11 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
           rpcVersion: EXTENSION_RPC_VERSION,
           presetInstallationRevision,
           presetInstallationProtocol: PRESET_INSTALLATION_PROTOCOL,
-          ...(isAnalyticsDisabled() ? {} : { analyticsClientId: getAnalyticsClientId() }),
+          analyticsDisabled,
+          ...(analyticsDisabled ? {} : { analyticsClientId: getAnalyticsClientId() }),
           agentPolicy,
-        }),
-      );
+        });
+      });
     this.options.onPing(message);
   }
 

@@ -132,6 +132,7 @@ it('keeps toolbox browser calls available as Ego enters and leaves discovery', a
       expect(send).toHaveBeenCalledWith(
         expect.objectContaining({
           type: 'pong',
+          analyticsDisabled: false,
           analyticsClientId: expect.stringMatching(/^\d+\.\d+$/),
           agentPolicy: { revision: 0, providerIds: [] },
         }),

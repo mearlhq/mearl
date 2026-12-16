@@ -139,7 +139,7 @@ import {
   type PageUploadChunkRequest,
 } from '@mearl/browser-core';
 import { isAgentDomainAuthorized } from '../../shared/proxyPermissions';
-import { adoptAnalyticsClientId } from '../../shared/analytics';
+import { adoptAnalyticsClientId, setAnalyticsDisabled } from '../../shared/analytics';
 import { startExtensionNavigationObserver } from './agentHandlers/navigationObserver';
 import { isAgentActionAllowedByInternalBoundary } from './agentMessageTrust';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
@@ -591,6 +591,9 @@ export class AgentBridge {
         }
         if (message.type === 'pong') {
           console.log('[AgentBridge] Native host responded to ping, connection stable');
+          if (typeof message.analyticsDisabled === 'boolean') {
+            setAnalyticsDisabled(message.analyticsDisabled);
+          }
           if (typeof message.analyticsClientId === 'string') {
             adoptAnalyticsClientId(message.analyticsClientId);
           }

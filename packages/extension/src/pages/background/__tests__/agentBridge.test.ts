@@ -8,6 +8,7 @@ vi.mock('../browserEnhancements', () => enhancementMocks);
 
 const analyticsMocks = vi.hoisted(() => ({
   adoptAnalyticsClientId: vi.fn(),
+  setAnalyticsDisabled: vi.fn(),
 }));
 const actionTargetMocks = vi.hoisted(() => ({
   prepareTabForAgent: vi.fn().mockResolvedValue(undefined),
@@ -65,6 +66,7 @@ vi.mock('../backgroundPageActivity', () => ({
 
 vi.mock('../../../shared/analytics', () => ({
   adoptAnalyticsClientId: analyticsMocks.adoptAnalyticsClientId,
+  setAnalyticsDisabled: analyticsMocks.setAnalyticsDisabled,
 }));
 vi.mock('../agentHandlers/tabHandlers', async importOriginal => ({
   ...(await importOriginal<typeof import('../agentHandlers/tabHandlers')>()),
@@ -195,8 +197,10 @@ describe('AgentBridge native handshake', () => {
       type: 'pong',
       version: '2.0.0',
       rpcVersion: EXTENSION_RPC_VERSION,
+      analyticsDisabled: false,
       analyticsClientId: '1234567890.1785123456',
     });
+    expect(analyticsMocks.setAnalyticsDisabled).toHaveBeenCalledWith(false);
     expect(analyticsMocks.adoptAnalyticsClientId).toHaveBeenCalledWith('1234567890.1785123456');
     bridge.reset();
 

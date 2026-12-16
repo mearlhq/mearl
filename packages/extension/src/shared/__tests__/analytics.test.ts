@@ -6,6 +6,7 @@ import {
   normalizePlatformArch,
   normalizePlatformOs,
   sanitizeAnalyticsText,
+  setAnalyticsDisabled,
   trackEvent,
 } from '../analytics';
 
@@ -311,6 +312,27 @@ describe('analytics', () => {
     clearCachedAnalyticsClientId();
     localGet.mockRejectedValueOnce(new Error('local storage unavailable'));
     await expect(trackEvent('import_mock', { result_count: 2 })).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('respects synced analyticsDisabled state across storage and runtime updates', async () => {
+    localGet.mockResolvedValueOnce({ ga_analytics_disabled: true });
+    await trackEvent('import_mock', { result_count: 1 });
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    setAnalyticsDisabled(false);
+    expect(localSet).toHaveBeenCalledWith({ ga_analytics_disabled: false });
+    await trackEvent('import_mock', { result_count: 2 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    const listener = vi.mocked(chrome.storage.onChanged.addListener).mock.calls.at(-1)?.[0];
+    listener?.(
+      {
+        ga_analytics_disabled: { oldValue: false, newValue: true },
+      },
+      'local',
+    );
+    await trackEvent('import_mock', { result_count: 3 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

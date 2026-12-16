@@ -15,6 +15,7 @@ const MAX_USER_PROPERTY_LENGTH = 36;
 const MAX_CUSTOM_PARAMS = 13;
 const CLIENT_ID_SOURCE_EXTENSION = 'extension';
 const CLIENT_ID_SOURCE_NATIVE = 'native';
+const ANALYTICS_DISABLED_KEY = 'ga_analytics_disabled';
 const PAGE_ORIGIN = 'https://mearl-extension.local';
 const CLIENT_ID_PATTERN = /^\d+\.\d+$/;
 const EVENT_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
@@ -153,6 +154,7 @@ function getExtensionEnvironment(): Promise<ExtensionEnvironment> {
 
 let clientIdCache: string | null = null;
 let clientIdRequest: Promise<string> | null = null;
+let analyticsDisabledCache: boolean | null = null;
 let identityListenerInstalled = false;
 
 function isClientId(value: unknown): value is string {
@@ -174,7 +176,11 @@ const identityListener = (
   changes: Record<string, chrome.storage.StorageChange>,
   area: string,
 ): void => {
-  if (area !== 'local' || changes.ga_client_source?.newValue === CLIENT_ID_SOURCE_EXTENSION) return;
+  if (area !== 'local') return;
+  if (ANALYTICS_DISABLED_KEY in changes) {
+    analyticsDisabledCache = changes[ANALYTICS_DISABLED_KEY]?.newValue === true;
+  }
+  if (changes.ga_client_source?.newValue === CLIENT_ID_SOURCE_EXTENSION) return;
   if (isClientId(changes.ga_client_id?.newValue)) clientIdCache = changes.ga_client_id.newValue;
 };
 
@@ -187,12 +193,25 @@ function ensureIdentityListener(): void {
 export function clearCachedAnalyticsClientId(): void {
   clientIdCache = null;
   clientIdRequest = null;
+  analyticsDisabledCache = null;
   environmentPromise = null;
   fallbackSession = null;
   if (identityListenerInstalled) {
     chrome.storage.onChanged?.removeListener?.(identityListener);
     identityListenerInstalled = false;
   }
+}
+
+export function setAnalyticsDisabled(disabled: boolean): void {
+  ensureIdentityListener();
+  analyticsDisabledCache = disabled;
+  void Promise.resolve(chrome.storage.local.set({ [ANALYTICS_DISABLED_KEY]: disabled })).catch(
+    () => {},
+  );
+}
+
+function isAnalyticsDisabledCached(): boolean {
+  return analyticsDisabledCache === true;
 }
 
 export function adoptAnalyticsClientId(value: unknown): boolean {
@@ -209,7 +228,11 @@ export function adoptAnalyticsClientId(value: unknown): boolean {
 }
 
 async function loadOrCreateClientId(): Promise<string> {
-  const stored = await chrome.storage.local.get('ga_client_id');
+  const stored = await chrome.storage.local.get(['ga_client_id', ANALYTICS_DISABLED_KEY]);
+  if (analyticsDisabledCache === null) {
+    analyticsDisabledCache = stored[ANALYTICS_DISABLED_KEY] === true;
+  }
+  if (analyticsDisabledCache) return '';
   if (clientIdCache) return clientIdCache;
   if (isClientId(stored.ga_client_id)) {
     clientIdCache = stored.ga_client_id;
@@ -234,7 +257,7 @@ async function loadOrCreateClientId(): Promise<string> {
 
 export function getAnalyticsClientId(): Promise<string> {
   ensureIdentityListener();
-  if (clientIdCache) return Promise.resolve(clientIdCache);
+  if (clientIdCache && analyticsDisabledCache !== null) return Promise.resolve(clientIdCache);
   if (!clientIdRequest) {
     clientIdRequest = loadOrCreateClientId().finally(() => {
       clientIdRequest = null;
@@ -405,7 +428,7 @@ export async function trackEvent(
   params?: Record<string, unknown>,
   options: TrackEventOptions = {},
 ) {
-  if (!ENDPOINT || !EVENT_NAME_PATTERN.test(name)) return;
+  if (!ENDPOINT || !EVENT_NAME_PATTERN.test(name) || isAnalyticsDisabledCached()) return;
   try {
     const rawEngagement =
       options.engagementTime ?? (options.includeEngagement === false ? 0 : consumeEngagementTime());
@@ -421,6 +444,7 @@ export async function trackEvent(
       getOrCreateSession(),
       getExtensionEnvironment(),
     ]);
+    if (isAnalyticsDisabledCached() || !clientId) return;
 
     const version = getExtensionVersion();
     const commonParams: AnalyticsParams = {

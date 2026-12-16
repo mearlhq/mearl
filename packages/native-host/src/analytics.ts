@@ -13,6 +13,9 @@ const MAX_USER_PROPERTY_LENGTH = 36;
 const MAX_CUSTOM_PARAMS = 14;
 const REQUEST_TIMEOUT_MS = 3_000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const MAX_BATCH_EVENTS = 20;
+const BATCH_FLUSH_DELAY_MS = 5_000;
+const MAX_ENGAGEMENT_TIME_MSEC = 60_000;
 
 export type AnalyticsParamValue = string | number | boolean;
 export type AnalyticsParams = Record<string, AnalyticsParamValue>;
@@ -103,8 +106,22 @@ function writeConfig(config: MearlConfig): void {
   }
 }
 
+interface QueuedAnalyticsEvent {
+  name: string;
+  params: AnalyticsParams;
+}
+
+interface PendingAnalyticsBatch {
+  endpoint: string;
+  clientId: string;
+  browserName?: string;
+  events: QueuedAnalyticsEvent[];
+}
+
 let clientId: string | null = null;
 let session: { id: number; lastActiveAt: number } | null = null;
+let pendingBatch: PendingAnalyticsBatch | null = null;
+let batchFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const inFlightRequests = new Set<Promise<void>>();
 
 function createClientId(seed: string = randomUUID()): string {
@@ -141,7 +158,7 @@ function getSessionId(now = Date.now()): number {
 
 function engagementTimeMsec(duration: unknown): number {
   if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
-    return Math.max(1, Math.round(duration));
+    return Math.min(Math.max(1, Math.round(duration)), MAX_ENGAGEMENT_TIME_MSEC);
   }
   return 1;
 }
@@ -197,6 +214,58 @@ export function classifyAnalyticsError(error: unknown): string {
   return 'execution_error';
 }
 
+function clearBatchFlushTimer(): void {
+  if (batchFlushTimer) {
+    clearTimeout(batchFlushTimer);
+    batchFlushTimer = null;
+  }
+}
+
+function dispatchPendingBatch(): void {
+  clearBatchFlushTimer();
+  const batch = pendingBatch;
+  pendingBatch = null;
+  if (!batch || batch.events.length === 0) return;
+
+  const payload = {
+    client_id: batch.clientId,
+    user_properties: buildUserProperties(batch.browserName),
+    events: batch.events,
+  };
+
+  const signal =
+    typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
+      ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+      : undefined;
+
+  const request = Promise.resolve()
+    .then(() =>
+      fetch(batch.endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: true,
+        ...(signal ? { signal } : {}),
+      }),
+    )
+    .then(() => undefined)
+    .catch(() => undefined);
+
+  inFlightRequests.add(request);
+  void request.finally(() => {
+    inFlightRequests.delete(request);
+  });
+}
+
+function scheduleBatchFlush(): void {
+  if (batchFlushTimer) return;
+  batchFlushTimer = setTimeout(() => {
+    batchFlushTimer = null;
+    dispatchPendingBatch();
+  }, BATCH_FLUSH_DELAY_MS);
+  batchFlushTimer.unref?.();
+}
+
 export function trackAction(action: string, params?: Record<string, unknown>): void {
   try {
     if (!EVENT_NAME_PATTERN.test(action) || action.startsWith('__')) return;
@@ -206,60 +275,57 @@ export function trackAction(action: string, params?: Record<string, unknown>): v
     if (!endpoint) return;
 
     const sanitized = sanitizeParams(params);
+    const resolvedClientId = getAnalyticsClientId();
     const browserName =
       typeof sanitized.browser_name === 'string' && sanitized.browser_name
         ? sanitized.browser_name
         : undefined;
-
-    const payload = {
-      client_id: getAnalyticsClientId(),
-      user_properties: buildUserProperties(browserName),
-      events: [
-        {
-          name: 'agent_action',
-          params: {
-            ...sanitized,
-            action,
-            session_id: getSessionId(),
-            engagement_time_msec: engagementTimeMsec(sanitized.duration_ms),
-            mearl_version: NATIVE_HOST_VERSION,
-            runtime: 'native_host',
-            build_channel: BUILD_CHANNEL,
-            ...ENVIRONMENT_PARAMS,
-          },
-        },
-      ],
+    const event: QueuedAnalyticsEvent = {
+      name: 'agent_action',
+      params: {
+        ...sanitized,
+        action,
+        session_id: getSessionId(),
+        engagement_time_msec: engagementTimeMsec(sanitized.duration_ms),
+        mearl_version: NATIVE_HOST_VERSION,
+        runtime: 'native_host',
+        build_channel: BUILD_CHANNEL,
+        ...ENVIRONMENT_PARAMS,
+      },
     };
 
-    const signal =
-      typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function'
-        ? AbortSignal.timeout(REQUEST_TIMEOUT_MS)
-        : undefined;
+    if (
+      pendingBatch &&
+      (pendingBatch.endpoint !== endpoint ||
+        pendingBatch.clientId !== resolvedClientId ||
+        pendingBatch.browserName !== browserName)
+    ) {
+      dispatchPendingBatch();
+    }
 
-    const request = Promise.resolve()
-      .then(() =>
-        fetch(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-          keepalive: true,
-          ...(signal ? { signal } : {}),
-        }),
-      )
-      .then(() => undefined)
-      .catch(() => undefined);
+    if (!pendingBatch) {
+      pendingBatch = {
+        endpoint,
+        clientId: resolvedClientId,
+        browserName,
+        events: [],
+      };
+    }
+    pendingBatch.events.push(event);
 
-    inFlightRequests.add(request);
-    void request.finally(() => {
-      inFlightRequests.delete(request);
-    });
+    if (pendingBatch.events.length >= MAX_BATCH_EVENTS) {
+      dispatchPendingBatch();
+    } else {
+      scheduleBatchFlush();
+    }
   } catch {
     // Analytics is best-effort and must never affect product behavior.
   }
 }
 
-/** Wait briefly for in-flight analytics requests before process exit; never blocks shutdown. */
+/** Flush queued events and wait briefly for in-flight requests before exit; never blocks shutdown. */
 export async function flushAnalytics(timeoutMs = 300): Promise<void> {
+  dispatchPendingBatch();
   if (inFlightRequests.size === 0) return;
   const pending = Promise.allSettled([...inFlightRequests]).then(() => undefined);
   if (timeoutMs <= 0) {
