@@ -555,6 +555,75 @@ describe('Quick device chrome', () => {
     expect(requestToken).toHaveBeenCalledOnce();
   });
 
+  it('overlays the bottom-docked preview panel without resizing or shifting the phone frame', async () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(560);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(1000);
+    const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');
+    const requestToken = vi.fn().mockResolvedValue('preview-token');
+    const url = vi.fn().mockReturnValue('about:blank');
+    let ready!: (viewer: string) => void;
+    manager.destroy();
+    manager = createQuickDeviceChromeManager({
+      previewPanel: {
+        label: 'Debug',
+        resizeLabel: 'Resize',
+        unavailableLabel: 'Unavailable',
+        retryLabel: 'Retry',
+        loadingLabel: 'Loading',
+        toolbarLabel: 'Device toolbar',
+        initialLayout: { panelOpen: false, toolbarCollapsed: true },
+        requestToken,
+        url,
+        subscribeReady: listener => {
+          ready = listener;
+          return () => {};
+        },
+        subscribeDevtoolsVisibility: devtoolsHidden,
+        loadLayout: async () => ({}),
+        savePanelOpen: vi.fn(),
+        saveWidth: vi.fn(),
+        saveToolbarCollapsed: vi.fn(),
+      },
+    });
+    manager.update({ ...iosConfig, phoneFrame: { width: 402, height: 874 } });
+    const previewRoot = attachShadow.mock.results
+      .map(result => result.value as ShadowRoot)
+      .find(root => root.querySelector('.debug-toggle'))!;
+    const debugToggle = previewRoot.querySelector<HTMLButtonElement>('.debug-toggle')!;
+    const backdrop = previewRoot.querySelector<HTMLElement>('.panel-backdrop')!;
+    const frameVars = () => {
+      const { style } = layoutStyle()!.sheet!.cssRules[0] as CSSStyleRule;
+      return {
+        left: style.getPropertyValue('--mearl-phone-frame-left'),
+        top: style.getPropertyValue('--mearl-phone-frame-top'),
+        scale: style.getPropertyValue('--mearl-phone-frame-scale'),
+      };
+    };
+
+    const closedVars = frameVars();
+    expect(closedVars).toEqual({ left: '50%', top: '50%', scale: '1' });
+    expect(backdrop.hidden).toBe(true);
+
+    await vi.waitFor(() => expect(debugToggle).toBeEnabled());
+    const click = new MouseEvent('click');
+    Object.defineProperty(click, 'isTrusted', { value: true });
+    debugToggle.dispatchEvent(click);
+
+    await vi.waitFor(() => expect(previewRoot.querySelector('iframe')).not.toBeNull());
+    const panel = previewRoot.querySelector('iframe')!;
+    expect(backdrop.hidden).toBe(false);
+    expect(backdrop.dataset.dock).toBe('bottom');
+    expect(panel.hidden).toBe(false);
+    expect(panel.dataset.dock).toBe('bottom');
+    expect(panel.dataset.ready).toBe('false');
+    expect(panel.style.width).toBe('100%');
+    expect(panel.style.height).toBe('450px');
+    expect(frameVars()).toEqual(closedVars);
+
+    ready(url.mock.calls[0]![1]);
+    expect(panel.dataset.ready).toBe('true');
+  });
+
   it('unmounts the embedded debug UI during DevTools takeover and restores its open preference', async () => {
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1200);
     const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');

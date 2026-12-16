@@ -210,7 +210,7 @@ function previewGeometry(
   const panelHeight = open && stacked ? Math.round(height * 0.45) : 0;
   return {
     width: width - panelWidth,
-    height: height - panelHeight,
+    height,
     panelWidth,
     panelHeight,
     maxPanelWidth,
@@ -269,9 +269,13 @@ function createPreviewControls(
     .debug-toggle[hidden] + .toolbar-toggle { top: 10px; }
     :is(.debug-toggle, .toolbar-toggle)[hidden] { display: none; }
     .debug-toggle[aria-expanded="true"] { color: light-dark(#2359d2, #96b5ff); }
+    .panel-backdrop { position: absolute; right: 0; bottom: 0; box-sizing: border-box;
+      pointer-events: auto; background: light-dark(#fff, #0f0f0f); }
+    .panel-backdrop[hidden] { display: none; }
+    .panel-backdrop[data-dock="bottom"] { box-shadow: 0 -8px 24px light-dark(#070a131f, #00000066); }
     .panel-status { position: absolute; right: 0; bottom: 0; z-index: 1;
       display: grid; place-content: center; justify-items: center; gap: 8px; box-sizing: border-box;
-      pointer-events: none; background: light-dark(#fff, #1c1f24);
+      pointer-events: none; background: light-dark(#fff, #0f0f0f);
       color: light-dark(#19212d, #ecedf2); font: 12px system-ui, sans-serif; }
     .panel-status[hidden] { display: none; }
     .panel-status[data-error="true"] { color: light-dark(#a52c32, #ff9698); }
@@ -284,9 +288,10 @@ function createPreviewControls(
       animation: panel-spinner 700ms linear infinite; }
     @keyframes panel-spinner { to { transform: rotate(360deg); } }
     @media (prefers-reduced-motion: reduce) { .panel-status::before { animation: none !important; } }
-    iframe { right: 0; bottom: 0; border: 0; background: light-dark(#fff, #1c1f24); }
-    iframe[data-dock="right"] { border-left: 1px solid light-dark(#dce1e8, #383e48); }
-    iframe[data-dock="bottom"] { border-top: 1px solid light-dark(#dce1e8, #383e48); }
+    iframe { right: 0; bottom: 0; border: 0; background: light-dark(#fff, #0f0f0f); }
+    iframe[data-ready="false"] { opacity: 0; pointer-events: none; }
+    :is(.panel-backdrop, iframe, .panel-status)[data-dock="right"] { border-left: 1px solid light-dark(#dce1e8, #383e48); }
+    :is(.panel-backdrop, iframe, .panel-status)[data-dock="bottom"] { border-top: 1px solid light-dark(#dce1e8, #383e48); }
     [role="separator"] { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 1;
       pointer-events: auto; touch-action: none; cursor: col-resize; }
     [role="separator"]::after { content: ''; position: absolute; width: 2px; height: 24px;
@@ -320,6 +325,9 @@ function createPreviewControls(
     <path d="M4 7h5m4 0h7M4 12h10m4 0h2M4 17h2m4 0h10"/>
     <path d="M9 5v4m5 1v4m-8 1v4"/>
   </svg>`;
+  const backdrop = document.createElement('div');
+  backdrop.className = 'panel-backdrop';
+  backdrop.hidden = true;
   const status = document.createElement('div');
   status.className = 'panel-status';
   status.hidden = true;
@@ -342,7 +350,7 @@ function createPreviewControls(
     toolbarButton.title = label || options.toolbarLabel;
     toolbarButton.setAttribute('aria-label', toolbarButton.title);
   });
-  root.append(style, toolbar.element, button, toolbarButton, status, divider);
+  root.append(style, toolbar.element, button, toolbarButton, backdrop, status, divider);
   let frame: HTMLIFrameElement | null = null;
   let viewer: string | null = null;
   let commitTimer: number | undefined;
@@ -399,9 +407,17 @@ function createPreviewControls(
       if (open && !frame) void request(true);
     }
     const { panelWidth, panelHeight, maxPanelWidth } = area();
+    const dock = panelWidth ? 'right' : 'bottom';
+    const boxWidth = panelWidth ? `${panelWidth}px` : '100%';
+    const boxHeight = panelHeight ? `${panelHeight}px` : '100%';
+    backdrop.hidden = !open;
+    backdrop.style.width = boxWidth;
+    backdrop.style.height = boxHeight;
+    backdrop.dataset.dock = dock;
     status.hidden = !open || !statusLabel.textContent;
-    status.style.width = panelWidth ? `${panelWidth}px` : '100%';
-    status.style.height = panelHeight ? `${panelHeight}px` : '100%';
+    status.style.width = boxWidth;
+    status.style.height = boxHeight;
+    status.dataset.dock = dock;
     button.hidden = devtoolsVisible !== false || viewportWidth < MIN_DEBUG_PREVIEW_WIDTH;
     toolbarButton.hidden = !toolbar.element.hidden;
     button.style.right = toolbarButton.style.right = `${panelWidth + PREVIEW_CONTROL_INSET}px`;
@@ -412,9 +428,9 @@ function createPreviewControls(
     divider.setAttribute('aria-valuemax', String(maxPanelWidth));
     if (frame) {
       frame.hidden = !open;
-      frame.style.width = panelWidth ? `${panelWidth}px` : '100%';
-      frame.style.height = panelHeight ? `${panelHeight}px` : '100%';
-      frame.dataset.dock = panelWidth ? 'right' : 'bottom';
+      frame.style.width = boxWidth;
+      frame.style.height = boxHeight;
+      frame.dataset.dock = dock;
     }
   };
 
@@ -476,6 +492,7 @@ function createPreviewControls(
     viewer = crypto.getRandomValues(new Uint32Array(4)).join('-');
     mounted.name = '__mearl_preview_panel__';
     mounted.title = options.label;
+    mounted.dataset.ready = 'false';
     mounted.src = options.url(token, viewer);
     mounted.hidden = !open;
     root.appendChild(mounted);
@@ -571,6 +588,7 @@ function createPreviewControls(
     window.clearTimeout(commitTimer);
     window.clearTimeout(readyTimer);
     window.clearTimeout(loadingTimer);
+    if (frame) frame.dataset.ready = 'true';
     showStatus();
   });
   window.addEventListener('message', receivePanelMessage);
@@ -689,7 +707,7 @@ export function createQuickDeviceChromeManager(
     const frame = config?.phoneFrame;
     const rule = layoutStyle?.sheet?.cssRules[0] as CSSStyleRule | undefined;
     if (!frame || !rule) return;
-    const { width, height, panelWidth, panelHeight } =
+    const { width, height, panelWidth } =
       previewControls?.area() ?? previewGeometry(viewport(), false);
     const toolbar = previewControls?.toolbar;
     const gutter =
@@ -715,7 +733,7 @@ export function createQuickDeviceChromeManager(
     rule.style.setProperty('--mearl-phone-frame-left', panelWidth ? `${width / 2}px` : '50%');
     rule.style.setProperty(
       '--mearl-phone-frame-top',
-      startupViewport || toolbarSpace || panelHeight ? `${centerY}px` : '50%',
+      startupViewport || toolbarSpace ? `${centerY}px` : '50%',
     );
     rule.style.setProperty('--mearl-phone-frame-scale', String(scale));
   };
