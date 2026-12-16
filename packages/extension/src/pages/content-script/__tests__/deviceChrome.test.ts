@@ -624,6 +624,60 @@ describe('Quick device chrome', () => {
     expect(panel.dataset.ready).toBe('true');
   });
 
+  it('aligns the debug button vertically with the visible toolbar and animates toolbar toggles', () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1000);
+    vi.spyOn(document.documentElement, 'clientHeight', 'get').mockReturnValue(900);
+    const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');
+    manager.destroy();
+    manager = createQuickDeviceChromeManager({
+      previewPanel: {
+        label: 'Debug',
+        resizeLabel: 'Resize',
+        unavailableLabel: 'Unavailable',
+        retryLabel: 'Retry',
+        loadingLabel: 'Loading',
+        toolbarLabel: 'Device toolbar',
+        initialLayout: { panelOpen: false, toolbarCollapsed: false },
+        requestToken: vi.fn().mockResolvedValue(null),
+        url: () => 'about:blank',
+        subscribeReady: () => () => {},
+        subscribeDevtoolsVisibility: devtoolsHidden,
+        loadLayout: async () => ({}),
+        savePanelOpen: vi.fn(),
+        saveWidth: vi.fn(),
+        saveToolbarCollapsed: vi.fn(),
+      },
+    });
+    manager.update({ ...iosConfig, phoneFrame: { width: 402, height: 874 } });
+    const previewRoot = attachShadow.mock.results
+      .map(result => result.value as ShadowRoot)
+      .find(root => root.querySelector('.debug-toggle'))!;
+    const debugToggle = previewRoot.querySelector<HTMLButtonElement>('.debug-toggle')!;
+    const toolbarToggle = previewRoot.querySelector<HTMLButtonElement>('.toolbar-toggle')!;
+    const collapseButton = previewRoot.querySelector<HTMLButtonElement>(
+      '.device-toolbar .device-actions button:last-child',
+    )!;
+
+    expect(debugToggle.style.getPropertyValue('--debug-offset-y')).toBe('8px');
+    expect(toolbarToggle.hidden).toBe(true);
+    expect(previewRoot.host.hasAttribute('data-toolbar-transition')).toBe(false);
+
+    const collapseClick = new MouseEvent('click');
+    Object.defineProperty(collapseClick, 'isTrusted', { value: true });
+    collapseButton.dispatchEvent(collapseClick);
+
+    expect(previewRoot.host.hasAttribute('data-toolbar-transition')).toBe(true);
+    expect(debugToggle.style.getPropertyValue('--debug-offset-y')).toBe('0px');
+    expect(toolbarToggle.hidden).toBe(false);
+
+    const expandClick = new MouseEvent('click');
+    Object.defineProperty(expandClick, 'isTrusted', { value: true });
+    toolbarToggle.dispatchEvent(expandClick);
+
+    expect(debugToggle.style.getPropertyValue('--debug-offset-y')).toBe('8px');
+    expect(toolbarToggle.hidden).toBe(true);
+  });
+
   it('unmounts the embedded debug UI during DevTools takeover and restores its open preference', async () => {
     vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1200);
     const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');

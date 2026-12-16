@@ -137,8 +137,10 @@ function deviceLayoutMarkup(config: QuickDeviceChromeConfig): string {
 const MIN_PANEL_WIDTH = 260;
 const MIN_PREVIEW_WIDTH = 220;
 const MIN_DOCKED_PREVIEW_WIDTH = 640;
+const PREVIEW_CONTROL_TOP = 10;
 const PREVIEW_CONTROL_INSET = 12;
 const PREVIEW_CONTROL_SIZE = 28;
+const TOOLBAR_TRANSITION_MS = 220;
 const TOOLBAR_SIDE_GUTTER = PREVIEW_CONTROL_INSET + PREVIEW_CONTROL_SIZE + 4;
 const MIN_DEBUG_PREVIEW_WIDTH = 440;
 const PANEL_COMMIT_TIMEOUT_MS = 300;
@@ -264,10 +266,25 @@ function createPreviewControls(
       width: ${PREVIEW_CONTROL_SIZE}px; height: ${PREVIEW_CONTROL_SIZE}px; padding: 0;
       border: 0; background: transparent; color: light-dark(#19212d, #ecedf2);
       cursor: pointer; }
-    .debug-toggle { top: 10px; }
-    .toolbar-toggle { top: 42px; }
-    .debug-toggle[hidden] + .toolbar-toggle { top: 10px; }
-    :is(.debug-toggle, .toolbar-toggle)[hidden] { display: none; }
+    .debug-toggle { top: ${PREVIEW_CONTROL_TOP}px; translate: 0 var(--debug-offset-y, 0px); }
+    .toolbar-toggle { top: 42px; opacity: 1; transform: translateY(0) scale(1); }
+    .debug-toggle[hidden] + .toolbar-toggle { top: ${PREVIEW_CONTROL_TOP}px; }
+    :host([data-toolbar-transition]) .debug-toggle {
+      transition: translate 180ms cubic-bezier(0.2, 0, 0, 1);
+    }
+    :host([data-toolbar-transition]) .toolbar-toggle {
+      transition:
+        opacity 160ms cubic-bezier(0.2, 0, 0, 1),
+        transform 180ms cubic-bezier(0.2, 0, 0, 1),
+        display 180ms allow-discrete;
+    }
+    .debug-toggle[hidden] { display: none; }
+    .toolbar-toggle[hidden] {
+      display: none; opacity: 0; pointer-events: none; transform: translateY(-6px) scale(0.92);
+    }
+    @starting-style {
+      .toolbar-toggle:not([hidden]) { opacity: 0; transform: translateY(-6px) scale(0.92); }
+    }
     .debug-toggle[aria-expanded="true"] { color: light-dark(#2359d2, #96b5ff); }
     .panel-backdrop { position: absolute; right: 0; bottom: 0; box-sizing: border-box;
       pointer-events: auto; background: light-dark(#fff, #0f0f0f); }
@@ -287,7 +304,10 @@ function createPreviewControls(
       border: 2px solid light-dark(#dce1e8, #383e48); border-top-color: currentColor; border-radius: 50%;
       animation: panel-spinner 700ms linear infinite; }
     @keyframes panel-spinner { to { transform: rotate(360deg); } }
-    @media (prefers-reduced-motion: reduce) { .panel-status::before { animation: none !important; } }
+    @media (prefers-reduced-motion: reduce) {
+      .panel-status::before { animation: none !important; }
+      .debug-toggle, .toolbar-toggle { transition: none !important; }
+    }
     iframe { right: 0; bottom: 0; border: 0; background: light-dark(#fff, #0f0f0f); }
     iframe[data-ready="false"] { opacity: 0; pointer-events: none; }
     :is(.panel-backdrop, iframe, .panel-status)[data-dock="right"] { border-left: 1px solid light-dark(#dce1e8, #383e48); }
@@ -356,6 +376,7 @@ function createPreviewControls(
   let commitTimer: number | undefined;
   let readyTimer: number | undefined;
   let loadingTimer: number | undefined;
+  let toolbarTransitionTimer: number | undefined;
   let destroyed = false;
   let preferencesLoaded = initialLayout !== undefined;
   let panelOpen =
@@ -570,6 +591,12 @@ function createPreviewControls(
   const setToolbarCollapsed = (event: MouseEvent, collapsed: boolean) => {
     if (!event.isTrusted) return;
     toolbarChanged = true;
+    host.setAttribute('data-toolbar-transition', '');
+    window.clearTimeout(toolbarTransitionTimer);
+    toolbarTransitionTimer = window.setTimeout(
+      () => host.removeAttribute('data-toolbar-transition'),
+      TOOLBAR_TRANSITION_MS,
+    );
     toolbar.element.hidden = collapsed;
     options.saveToolbarCollapsed(collapsed);
     onChange();
@@ -613,14 +640,21 @@ function createPreviewControls(
   resize();
   if (panelOpen === false) void request(false);
 
+  const setDebugTop = (top: number | null) => {
+    const offset = top === null ? 0 : Math.max(0, top - PREVIEW_CONTROL_TOP);
+    button.style.setProperty('--debug-offset-y', `${offset}px`);
+  };
+
   return {
     host,
     resize,
     area,
     toolbar,
+    setDebugTop,
     destroy() {
       destroyed = true;
       window.clearTimeout(loadingTimer);
+      window.clearTimeout(toolbarTransitionTimer);
       window.removeEventListener('message', receivePanelMessage);
       chrome.storage?.onChanged?.removeListener(onLanguageChange);
       unsubscribeReady();
@@ -724,11 +758,21 @@ export function createQuickDeviceChromeManager(
       ),
     );
     if (toolbar) {
+      const toolbarBottom = centerY - (frame.height * scale) / 2 - 16;
       toolbar.element.classList.toggle('compact', compact);
       toolbar.element.style.left = `${width / 2}px`;
-      toolbar.element.style.top = `${centerY - (frame.height * scale) / 2 - 16}px`;
+      toolbar.element.style.top = `${toolbarBottom}px`;
       toolbar.element.style.maxWidth = `${toolbarMaxWidth}px`;
       toolbar.updateLayout(width, height);
+      const toolbarHeight = toolbar.element.offsetHeight || (compact ? 66 : 36);
+      previewControls?.setDebugTop(
+        toolbar.element.hidden
+          ? null
+          : Math.max(
+              PREVIEW_CONTROL_TOP,
+              Math.round(toolbarBottom - toolbarHeight / 2 - PREVIEW_CONTROL_SIZE / 2),
+            ),
+      );
     }
     rule.style.setProperty('--mearl-phone-frame-left', panelWidth ? `${width / 2}px` : '50%');
     rule.style.setProperty(
