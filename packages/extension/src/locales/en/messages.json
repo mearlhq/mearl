@@ -1,22 +1,40 @@
 {
-  "appBridgeWebPageEnvironment": { "message": "Web page environment" },
+  "appBridgeWebPageEnvironment": {
+    "message": "Web page environment"
+  },
   "appBridgeWebPageEnvironmentReload": {
     "message": "Switching environments reloads the current web page."
   },
-  "appProfileInstallTitle": { "message": "Add App emulation" },
-  "appProfileInstallAction": { "message": "Add App emulation" },
+  "appProfileInstallTitle": {
+    "message": "Add App emulation"
+  },
+  "appProfileInstallAction": {
+    "message": "Add App emulation"
+  },
   "appProfileInstallDescription": {
     "message": "Install an App emulation profile from a GitHub repository or HTTPS URL. Use a source you trust."
   },
-  "appProfileInstallSource": { "message": "App emulation source" },
+  "appProfileInstallSource": {
+    "message": "App emulation source"
+  },
   "appProfileInstallPermissionDenied": {
     "message": "Permission to read the emulation source was denied."
   },
-  "appProfileInstallFailed": { "message": "Could not install the App emulation profile." },
-  "appProfileInstallPending": { "message": "Installing…" },
-  "appProfileInstallSubmit": { "message": "Install" },
-  "appProfileInstallSuccess": { "message": "Installed $1" },
-  "requestProtocolLabel": { "message": "Protocol" },
+  "appProfileInstallFailed": {
+    "message": "Could not install the App emulation profile."
+  },
+  "appProfileInstallPending": {
+    "message": "Installing…"
+  },
+  "appProfileInstallSubmit": {
+    "message": "Install"
+  },
+  "appProfileInstallSuccess": {
+    "message": "Installed $1"
+  },
+  "requestProtocolLabel": {
+    "message": "Protocol"
+  },
   "accountRequestFailed": {
     "message": "Request failed"
   },
@@ -159,45 +177,6 @@
   },
   "heatmap": {
     "message": "Heatmap data"
-  },
-  "heatmapCurrentSpmAB": {
-    "message": "Page AB"
-  },
-  "heatmapSpmABCopied": {
-    "message": "Page AB copied"
-  },
-  "heatmapNoSpmAB": {
-    "message": "Page AB not detected. Refresh the page or check if SPM is tagged."
-  },
-  "heatmapLoginRequired": {
-    "message": "Sign in to $1"
-  },
-  "heatmapOpenLogin": {
-    "message": "Open login page"
-  },
-  "heatmapMeasureExpired": {
-    "message": "Server-side metric field has changed. Please contact the extension maintainer."
-  },
-  "heatmapMeasureExpUv": {
-    "message": "Exp"
-  },
-  "heatmapMeasureClkUv": {
-    "message": "Click"
-  },
-  "heatmapMeasureClkRate": {
-    "message": "CTR"
-  },
-  "heatmapMeasureIpvUv": {
-    "message": "Lead IPV"
-  },
-  "heatmapMeasureTrdUv": {
-    "message": "Trade UV"
-  },
-  "heatmapMeasureTrdAmt": {
-    "message": "Trade amt"
-  },
-  "heatmapDataDateTooltip": {
-    "message": "Data date is yesterday (T-1, Analytics service's default aggregation window)"
   },
   "blockApi": {
     "message": "Hide API"
@@ -529,9 +508,6 @@
   "viewInHsfOps": {
     "message": "View in HSF Console"
   },
-  "hsfNotFound": {
-    "message": "HSF interface info not found"
-  },
   "requestMetadataLoginOpenFailed": {
     "message": "Couldn't open sign-in. Check extension site permissions and retry."
   },
@@ -661,53 +637,14 @@
   "appBridgePagePaused": {
     "message": "While this panel is open, the page receives hidden events. Closing it restores the page and dispatches foreground events."
   },
-  "appBridgeV10Title": {
-    "message": "V10 page capability"
-  },
-  "appBridgeUnreadTitle": {
-    "message": "Unread message state"
-  },
-  "appBridgePushTitle": {
-    "message": "Push notification state"
-  },
   "appBridgeEnabled": {
     "message": "Enabled"
   },
   "appBridgeDisabled": {
     "message": "Disabled"
   },
-  "appBridgeUnreadPoint": {
-    "message": "Red dot"
-  },
-  "appBridgeUnreadBubble": {
-    "message": "Number badge"
-  },
-  "appBridgeUnreadCount": {
-    "message": "Unread count"
-  },
-  "appBridgeKeepCustom": {
-    "message": "Keep existing advanced config"
-  },
   "appBridgeNoCuratedOptions": {
     "message": "This endpoint has no key responses to configure yet"
-  },
-  "appBridgeLanguage": {
-    "message": "Language"
-  },
-  "appBridgeLanguageZhCN": {
-    "message": "Simplified Chinese"
-  },
-  "appBridgeLanguageZhTW": {
-    "message": "Traditional Chinese (Taiwan)"
-  },
-  "appBridgeLanguageZhHK": {
-    "message": "Traditional Chinese (Hong Kong)"
-  },
-  "appBridgeLanguageEnUS": {
-    "message": "English"
-  },
-  "appBridgeLanguageReloadHint": {
-    "message": "The page reloads after switching languages"
   },
   "settingsSaving": {
     "message": "Saving..."
@@ -865,16 +802,36 @@
   "deviceSimulationPhoneFrameHint": {
     "message": "Center the device in a phone frame"
   },
-  "devicePreviewPanel": { "message": "Debug" },
-  "devicePreviewToolbar": { "message": "Device toolbar" },
-  "devicePreviewToolbarCollapse": { "message": "Collapse device toolbar" },
-  "deviceSimulationEnableFromPage": { "message": "Enable app simulation" },
-  "deviceSimulationDisableFromPage": { "message": "Disable app simulation" },
-  "deviceSimulationNoApp": { "message": "No app" },
-  "deviceSimulationDisable": { "message": "Turn off" },
-  "devicePreviewCapturing": { "message": "Capturing" },
-  "devicePreviewCaptureUnavailable": { "message": "Capture unavailable" },
-  "devicePreviewPanelResize": { "message": "Resize debug panel" },
+  "devicePreviewPanel": {
+    "message": "Debug"
+  },
+  "devicePreviewToolbar": {
+    "message": "Device toolbar"
+  },
+  "devicePreviewToolbarCollapse": {
+    "message": "Collapse device toolbar"
+  },
+  "deviceSimulationEnableFromPage": {
+    "message": "Enable app simulation"
+  },
+  "deviceSimulationDisableFromPage": {
+    "message": "Disable app simulation"
+  },
+  "deviceSimulationNoApp": {
+    "message": "No app"
+  },
+  "deviceSimulationDisable": {
+    "message": "Turn off"
+  },
+  "devicePreviewCapturing": {
+    "message": "Capturing"
+  },
+  "devicePreviewCaptureUnavailable": {
+    "message": "Capture unavailable"
+  },
+  "devicePreviewPanelResize": {
+    "message": "Resize debug panel"
+  },
   "mcpService": {
     "message": "Agent Service"
   },
@@ -1049,20 +1006,11 @@
   "ruleAddBlank": {
     "message": "Blank Rule"
   },
-  "rulePresetProtocolI18nDesc": {
-    "message": "Add x-i18n-language: en-US to Protocol requests"
-  },
-  "rulePresetAlidnDevRedirectDesc": {
-    "message": "Redirect CDN assets to the development environment"
-  },
   "requestCasesTitle": {
     "message": "Test platform Test Cases"
   },
   "requestCasesLoading": {
     "message": "Loading..."
-  },
-  "requestCasesFailed": {
-    "message": "Failed"
   },
   "hsfMaintainer": {
     "message": "Maintainer"
@@ -1079,53 +1027,17 @@
   "accountLoginRequired": {
     "message": "Not logged in to Test account service. Please log in first."
   },
-  "accountLogin": {
-    "message": "Login to $1"
-  },
   "account": {
     "message": "Account"
   },
-  "accountShowCount": {
-    "message": "Click to show request count"
-  },
-  "accountShowNickname": {
-    "message": "Click to show nickname"
-  },
   "accountsLoadFailed": {
     "message": "Failed to load accounts: $1"
-  },
-  "accountsPermissionRequired": {
-    "message": "Access to $1 is required. Select Retry to request permission."
-  },
-  "accountSearchPlaceholder": {
-    "message": "Enter account name or account ID"
-  },
-  "accountCurrentAccount": {
-    "message": "Current logged-in account"
-  },
-  "accountQuickBorrow": {
-    "message": "Quick Borrow"
-  },
-  "accountBorrowExpired": {
-    "message": "Expired"
-  },
-  "accountBorrowAgain": {
-    "message": "Borrow again"
-  },
-  "accountOpenPortal": {
-    "message": "Open Test account service Portal"
-  },
-  "accountMobileSsoQr": {
-    "message": "Mobile QR Code Login"
   },
   "accountSwitchToHarmony": {
     "message": "Switch to HarmonyOS"
   },
   "accountSwitchToAndroidIos": {
     "message": "Switch to Android / iOS"
-  },
-  "accountQrCodeFailed": {
-    "message": "Failed to get QR code"
   },
   "accountAutoLoginCountdown": {
     "message": "Auto login in $1s"
@@ -1162,9 +1074,6 @@
   },
   "queryPresets": {
     "message": "Query presets"
-  },
-  "presetImmersiveTitleBar": {
-    "message": "Immersive title bar"
   },
   "noQueryPresets": {
     "message": "No presets yet — click + to add"
@@ -1373,17 +1282,8 @@
   "toolboxPluginUpdateListFailed": {
     "message": "The tool was updated, but the list could not be loaded. Refresh the list."
   },
-  "toolboxPluginRefreshSuccess": {
-    "message": "$1 refreshed"
-  },
-  "toolboxPluginRefreshListFailed": {
-    "message": "Tool refreshed, but the tool list could not be updated. Please retry."
-  },
   "toolboxPopupOnly": {
     "message": "This tool only supports the Mearl popup. Open Mearl from the browser toolbar."
-  },
-  "toolboxPluginRefresh": {
-    "message": "Refresh $1"
   },
   "toolboxPluginUninstall": {
     "message": "Uninstall $1"
@@ -1643,17 +1543,8 @@
   "browserManagerNo": {
     "message": "No"
   },
-  "clickButtonToLogin": {
-    "message": "Click the button below to login"
-  },
   "loginRequestCases": {
     "message": "Login to Test platform"
-  },
-  "harmonyOS": {
-    "message": "HarmonyOS"
-  },
-  "userIdLabel": {
-    "message": "User ID"
   },
   "mcpIntegration": {
     "message": "Agent Integration"
@@ -2075,51 +1966,6 @@
   "aplusSpmName": {
     "message": "SPM Name"
   },
-  "aplusValidSpmUrlFormat": {
-    "message": "spm-url format invalid (expected A.B.C.D): $1"
-  },
-  "aplusValidExpMissing": {
-    "message": "EXP event missing expdata"
-  },
-  "aplusValidExpdataMissingSpm": {
-    "message": "expdata[$1] missing spm field"
-  },
-  "aplusValidExpdataSpmFormat": {
-    "message": "expdata[$1].spm format invalid"
-  },
-  "aplusValidClkMissingPointSpm": {
-    "message": "CLK event missing click-point SPM (gokey.spm)"
-  },
-  "aplusValidClkSpmFormat": {
-    "message": "gokey.spm format invalid (expected C.D or A.B.C.D): $1"
-  },
-  "aplusValidClkMissingSpmCnt": {
-    "message": "CLK event missing spm-cnt"
-  },
-  "aplusValidPvMissingSpmUrl": {
-    "message": "PV event missing spm-url"
-  },
-  "aplusValidChecksExpdataCount": {
-    "message": "expdata: $1 items"
-  },
-  "aplusValidSpmUndefinedSegment": {
-    "message": "spm contains undefined/null segment (uninitialized variable): $1"
-  },
-  "aplusValidExpdataSpmUndefined": {
-    "message": "expdata[$1].spm contains undefined/null segment (uninitialized variable): $2"
-  },
-  "aplusValidSpmChineseChar": {
-    "message": "spm contains Chinese characters, use alphanumeric only: $1"
-  },
-  "aplusValidSpmInvalidChar": {
-    "message": "spm contains invalid characters (only 0-9 a-z A-Z _ / - . allowed): $1"
-  },
-  "aplusValidSpmCntSegments": {
-    "message": "spm-cnt has too few segments (expected appId.B.C.D.token, at least 5): $1"
-  },
-  "aplusValidSpmCntPrefix": {
-    "message": "spm-cnt first two segments (appId, page ID) must be numeric, likely an unreplaced placeholder: $1"
-  },
   "query": {
     "message": "Query"
   },
@@ -2180,12 +2026,18 @@
   "hostPermissionGrant": {
     "message": "Grant this site"
   },
-  "simulationSitePermissionTitle": { "message": "Site access for emulation" },
+  "simulationSitePermissionTitle": {
+    "message": "Site access for emulation"
+  },
   "simulationSitePermissionDescription": {
     "message": "Allow site access to keep emulation on."
   },
-  "simulationSitePermissionAllow": { "message": "Allow this site" },
-  "simulationSitePermissionSkip": { "message": "Skip emulation" },
+  "simulationSitePermissionAllow": {
+    "message": "Allow this site"
+  },
+  "simulationSitePermissionSkip": {
+    "message": "Skip emulation"
+  },
   "simulationSitePermissionContinueFailed": {
     "message": "Could not continue to the site. Please try again."
   },
@@ -2255,9 +2107,6 @@
   "dnrLabelResourceRedirect": {
     "message": "Resource Redirect → $1"
   },
-  "dnrLabelEnvSwitch": {
-    "message": "Protocol Environment → $1"
-  },
   "dnrDisableRule": {
     "message": "Disable"
   },
@@ -2281,12 +2130,6 @@
   },
   "importData": {
     "message": "Import Data"
-  },
-  "importGuide": {
-    "message": "Import Mock Data"
-  },
-  "dataSourceSmart": {
-    "message": "Smart Detect"
   },
   "dataSourceJson": {
     "message": "JSON Import"
@@ -2317,24 +2160,6 @@
   "jsonNoEntries": {
     "message": "No valid API entries parsed"
   },
-  "searchApiPlaceholder": {
-    "message": "Search API name or response content..."
-  },
-  "smartInputPlaceholder": {
-    "message": "Paste Log service URL, Test platform URL/ID, TraceId, or mtop API name..."
-  },
-  "smartDetectedTraceId": {
-    "message": "Detected as EagleEye TraceId"
-  },
-  "traceIdFetchChainFailed": {
-    "message": "Failed to fetch call chain logs"
-  },
-  "eagleeyeLoginRequired": {
-    "message": "Your EagleEye session has expired. Please sign in and try again."
-  },
-  "traceIdNoProtocolFound": {
-    "message": "No mtop API found in call chain"
-  },
   "pickApiFromRequestsTitle": {
     "message": "Pick from current request list"
   },
@@ -2343,9 +2168,6 @@
   },
   "pickApiFromRequestsEmpty": {
     "message": "No APIs available"
-  },
-  "traceIdNoUserIdFound": {
-    "message": "Could not extract user ID from call chain, unable to query Log service"
   },
   "agentPermRequestTitle": {
     "message": "Agent Permission Request"
@@ -2992,9 +2814,6 @@
   "agentChatSetupLogin": {
     "message": "2. Sign in"
   },
-  "agentChatSetupQoderLogin": {
-    "message": "2. Start Qoder CLI, then enter /login"
-  },
   "agentChatSetupDocs": {
     "message": "View official setup guide"
   },
@@ -3123,9 +2942,6 @@
   },
   "browserManagerSyncLoginHint": {
     "message": "Copy cookies for the selected sites from this browser to the target"
-  },
-  "controlSessions": {
-    "message": "Browser control sessions"
   },
   "agentUserTabGroup": {
     "message": "Mearl · Action needed"
@@ -3396,9 +3212,6 @@
   },
   "captureLoginRequired": {
     "message": "Please sign in first"
-  },
-  "dataService": {
-    "message": "Data service"
   },
   "presetInstallPendingItems": {
     "message": "Pending local components"

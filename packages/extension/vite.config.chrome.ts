@@ -56,6 +56,15 @@ export default mergeConfig(
           ),
         },
         output: {
+          codeSplitting: {
+            includeDependenciesRecursively: false,
+            groups: [
+              {
+                name: 'lucide-icons',
+                test: /node_modules[\\/]lucide-react[\\/]/,
+              },
+            ],
+          },
           entryFileNames: (chunkInfo) => {
             // content-script 动态注入脚本输出到固定路径
             if (chunkInfo.name === 'content-script') {

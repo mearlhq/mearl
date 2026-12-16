@@ -67,10 +67,11 @@ export function crxI18n (options: { localize: boolean, src: string }): PluginOpt
   const entry = resolve(__dirname, options.src)
   const localeFiles = getJsonFiles(entry)
   const files = localeFiles.map(file => {
+    const raw = fs.readFileSync(resolve(entry, file), 'utf-8')
     return {
       id: '',
       fileName: file,
-      source: fs.readFileSync(resolve(entry, file))
+      source: JSON.stringify(JSON.parse(raw))
     }
   })
   return {

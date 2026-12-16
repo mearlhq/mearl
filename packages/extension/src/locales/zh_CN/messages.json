@@ -1,18 +1,40 @@
 {
-  "appBridgeWebPageEnvironment": { "message": "网页环境" },
-  "appBridgeWebPageEnvironmentReload": { "message": "切换环境会重新加载当前网页。" },
-  "appProfileInstallTitle": { "message": "新增端模拟" },
-  "appProfileInstallAction": { "message": "新增端模拟" },
+  "appBridgeWebPageEnvironment": {
+    "message": "网页环境"
+  },
+  "appBridgeWebPageEnvironmentReload": {
+    "message": "切换环境会重新加载当前网页。"
+  },
+  "appProfileInstallTitle": {
+    "message": "新增端模拟"
+  },
+  "appProfileInstallAction": {
+    "message": "新增端模拟"
+  },
   "appProfileInstallDescription": {
     "message": "输入 GitHub 仓库或 HTTPS 地址，安装端模拟配置。请确认你信任此来源。"
   },
-  "appProfileInstallSource": { "message": "端模拟来源" },
-  "appProfileInstallPermissionDenied": { "message": "未授权读取端模拟来源。" },
-  "appProfileInstallFailed": { "message": "无法安装端模拟配置。" },
-  "appProfileInstallPending": { "message": "正在安装…" },
-  "appProfileInstallSubmit": { "message": "安装" },
-  "appProfileInstallSuccess": { "message": "已安装 $1" },
-  "requestProtocolLabel": { "message": "协议请求" },
+  "appProfileInstallSource": {
+    "message": "端模拟来源"
+  },
+  "appProfileInstallPermissionDenied": {
+    "message": "未授权读取端模拟来源。"
+  },
+  "appProfileInstallFailed": {
+    "message": "无法安装端模拟配置。"
+  },
+  "appProfileInstallPending": {
+    "message": "正在安装…"
+  },
+  "appProfileInstallSubmit": {
+    "message": "安装"
+  },
+  "appProfileInstallSuccess": {
+    "message": "已安装 $1"
+  },
+  "requestProtocolLabel": {
+    "message": "协议请求"
+  },
   "accountRequestFailed": {
     "message": "请求失败"
   },
@@ -155,45 +177,6 @@
   },
   "heatmap": {
     "message": "热度数据"
-  },
-  "heatmapCurrentSpmAB": {
-    "message": "当前页 AB 点"
-  },
-  "heatmapSpmABCopied": {
-    "message": "已复制 AB 点"
-  },
-  "heatmapNoSpmAB": {
-    "message": "未识别到当前页 AB 点，请刷新页面或检查页面是否打了 spm"
-  },
-  "heatmapLoginRequired": {
-    "message": "请先登录 $1"
-  },
-  "heatmapOpenLogin": {
-    "message": "打开登录页"
-  },
-  "heatmapMeasureExpired": {
-    "message": "服务端指标字段已变更，请联系插件维护者更新"
-  },
-  "heatmapMeasureExpUv": {
-    "message": "曝光"
-  },
-  "heatmapMeasureClkUv": {
-    "message": "点击"
-  },
-  "heatmapMeasureClkRate": {
-    "message": "点击率"
-  },
-  "heatmapMeasureIpvUv": {
-    "message": "引导IPV"
-  },
-  "heatmapMeasureTrdUv": {
-    "message": "成交UV"
-  },
-  "heatmapMeasureTrdAmt": {
-    "message": "成交额"
-  },
-  "heatmapDataDateTooltip": {
-    "message": "数据日期为昨天（T-1，分析平台 默认聚合粒度）"
   },
   "blockApi": {
     "message": "隐藏此 API"
@@ -522,9 +505,6 @@
   "viewInHsfOps": {
     "message": "在 HSF 控制台查看"
   },
-  "hsfNotFound": {
-    "message": "未找到 HSF 接口信息"
-  },
   "requestMetadataLoginOpenFailed": {
     "message": "无法打开登录页，请检查扩展的站点权限后重试。"
   },
@@ -654,53 +634,14 @@
   "appBridgePagePaused": {
     "message": "配置面板打开期间，业务页面会收到隐藏事件；关闭后恢复并触发前台事件。"
   },
-  "appBridgeV10Title": {
-    "message": "V10 页面能力"
-  },
-  "appBridgeUnreadTitle": {
-    "message": "未读消息状态"
-  },
-  "appBridgePushTitle": {
-    "message": "Push 开启状态"
-  },
   "appBridgeEnabled": {
     "message": "开启"
   },
   "appBridgeDisabled": {
     "message": "关闭"
   },
-  "appBridgeUnreadPoint": {
-    "message": "红点"
-  },
-  "appBridgeUnreadBubble": {
-    "message": "数字角标"
-  },
-  "appBridgeUnreadCount": {
-    "message": "未读数"
-  },
-  "appBridgeKeepCustom": {
-    "message": "保留已有高级配置"
-  },
   "appBridgeNoCuratedOptions": {
     "message": "当前端暂无可配置的关键回包"
-  },
-  "appBridgeLanguage": {
-    "message": "语言"
-  },
-  "appBridgeLanguageZhCN": {
-    "message": "简体中文"
-  },
-  "appBridgeLanguageZhTW": {
-    "message": "繁體中文（台灣）"
-  },
-  "appBridgeLanguageZhHK": {
-    "message": "繁體中文（香港）"
-  },
-  "appBridgeLanguageEnUS": {
-    "message": "English"
-  },
-  "appBridgeLanguageReloadHint": {
-    "message": "切换后会重新加载页面"
   },
   "settingsSaving": {
     "message": "保存中..."
@@ -858,16 +799,36 @@
   "deviceSimulationPhoneFrameHint": {
     "message": "将设备放在手机壳中居中显示"
   },
-  "devicePreviewPanel": { "message": "调试" },
-  "devicePreviewToolbar": { "message": "设备工具条" },
-  "devicePreviewToolbarCollapse": { "message": "收起设备工具条" },
-  "deviceSimulationEnableFromPage": { "message": "开启端模拟" },
-  "deviceSimulationDisableFromPage": { "message": "关闭端模拟" },
-  "deviceSimulationNoApp": { "message": "无客户端" },
-  "deviceSimulationDisable": { "message": "关闭模拟" },
-  "devicePreviewCapturing": { "message": "采集中" },
-  "devicePreviewCaptureUnavailable": { "message": "采集不可用" },
-  "devicePreviewPanelResize": { "message": "调整调试面板宽度" },
+  "devicePreviewPanel": {
+    "message": "调试"
+  },
+  "devicePreviewToolbar": {
+    "message": "设备工具条"
+  },
+  "devicePreviewToolbarCollapse": {
+    "message": "收起设备工具条"
+  },
+  "deviceSimulationEnableFromPage": {
+    "message": "开启端模拟"
+  },
+  "deviceSimulationDisableFromPage": {
+    "message": "关闭端模拟"
+  },
+  "deviceSimulationNoApp": {
+    "message": "无客户端"
+  },
+  "deviceSimulationDisable": {
+    "message": "关闭模拟"
+  },
+  "devicePreviewCapturing": {
+    "message": "采集中"
+  },
+  "devicePreviewCaptureUnavailable": {
+    "message": "采集不可用"
+  },
+  "devicePreviewPanelResize": {
+    "message": "调整调试面板宽度"
+  },
   "mcpService": {
     "message": "Agent 服务"
   },
@@ -1042,20 +1003,11 @@
   "ruleAddBlank": {
     "message": "空白规则"
   },
-  "rulePresetProtocolI18nDesc": {
-    "message": "为 Protocol 请求添加 x-i18n-language: en-US"
-  },
-  "rulePresetAlidnDevRedirectDesc": {
-    "message": "将 CDN 资源请求重定向至开发环境"
-  },
   "requestCasesTitle": {
     "message": "测试平台 测试用例"
   },
   "requestCasesLoading": {
     "message": "加载中..."
-  },
-  "requestCasesFailed": {
-    "message": "获取失败"
   },
   "hsfMaintainer": {
     "message": "维护人"
@@ -1072,53 +1024,17 @@
   "accountLoginRequired": {
     "message": "未登录 测试账号平台，请先登录"
   },
-  "accountLogin": {
-    "message": "登录 $1"
-  },
   "account": {
     "message": "账号"
   },
-  "accountShowCount": {
-    "message": "点击查看请求数"
-  },
-  "accountShowNickname": {
-    "message": "点击查看昵称"
-  },
   "accountsLoadFailed": {
     "message": "加载账号失败：$1"
-  },
-  "accountsPermissionRequired": {
-    "message": "需要访问 $1，点击重试申请权限"
-  },
-  "accountSearchPlaceholder": {
-    "message": "输入账号名称或 账号 ID"
-  },
-  "accountCurrentAccount": {
-    "message": "当前登录账号"
-  },
-  "accountQuickBorrow": {
-    "message": "快速借用"
-  },
-  "accountBorrowExpired": {
-    "message": "已到期"
-  },
-  "accountBorrowAgain": {
-    "message": "再次借用"
-  },
-  "accountOpenPortal": {
-    "message": "打开 测试账号平台 管理台"
-  },
-  "accountMobileSsoQr": {
-    "message": "手机端扫码登录"
   },
   "accountSwitchToHarmony": {
     "message": "切换至鸿蒙"
   },
   "accountSwitchToAndroidIos": {
     "message": "切换至安卓 / iOS"
-  },
-  "accountQrCodeFailed": {
-    "message": "获取二维码失败"
   },
   "accountAutoLoginCountdown": {
     "message": "$1s 后自动登录"
@@ -1155,9 +1071,6 @@
   },
   "queryPresets": {
     "message": "Query 快捷参数"
-  },
-  "presetImmersiveTitleBar": {
-    "message": "沉浸式标题栏"
   },
   "noQueryPresets": {
     "message": "暂无预设，点 + 新建"
@@ -1366,17 +1279,8 @@
   "toolboxPluginUpdateListFailed": {
     "message": "工具已更新，但列表加载失败，请刷新列表"
   },
-  "toolboxPluginRefreshSuccess": {
-    "message": "$1 已刷新"
-  },
-  "toolboxPluginRefreshListFailed": {
-    "message": "工具已刷新，但工具列表更新失败，请重试"
-  },
   "toolboxPopupOnly": {
     "message": "此工具仅支持在 Mearl 弹窗中打开，请从浏览器工具栏打开 Mearl"
-  },
-  "toolboxPluginRefresh": {
-    "message": "刷新 $1"
   },
   "toolboxPluginUninstall": {
     "message": "卸载 $1"
@@ -1636,17 +1540,8 @@
   "browserManagerNo": {
     "message": "否"
   },
-  "clickButtonToLogin": {
-    "message": "点击下方按钮进行登录"
-  },
   "loginRequestCases": {
     "message": "登录 测试平台"
-  },
-  "harmonyOS": {
-    "message": "鸿蒙"
-  },
-  "userIdLabel": {
-    "message": "用户 ID"
   },
   "mcpIntegration": {
     "message": "Agent 集成"
@@ -2071,51 +1966,6 @@
   "aplusSpmName": {
     "message": "SPM 名称"
   },
-  "aplusValidSpmUrlFormat": {
-    "message": "spm-url 格式不标准（期望 A.B.C.D 四段）：$1"
-  },
-  "aplusValidExpMissing": {
-    "message": "EXP 事件缺少 expdata"
-  },
-  "aplusValidExpdataMissingSpm": {
-    "message": "expdata[$1] 缺少 spm 字段"
-  },
-  "aplusValidExpdataSpmFormat": {
-    "message": "expdata[$1].spm 格式不标准"
-  },
-  "aplusValidClkMissingPointSpm": {
-    "message": "CLK 事件缺少点击点位 SPM（gokey.spm）"
-  },
-  "aplusValidClkSpmFormat": {
-    "message": "gokey.spm 格式不标准（期望 C.D 或 A.B.C.D）：$1"
-  },
-  "aplusValidClkMissingSpmCnt": {
-    "message": "CLK 事件缺少 spm-cnt"
-  },
-  "aplusValidPvMissingSpmUrl": {
-    "message": "PV 事件缺少 spm-url"
-  },
-  "aplusValidChecksExpdataCount": {
-    "message": "expdata: $1 条"
-  },
-  "aplusValidSpmUndefinedSegment": {
-    "message": "spm 含有 undefined/null 段，埋点代码未正确赋属：$1"
-  },
-  "aplusValidExpdataSpmUndefined": {
-    "message": "expdata[$1].spm 含有 undefined/null 段，埋点代码未正确赋属：$2"
-  },
-  "aplusValidSpmChineseChar": {
-    "message": "spm 含有中文字符，请使用英文/数字：$1"
-  },
-  "aplusValidSpmInvalidChar": {
-    "message": "spm 含有非法字符（仅允许 0-9 a-z A-Z _ / - .）：$1"
-  },
-  "aplusValidSpmCntSegments": {
-    "message": "spm-cnt 段数不足，期望 appId.B.C.D.token 至少五段：$1"
-  },
-  "aplusValidSpmCntPrefix": {
-    "message": "spm-cnt 前两段（appId、页面 ID）应为数字，疑似占位符未替换：$1"
-  },
   "query": {
     "message": "查询"
   },
@@ -2176,14 +2026,24 @@
   "hostPermissionGrant": {
     "message": "授权当前站点"
   },
-  "simulationSitePermissionTitle": { "message": "端模拟需要站点权限" },
+  "simulationSitePermissionTitle": {
+    "message": "端模拟需要站点权限"
+  },
   "simulationSitePermissionDescription": {
     "message": "授权后，Mearl 会在这个站点继续使用端模拟。"
   },
-  "simulationSitePermissionAllow": { "message": "仅允许此站点" },
-  "simulationSitePermissionSkip": { "message": "关闭模拟并继续" },
-  "simulationSitePermissionContinueFailed": { "message": "暂时无法继续浏览，请重试。" },
-  "simulationSitePermissionExpired": { "message": "本次授权请求已失效，请返回上一页。" },
+  "simulationSitePermissionAllow": {
+    "message": "仅允许此站点"
+  },
+  "simulationSitePermissionSkip": {
+    "message": "关闭模拟并继续"
+  },
+  "simulationSitePermissionContinueFailed": {
+    "message": "暂时无法继续浏览，请重试。"
+  },
+  "simulationSitePermissionExpired": {
+    "message": "本次授权请求已失效，请返回上一页。"
+  },
   "hostPermissionGranted": {
     "message": "已授权当前站点"
   },
@@ -2247,9 +2107,6 @@
   "dnrLabelResourceRedirect": {
     "message": "资源重定向 → $1"
   },
-  "dnrLabelEnvSwitch": {
-    "message": "Protocol 环境 → $1"
-  },
   "dnrDisableRule": {
     "message": "关闭"
   },
@@ -2273,12 +2130,6 @@
   },
   "importData": {
     "message": "导入数据"
-  },
-  "importGuide": {
-    "message": "导入 Mock 数据"
-  },
-  "dataSourceSmart": {
-    "message": "智能识别"
   },
   "dataSourceJson": {
     "message": "JSON 导入"
@@ -2309,24 +2160,6 @@
   "jsonNoEntries": {
     "message": "未解析到有效的接口数据"
   },
-  "searchApiPlaceholder": {
-    "message": "搜索接口名或响应内容..."
-  },
-  "smartInputPlaceholder": {
-    "message": "粘贴 日志平台 链接、测试平台 链接/ID、TraceId 或 mtop 接口名..."
-  },
-  "smartDetectedTraceId": {
-    "message": "识别为 EagleEye TraceId"
-  },
-  "traceIdFetchChainFailed": {
-    "message": "获取调用链路日志失败"
-  },
-  "eagleeyeLoginRequired": {
-    "message": "EagleEye 登录态已失效，请先登录后重试"
-  },
-  "traceIdNoProtocolFound": {
-    "message": "调用链中未找到 mtop 接口"
-  },
   "pickApiFromRequestsTitle": {
     "message": "从当前请求列表中选择"
   },
@@ -2335,9 +2168,6 @@
   },
   "pickApiFromRequestsEmpty": {
     "message": "暂无可选接口"
-  },
-  "traceIdNoUserIdFound": {
-    "message": "调用链中未能解析出用户 ID，无法查询 日志平台"
   },
   "agentPermRequestTitle": {
     "message": "Agent 权限申请"
@@ -2984,9 +2814,6 @@
   "agentChatSetupLogin": {
     "message": "2. 登录"
   },
-  "agentChatSetupQoderLogin": {
-    "message": "2. 启动 Qoder CLI，然后输入 /login"
-  },
   "agentChatSetupDocs": {
     "message": "查看官方安装文档"
   },
@@ -3115,9 +2942,6 @@
   },
   "browserManagerSyncLoginHint": {
     "message": "将当前浏览器中所选站点的 Cookie 写入目标浏览器"
-  },
-  "controlSessions": {
-    "message": "浏览器控制会话"
   },
   "agentUserTabGroup": {
     "message": "Mearl · 待操作"
@@ -3388,9 +3212,6 @@
   },
   "captureLoginRequired": {
     "message": "请先登录"
-  },
-  "dataService": {
-    "message": "数据平台"
   },
   "presetInstallPendingItems": {
     "message": "尚未完成的本机组件"

@@ -3,6 +3,7 @@
   "version": "3.9.0",
   "description": "Browser-compatible preset validation, inheritance and capability resolution for Mearl",
   "type": "module",
+  "sideEffects": false,
   "license": "Apache-2.0",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
