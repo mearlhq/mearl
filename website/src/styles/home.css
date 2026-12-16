@@ -66,14 +66,14 @@ html:has(> body.product-site) {
 
 .monumental-hero h1 {
   margin: 0;
-  font-size: clamp(36px, 4.9vw, 67px);
+  font-size: clamp(30px, 3.7vw, 49px);
   font-weight: 730;
-  line-height: 1.11;
-  letter-spacing: -0.047em;
+  line-height: 1.13;
+  letter-spacing: -0.04em;
 }
 .monumental-hero h1:lang(zh-CN) {
-  font-size: clamp(40px, 5.2vw, 70px);
-  line-height: 1.17;
+  font-size: clamp(34px, 4.2vw, 58px);
+  line-height: 1.18;
   letter-spacing: -0.035em;
 }
 .monumental-hero h1 > span { display: block; width: fit-content; }
@@ -824,8 +824,8 @@ html:has(> body.product-site) {
   }
   .monumental-hero { padding-block: 44px 36px; }
   .hero-content { justify-items: center; display: grid; text-align: center; }
-  .monumental-hero h1 { font-size: clamp(32px, 9.6vw, 56px); }
-  .monumental-hero h1:lang(zh-CN) { font-size: clamp(36px, 10.8vw, 58px); }
+  .monumental-hero h1 { font-size: clamp(26px, 7.6vw, 44px); }
+  .monumental-hero h1:lang(zh-CN) { font-size: clamp(30px, 8.6vw, 48px); }
   .monumental-hero h1 > span { margin-inline: auto; }
   .hero-meta { margin-bottom: 16px; }
   .hero-lead-copy { margin-top: 24px; }
