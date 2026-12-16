@@ -55,6 +55,6 @@ Once a control session is established, whether the task completes or exits midwa
 - [Environment setup](./api-page-environment.md): devices, App, time zone, cookies.
 - [API and tracking-event debugging](./api-request-debugging.md): requests, logs, permissions, Mocks.
 - [Browser management](./api-browser-setup.md): targets, sessions, remote, and Providers.
-- [Tool cooperation](./browser-tool-cooperation.md): working with Ego and agent-browser.
+- [Tool cooperation](./browser-tool-cooperation.md): working with EgoLite and external browser tasks.
 - [Using and installing dedicated Skills](./related-skills.md): entry points and on-demand installation for dedicated capabilities such as the web terminal and design comparison.
 - [Connection troubleshooting](./troubleshooting.md): connection failures and environment management.
