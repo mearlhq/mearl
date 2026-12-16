@@ -16,6 +16,10 @@
       "types": "./dist/bundles.d.ts",
       "import": "./dist/bundles.js"
     },
+    "./capabilities": {
+      "types": "./dist/capabilities.d.ts",
+      "import": "./dist/capabilities.js"
+    },
     "./installation": {
       "types": "./dist/installation.d.ts",
       "import": "./dist/installation.js"

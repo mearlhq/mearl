@@ -25,3 +25,16 @@ export type {
 } from './capabilitySnapshot.js';
 export { parseToolboxCatalogs } from './toolboxCatalogs.js';
 export type { ToolboxCatalogConfig, ToolboxCatalogConfigs } from './toolboxCatalogs.js';
+export {
+  validatePresetV2,
+  resolvePresetV2,
+  migrateV1OverridesToV2,
+  presetRequiresBrowserV2,
+} from './presetV2.js';
+export type {
+  PresetBindingsV2,
+  PresetHostDefaultsV2,
+  PresetDefaultsV2,
+  PresetManifestV2,
+  ResolvedPresetV2,
+} from './presetV2.js';

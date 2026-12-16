@@ -8,7 +8,8 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const bundle = await build({
   absWorkingDir: root,
   stdin: {
-    contents: "export * from './packages/preset/src/index.ts'; export * from './packages/preset/src/bundles.ts';",
+    contents:
+      "export * from './packages/preset/src/index.ts'; export * from './packages/preset/src/bundles.ts'; export * from './packages/preset/src/capabilities.ts';",
     resolveDir: root,
     sourcefile: 'browser-check.ts',
   },
@@ -75,10 +76,32 @@ const resolved = await runInNewContext(`${bundle.outputFiles[0].text}
   } });
   await received.confirm(); await received.release();
   if (received.prepared.snapshot.revision !== whole.browser.snapshot.revision) throw new Error('Browser transfer selection drift');
-  return JSON.stringify({ preset, browserApps: browserPreset.preset.appProfiles, wholeApps: whole.browser.preset.appProfiles, wholePackages: Object.keys(wholePreset.snapshot.bundleRevisions), nodeHooks: Object.keys(node.snapshot.bindings), profile: MearlPreset.readBundleJson(await MearlPreset.verifyBundle(bundle, '1.0.0'), 'profile.json') });
+  const v2Manifest = {
+    schemaVersion: 2, id: 'sample-v2', version: '2.0.0',
+    permissions: { origins: ['https://example.com/*'] },
+    resources: { 'profile.json': { sha256: await MearlPreset.bundleDigest(profile), byteLength: profile.byteLength } },
+    contributions: { appProfiles: ['profile.json'] }
+  };
+  const v2PresetDoc = {
+    schemaVersion: 2, id: 'team-v2', version: '2.0.0',
+    packages: { 'sample-v2': { source: './bundle.json', targets: ['browser'] } },
+    bindings: { appProfiles: { sample: 'sample-v2/app' } },
+    defaults: { host: { simulation: { app: 'sample' } } }
+  };
+  const v2Prepared = await MearlPreset.preparePresetV2('https://example.com/v2/preset.json', {
+    mearlApiVersion: '2.0.0',
+    load: async source => source.endsWith('preset.json')
+      ? new TextEncoder().encode(JSON.stringify(v2PresetDoc))
+      : source.endsWith('bundle.json')
+        ? new TextEncoder().encode(JSON.stringify(v2Manifest))
+        : profile
+  });
+  const verifiedV2Snap = await MearlPreset.verifyPresetSnapshotV2(v2Prepared.browser.snapshot, '2.0.0');
+  const migratedOverrides = MearlPreset.migrateV1OverridesToV2({ services: { aEnabled: true }, management: { setup: { package: 'evil', version: '1.0.0' } } });
+  return JSON.stringify({ preset, browserApps: browserPreset.preset.appProfiles, wholeApps: whole.browser.preset.appProfiles, wholePackages: Object.keys(wholePreset.snapshot.bundleRevisions), nodeHooks: Object.keys(node.snapshot.bindings), profile: MearlPreset.readBundleJson(await MearlPreset.verifyBundle(bundle, '1.0.0'), 'profile.json'), v2Origins: v2Prepared.resolvedOrigins, v2Scope: verifiedV2Snap.snapshot.scope, migratedHasMgmt: 'management' in migratedOverrides });
 })()`, { URL, crypto: webcrypto, TextEncoder, TextDecoder, atob, btoa }, { timeout: 5_000 });
 
-const { preset, profile, browserApps, wholeApps, wholePackages, nodeHooks } = JSON.parse(resolved);
+const { preset, profile, browserApps, wholeApps, wholePackages, nodeHooks, v2Origins, v2Scope, migratedHasMgmt } = JSON.parse(resolved);
 assert.deepEqual(preset.defaults, { app: { version: '2', language: 'en' } });
 assert.equal(preset.packages.simulation.source, 'https://example.com/simulation.json');
 assert.deepEqual(preset.chain.map(entry => entry.id), ['base', 'team']);
@@ -87,4 +110,7 @@ assert.deepEqual(browserApps, { sample: 'sample/app' });
 assert.deepEqual(wholeApps, browserApps);
 assert.deepEqual(wholePackages, ['sample', 'identity']);
 assert.deepEqual(nodeHooks, ['sample.identity']);
+assert.deepEqual(v2Origins, ['https://example.com/*']);
+assert.equal(v2Scope, 'browser');
+assert.equal(migratedHasMgmt, false);
 console.log('Preset inheritance, browser/Node preparation and offline graph verification run without Node globals or executing factories.');

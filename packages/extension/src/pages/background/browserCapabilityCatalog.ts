@@ -78,7 +78,7 @@ export function browserPresetStatus(preset: ResolvedPreset, revision: string, br
     Object.entries(preset[kind]).flatMap(([id, entry]) =>
       entry.enabled === false
         ? []
-        : (entry.targets ?? ['node'])
+        : ('targets' in entry && Array.isArray(entry.targets) ? entry.targets : (['node'] as const))
             .filter(runtime => kind !== 'packages' || runtime !== 'browser')
             .map(runtime => ({ kind, id, runtime })),
     ),

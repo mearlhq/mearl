@@ -24,7 +24,7 @@ export function mergePresetDefaults(base: JsonObject, overrides: JsonObject): Js
   return result;
 }
 
-function sourceUrl(source: string, parent?: string): string {
+export function sourceUrl(source: string, parent?: string): string {
   try {
     const url = parent ? new URL(source, parent) : new URL(source);
     if (!['https:', 'http:', 'file:'].includes(url.protocol) || url.username || url.password) {
@@ -42,7 +42,7 @@ function sourceUrl(source: string, parent?: string): string {
 }
 
 /** Install sources retain the selected tool's repository, package and ref syntax. */
-function componentSource(kind: PresetComponentKind, source: string, parent: string): string {
+export function componentSource(kind: PresetComponentKind, source: string, parent: string): string {
   if (kind === 'packages') return sourceUrl(source, parent);
   if (source.length > 8192 || /^[\s-]/.test(source) || /[\0-\x1f\x7f]/.test(source))
     throw new PresetError('PRESET_INVALID', 'Invalid component install source');
@@ -65,9 +65,9 @@ function componentSource(kind: PresetComponentKind, source: string, parent: stri
   return source;
 }
 
-function validateDependencies(
+export function validateDependencies(
   kind: PresetComponentKind,
-  entries: Record<string, ResolvedComponent>,
+  entries: Record<string, { source?: string; enabled?: boolean; dependsOn?: string[] }>,
 ): void {
   const active = new Set<string>();
   const done = new Set<string>();
@@ -75,7 +75,7 @@ function validateDependencies(
     if (done.has(id)) return;
     if (active.has(id))
       throw new PresetError('PRESET_DEPENDENCY', `${kind}: dependency cycle at ${id}`);
-    const entry = entries[id];
+    const entry = Object.hasOwn(entries, id) ? entries[id] : undefined;
     if (!entry || entry.enabled === false)
       throw new PresetError('PRESET_DEPENDENCY', `${kind}: missing or disabled dependency ${id}`);
     if (!entry.source)
@@ -153,9 +153,13 @@ export async function resolvePreset(
           ...(patch.source === undefined
             ? {}
             : { source: componentSource(kind, patch.source, url) }),
-          ...(patch.migrateFrom === undefined
-            ? {}
-            : { migrateFrom: patch.migrateFrom.map(source => componentSource(kind, source, url)) }),
+          ...('migrateFrom' in patch && Array.isArray(patch.migrateFrom)
+            ? {
+                migrateFrom: patch.migrateFrom.map((source: string) =>
+                  componentSource(kind, source, url),
+                ),
+              }
+            : {}),
           declaredBy: url,
         };
       }

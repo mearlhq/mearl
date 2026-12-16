@@ -45,6 +45,19 @@ export {
 export type { BrowserPresetSnapshot, PreparedBrowserPreset } from './browserPreset.js';
 export { preparePreset, verifyPreset, verifyPreparedPreset } from './preset.js';
 export type { PresetSnapshot, PreparedPreset } from './preset.js';
+export {
+  preparePresetV2,
+  prepareBrowserPresetV2,
+  verifyPresetSnapshotV2,
+  verifyPreparedPresetV2,
+  verifyPreparedBrowserPresetV2,
+} from './prepareV2.js';
+export type {
+  PresetSnapshotScope,
+  PresetSnapshotV2,
+  PreparedBrowserPresetV2,
+  PreparedPresetV2,
+} from './prepareV2.js';
 export type { PreparePresetOptions } from './prepare.js';
 export {
   installPageRuntimeHost,
