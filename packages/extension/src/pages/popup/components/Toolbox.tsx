@@ -516,7 +516,6 @@ export function Toolbox({
   const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const [selectedTool, setSelectedTool] = useState<SelectedTool | null>(() => {
     if (initialSelection?.kind === 'plugin') {
       return {
@@ -563,13 +562,12 @@ export function Toolbox({
   );
 
   const loadTools = useCallback(
-    async function loadTools(notify = false) {
+    async function loadTools(notify: 'all' | 'error' | 'none' = 'error') {
       const sequence = ++loadSequenceRef.current;
       loadingToolsRef.current = true;
       clearLoadingDelay();
       setLoading(true);
       setShowLoading(false);
-      setError(null);
       loadingDelayRef.current = window.setTimeout(() => {
         if (loadSequenceRef.current === sequence) setShowLoading(true);
       }, LOADING_INDICATOR_DELAY_MS);
@@ -577,15 +575,17 @@ export function Toolbox({
         const result = await requestToolbox('toolbox_tools_list');
         if (loadSequenceRef.current !== sequence) return false;
         acceptTools(result.tools);
-        if (notify) showToast(t('toolboxRefreshSuccess'), 'success');
+        if (notify === 'all') showToast(t('toolboxRefreshSuccess'), 'success');
         return result;
       } catch (loadError) {
         const update = await toolboxNativeHostUpdateInfo(loadError);
         if (loadSequenceRef.current !== sequence) return false;
         const message = loadError instanceof Error ? loadError.message : String(loadError);
         setNativeHostUpdate(update);
-        setError(update ? null : message);
-        if (notify && !update) showToast(t('toolboxRefreshFailed', message), 'error');
+        if (!update) {
+          if (notify === 'all') showToast(t('toolboxRefreshFailed', message), 'error');
+          else if (notify === 'error') showToast(t('toolboxUnavailable', message), 'error');
+        }
         return false;
       } finally {
         if (loadSequenceRef.current === sequence) {
@@ -617,7 +617,6 @@ export function Toolbox({
         if (loadingToolsRef.current) {
           refreshAfterLoadRef.current = true;
         } else {
-          setError(null);
           acceptTools(event.tools);
         }
         const listed = event.tools.some(
@@ -688,7 +687,6 @@ export function Toolbox({
       void loadSandboxToolPage().catch(() => {});
       const sequence = ++openSequenceRef.current;
       setPendingToolUpdate(null);
-      setError(null);
       if (!preserveQuery) setSelectedToolQuery({});
       setSelectedTool({ kind: 'plugin', id: tool.id, title: tool.title, tool: null });
       const cached = await readCachedToolboxTool(tool.id);
@@ -725,7 +723,9 @@ export function Toolbox({
           return;
         }
         if (result.displayMode === 'popup' && surface === 'tab') {
-          throw new Error(t('toolboxPopupOnly'));
+          setSelectedTool(null);
+          showToast(t('toolboxPopupOnly'), 'error');
+          return;
         }
         if (result.displayMode === 'tab') {
           await openToolboxToolTab(tool.id, preserveQuery ? (initialSelection?.query ?? {}) : {});
@@ -745,7 +745,7 @@ export function Toolbox({
         if (openSequenceRef.current !== sequence) return;
         if (usableCache) return;
         setSelectedTool(null);
-        setError(openError instanceof Error ? openError.message : String(openError));
+        showToast(openError instanceof Error ? openError.message : String(openError), 'error');
       }
     },
     [initialSelection, surface],
@@ -764,18 +764,16 @@ export function Toolbox({
   const closeSelectedTool = () => {
     openSequenceRef.current += 1;
     writeStoredToolboxSelection(null, {});
-    setError(null);
     setSelectedToolQuery({});
     setSelectedTool(null);
   };
 
   const openSelectedToolInTab = async (tool = selectedTool) => {
     if (tool?.kind !== 'plugin' || tool.tool?.displayMode === 'popup') return;
-    setError(null);
     try {
       await openToolboxToolTab(tool.id, selectedToolQuery);
     } catch (openError) {
-      setError(openError instanceof Error ? openError.message : String(openError));
+      showToast(openError instanceof Error ? openError.message : String(openError), 'error');
     }
   };
 
@@ -789,7 +787,6 @@ export function Toolbox({
     if (action === 'skill' && tool.skillEnabled === undefined) return;
     pluginActionLockRef.current = true;
     setBusyPlugin({ id: tool.id, action: action === 'update' ? 'checking' : action });
-    setError(null);
     try {
       if (action === 'update' && skill) {
         const result = await requestNativeHost('agent_skills_check_updates', {
@@ -825,7 +822,7 @@ export function Toolbox({
         await requestToolbox('toolbox_plugin_uninstall', { id: tool.id });
         await removeCachedToolboxTool(tool.id).catch(() => {});
       }
-      const reloaded = await loadTools();
+      const reloaded = await loadTools(action === 'update' ? 'none' : 'error');
       if (action === 'update') {
         showToast(
           reloaded
@@ -836,9 +833,9 @@ export function Toolbox({
       }
     } catch (actionError) {
       const message = actionError instanceof Error ? actionError.message : String(actionError);
-      setError(message);
       if (action === 'update') showToast(t('toolboxSkillUpdateFailed', message), 'error');
-      if (action === 'skill') showToast(t('toolboxSkillToggleFailed', message), 'error');
+      else if (action === 'skill') showToast(t('toolboxSkillToggleFailed', message), 'error');
+      else showToast(message, 'error');
     } finally {
       pluginActionLockRef.current = false;
       setBusyPlugin(null);
@@ -969,11 +966,6 @@ export function Toolbox({
   if (selectedTool?.kind === 'plugin' && selectedTool.tool) {
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-primary">
-        {error ? (
-          <div className="border-b border-red-200 bg-red-50 px-3 py-1.5 text-xxs text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-400">
-            {t('toolboxUnavailable', error)}
-          </div>
-        ) : null}
         <div className="min-h-0 flex-1 overflow-hidden">
           <Suspense
             fallback={
@@ -1006,7 +998,7 @@ export function Toolbox({
                           void openSelectedToolInTab({ ...selectedTool, tool: updated });
                         } else if (updated.displayMode === 'popup' && surface === 'tab') {
                           setSelectedTool(null);
-                          setError(t('toolboxPopupOnly'));
+                          showToast(t('toolboxPopupOnly'), 'error');
                         } else {
                           setSelectedTool({
                             ...selectedTool,
@@ -1082,7 +1074,7 @@ export function Toolbox({
           </button>
           <button
             type="button"
-            onClick={() => void loadTools(true)}
+            onClick={() => void loadTools('all')}
             disabled={loading}
             className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-default disabled:opacity-50"
             title={t('toolboxRefresh')}
@@ -1095,12 +1087,6 @@ export function Toolbox({
           </button>
         </div>
       </div>
-
-      {error && (
-        <div className="border-b border-red-200 bg-red-50 px-3 py-1.5 text-xxs text-red-600 dark:border-red-900 dark:bg-red-950 dark:text-red-400">
-          {t('toolboxUnavailable', error)}
-        </div>
-      )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-auto">
         <ul className="shrink-0 divide-y divide-border border-b border-border bg-bg-primary empty:border-b-0">

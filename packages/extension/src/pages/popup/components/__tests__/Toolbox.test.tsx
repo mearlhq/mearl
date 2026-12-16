@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   catalog: vi.fn(),
   cachedTool: vi.fn(),
   loadBundle: vi.fn(),
+  removeCachedToolboxTool: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../../../shared/toolboxPageBundle', async importOriginal => ({
@@ -22,7 +23,7 @@ vi.mock('../../../../shared/toolboxPageBundle', async importOriginal => ({
   readCachedToolboxTool: mocks.cachedTool,
   loadToolboxPageBundle: mocks.loadBundle,
   cacheToolboxTool: vi.fn().mockResolvedValue(undefined),
-  removeCachedToolboxTool: vi.fn().mockResolvedValue(undefined),
+  removeCachedToolboxTool: mocks.removeCachedToolboxTool,
 }));
 
 vi.mock('../../hooks/useToolboxCatalog', () => ({ useToolboxCatalog: mocks.catalog }));
@@ -1141,7 +1142,10 @@ describe('Toolbox', () => {
     });
     render(<Toolbox surface="tab" />);
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
-    await waitFor(() => expect(screen.getByText('toolboxUnavailable')).toBeInTheDocument());
+    await waitFor(() =>
+      expect(mocks.toast).toHaveBeenCalledExactlyOnceWith('toolboxPopupOnly', 'error'),
+    );
+    expect(screen.queryByText('toolboxUnavailable')).toBeNull();
     expect(screen.queryByTestId('sandbox-tool')).not.toBeInTheDocument();
     expect(mocks.openPlugin).not.toHaveBeenCalled();
   });
@@ -1171,7 +1175,7 @@ describe('Toolbox', () => {
           'error',
         ),
       );
-      expect(screen.getByText('toolboxUnavailable')).toBeInTheDocument();
+      expect(screen.queryByText('toolboxUnavailable')).toBeNull();
     },
   );
 
@@ -1407,6 +1411,8 @@ describe('Toolbox', () => {
       if (result === 'success')
         expect(screen.queryByRole('button', { name: 'Workspace Notes' })).toBeNull();
       else {
+        expect(mocks.toast).toHaveBeenCalledWith('Unable to uninstall', 'error');
+        expect(screen.queryByText('toolboxUnavailable')).toBeNull();
         expect(screen.getByRole('button', { name: 'Workspace Notes' })).not.toBeDisabled();
         expect(screen.getByRole('button', { name: 'toolboxPluginUninstall' })).not.toBeDisabled();
       }
@@ -1431,8 +1437,42 @@ describe('Toolbox', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /Workspace Notes/ }));
 
-    expect(await screen.findByText('toolboxUnavailable')).toBeInTheDocument();
+    await waitFor(() => expect(mocks.toast).toHaveBeenCalledWith('window unavailable', 'error'));
+    expect(screen.queryByText('toolboxUnavailable')).toBeNull();
     expect(window.close).not.toHaveBeenCalled();
+  });
+
+  it('cleans up cached resources and refreshes the list when uninstalling an already-unregistered tool', async () => {
+    let listed = true;
+    mocks.list.mockImplementation(async (action: string) => {
+      if (action === 'toolbox_plugin_uninstall') {
+        listed = false;
+        return { plugin: 'notebook', removed: false };
+      }
+      return {
+        tools: listed
+          ? [
+              {
+                id: 'plugin:notebook',
+                plugin: 'notebook',
+                title: 'Workspace Notes',
+                order: 100,
+              },
+            ]
+          : [],
+      };
+    });
+    render(<Toolbox />);
+
+    await screen.findByRole('button', { name: 'Workspace Notes' });
+    fireEvent.click(screen.getByRole('button', { name: 'toolboxPluginUninstall' }));
+    fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
+
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: 'Workspace Notes' })).toBeNull(),
+    );
+    expect(mocks.removeCachedToolboxTool).toHaveBeenCalledExactlyOnceWith('plugin:notebook');
+    expect(mocks.toast).not.toHaveBeenCalled();
   });
 
   it('delays the loading indicator so fast requests do not flicker', () => {

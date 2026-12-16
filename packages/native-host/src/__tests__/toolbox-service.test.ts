@@ -272,6 +272,15 @@ describe('toolbox service', () => {
         findRegistration: () => undefined,
         uninstallPlugin,
       }),
+    ).resolves.toEqual({ plugin: 'missing', removed: false });
+    await expect(
+      uninstallToolboxPlugin('plugin:cli-only', {
+        findRegistration: () => ({
+          entry: '/tmp/cli.mjs',
+          registeredAt: '2026-04-06T00:00:00.000Z',
+        }),
+        uninstallPlugin,
+      }),
     ).rejects.toThrow('Tool is not registered');
     expect(uninstallPlugin).toHaveBeenCalledTimes(1);
   });

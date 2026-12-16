@@ -187,7 +187,9 @@ export async function uninstallToolboxPlugin(
 ): Promise<ToolboxPluginActionResult> {
   const plugin = pluginNameFromToolId(id);
   const registration = (dependencies.findRegistration ?? findPluginRegistration)(plugin);
-  if (!registration?.toolbox) throw new Error(`Tool is not registered: ${id}`);
+  // Already-unregistered tools still succeed so the browser can clear cached pages, menus and stale rows.
+  if (!registration) return { plugin, removed: false };
+  if (!registration.toolbox) throw new Error(`Tool is not registered: ${id}`);
   const result = await (dependencies.uninstallPlugin ?? uninstallPlugin)(
     plugin,
     (command, args, options) =>
