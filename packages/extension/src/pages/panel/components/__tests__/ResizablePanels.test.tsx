@@ -98,13 +98,39 @@ describe('ResizablePanels', () => {
       toJSON: () => ({}),
     });
 
-    fireEvent.mouseDown(separator);
-    fireEvent.mouseMove(document, { clientY: 550 });
-    fireEvent.mouseUp(document);
+    fireEvent.pointerDown(separator, { pointerId: 1, pointerType: 'mouse', button: 0 });
+    fireEvent.pointerMove(document, { pointerId: 1, clientY: 550 });
+    fireEvent.pointerUp(document, { pointerId: 1 });
 
     expect(listPanel).toHaveStyle({ height: '50%' });
 
     setNarrowViewport(false);
     expect(listPanel).toHaveStyle({ width: '30%', height: '100%' });
+  });
+
+  it('supports touch pointer dragging for horizontal resizing', () => {
+    renderPanels();
+
+    const separator = screen.getByRole('separator');
+    const listPanel = screen.getByText('list').parentElement!;
+    const container = listPanel.parentElement!;
+    vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({
+      width: 1000,
+      height: 800,
+      top: 0,
+      left: 0,
+      right: 1000,
+      bottom: 800,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+
+    expect(separator).toHaveClass('touch-none');
+    fireEvent.pointerDown(separator, { pointerId: 7, pointerType: 'touch', button: 0 });
+    fireEvent.pointerMove(document, { pointerId: 7, pointerType: 'touch', clientX: 450 });
+    fireEvent.pointerUp(document, { pointerId: 7, pointerType: 'touch' });
+
+    expect(listPanel).toHaveStyle({ width: '45%' });
   });
 });

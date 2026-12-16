@@ -1,4 +1,4 @@
-import { useEffect, useRef, FC, Fragment, ReactNode } from 'react';
+import { useEffect, useRef, FC, Fragment, ReactNode, MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 
@@ -21,7 +21,7 @@ export const ContextMenu: FC<ContextMenuProps> = ({ x, y, items, onClose }) => {
   const menuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: PointerEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         onClose();
       }
@@ -35,11 +35,11 @@ export const ContextMenu: FC<ContextMenuProps> = ({ x, y, items, onClose }) => {
       }
     };
 
-    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('pointerdown', handleClickOutside);
     document.addEventListener('keydown', handleEscape);
 
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('pointerdown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
   }, [onClose]);
@@ -74,15 +74,21 @@ export const ContextMenu: FC<ContextMenuProps> = ({ x, y, items, onClose }) => {
     }
   }, [x, y]);
 
+  const suppressContextMenu = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
   const menuContent = (
     <>
       {/* 背景遮罩 */}
-      <div className="fixed inset-0 z-100 bg-transparent" />
+      <div className="fixed inset-0 z-100 bg-transparent" onContextMenu={suppressContextMenu} />
 
       {/* 菜单 */}
       <div
         ref={menuRef}
         className="fixed rounded shadow-lg border border-border bg-bg-primary py-0.5 min-w-32 z-101 flex flex-col"
+        onContextMenu={suppressContextMenu}
         style={{
           left: x,
           top: y,

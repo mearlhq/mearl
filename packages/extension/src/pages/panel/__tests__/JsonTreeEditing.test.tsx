@@ -365,4 +365,70 @@ describe('JsonTree 字段编辑', () => {
     expect(screen.queryByDisplayValue('old')).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText('key')).toBeInTheDocument();
   });
+
+  it('编辑输入框内触发 contextmenu（如触摸模式全选）不应弹出 JSON 字段菜单', () => {
+    render(<JsonTree data={{ assignProcessActivity: 'old' }} editable onValueChange={vi.fn()} />);
+
+    fireEvent.click(screen.getByTitle('renameKey'));
+    const input = screen.getByRole('textbox');
+    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    fireEvent(input, event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
+    expect(screen.queryByText('copyPath')).not.toBeInTheDocument();
+  });
+
+  it('非编辑态下支持触摸长按弹出 JSON 字段菜单，拖动超过阈值取消', () => {
+    vi.useFakeTimers();
+    try {
+      render(<JsonTree data={{ code: '0' }} />);
+      const row = screen.getByText('"0"').closest('[data-json-path]')!;
+
+      fireEvent.pointerDown(row, { pointerType: 'touch', clientX: 40, clientY: 60 });
+      fireEvent.pointerMove(row, { pointerType: 'touch', clientX: 60, clientY: 60 });
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
+
+      fireEvent.pointerDown(row, { pointerType: 'touch', clientX: 40, clientY: 60 });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      expect(screen.getByText('copyValue')).toBeInTheDocument();
+
+      // A trailing GestureLongPress contextmenu on the backdrop must be prevented so no browser menu appears.
+      const backdrop = document.body.querySelector('.fixed.inset-0.z-100')!;
+      const trailingContextMenu = new MouseEvent('contextmenu', {
+        bubbles: true,
+        cancelable: true,
+      });
+      fireEvent(backdrop, trailingContextMenu);
+      expect(trailingContextMenu.defaultPrevented).toBe(true);
+
+      // Releasing the touch (and any synthesized compatibility mousedown) must keep the menu open.
+      fireEvent.pointerUp(row, { pointerType: 'touch', clientX: 40, clientY: 60 });
+      fireEvent.mouseDown(backdrop);
+      expect(screen.getByText('copyValue')).toBeInTheDocument();
+
+      // Tapping the portal backdrop dismisses the menu and must not re-trigger long-press on the row.
+      fireEvent.pointerDown(backdrop, { pointerType: 'touch', clientX: 10, clientY: 10 });
+      expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
+      act(() => {
+        vi.advanceTimersByTime(500);
+      });
+      expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
+
+      // Opening via long-press and immediately clicking a menu item must not be swallowed.
+      fireEvent.pointerDown(row, { pointerType: 'touch', clientX: 40, clientY: 60 });
+      act(() => {
+        vi.advanceTimersByTime(400);
+      });
+      fireEvent.click(screen.getByText('copyValue'));
+      expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -185,7 +185,7 @@ describe('Toolbox', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByRole('button', { name: 'toolboxSkillDisable' })).toBeNull();
     fireEvent.contextMenu(tool, { clientX: 100, clientY: 100 });
-    fireEvent.mouseDown(document.body);
+    fireEvent.pointerDown(document.body);
     expect(screen.queryByRole('button', { name: 'toolboxSkillDisable' })).toBeNull();
     expect(mocks.list.mock.calls.every(([action]) => action === 'toolbox_tools_list')).toBe(true);
   });

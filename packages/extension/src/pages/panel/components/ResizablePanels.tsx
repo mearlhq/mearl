@@ -5,7 +5,7 @@ import {
   useCallback,
   FC,
   ReactNode,
-  MouseEvent as ReactMouseEvent,
+  PointerEvent as ReactPointerEvent,
 } from 'react';
 import { useLocalStorage } from '../hooks/useLocalStorage';
 
@@ -44,9 +44,13 @@ export const ResizablePanels: FC<ResizablePanelsProps> = ({
   );
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const activePointerIdRef = useRef<number | null>(null);
 
-  const handleMouseDown = (e: ReactMouseEvent<HTMLDivElement>) => {
+  const handlePointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.preventDefault();
+    activePointerIdRef.current = e.pointerId;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
     setIsDragging(true);
   };
 
@@ -67,23 +71,23 @@ export const ResizablePanels: FC<ResizablePanelsProps> = ({
     return () => mediaQuery.removeEventListener('change', handleChange);
   }, []);
 
-  const handleMouseMove = useCallback(
-    (e: Event) => {
+  const handlePointerMove = useCallback(
+    (e: globalThis.PointerEvent) => {
       if (!isDragging || !containerRef.current) return;
+      if (activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) return;
 
       const container = containerRef.current;
       const containerRect = container.getBoundingClientRect();
-      const mouseEvent = e as globalThis.MouseEvent;
 
       if (isStacked) {
-        const mouseY = mouseEvent.clientY - containerRect.top;
-        const nextTopHeight = (mouseY / containerRect.height) * 100;
+        const pointerY = e.clientY - containerRect.top;
+        const nextTopHeight = (pointerY / containerRect.height) * 100;
         setTopHeight(Math.max(minTopHeight, Math.min(maxTopHeight, nextTopHeight)));
         return;
       }
 
-      const mouseX = mouseEvent.clientX - containerRect.left;
-      const nextLeftWidth = (mouseX / containerRect.width) * 100;
+      const pointerX = e.clientX - containerRect.left;
+      const nextLeftWidth = (pointerX / containerRect.width) * 100;
       setLeftWidth(Math.max(minLeftWidth, Math.min(maxLeftWidth, nextLeftWidth)));
     },
     [
@@ -98,27 +102,36 @@ export const ResizablePanels: FC<ResizablePanelsProps> = ({
     ],
   );
 
-  const handleMouseUp = useCallback(() => {
-    if (isDragging) {
-      setIsDragging(false);
-    }
-  }, [isDragging]);
+  const handlePointerUp = useCallback(
+    (e?: globalThis.PointerEvent) => {
+      if (e && activePointerIdRef.current !== null && e.pointerId !== activePointerIdRef.current) {
+        return;
+      }
+      activePointerIdRef.current = null;
+      if (isDragging) {
+        setIsDragging(false);
+      }
+    },
+    [isDragging],
+  );
 
   useEffect(() => {
     if (isDragging) {
-      document.addEventListener('mousemove', handleMouseMove);
-      document.addEventListener('mouseup', handleMouseUp);
+      document.addEventListener('pointermove', handlePointerMove);
+      document.addEventListener('pointerup', handlePointerUp);
+      document.addEventListener('pointercancel', handlePointerUp);
       document.body.style.cursor = isStacked ? 'row-resize' : 'col-resize';
       document.body.style.userSelect = 'none';
 
       return () => {
-        document.removeEventListener('mousemove', handleMouseMove);
-        document.removeEventListener('mouseup', handleMouseUp);
+        document.removeEventListener('pointermove', handlePointerMove);
+        document.removeEventListener('pointerup', handlePointerUp);
+        document.removeEventListener('pointercancel', handlePointerUp);
         document.body.style.cursor = '';
         document.body.style.userSelect = '';
       };
     }
-  }, [isDragging, isStacked, handleMouseMove, handleMouseUp]);
+  }, [isDragging, isStacked, handlePointerMove, handlePointerUp]);
 
   const firstPanelStyle = isStacked
     ? { width: '100%', height: `${topHeight}%`, minHeight: 'min(7rem, 55%)' }
@@ -139,14 +152,15 @@ export const ResizablePanels: FC<ResizablePanelsProps> = ({
 
       {/* 分隔条 */}
       <div
-        onMouseDown={handleMouseDown}
+        onPointerDown={handlePointerDown}
+        onLostPointerCapture={e => handlePointerUp(e.nativeEvent)}
         onDoubleClick={handleDoubleClick}
         role="separator"
         aria-orientation={isStacked ? 'horizontal' : 'vertical'}
         aria-valuemin={isStacked ? minTopHeight : minLeftWidth}
         aria-valuemax={isStacked ? maxTopHeight : maxLeftWidth}
         aria-valuenow={isStacked ? topHeight : leftWidth}
-        className={`bg-border shrink-0 relative group ${
+        className={`bg-border shrink-0 relative group touch-none ${
           isStacked ? 'h-px w-full cursor-row-resize' : 'h-full w-px cursor-col-resize'
         }`}
       >
@@ -154,8 +168,8 @@ export const ResizablePanels: FC<ResizablePanelsProps> = ({
         <div
           className={
             isStacked
-              ? 'absolute inset-x-0 -top-1 -bottom-1 h-3'
-              : 'absolute inset-y-0 -left-1 -right-1 w-3'
+              ? 'absolute inset-x-0 -top-1 -bottom-1 h-3 touch-none'
+              : 'absolute inset-y-0 -left-1 -right-1 w-3 touch-none'
           }
         />
       </div>

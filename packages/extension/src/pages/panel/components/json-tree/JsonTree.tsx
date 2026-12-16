@@ -4,6 +4,7 @@ import {
   FC,
   useMemo,
   MouseEvent,
+  PointerEvent as ReactPointerEvent,
   KeyboardEvent,
   lazy,
   Suspense,
@@ -60,6 +61,9 @@ const JsonTextEditModal = lazy(() =>
 );
 
 const MAX_DEPTH = 12; // 限制最大处理深度为 12 层
+const EDITABLE_TARGET_SELECTOR = 'input, textarea, select, [contenteditable="true"]';
+const TOUCH_LONG_PRESS_MS = 400;
+const TOUCH_LONG_PRESS_MOVE_PX = 8;
 
 type JsonTreeInteractionKind = 'add' | 'edit-value' | 'edit-key' | 'edit-modal';
 
@@ -500,14 +504,87 @@ const JsonTreeNode: FC<JsonTreeProps> = ({
     );
   };
 
-  // 处理右键菜单
-  const handleContextMenu = (e: MouseEvent) => {
+  // 处理右键菜单与触摸长按菜单
+  const longPressRef = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const suppressClickTimerRef = useRef<number | null>(null);
+
+  const clearLongPress = useCallback(() => {
+    if (!longPressRef.current) return;
+    window.clearTimeout(longPressRef.current.timer);
+    longPressRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      clearLongPress();
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+      }
+    };
+  }, [clearLongPress]);
+
+  const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+    if (e.target instanceof Element && e.target.closest(EDITABLE_TARGET_SELECTOR)) {
+      return;
+    }
     e.preventDefault();
     e.stopPropagation();
     setContextMenu({
       x: e.clientX,
       y: e.clientY,
     });
+  };
+
+  const handleRowPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType !== 'touch') return;
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+    if (e.target instanceof Element && e.target.closest(`${EDITABLE_TARGET_SELECTOR}, button`)) {
+      return;
+    }
+    clearLongPress();
+    const x = e.clientX;
+    const y = e.clientY;
+    const timer = window.setTimeout(() => {
+      longPressRef.current = null;
+      if (suppressClickTimerRef.current !== null) {
+        window.clearTimeout(suppressClickTimerRef.current);
+      }
+      suppressClickTimerRef.current = window.setTimeout(() => {
+        suppressClickTimerRef.current = null;
+      }, 400);
+      window.getSelection()?.removeAllRanges();
+      setContextMenu({ x, y });
+    }, TOUCH_LONG_PRESS_MS);
+    longPressRef.current = { timer, x, y };
+  };
+
+  const handleRowPointerMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const active = longPressRef.current;
+    if (!active) return;
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+    if (Math.hypot(e.clientX - active.x, e.clientY - active.y) > TOUCH_LONG_PRESS_MOVE_PX) {
+      clearLongPress();
+    }
+  };
+
+  const handleRowClickCapture = (e: MouseEvent<HTMLDivElement>) => {
+    if (suppressClickTimerRef.current === null) return;
+    if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+    window.clearTimeout(suppressClickTimerRef.current);
+    suppressClickTimerRef.current = null;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+
+  const rowMenuProps = {
+    onContextMenu: handleContextMenu,
+    onPointerDown: handleRowPointerDown,
+    onPointerMove: handleRowPointerMove,
+    onPointerUp: clearLongPress,
+    onPointerCancel: clearLongPress,
+    onPointerLeave: clearLongPress,
+    onClickCapture: handleRowClickCapture,
   };
 
   // 复制功能
@@ -852,7 +929,7 @@ const JsonTreeNode: FC<JsonTreeProps> = ({
       <div
         ref={elementRef}
         className={primitiveRowClass}
-        onContextMenu={handleContextMenu}
+        {...rowMenuProps}
         data-json-path={pathKey}
       >
         {arrowPlaceholder}
@@ -891,7 +968,7 @@ const JsonTreeNode: FC<JsonTreeProps> = ({
       <div
         ref={elementRef}
         className={primitiveRowClass}
-        onContextMenu={handleContextMenu}
+        {...rowMenuProps}
         data-json-path={pathKey}
       >
         {arrowPlaceholder}
@@ -941,7 +1018,7 @@ const JsonTreeNode: FC<JsonTreeProps> = ({
           className={clsx(
             `group/row flex items-start px-1 -mx-1 rounded ${isMatch ? 'bg-bg-hover' : 'hover:bg-bg-hover'}`,
           )}
-          onContextMenu={handleContextMenu}
+          {...rowMenuProps}
           data-json-path={pathKey}
         >
           {isExpandable(parsedData) && (
