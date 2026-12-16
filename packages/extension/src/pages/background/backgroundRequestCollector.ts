@@ -158,7 +158,8 @@ export function listBusinessWebViewSessions(tabId: number): readonly string[] {
   return [...(businessWebViewSessions.get(tabId) ?? [])];
 }
 const networkBufferOptions = {
-  maxTotalBufferSize: 10 * 1024 * 1024,
+  maxTotalBufferSize: 100 * 1024 * 1024,
+  maxResourceBufferSize: 10 * 1024 * 1024,
   maxPostDataSize: 5 * 1024 * 1024,
 };
 

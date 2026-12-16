@@ -725,7 +725,8 @@ export async function setupBufferListeners(
   // replay entries collected before this session attached.
   await Promise.all([
     ensureCdpDomain(client, 'Network', {
-      maxTotalBufferSize: 10 * 1024 * 1024,
+      maxTotalBufferSize: 100 * 1024 * 1024,
+      maxResourceBufferSize: 10 * 1024 * 1024,
       maxPostDataSize: 5 * 1024 * 1024,
     }),
     ensureCdpDomain(client, 'Runtime'),
