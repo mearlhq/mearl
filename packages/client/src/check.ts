@@ -630,21 +630,26 @@ export async function runUnifiedCheck(
       const providers = await providerUpdates;
       if (providers.length) {
         updates?.push(...providers);
-        const details = providers.map(update => {
-          const label = `${update.providerId} (${update.packageName}) ${update.installed}`;
-          if (update.status === 'available') return `${label} → ${update.latest}`;
-          if (update.status === 'unavailable')
-            return update.latest
-              ? `${label}: release ${update.latest} is incompatible`
-              : `${label}: latest version unavailable`;
-          return `${label}: current`;
-        });
-        if (providers.some(update => update.status === 'available'))
-          details.push('Update standalone Providers: npx @mearl/setup update');
+        const available = providers.filter(update => update.status === 'available');
+        const unavailable = providers.filter(update => update.status === 'unavailable');
+        const formatLabel = (update: UnifiedCheckUpdate) =>
+          `${update.providerId} (${update.packageName}) ${update.installed}`;
         environment.push({
-          status: providers.every(update => update.status === 'current') ? 'ok' : 'warning',
-          label: 'Local Provider package updates',
-          details,
+          status: available.length || unavailable.length ? 'warning' : 'ok',
+          label: available.length
+            ? `${available.length} local Provider update${available.length === 1 ? '' : 's'} available`
+            : unavailable.length
+              ? 'Local Provider update check incomplete'
+              : 'Local Provider packages are current',
+          details: [
+            ...available.map(update => `${formatLabel(update)} → ${update.latest}`),
+            ...(available.length ? ['Update standalone Providers: npx @mearl/setup update'] : []),
+            ...unavailable.map(update =>
+              update.latest
+                ? `${formatLabel(update)}: release ${update.latest} is incompatible`
+                : `${formatLabel(update)}: latest version unavailable`,
+            ),
+          ],
         });
       }
     }

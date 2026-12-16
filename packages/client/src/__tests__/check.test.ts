@@ -301,15 +301,31 @@ describe('runUnifiedCheck', () => {
     ]);
     expect(result.environment).toContainEqual({
       status: 'warning',
-      label: 'Local Provider package updates',
+      label: '1 local Provider update available',
       details: [
         'device (@example/provider-device) 1.1.0 → 1.2.0',
-        'browser (@example/provider-browser) 1.1.0: current',
-        'offline (@example/provider-offline) 1.1.0: latest version unavailable',
         'Update standalone Providers: npx @mearl/setup update',
+        'offline (@example/provider-offline) 1.1.0: latest version unavailable',
       ],
     });
     expect(client.invoke.mock.calls.map(([action]) => action)).toEqual(['browser_list']);
+
+    const allCurrent = await runUnifiedCheck(
+      { clientVersion: '3.5.0', checkUpdates: true, local: true, json: true },
+      {
+        ...configured,
+        checkProviderUpdate: async provider => ({
+          installed: provider.version,
+          latest: provider.version,
+          status: 'current',
+        }),
+      },
+    );
+    expect(allCurrent.environment).toContainEqual({
+      status: 'ok',
+      label: 'Local Provider packages are current',
+      details: [],
+    });
 
     listProviders.mockClear();
     const regularCheck = await runUnifiedCheck(

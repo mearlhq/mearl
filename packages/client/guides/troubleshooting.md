@@ -53,7 +53,7 @@ If the command exists but the connection fails, first check the current link:
 mearl check
 ```
 
-To check only the current machine in isolation, use `mearl check --local`; for routing parameters and configuration precedence, see `mearl check --help`. Update and reinitialize only when the check shows local components are missing, outdated, or incompletely initialized:
+To check only the current machine in isolation, use `mearl check --local`; to check whether installed Mearl components or local Providers have newer releases, use `mearl check --updates` (for routing parameters and configuration precedence, see `mearl check --help`). Update and reinitialize only when the check shows local components are missing, outdated, or incompletely initialized:
 
 ```bash
 {{setup}} update --local --yes
