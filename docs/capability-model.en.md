@@ -98,6 +98,16 @@ Browsers persist accepted resources using the current manifest and object-storag
 
 Ordinary view preferences use package and slot namespaces. Shared editor settings use a limited `shared` contract: `editor.highlight` (session), `json.viewMode`, `json.shortcuts`, and `code.shortcuts` (local). Hosts validate slots, scopes, and declared names; views cannot select arbitrary host storage keys.
 
+## v2 capability and Preset protocol
+
+`@mearl/preset/capabilities` defines the v2 capability package protocol (`schemaVersion: 2`), separating host extension primitives from Preset composition:
+
+- **Shared bundle primitives**: Packages declare `runtimes` (`browser` / `node` / `page`), `settings` (boolean or enum settings with reserved system-key protection), `auth` (login entries referenced by `authRef`), and `operations` (host RPCs bound to the same bundle's browser runtime), along with package-level `permissions.origins`.
+- **Controllers and UI contributions**: `controllers` declare headless Offscreen controllers. `ui.views` (DOM slots) and `ui.headerWidgets` (native header shell with explicit `capabilities: ["pageOverlay"]`) share `SandboxViewSpec`, restricting `shared` preferences to allowlisted view slots. `ui.controls` declare `tab`/`global` host controls with a single-owner exclusive lock on `networkRoutes`. `ui.request` declares `apiLink`, conflict-checked `fieldDecorators`, composable `detailSections`/`actions`, and `caseSaver`. Every origin requested by a view, popover, or controller must be covered by its bundle's `permissions.origins`.
+- **Pure data assets**: `appProfiles`, `toolCatalogs`, `rulePresets`, and `queryPresets` live on capability packages.
+- **Preset v2 composition manifest**: `PresetManifestV2` (`schemaVersion: 2`) places non-overridable `management` and `description` at the top level, separates `packages`, `skills`, and `providers` component shapes, uses `bindings.appProfiles` for short App ID bindings and conflict resolution, and partitions `defaults` into `{ host, packages }` matching user overrides.
+- **Unified snapshots and dual-track publishing**: `PresetSnapshotV2` uses explicit `scope: "all" | "browser"` to isolate browser projections from Node-only updates and aggregates `resolvedOrigins` across the Preset and selected packages. `installation-v2.json` (`schemaVersion: 2`) defines deployment-level `allowedOrigins` verified via `verifyPresetOriginsWithinAllowed`. Local stores (`PresetInstallationStore.applyV2`, `BrowserBundleStore.activatePresetV2`) detect legacy v1 installations and migrate flat user overrides via `migrateV1OverridesToV2`.
+
 ## Validation
 
 Key regressions cover package/Preset/user configuration; clearing and restoring user overrides after deactivation; declaration ownership and conflicts; inferred targets, dependencies, and offline graphs; object deduplication, corruption isolation, concurrent conflicts, and last-reference reclamation; and Node handler identity across unrelated updates, rollback, and active sessions.

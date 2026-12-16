@@ -4,8 +4,9 @@
 
 用 Preset 将一组配置好的 Mearl 能力、Skills 和 Providers 一起分发。本包负责解析清单，并为浏览器与 Node 宿主准备资源：
 
-- **主入口 (`@mearl/preset`)**：在浏览器和 Node 中共享清单校验与继承解析，无文件系统、网络、凭据或权限副作用（清单加载由调用方提供）。
-- **资源包与激活 (`@mearl/preset/bundles`)**：提供资源校验、受限下载、浏览器本地存储、整套原子激活与 App 实现映射（`preparePreset` 共享一次继承解析与下载，不执行代码或安装外部环境）。
+- **主入口 (`@mearl/preset`)**：在浏览器和 Node 中共享 v1/v2 清单校验、继承解析与 `migrateV1OverridesToV2`，无文件系统、网络、凭据或权限副作用（清单加载由调用方提供）。
+- **能力底座 (`@mearl/preset/capabilities`)**：提供 Capability Package v2 校验、共享原语（`runtimes`/`settings`/`auth`/`operations`）、控制器与 UI 范式选择器以及运行时能力快照。
+- **资源包与激活 (`@mearl/preset/bundles`)**：提供资源校验、受限下载、浏览器本地存储、v1/v2 整套原子激活与分片传输（`preparePreset` / `preparePresetV2` 共享一次继承解析与下载，不执行代码或安装外部环境）。
 - **页面运行时 (`@mearl/preset/pageRuntime`)**：为独立页面注入脚本提供页面运行时宿主与注入源码生成函数。
 
 相关设计文档：[能力包模型](../../docs/capability-model.md) · [浏览器能力包](../../docs/browser-bundles.md) · [浏览器 Preset](../../docs/browser-presets.md) · [整套资源准备](../../docs/preset-preparation.md) · [Node 能力包](../../docs/node-capabilities.md)。
