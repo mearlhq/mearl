@@ -7,7 +7,9 @@ import {
 import {
   mergePresetDefaults,
   resolveCapabilityConfig,
+  type PresetDefaultsV2,
   type ResolvedPreset,
+  type ResolvedPresetV2,
   type JsonObject,
 } from '@mearl/preset';
 import {
@@ -25,9 +27,21 @@ import {
   type BrowserViewSlot,
   type SelectedHeaderWidget,
 } from '@mearl/preset/bundles';
+import {
+  selectCapabilityPrimitivesV2,
+  selectControllersV2,
+  selectControlsV2,
+  selectHeaderWidgetsV2,
+  selectRequestUiV2,
+  selectViewsV2,
+  type PreparedBundleV2,
+} from '@mearl/preset/capabilities';
 import { validateRequestUiSetting } from '../../shared/browserRequestUiValidation';
 import { validateBrowserViewPreferences } from '../../shared/browserViewPreferences';
-import { resolveBrowserPresetSettings } from '../../shared/browserPresetSettings';
+import {
+  resolveBrowserPresetSettings,
+  resolveBrowserPresetSettingsV2,
+} from '../../shared/browserPresetSettings';
 
 export type BrowserBundleSelection = Awaited<ReturnType<BrowserBundleStore['list']>>;
 export const BROWSER_BUNDLE_API_VERSION = '1.0.0';
@@ -73,7 +87,52 @@ export function presetSettings(
   };
 }
 
-export function browserPresetStatus(preset: ResolvedPreset, revision: string, browserReady = true) {
+export function presetSettingsV2(
+  preset: ResolvedPresetV2,
+  overrides: PresetDefaultsV2,
+  bundles: PreparedBundleV2[],
+  availableProfileIds: readonly string[] = [],
+) {
+  const primitives = selectCapabilityPrimitivesV2(bundles);
+  const controls = selectControlsV2(bundles);
+  const requestUi = selectRequestUiV2(bundles);
+  const views = selectViewsV2(bundles);
+  const headerWidgets = selectHeaderWidgetsV2(bundles);
+  const controllers = selectControllersV2(bundles);
+  const settings = resolveBrowserPresetSettingsV2(
+    preset,
+    overrides,
+    new Set([
+      ...APP_PROFILE_NAMES,
+      ...Object.keys(preset.bindings.appProfiles),
+      ...availableProfileIds,
+    ]),
+  );
+  const declaredServiceDefaults = Object.fromEntries(
+    Object.entries(primitives.settings)
+      .filter(([, entry]) => entry.type === 'boolean' && typeof entry.default === 'boolean')
+      .map(([key, entry]) => [key, entry.default as boolean]),
+  );
+  return {
+    ...settings,
+    services: {
+      ...declaredServiceDefaults,
+      ...settings.services,
+    },
+    primitives,
+    controls,
+    requestUi,
+    views,
+    headerWidgets,
+    controllers,
+  };
+}
+
+export function browserPresetStatus(
+  preset: ResolvedPreset | ResolvedPresetV2,
+  revision: string,
+  browserReady = true,
+) {
   const pending = (['packages', 'skills', 'providers'] as const).flatMap(kind =>
     Object.entries(preset[kind]).flatMap(([id, entry]) =>
       entry.enabled === false

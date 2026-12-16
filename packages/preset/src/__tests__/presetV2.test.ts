@@ -8,9 +8,11 @@ import {
   type PresetManifestV2,
 } from '../index.js';
 import {
+  PRESET_TRANSFER_CHUNK_BYTES,
   bundleDigest,
   prepareBrowserPresetV2,
   preparePresetV2,
+  receiveBrowserPresetV2,
   verifyPreparedBrowserPresetV2,
   verifyPreparedPresetV2,
   verifyPresetSnapshotV2,
@@ -251,6 +253,48 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
       },
     });
     expect(browserOnly.snapshot.revision).toBe(prepared.browser.snapshot.revision);
+
+    const installRev = 'a'.repeat(64);
+    const header = encoder.encode(
+      JSON.stringify({
+        schemaVersion: 2,
+        installationRevision: installRev,
+        snapshot: prepared.browser.snapshot,
+        bundles: prepared.browser.bundles.map(({ source, manifest, revision }) => ({
+          source,
+          manifest,
+          revision,
+        })),
+        overrides: { host: { services: { accountsEnabled: true } } },
+      }),
+    );
+    const headerHash = await bundleDigest(header);
+    const transferMap = new Map<string, Uint8Array>([
+      [headerHash, header],
+      [browserBundle.resources['shop.json'].sha256, profileBytes],
+    ]);
+    const received = await receiveBrowserPresetV2(installRev, {
+      mearlApiVersion: '2.0.0',
+      transport: async request => {
+        if (request.operation === 'open')
+          return { session: 's1', sha256: headerHash, byteLength: header.byteLength };
+        if (request.operation === 'read') {
+          const chunk = transferMap
+            .get(request.sha256)!
+            .subarray(request.offset, request.offset + PRESET_TRANSFER_CHUNK_BYTES);
+          return {
+            data: btoa(Array.from(chunk, byte => String.fromCharCode(byte)).join('')),
+          };
+        }
+        if (request.operation === 'confirm') return { installationRevision: installRev };
+        return {};
+      },
+    });
+    expect(received.prepared.snapshot.revision).toBe(prepared.browser.snapshot.revision);
+    expect(received.installation.overrides).toEqual({
+      host: { services: { accountsEnabled: true } },
+    });
+    await received.release();
   });
 
   it('validates installation-v2 catalog and enforces allowedOrigins trust fence', () => {

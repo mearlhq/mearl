@@ -67,12 +67,14 @@ export {
 export type { PageRuntimeBinding, PageRuntimeConfig } from './pageRuntime.js';
 export {
   receiveBrowserPreset,
+  receiveBrowserPresetV2,
   readPresetTransferResource,
   PRESET_TRANSFER_CHUNK_BYTES,
   MAX_PRESET_TRANSFER_HEADER_BYTES,
 } from './browserTransfer.js';
 export type {
   BrowserPresetTransferHeader,
+  BrowserPresetTransferHeaderV2,
   PresetTransferRequest,
   PresetTransferTransport,
 } from './browserTransfer.js';

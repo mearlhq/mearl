@@ -22,6 +22,10 @@ const installationSite = createRequire(import.meta.url)('@mearl/preset/installat
 };
 export const MEARL_INSTALLATION_CONFIG_URL = new URL('installation.json', installationSite.url)
   .href;
+export const MEARL_INSTALLATION_V2_CONFIG_URL = new URL(
+  'installation-v2.json',
+  installationSite.url,
+).href;
 
 /** Runtime overrides apply to this local process, never to browser-supplied install requests. */
 export function resolveInstallationConfigUrl(
@@ -42,6 +46,13 @@ export function resolveInstallationConfigUrl(
   )
     throw new Error('Invalid installation configuration URL');
   return url;
+}
+
+export function resolveInstallationV2ConfigUrl(
+  value = process.env.MEARL_INSTALLATION_V2_CONFIG_URL,
+  allowLoopback = false,
+): URL {
+  return resolveInstallationConfigUrl(value || MEARL_INSTALLATION_V2_CONFIG_URL, allowLoopback);
 }
 
 export { claimPresetInstallation } from './presetInstallationLease.js';

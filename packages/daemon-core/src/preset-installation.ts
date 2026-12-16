@@ -18,6 +18,7 @@ import { join, resolve } from 'node:path';
 import { withRecordLock } from './registry.js';
 import {
   mergePresetDefaults,
+  migrateV1OverridesToV2,
   prepareNodeBundleSnapshot,
   prepareCapabilitySnapshot,
   verifyCapabilityActivation,
@@ -25,10 +26,16 @@ import {
   MAX_CAPABILITY_SELECTION_BYTES,
   MULTI_PROVIDER_CAPABILITY_HOOKS,
   parseSetupManagement,
+  presetRequiresBrowserV2,
+  type BrowserProjectionRevision,
+  type InstallationRevision,
   type JsonObject,
   type CapabilityActivation,
   type CapabilityBindingRef,
+  type NodeCapabilityRevision,
+  type PresetDefaultsV2,
   type ResolvedPreset,
+  type ResolvedPresetV2,
 } from '@mearl/preset';
 import {
   BundleError,
@@ -38,10 +45,19 @@ import {
   verifyPreset,
   verifyBrowserPreset,
   verifyPreparedPreset,
+  verifyPresetSnapshotV2,
+  verifyPreparedPresetV2,
   type PreparedBundle,
   type PreparedPreset,
+  type PreparedPresetV2,
   type PresetSnapshot,
+  type PresetSnapshotV2,
 } from '@mearl/preset/bundles';
+import {
+  prepareNodeBundleSnapshotV2,
+  validateBundleManifestV2,
+  type PreparedBundleV2,
+} from '@mearl/preset/capabilities';
 
 const digest = (bytes: string | Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 const hashPattern = /^[a-f0-9]{64}$/;
@@ -60,6 +76,38 @@ export interface PresetInstallReceipt {
   browserSyncRequired?: boolean;
   overrides: JsonObject;
   revision: string;
+}
+
+export interface PresetInstallReceiptV2 {
+  schemaVersion: 2;
+  snapshot: PresetSnapshotV2<'all'>;
+  bundles: Array<Omit<PreparedBundleV2, 'resources'>>;
+  browserRevision: BrowserProjectionRevision;
+  nodeRevision: NodeCapabilityRevision;
+  managedModules: string[];
+  nodeSyncRequired: boolean;
+  browserSyncRequired?: boolean;
+  overrides: PresetDefaultsV2;
+  resolvedOrigins: string[];
+  revision: InstallationRevision;
+}
+
+export interface LegacyV1ReceiptSummary {
+  revision: string;
+  source?: string;
+  managedModules: string[];
+  nodeSyncRequired: boolean;
+  browserSyncRequired?: boolean;
+  overrides: JsonObject;
+}
+
+export interface SelectionStateV2 {
+  rawHash: string | null;
+  activation?: CapabilityActivation;
+  receipt?: PresetInstallReceiptV2;
+  prepared?: PreparedPresetV2;
+  preset?: ResolvedPresetV2;
+  legacyV1?: LegacyV1ReceiptSummary;
 }
 
 interface SelectionState {
@@ -112,11 +160,20 @@ function atomicWrite(file: string, bytes: string | Uint8Array): void {
   }
 }
 
-function revision(state: SelectionState): string | null {
+function revision(state: { activation?: CapabilityActivation }): string | null {
   return (
     state.activation?.installationRevision ??
     (state.activation ? `node:${state.activation.revision}` : null)
   );
+}
+
+function overridesV2(value: PresetDefaultsV2): PresetDefaultsV2 {
+  if (Object.hasOwn(value as Record<string, unknown>, 'management'))
+    throw new BundleError('BUNDLE_INVALID', 'Installation management cannot be overridden');
+  const accepted = migrateV1OverridesToV2(value as unknown as JsonObject);
+  if (Buffer.byteLength(JSON.stringify(accepted)) > MAX_OVERRIDES_BYTES)
+    throw new BundleError('BUNDLE_QUOTA', 'User overrides exceed 256 KiB');
+  return accepted;
 }
 
 function overrides(value: JsonObject): JsonObject {
@@ -447,6 +504,349 @@ export class PresetInstallationStore {
     return receipt;
   }
 
+  /**
+   * Reads a v2 preset installation, or returns a lightweight `legacyV1` summary when a v1 receipt
+   * is still active on disk so callers can migrate overrides and sync onto the v2 track.
+   */
+  async currentV2(options: { verifyResources?: boolean } = {}): Promise<SelectionStateV2> {
+    const raw = optionalFile(this.pointer, POINTER_BYTES);
+    if (!raw) return { rawHash: null };
+    const rawHash = digest(raw);
+    const activation = await verifyCapabilityActivation(JSON.parse(raw.toString('utf8')));
+    if (!activation.installationRevision) return { rawHash, activation };
+    const captured = withRecordLock(this.pointer, () => {
+      this.assertCurrent(rawHash);
+      const receiptBytes = readBounded(
+        join(this.directory, 'installations', `${activation.installationRevision}.json`),
+        MAX_RECEIPT_BYTES,
+      );
+      const parsed = JSON.parse(receiptBytes.toString('utf8')) as
+        PresetInstallReceipt | PresetInstallReceiptV2;
+      if (parsed.schemaVersion === 1) {
+        const legacyOverrides =
+          parsed.overrides &&
+          typeof parsed.overrides === 'object' &&
+          !Array.isArray(parsed.overrides)
+            ? parsed.overrides
+            : {};
+        return {
+          legacyV1: {
+            revision: parsed.revision,
+            source: parsed.snapshot?.source,
+            managedModules: Array.isArray(parsed.managedModules) ? parsed.managedModules : [],
+            nodeSyncRequired: Boolean(parsed.nodeSyncRequired),
+            browserSyncRequired: parsed.browserSyncRequired,
+            overrides: legacyOverrides,
+          } satisfies LegacyV1ReceiptSummary,
+        };
+      }
+      const receipt = parsed as PresetInstallReceiptV2;
+      const { revision: receiptRevision, ...data } = receipt;
+      if (
+        receiptRevision !== activation.installationRevision ||
+        digest(JSON.stringify(data)) !== receiptRevision ||
+        data.schemaVersion !== 2 ||
+        Object.keys(data).some(
+          key =>
+            ![
+              'schemaVersion',
+              'snapshot',
+              'bundles',
+              'browserRevision',
+              'nodeRevision',
+              'managedModules',
+              'nodeSyncRequired',
+              'browserSyncRequired',
+              'overrides',
+              'resolvedOrigins',
+            ].includes(key),
+        ) ||
+        typeof data.nodeSyncRequired !== 'boolean' ||
+        (data.browserSyncRequired !== undefined && typeof data.browserSyncRequired !== 'boolean') ||
+        data.nodeRevision !== activation.revision ||
+        !Array.isArray(data.bundles) ||
+        data.bundles.length > 64 ||
+        !Array.isArray(data.managedModules) ||
+        new Set(data.managedModules).size !== data.managedModules.length ||
+        data.managedModules.some(
+          id => typeof id !== 'string' || !Object.hasOwn(activation.modules, id),
+        ) ||
+        !Array.isArray(data.resolvedOrigins) ||
+        data.resolvedOrigins.some(origin => typeof origin !== 'string')
+      ) {
+        throw new BundleError(
+          'BUNDLE_INTEGRITY',
+          'Installed preset v2 receipt does not match its selection',
+        );
+      }
+      const acceptedOverrides = overridesV2(data.overrides);
+      let total = 0;
+      const metadata = data.bundles.map(bundle => {
+        if (Object.keys(bundle).some(key => !['source', 'manifest', 'revision'].includes(key)))
+          throw new BundleError('BUNDLE_INVALID', 'Invalid installed v2 package metadata');
+        const manifest = validateBundleManifestV2(bundle.manifest, this.mearlApiVersion);
+        total += Object.values(manifest.resources).reduce(
+          (sum, entry) => sum + entry.byteLength,
+          0,
+        );
+        return { ...bundle, manifest };
+      });
+      if (total > MAX_BROWSER_STORAGE_BYTES)
+        throw new BundleError('BUNDLE_QUOTA', 'Installed preset resources exceed 64 MiB');
+      const bundles =
+        options.verifyResources === false
+          ? []
+          : metadata.map(bundle => ({
+              ...bundle,
+              resources: Object.fromEntries(
+                Object.entries(bundle.manifest.resources).map(([name, entry]) => [
+                  name,
+                  readBounded(
+                    join(this.directory, 'blobs', `${entry.sha256}.bin`),
+                    entry.byteLength,
+                  ),
+                ]),
+              ),
+            }));
+      for (const entry of options.verifyResources === false
+        ? []
+        : Object.values(activation.modules)) {
+        const bytes = readBounded(
+          join(this.directory, 'objects', `${entry.sha256}.cjs`),
+          entry.byteLength,
+        );
+        if (bytes.byteLength !== entry.byteLength || digest(bytes) !== entry.sha256)
+          throw new BundleError('BUNDLE_INTEGRITY', 'Installed Node object is missing or corrupt');
+      }
+      return { receipt: { ...receipt, overrides: acceptedOverrides }, bundles };
+    });
+    if ('legacyV1' in captured) {
+      return { rawHash, activation, legacyV1: captured.legacyV1 };
+    }
+    if (options.verifyResources === false) {
+      const graph = await verifyPresetSnapshotV2(captured.receipt.snapshot, this.mearlApiVersion);
+      await verifyPresetSnapshotV2(
+        {
+          schemaVersion: 2,
+          scope: 'browser',
+          source: graph.snapshot.source,
+          manifests: graph.snapshot.manifests,
+          packageTargets: graph.snapshot.packageTargets,
+          bundleRevisions: Object.fromEntries(
+            Object.entries(graph.snapshot.bundleRevisions).filter(([id]) =>
+              graph.preset.packages[id].targets?.includes('browser'),
+            ),
+          ),
+          revision: captured.receipt.browserRevision,
+        },
+        this.mearlApiVersion,
+      );
+      return { rawHash, activation, receipt: captured.receipt, preset: graph.preset };
+    }
+    const prepared = await verifyPreparedPresetV2(
+      { snapshot: captured.receipt.snapshot, bundles: captured.bundles },
+      this.mearlApiVersion,
+    );
+    if (prepared.browser.snapshot.revision !== captured.receipt.browserRevision)
+      throw new BundleError('BUNDLE_INTEGRITY', 'Installed browser projection does not match');
+    const selected = await prepareNodeBundleSnapshotV2(
+      prepared.bundles.filter(bundle =>
+        prepared.preset.packages[bundle.manifest.id].targets?.includes('node'),
+      ),
+      'native-host',
+      this.mearlApiVersion,
+      mergePresetDefaults(
+        prepared.preset.defaults.packages as JsonObject,
+        (captured.receipt.overrides.packages ?? {}) as JsonObject,
+      ) as Record<string, JsonObject>,
+    );
+    const managedSet = new Set(captured.receipt.managedModules);
+    const actualManagedProviders: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(activation.bindings)) {
+      const list = (activation.multiBindings?.[hook] ?? [primary]).filter(entry =>
+        managedSet.has(entry.module),
+      );
+      if (list.length) actualManagedProviders[hook] = list;
+    }
+    const expectedManagedProviders: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(selected.snapshot.bindings)) {
+      expectedManagedProviders[hook] = selected.snapshot.multiBindings?.[hook] ?? [primary];
+    }
+    if (
+      Object.keys(selected.snapshot.modules).length !== captured.receipt.managedModules.length ||
+      captured.receipt.managedModules.some(id => !Object.hasOwn(selected.snapshot.modules, id)) ||
+      Object.entries(selected.snapshot.modules).some(
+        ([id, entry]) => JSON.stringify(entry) !== JSON.stringify(activation.modules[id]),
+      ) ||
+      Object.keys(actualManagedProviders).length !== Object.keys(expectedManagedProviders).length ||
+      Object.entries(expectedManagedProviders).some(
+        ([hook, entries]) =>
+          JSON.stringify(entries) !== JSON.stringify(actualManagedProviders[hook]),
+      )
+    ) {
+      throw new BundleError(
+        'BUNDLE_INTEGRITY',
+        'Installed managed Node selection does not match its v2 packages',
+      );
+    }
+    return { rawHash, activation, prepared, receipt: captured.receipt, preset: prepared.preset };
+  }
+
+  async applyV2(
+    input: Pick<PreparedPresetV2, 'snapshot' | 'bundles'>,
+    options: {
+      expectedRevision: string | null;
+      overrides?: PresetDefaultsV2;
+      signal?: AbortSignal;
+      confirm?: () => Promise<void>;
+    },
+  ): Promise<PresetInstallReceiptV2> {
+    options.signal?.throwIfAborted();
+    const acceptedOverrides =
+      options.overrides === undefined ? undefined : overridesV2(options.overrides);
+    const [current, prepared] = await Promise.all([
+      this.currentV2({ verifyResources: false }),
+      verifyPreparedPresetV2(input, this.mearlApiVersion),
+    ]);
+    if (revision(current) !== options.expectedRevision)
+      throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed');
+    const inheritedOverrides: PresetDefaultsV2 =
+      acceptedOverrides ??
+      (current.receipt
+        ? current.receipt.overrides
+        : current.legacyV1
+          ? migrateV1OverridesToV2(current.legacyV1.overrides)
+          : {});
+    const selected = await prepareNodeBundleSnapshotV2(
+      prepared.bundles.filter(bundle =>
+        prepared.preset.packages[bundle.manifest.id].targets?.includes('node'),
+      ),
+      'native-host',
+      this.mearlApiVersion,
+      mergePresetDefaults(
+        prepared.preset.defaults.packages as JsonObject,
+        (inheritedOverrides.packages ?? {}) as JsonObject,
+      ) as Record<string, JsonObject>,
+    );
+    const previousManaged = new Set(
+      current.receipt?.managedModules ?? current.legacyV1?.managedModules ?? [],
+    );
+    const unmanaged = Object.fromEntries(
+      Object.entries(current.activation?.modules ?? {}).filter(([id]) => !previousManaged.has(id)),
+    );
+    for (const entry of Object.values(unmanaged)) {
+      const bytes = readBounded(
+        join(this.directory, 'objects', `${entry.sha256}.cjs`),
+        entry.byteLength,
+      );
+      if (bytes.byteLength !== entry.byteLength || digest(bytes) !== entry.sha256)
+        throw new BundleError('BUNDLE_INTEGRITY', 'An independent Node module is corrupt');
+    }
+    if (Object.keys(selected.snapshot.modules).some(id => Object.hasOwn(unmanaged, id)))
+      throw new BundleError(
+        'BUNDLE_CONFLICT',
+        'A preset module conflicts with an independently installed Node module',
+      );
+    const mergedProviders: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, primary] of Object.entries(current.activation?.bindings ?? {})) {
+      const list = (current.activation?.multiBindings?.[hook] ?? [primary]).filter(entry =>
+        Object.hasOwn(unmanaged, entry.module),
+      );
+      if (list.length) mergedProviders[hook] = list;
+    }
+    for (const [hook, primary] of Object.entries(selected.snapshot.bindings)) {
+      const managedList = selected.snapshot.multiBindings?.[hook] ?? [primary];
+      if (Object.hasOwn(mergedProviders, hook)) {
+        if (!MULTI_PROVIDER_CAPABILITY_HOOKS.has(hook)) {
+          throw new BundleError(
+            'BUNDLE_CONFLICT',
+            'A preset hook conflicts with an independently installed Node module',
+          );
+        }
+        mergedProviders[hook] = [...mergedProviders[hook], ...managedList];
+      } else {
+        mergedProviders[hook] = managedList;
+      }
+    }
+    const bindings: Record<string, CapabilityBindingRef> = {};
+    const multiBindings: Record<string, CapabilityBindingRef[]> = {};
+    for (const [hook, list] of Object.entries(mergedProviders)) {
+      bindings[hook] = list[0];
+      if (list.length > 1) multiBindings[hook] = list;
+    }
+    const snapshot = await prepareCapabilitySnapshot({
+      schemaVersion: 1,
+      modules: { ...unmanaged, ...selected.snapshot.modules },
+      bindings,
+      ...(Object.keys(multiBindings).length ? { multiBindings } : {}),
+    });
+    const prevNodeSync = current.receipt?.nodeSyncRequired ?? current.legacyV1?.nodeSyncRequired;
+    const prevBrowserSync =
+      current.receipt?.browserSyncRequired ?? current.legacyV1?.browserSyncRequired;
+    const data = {
+      schemaVersion: 2 as const,
+      snapshot: prepared.snapshot,
+      bundles: prepared.bundles.map(({ source, revision: bundleRev, manifest }) => ({
+        source,
+        revision: bundleRev,
+        manifest,
+      })),
+      browserRevision: prepared.browser.snapshot.revision,
+      nodeRevision: snapshot.revision as NodeCapabilityRevision,
+      managedModules: Object.keys(selected.snapshot.modules),
+      overrides: inheritedOverrides,
+      resolvedOrigins: prepared.resolvedOrigins,
+      nodeSyncRequired: Boolean(
+        prevNodeSync ||
+        previousManaged.size ||
+        Object.values(prepared.preset.packages).some(
+          entry => entry.enabled !== false && entry.targets?.includes('node'),
+        ),
+      ),
+      browserSyncRequired: Boolean(prevBrowserSync || presetRequiresBrowserV2(prepared.preset)),
+    };
+    const receipt: PresetInstallReceiptV2 = {
+      ...data,
+      revision: digest(JSON.stringify(data)) as InstallationRevision,
+    };
+    const receiptBytes = JSON.stringify(receipt);
+    if (Buffer.byteLength(receiptBytes) > MAX_RECEIPT_BYTES)
+      throw new BundleError('BUNDLE_QUOTA', 'Preset installation receipt exceeds 16 MiB');
+    const activation: CapabilityActivation = {
+      ...snapshot,
+      installationRevision: receipt.revision,
+    };
+    await options.confirm?.();
+    withRecordLock(this.pointer, () => {
+      this.assertCurrent(current.rawHash);
+      options.signal?.throwIfAborted();
+      for (const child of ['blobs', 'objects', 'installations'])
+        mkdirSync(join(this.directory, child), { recursive: true, mode: 0o700 });
+      for (const bundle of prepared.bundles)
+        for (const [name, entry] of Object.entries(bundle.manifest.resources)) {
+          atomicWrite(join(this.directory, 'blobs', `${entry.sha256}.bin`), bundle.resources[name]);
+        }
+      for (const entry of Object.values(selected.snapshot.modules)) {
+        const destination = join(this.directory, 'objects', `${entry.sha256}.cjs`);
+        const temporary = `${destination}.${randomUUID()}.tmp`;
+        try {
+          linkSync(join(this.directory, 'blobs', `${entry.sha256}.bin`), temporary);
+          renameSync(temporary, destination);
+        } finally {
+          rmSync(temporary, { force: true });
+        }
+      }
+      atomicWrite(join(this.directory, 'installations', `${receipt.revision}.json`), receiptBytes);
+      if ((current.receipt?.revision ?? current.legacyV1?.revision) !== receipt.revision)
+        atomicWrite(
+          join(this.directory, 'rollback.json'),
+          JSON.stringify({ candidate: receipt.revision, previous: current.activation ?? null }),
+        );
+      atomicWrite(this.pointer, JSON.stringify(activation));
+    });
+    return receipt;
+  }
+
   async uninstall(
     expectedRevision: string,
     beforeRemove?: (selection: { path: string; sha256: string }) => void,
@@ -510,7 +910,7 @@ export class PresetInstallationStore {
   }
 
   async collectGarbage(): Promise<void> {
-    const current = await this.current({ verifyResources: false });
+    const current = await this.currentV2({ verifyResources: false });
     const raw = optionalFile(join(this.directory, 'rollback.json'), POINTER_BYTES + 256);
     const record = raw && JSON.parse(raw.toString('utf8'));
     const previous =
@@ -563,7 +963,7 @@ export class PresetInstallationStore {
   }
 }
 
-export function presetSelectionRevision(state: SelectionState): string | null {
+export function presetSelectionRevision(state: SelectionState | SelectionStateV2): string | null {
   return revision(state);
 }
 
@@ -635,7 +1035,36 @@ function presetSkillCatalog(
 
 /** Reads accepted local metadata without loading capability factories, browsers or network sources. */
 export async function readInstallationManagement(options: { directory?: string } = {}) {
-  const current = await new PresetInstallationStore(options).current({ verifyResources: false });
+  const store = new PresetInstallationStore(options);
+  const v2 = await store.currentV2({ verifyResources: false });
+  if (v2.receipt && v2.preset) {
+    const host = v2.preset.defaults.host;
+    const rawAgentDocs = host.links?.agentDocs;
+    const agentDocs =
+      typeof rawAgentDocs === 'string' &&
+      rawAgentDocs.length <= 4096 &&
+      URL.canParse(rawAgentDocs) &&
+      new URL(rawAgentDocs).protocol === 'https:' &&
+      !new URL(rawAgentDocs).username &&
+      !new URL(rawAgentDocs).password
+        ? new URL(rawAgentDocs).href
+        : undefined;
+    const skillCatalog = presetSkillCatalog({
+      defaults: {
+        skillCatalog: host.skillCatalog,
+        skillCatalogSource: host.skillCatalogSource,
+      } as JsonObject,
+      skills: v2.preset.skills,
+    } as ResolvedPreset);
+    return {
+      setup: v2.preset.management?.setup,
+      source: v2.receipt.snapshot.source,
+      revision: v2.receipt.revision,
+      ...(agentDocs ? { agentDocs } : {}),
+      ...(skillCatalog ? { skillCatalog } : {}),
+    };
+  }
+  const current = await store.current({ verifyResources: false });
   const defaults = current.preset?.defaults;
   const agentDocs = presetAgentDocs(defaults);
   const skillCatalog = presetSkillCatalog(current.preset);
