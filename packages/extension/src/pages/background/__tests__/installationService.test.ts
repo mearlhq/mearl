@@ -200,6 +200,22 @@ beforeEach(() => {
     },
     permissions: { contains: vi.fn(async () => grants) },
     storage: {
+      local: (() => {
+        const localRecords: Record<string, unknown> = {};
+        return {
+          get: vi.fn(async (key: string | null) =>
+            key === null
+              ? structuredClone(localRecords)
+              : { [key]: structuredClone(localRecords[key]) },
+          ),
+          set: vi.fn(async (value: object) => {
+            Object.assign(localRecords, structuredClone(value));
+          }),
+          remove: vi.fn(async (keys: string | string[]) => {
+            for (const key of Array.isArray(keys) ? keys : [keys]) delete localRecords[key];
+          }),
+        };
+      })(),
       session: {
         get: vi.fn(async (key: string | null) =>
           key === null ? structuredClone(records) : { [key]: structuredClone(records[key]) },
@@ -2056,4 +2072,70 @@ describe('default preset on first install', () => {
       expect(chrome.tabs.create).not.toHaveBeenCalled();
     },
   );
+
+  it('persists a failed default install and recovers silently on autoUpdate when network returns', async () => {
+    const { service, install } = make();
+    agent.allowed = config.presets!.team.origins;
+
+    vi.mocked(fetch).mockRejectedValueOnce(new Error('Failed to fetch'));
+    await expect(service.installDefaultForGuide(topUrl)).rejects.toThrow('Failed to fetch');
+
+    const pending = await service.pendingDefaultPreset();
+    expect(pending).toMatchObject({
+      guide: topUrl,
+      status: 'failed',
+      attempts: 1,
+      lastError: 'Failed to fetch',
+    });
+
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(config));
+    const recovered = await service.autoUpdate();
+    expect(recovered).toEqual({
+      status: 'updated',
+      id: 'team',
+      source: config.presets!.team.source,
+    });
+    expect(install).toHaveBeenCalledOnce();
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+    expect(await service.pendingDefaultPreset()).toBeNull();
+  });
+
+  it('does not open tabs on autoUpdate when pending default install lacks permissions and stops retrying after dismiss', async () => {
+    const { service } = make();
+    grants = false;
+
+    await service.installDefaultForGuide(topUrl);
+    expect(chrome.tabs.create).toHaveBeenCalledOnce();
+    vi.mocked(chrome.tabs.create).mockClear();
+
+    const retry = await service.autoUpdate();
+    expect(retry.status).toBe('permission-required');
+    expect(chrome.tabs.create).not.toHaveBeenCalled();
+
+    await service.dismissPendingDefaultPreset();
+    expect(await service.pendingDefaultPreset()).toBeNull();
+    expect(await service.autoUpdate()).toEqual({ status: 'skipped' });
+  });
+
+  it('records a deferred default install when initial guide probe fails offline and recovers later', async () => {
+    const { service, install } = make();
+    agent.allowed = config.presets!.team.origins;
+
+    await service.recordDeferredDefaultInstall(topUrl, 'Guide unavailable');
+    expect(await service.pendingDefaultPreset()).toMatchObject({
+      guide: topUrl,
+      status: 'failed',
+      lastError: 'Guide unavailable',
+    });
+
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(config));
+    const recovered = await service.autoUpdate();
+    expect(recovered).toEqual({
+      status: 'updated',
+      id: 'team',
+      source: config.presets!.team.source,
+    });
+    expect(install).toHaveBeenCalledOnce();
+    expect(await service.pendingDefaultPreset()).toBeNull();
+  });
 });

@@ -3469,6 +3469,21 @@
   "presetManagementUpdatePermission": {
     "message": "Updating this preset requires site access"
   },
+  "presetManagementPendingPermission": {
+    "message": "Default preset needs permission to finish installing"
+  },
+  "presetManagementPendingNative": {
+    "message": "Default preset is waiting for the local service"
+  },
+  "presetManagementPendingRetry": {
+    "message": "Default preset installation did not finish; retrying automatically"
+  },
+  "presetManagementRetry": {
+    "message": "Retry"
+  },
+  "presetManagementDismiss": {
+    "message": "Dismiss"
+  },
   "browserConsoleOpenAria": {
     "message": "Run actions on $1"
   },

@@ -8,7 +8,12 @@ import {
 const ALARM = 'mearl-preset-update';
 
 /** Alarms survive worker suspension; the persisted deadline prevents repeated startup downloads. */
-export function initializePresetAutoUpdate(update: () => Promise<PresetAutoUpdateResult>) {
+export function initializePresetAutoUpdate(
+  update: () => Promise<PresetAutoUpdateResult>,
+  options?: {
+    hasPendingRecovery?: (reason: 'permission-added' | 'native-ready') => Promise<boolean>;
+  },
+) {
   let pending: Promise<PresetAutoUpdateResult | undefined> | undefined;
   const check = (force = false): Promise<PresetAutoUpdateResult | undefined> => {
     if (pending) return force ? pending.then(result => result ?? check(true)) : pending;
@@ -67,12 +72,29 @@ export function initializePresetAutoUpdate(update: () => Promise<PresetAutoUpdat
   chrome.permissions.onAdded.addListener(() => {
     void chrome.storage.local
       .get(PRESET_AUTO_UPDATE_KEY)
-      .then(value => {
-        if (value[PRESET_AUTO_UPDATE_KEY]?.status === 'permission-required') return check(true);
+      .then(async value => {
+        if (
+          value[PRESET_AUTO_UPDATE_KEY]?.status === 'permission-required' ||
+          (await options?.hasPendingRecovery?.('permission-added'))
+        ) {
+          return check(true);
+        }
       })
       .catch(() => {});
   });
   void chrome.alarms.create(ALARM, { periodInMinutes: PRESET_UPDATE_RETRY_MS / 60_000 });
   void check();
-  return check;
+  const notifyNativeReady = (): Promise<PresetAutoUpdateResult | undefined> =>
+    chrome.storage.local
+      .get(PRESET_AUTO_UPDATE_KEY)
+      .then(async value => {
+        if (
+          value[PRESET_AUTO_UPDATE_KEY]?.status === 'waiting-native' ||
+          (await options?.hasPendingRecovery?.('native-ready'))
+        ) {
+          return check(true);
+        }
+      })
+      .catch(() => undefined);
+  return Object.assign(check, { notifyNativeReady });
 }

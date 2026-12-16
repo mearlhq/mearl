@@ -8,7 +8,7 @@ import { initializePresetAutoUpdate } from './presetAutoUpdate';
 import { PRESET_MANAGEMENT_ACTION } from '../../shared/presetAutoUpdate';
 import { createInstallationService } from './installationService';
 import { createNativeInstallationClient } from './nativeInstallationClient';
-import { openInstallPage } from './installPage';
+import { CUSTOM_INSTALL_PAGE_URL, openInstallPage } from './installPage';
 import { INSTALLATION_ACTION } from '../../shared/installation';
 import { handleBrowserTracking } from './browserTracking';
 import { initializeBrowserPureCapabilities } from './browserPureCapabilities';
@@ -240,7 +240,10 @@ function ensureNativeBridge(reset = false): AgentBridge {
             agentServiceEnabled = enabled;
           },
         },
-        () => toolboxContextMenu.refresh(),
+        () => {
+          toolboxContextMenu.refresh();
+          void presetAutoUpdate.notifyNativeReady();
+        },
       );
       console.log('[Background] Agent Bridge instance created');
     } catch (error) {
@@ -303,7 +306,9 @@ const toolboxContextMenu = initializeToolboxContextMenu(async () => {
   await agentServiceReady;
   return ensureNativeBridge(false).requestNativeHost('toolbox_tools_list');
 });
-initializePresetAutoUpdate(() => installationService.autoUpdate());
+const presetAutoUpdate = initializePresetAutoUpdate(() => installationService.autoUpdate(), {
+  hasPendingRecovery: reason => installationService.hasPendingDefaultRecovery(reason),
+});
 chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
   if (message?.action !== INSTALLATION_ACTION) return;
   void installationService.external(message, sender).then(
@@ -333,6 +338,12 @@ chrome.runtime.onInstalled.addListener(details => {
     void openInstallPage(details.reason)
       .then(guide => {
         if (guide) return installationService.installDefaultForGuide(guide);
+        if (CUSTOM_INSTALL_PAGE_URL) {
+          return installationService.recordDeferredDefaultInstall(
+            CUSTOM_INSTALL_PAGE_URL,
+            'Guide unavailable',
+          );
+        }
       })
       .catch(error =>
         console.warn('[PresetInstallation] Default installation unavailable:', error),
@@ -768,6 +779,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       switch (message.operation) {
         case 'status':
           return installationService.installedPresets();
+        case 'pending-default':
+          return installationService.pendingDefaultPreset();
+        case 'dismiss-pending':
+          await installationService.dismissPendingDefaultPreset();
+          return { dismissed: true };
+        case 'retry-pending':
+          return installationService.retryPendingDefaultPreset(sender, message.inline === true);
         case 'install-available':
           return installationService.canInstallPresets();
         case 'update':

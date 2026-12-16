@@ -7,6 +7,7 @@ import type { InstallationOpening } from '../../../shared/installation';
 import {
   PRESET_MANAGEMENT_ACTION,
   type InstalledPreset,
+  type PendingDefaultPresetInstall,
   type PresetAutoUpdateResult,
 } from '../../../shared/presetAutoUpdate';
 import { t } from '../../panel/utils/i18n';
@@ -15,7 +16,14 @@ import { Installation } from '../../installation/Installation';
 import { Button } from './Button';
 
 async function request<T>(
-  operation: 'status' | 'install-available' | 'install' | 'update',
+  operation:
+    | 'status'
+    | 'pending-default'
+    | 'dismiss-pending'
+    | 'retry-pending'
+    | 'install-available'
+    | 'install'
+    | 'update',
   options?: { inline?: true; presetId?: string; source?: string },
 ): Promise<T> {
   const response = await chrome.runtime.sendMessage({
@@ -38,6 +46,7 @@ function installationDialogContainer() {
 
 export function InstalledPresets() {
   const [presets, setPresets] = useState<InstalledPreset[]>();
+  const [pendingDefault, setPendingDefault] = useState<PendingDefaultPresetInstall | null>(null);
   const [statusFailed, setStatusFailed] = useState(false);
   const [sourceDraft, setSourceDraft] = useState<string>();
   const [canInstall, setCanInstall] = useState(false);
@@ -48,6 +57,24 @@ export function InstalledPresets() {
   const [opening, setOpening] = useState(false);
   const installTrigger = useRef<HTMLButtonElement | null>(null);
 
+  const refreshPending = () => {
+    void request<PendingDefaultPresetInstall | null>('pending-default').then(
+      pending => {
+        const valid =
+          pending &&
+          typeof pending === 'object' &&
+          typeof pending.guide === 'string' &&
+          typeof pending.status === 'string'
+            ? pending
+            : null;
+        setPendingDefault(valid);
+      },
+      () => {
+        setPendingDefault(null);
+      },
+    );
+  };
+
   useEffect(() => {
     let mounted = true;
     let version = 0;
@@ -57,7 +84,11 @@ export function InstalledPresets() {
         result => {
           if (!mounted || current !== version) return;
           setStatusFailed(!Array.isArray(result));
-          if (Array.isArray(result)) setPresets(result);
+          if (Array.isArray(result)) {
+            setPresets(result);
+            if (result.length === 0) refreshPending();
+            else setPendingDefault(null);
+          }
         },
         () => {
           if (mounted && current === version) setStatusFailed(true);
@@ -79,7 +110,10 @@ export function InstalledPresets() {
 
   const isEmpty = presets?.length === 0;
   useEffect(() => {
-    if (!isEmpty) return;
+    if (!isEmpty) {
+      setPendingDefault(null);
+      return;
+    }
     let active = true;
     void request<boolean>('install-available').then(
       available => {
@@ -175,11 +209,69 @@ export function InstalledPresets() {
     }
   }
 
+  async function retryPendingDefault(trigger: HTMLButtonElement) {
+    setOpening(true);
+    try {
+      const result = await request<PresetAutoUpdateResult | InstallationOpening>('retry-pending', {
+        inline: true,
+      });
+      if (result && 'inline' in result && result.inline) {
+        installTrigger.current = trigger;
+        setInstallation({ session: result.session });
+        return;
+      }
+      if (result && 'status' in result) {
+        if (result.status === 'updated' || result.status === 'current') {
+          showToast(
+            t(result.status === 'updated' ? 'presetManagementUpdated' : 'presetManagementCurrent'),
+            'success',
+          );
+          setPendingDefault(null);
+          void request<InstalledPreset[]>('status')
+            .then(next => {
+              if (Array.isArray(next)) {
+                setPresets(next);
+                setStatusFailed(false);
+              }
+            })
+            .catch(() => {});
+        } else if (result.status === 'waiting-native') {
+          showToast(t('presetInstallNativeSync'), 'info');
+        } else if (result.status === 'permission-required') {
+          showToast(t('presetManagementPendingPermission'), 'info');
+        } else if (result.status === 'failed') {
+          showToast(t('presetManagementUpdateFailed'), 'error');
+        }
+        refreshPending();
+      }
+    } catch {
+      showToast(t('presetManagementOpenFailed'), 'error');
+    } finally {
+      setOpening(false);
+    }
+  }
+
+  async function dismissPendingDefault() {
+    try {
+      await request('dismiss-pending');
+      setPendingDefault(null);
+    } catch {
+      // Ignoring a transient dismiss failure leaves the current state intact.
+    }
+  }
+
   const currentPreset = presets?.[0];
   const installedSource = currentPreset?.source;
   const source = sourceDraft ?? (installedSource?.startsWith('https://') ? installedSource : '');
   const sourceUrl = source.trim();
-  const canSubmit = Boolean(sourceUrl || currentPreset || canInstall);
+  const canSubmit = Boolean(sourceUrl || currentPreset || canInstall || pendingDefault);
+  const pendingStatusText = pendingDefault
+    ? pendingDefault.status === 'permission-required'
+      ? t('presetManagementPendingPermission')
+      : pendingDefault.status === 'waiting-native'
+        ? t('presetManagementPendingNative')
+        : t('presetManagementPendingRetry')
+    : null;
   const installer =
     installation &&
     createPortal(
@@ -194,6 +286,8 @@ export function InstalledPresets() {
                 setPresets(result);
                 setStatusFailed(false);
                 if (result[0]?.source !== installation.previousSource) setSourceDraft(undefined);
+                if (result.length === 0) refreshPending();
+                else setPendingDefault(null);
               }
             })
             .catch(() => {});
@@ -242,13 +336,31 @@ export function InstalledPresets() {
                   )}
                 </div>
               ) : (
-                <p role="status" className="min-w-0 break-words text-xs text-text-secondary">
-                  {statusFailed
-                    ? t('presetManagementStatusFailed')
-                    : isEmpty
-                      ? t('presetManagementDescription')
-                      : t('loading')}
-                </p>
+                <div className="min-w-0 space-y-1">
+                  <p role="status" className="min-w-0 break-words text-xs text-text-secondary">
+                    {statusFailed
+                      ? t('presetManagementStatusFailed')
+                      : pendingStatusText
+                        ? pendingStatusText
+                        : isEmpty
+                          ? t('presetManagementDescription')
+                          : t('loading')}
+                  </p>
+                  {isEmpty && pendingDefault && (
+                    <div className="flex items-center gap-2 text-2xs">
+                      <button
+                        type="button"
+                        className="cursor-pointer rounded text-text-secondary hover:text-text-primary hover:underline focus-visible:outline focus-visible:outline-accent-blue disabled:cursor-not-allowed disabled:opacity-50"
+                        disabled={opening}
+                        onClick={() => {
+                          void dismissPendingDefault();
+                        }}
+                      >
+                        {t('presetManagementDismiss')}
+                      </button>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
             {index === 0 && (
@@ -260,6 +372,8 @@ export function InstalledPresets() {
                   if (!trigger || opening || !canSubmit) return;
                   if (currentPreset && sourceUrl && sourceUrl === installedSource) {
                     void updatePreset(currentPreset.id, sourceUrl, trigger);
+                  } else if (!sourceUrl && !currentPreset && pendingDefault) {
+                    void retryPendingDefault(trigger);
                   } else {
                     void openInstall(
                       trigger,
@@ -300,7 +414,11 @@ export function InstalledPresets() {
                   disabled={opening || !canSubmit}
                   loading={opening}
                 >
-                  {currentPreset ? t('presetManagementUpdate') : t('presetManagementInstall')}
+                  {currentPreset
+                    ? t('presetManagementUpdate')
+                    : !sourceUrl && pendingDefault
+                      ? t('presetManagementRetry')
+                      : t('presetManagementInstall')}
                 </Button>
               </form>
             )}

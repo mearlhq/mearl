@@ -3461,6 +3461,21 @@
   "presetManagementUpdatePermission": {
     "message": "更新 Preset 需要站点授权"
   },
+  "presetManagementPendingPermission": {
+    "message": "默认 Preset 需要授权后完成安装"
+  },
+  "presetManagementPendingNative": {
+    "message": "默认 Preset 等待本机服务连接"
+  },
+  "presetManagementPendingRetry": {
+    "message": "默认 Preset 安装未完成，将自动重试"
+  },
+  "presetManagementRetry": {
+    "message": "重试"
+  },
+  "presetManagementDismiss": {
+    "message": "忽略"
+  },
   "browserConsoleOpenAria": {
     "message": "操作 $1"
   },

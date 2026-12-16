@@ -1,4 +1,16 @@
-import type { InstalledPreset, PresetAutoUpdateResult } from '../../shared/presetAutoUpdate';
+import type {
+  InstalledPreset,
+  PendingDefaultPresetInstall,
+  PresetAutoUpdateResult,
+} from '../../shared/presetAutoUpdate';
+import {
+  clearPendingDefaultPreset,
+  isPendingDefaultPresetExpired,
+  readPendingDefaultPreset,
+  recordPendingDefaultPreset,
+  resolvePendingCatalogUrl,
+  updatePendingDefaultPreset,
+} from './pendingDefaultPreset';
 import { getExtensionVersion } from '../../shared/extensionVersion';
 import { resolvePreset, type ResolvedComponent } from '@mearl/preset';
 import {
@@ -1053,7 +1065,130 @@ export function createInstallationService(dependencies: InstallationDependencies
     }
     session.completed = true;
     await saveSession(session);
-    return view(session);
+    const result = await view(session);
+    if (result.ready || result.browserReady) {
+      await clearPendingDefaultPreset();
+    }
+    return result;
+  }
+
+  let defaultInstallInFlight: Promise<PresetAutoUpdateResult> | null = null;
+
+  async function runDefaultPresetInstall(
+    guide: string,
+    options: { interactive: boolean; reset?: boolean },
+  ): Promise<PresetAutoUpdateResult> {
+    if (defaultInstallInFlight) return defaultInstallInFlight;
+    const operation = (async (): Promise<PresetAutoUpdateResult> => {
+      const selection = await registry().captureInstallationSelection();
+      if (selection.activeRevision || selection.installationToken) {
+        await clearPendingDefaultPreset();
+        return { status: 'skipped' };
+      }
+      const native = await dependencies.native?.capture();
+      if (native?.selection != null) {
+        await clearPendingDefaultPreset();
+        return { status: 'skipped' };
+      }
+
+      const catalog = resolvePendingCatalogUrl(guide);
+      if (!catalog) {
+        await clearPendingDefaultPreset();
+        return { status: 'skipped' };
+      }
+      if (options.interactive || options.reset) {
+        await recordPendingDefaultPreset(guide, { now: now(), reset: options.reset });
+      }
+
+      const request: InstallationSourceRequest = {
+        kind: 'source-request',
+        id: crypto.randomUUID(),
+        catalogUrl: catalog.href,
+        requestingPage: guide,
+        selection,
+        expires: now() + SESSION_LIFETIME,
+      };
+      const currentPending = await readPendingDefaultPreset();
+      if (!(await chrome.permissions.contains({ origins: [`${catalog.origin}/*`] }))) {
+        await updatePendingDefaultPreset({ status: 'permission-required' }, now());
+        if (options.interactive) await showView(request);
+        return {
+          status: 'permission-required',
+          id: currentPending?.presetId,
+          source: currentPending?.presetSource,
+          origins: [`${catalog.origin}/*`],
+        };
+      }
+
+      let session: InstallationSession;
+      try {
+        session = await prepareSourceSession(request);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await updatePendingDefaultPreset(
+          { status: 'failed', lastError: message, incrementAttempts: true },
+          now(),
+        );
+        if (options.interactive) throw error;
+        return {
+          status: 'failed',
+          id: currentPending?.presetId,
+          source: currentPending?.presetSource,
+          error: message,
+        };
+      }
+
+      await updatePendingDefaultPreset(
+        { presetId: session.presetId, presetSource: session.preset.source, lastError: undefined },
+        now(),
+      );
+
+      const missing = await missingPermissions(session.preset.origins);
+      if (missing.missingOrigins.length || missing.missingAuthorization.length) {
+        const origins = [...new Set([...missing.missingOrigins, ...missing.missingAuthorization])];
+        await updatePendingDefaultPreset({ status: 'permission-required' }, now());
+        if (options.interactive) await showView(session);
+        return {
+          status: 'permission-required',
+          id: session.presetId,
+          source: session.preset.source,
+          origins,
+        };
+      }
+
+      const key = `${SESSION_PREFIX}${session.id}`;
+      await saveSession(session);
+      try {
+        const result = await perform(session, false);
+        if (result.ready || result.browserReady) {
+          return { status: 'updated', id: session.presetId, source: session.preset.source };
+        }
+        await updatePendingDefaultPreset(
+          { status: 'waiting-native', incrementAttempts: true },
+          now(),
+        );
+        return { status: 'waiting-native', id: session.presetId, source: session.preset.source };
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        await updatePendingDefaultPreset(
+          { status: 'failed', lastError: message, incrementAttempts: true },
+          now(),
+        );
+        if (options.interactive) throw error;
+        return {
+          status: 'failed',
+          id: session.presetId,
+          source: session.preset.source,
+          error: message,
+        };
+      } finally {
+        await chrome.storage.session.remove(key);
+      }
+    })().finally(() => {
+      if (defaultInstallInFlight === operation) defaultInstallInFlight = null;
+    });
+    defaultInstallInFlight = operation;
+    return operation;
   }
 
   async function installedPresets(): Promise<InstalledPreset[]> {
@@ -1087,6 +1222,52 @@ export function createInstallationService(dependencies: InstallationDependencies
 
   return {
     installedPresets,
+    async pendingDefaultPreset(): Promise<PendingDefaultPresetInstall | null> {
+      if ((await installedPresets()).length > 0) return null;
+      const pending = await readPendingDefaultPreset();
+      if (!pending || isPendingDefaultPresetExpired(pending, now())) return null;
+      return pending;
+    },
+    async hasPendingDefaultRecovery(
+      reason: 'permission-added' | 'native-ready',
+    ): Promise<boolean> {
+      const pending = await readPendingDefaultPreset();
+      if (!pending || isPendingDefaultPresetExpired(pending, now())) return false;
+      if (reason === 'permission-added') return pending.status === 'permission-required';
+      return true;
+    },
+    async recordDeferredDefaultInstall(guide: string, lastError?: string): Promise<void> {
+      const selection = await registry().captureInstallationSelection();
+      if (selection.activeRevision || selection.installationToken) return;
+      const native = await dependencies.native?.capture();
+      if (native?.selection != null) return;
+      await recordPendingDefaultPreset(guide, {
+        now: now(),
+        status: 'failed',
+        lastError,
+      });
+    },
+    async dismissPendingDefaultPreset(): Promise<void> {
+      await clearPendingDefaultPreset();
+    },
+    async retryPendingDefaultPreset(
+      sender: chrome.runtime.MessageSender,
+      inline: boolean,
+    ): Promise<PresetAutoUpdateResult | InstallationOpening> {
+      const pending = await readPendingDefaultPreset();
+      if (!pending) return { status: 'skipped' };
+      const result = await runDefaultPresetInstall(pending.guide, {
+        interactive: false,
+        reset: true,
+      });
+      if (result.status === 'permission-required') {
+        if (pending.guide === CUSTOM_INSTALL_PAGE_URL) {
+          return this.openPresetSelector(sender, inline, result.id);
+        }
+        await runDefaultPresetInstall(pending.guide, { interactive: true });
+      }
+      return result;
+    },
     async canInstallPresets() {
       return Boolean(
         CUSTOM_INSTALL_PAGE_URL || Object.keys((await configuration()).presets ?? {}).length,
@@ -1129,48 +1310,21 @@ export function createInstallationService(dependencies: InstallationDependencies
       return next;
     },
     async installDefaultForGuide(guide: string): Promise<void> {
-      const selection = await registry().captureInstallationSelection();
-      if (selection.activeRevision || selection.installationToken) return;
-      const native = await dependencies.native?.capture();
-      if (native?.selection != null) return;
-
-      const catalog = new URL('public-installation.json', guide);
-      const request: InstallationSourceRequest = {
-        kind: 'source-request',
-        id: crypto.randomUUID(),
-        catalogUrl: catalog.href,
-        requestingPage: guide,
-        selection,
-        expires: now() + SESSION_LIFETIME,
-      };
-      if (!(await chrome.permissions.contains({ origins: [`${catalog.origin}/*`] }))) {
-        await showView(request);
-        return;
-      }
-
-      const session = await prepareSourceSession(request);
-      const missing = await missingPermissions(session.preset.origins);
-      if (missing.missingOrigins.length || missing.missingAuthorization.length) {
-        await showView(session);
-        return;
-      }
-
-      const key = `${SESSION_PREFIX}${session.id}`;
-      await saveSession(session);
-      try {
-        await perform(session, false);
-      } finally {
-        await chrome.storage.session.remove(key);
-      }
+      await runDefaultPresetInstall(guide, { interactive: true });
     },
     async autoUpdate(expected?: { id: string; source: string }): Promise<PresetAutoUpdateResult> {
-      if (running.size) return { status: 'skipped' };
+      if (running.size || defaultInstallInFlight) return { status: 'skipped' };
       const accepted = await registry().captureInstallationSelection();
       const browser = await registry().installationStatus();
       const native = await dependencies.native?.capture();
       const id = browser.presetId ?? (native?.selection ? native.id : undefined);
       const source = browser.presetSource ?? (native?.selection ? native.source : undefined);
-      if (!id || !source) return { status: 'skipped' };
+      if (!id || !source) {
+        if (expected) return { status: 'skipped' };
+        const pending = await readPendingDefaultPreset();
+        if (!pending || isPendingDefaultPresetExpired(pending, now())) return { status: 'skipped' };
+        return runDefaultPresetInstall(pending.guide, { interactive: false });
+      }
       if (expected && (expected.id !== id || expected.source !== source))
         return { status: 'skipped' };
       const config = expected ? undefined : await configuration();
@@ -1497,6 +1651,15 @@ export function createInstallationService(dependencies: InstallationDependencies
         if (running.has(stored.id)) throw new Error('INSTALLATION_BUSY');
         inlineSessions.delete(stored.id);
         await chrome.storage.session.remove(`${SESSION_PREFIX}${stored.id}`);
+        const pending = await readPendingDefaultPreset();
+        const pendingCatalogUrl = pending ? resolvePendingCatalogUrl(pending.guide)?.href : null;
+        if (
+          pending &&
+          (('kind' in stored && stored.catalogUrl === pendingCatalogUrl) ||
+            stored.requestingPage === pending.guide)
+        ) {
+          await clearPendingDefaultPreset();
+        }
         return { cancelled: true };
       }
       if ('kind' in stored) {

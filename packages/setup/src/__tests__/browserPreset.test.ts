@@ -218,3 +218,38 @@ it.each(['pairing', 'running_disconnected', 'stopped'])(
     expect(f.invoke).not.toHaveBeenCalled();
   },
 );
+
+it('recovers a trusted pending default preset reported by an extension without an accepted preset', async () => {
+  const f = fixture();
+  f.invoke
+    .mockResolvedValueOnce({
+      browserReady: false,
+      browserRevision: null,
+      pendingPresetId: 'team',
+      pendingPresetSource: source,
+    })
+    .mockResolvedValueOnce({
+      browserReady: true,
+      browserRevision: 'a'.repeat(64),
+      presetId: 'team',
+      presetSource: source,
+    });
+
+  const staged = await prepareBrowserSetupPreset(f.options, f.dependencies);
+  expect(staged).toBeDefined();
+  expect(staged?.id).toBe('team');
+  expect(f.load).toHaveBeenCalledWith(source, expect.any(Object));
+});
+
+it('ignores an untrusted pending-only preset so setup can fall back to its default preset', async () => {
+  const f = fixture();
+  f.invoke.mockResolvedValue({
+    browserReady: false,
+    browserRevision: null,
+    pendingPresetId: 'custom',
+    pendingPresetSource: 'https://untrusted.example.test/preset.json',
+  });
+
+  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).resolves.toBeUndefined();
+  expect(f.load).not.toHaveBeenCalled();
+});

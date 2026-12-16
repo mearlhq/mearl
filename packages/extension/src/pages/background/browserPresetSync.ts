@@ -6,6 +6,11 @@ import {
   PRESET_PERMISSION_REVISION_PARAM,
 } from '../../shared/permissionRequest';
 import { openPermissionRequestWindow } from './permissionRequestWindow';
+import {
+  clearPendingDefaultPreset,
+  isPendingDefaultPresetExpired,
+  readPendingDefaultPreset,
+} from './pendingDefaultPreset';
 
 const openingPresetPrompts = new Set<string>();
 
@@ -51,7 +56,26 @@ export async function synchronizeBrowserPreset(
     showPermissionsOnFirstSync?: boolean;
   },
 ) {
-  if (input.operation === 'status') return registry.installationStatus(true);
+  if (input.operation === 'status') {
+    const status = await registry.installationStatus(true);
+    if (!status.presetId) {
+      const pending = await readPendingDefaultPreset();
+      if (
+        pending &&
+        !isPendingDefaultPresetExpired(pending) &&
+        pending.status === 'waiting-native' &&
+        pending.presetId &&
+        pending.presetSource
+      ) {
+        return {
+          ...status,
+          pendingPresetId: pending.presetId,
+          pendingPresetSource: pending.presetSource,
+        };
+      }
+    }
+    return status;
+  }
   if (input.operation === 'uninstall') {
     const isRevision = (value: unknown): value is string =>
       typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
@@ -60,7 +84,9 @@ export async function synchronizeBrowserPreset(
       (input.installationToken !== null && !isRevision(input.installationToken))
     )
       throw new Error('Expected a browser preset revision and installation token');
-    return registry.uninstallPreset(input.browserRevision, input.installationToken);
+    const result = await registry.uninstallPreset(input.browserRevision, input.installationToken);
+    await clearPendingDefaultPreset();
+    return result;
   }
   if (
     input.operation !== 'sync' ||
@@ -104,6 +130,9 @@ export async function synchronizeBrowserPreset(
         await openPresetPermissions(input.installationRevision).catch(error =>
           console.warn('[Preset] Could not open domain permissions:', error),
         );
+      }
+      if (status.ready || status.presetId) {
+        await clearPendingDefaultPreset();
       }
       return status;
     } finally {

@@ -1,5 +1,23 @@
 export const PRESET_AUTO_UPDATE_KEY = 'presetAutoUpdate';
+export const PENDING_DEFAULT_PRESET_KEY = 'pendingDefaultPresetInstall';
 export const PRESET_MANAGEMENT_ACTION = 'mearlPresetManagement';
+
+export type PendingDefaultPresetStatus =
+  | 'pending'
+  | 'permission-required'
+  | 'waiting-native'
+  | 'failed';
+
+export interface PendingDefaultPresetInstall {
+  guide: string;
+  presetId?: string;
+  presetSource?: string;
+  createdAt: number;
+  updatedAt: number;
+  attempts: number;
+  status: PendingDefaultPresetStatus;
+  lastError?: string;
+}
 
 export interface InstalledPreset {
   id: string;

@@ -281,6 +281,8 @@ export interface HostToExtensionActionMap {
       settingsReady: boolean;
       installationToken?: string | null;
       accepted?: boolean;
+      pendingPresetId?: string;
+      pendingPresetSource?: string;
       error?: string;
     };
   };
