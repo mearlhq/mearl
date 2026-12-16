@@ -1,6 +1,4 @@
-import satisfies from 'semver/functions/satisfies.js';
-import valid from 'semver/functions/valid.js';
-import validRange from 'semver/ranges/valid.js';
+import { satisfies, valid, validRange } from './semverLite.js';
 import { clonePresetDefaults } from './manifest.js';
 import { validateBrowserControl } from './browserControls.js';
 import { MAX_HEADER_WIDGETS_PER_BUNDLE, validateBundleHeaderWidgets } from './headerWidgets.js';

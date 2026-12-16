@@ -1,7 +1,6 @@
 import { parseToolboxCatalogs } from './toolboxCatalogs.js';
 import { parseSetupManagement } from './management.js';
-import satisfies from 'semver/functions/satisfies.js';
-import valid from 'semver/functions/valid.js';
+import { satisfies, valid } from './semverLite.js';
 import { clonePresetDefaults, isJsonObject, PresetError, validatePreset } from './manifest.js';
 import type {
   JsonObject,

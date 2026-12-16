@@ -1,6 +1,5 @@
 import { validateInstallationOrigin } from './installation.js';
-import valid from 'semver/functions/valid.js';
-import validRange from 'semver/ranges/valid.js';
+import { valid, validRange } from './semverLite.js';
 import type { JsonObject, JsonValue, PresetComponent, PresetManifest } from './types.js';
 
 export class PresetError extends Error {

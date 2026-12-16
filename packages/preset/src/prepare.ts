@@ -10,7 +10,7 @@ import {
   type BundleManifest,
   type PreparedBundle,
 } from './bundle.js';
-import satisfies from 'semver/functions/satisfies.js';
+import { satisfies } from './semverLite.js';
 import { clonePresetDefaults, validatePreset } from './manifest.js';
 import { resolvePreset } from './resolve.js';
 import type { PresetManifest, PresetRuntime, ResolvedComponent, ResolvedPreset } from './types.js';

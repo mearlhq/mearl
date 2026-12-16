@@ -1,7 +1,4 @@
-import satisfies from 'semver/functions/satisfies.js';
-import valid from 'semver/functions/valid.js';
-import subset from 'semver/ranges/subset.js';
-import validRange from 'semver/ranges/valid.js';
+import { satisfies, subset, valid, validRange } from './semverLite.js';
 import { isJsonObject, PresetError } from './manifest.js';
 
 export interface SetupManagement {

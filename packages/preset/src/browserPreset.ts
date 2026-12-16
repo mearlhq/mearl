@@ -2,7 +2,7 @@ import { selectBrowserControl } from './browserControls.js';
 import { selectHeaderWidgets } from './headerWidgets.js';
 import type { PreparedBundle } from './bundle.js';
 import { BundleError, MAX_BROWSER_STORAGE_BYTES, verifyBundle } from './bundle.js';
-import satisfies from 'semver/functions/satisfies.js';
+import { satisfies } from './semverLite.js';
 import type { PresetManifest, ResolvedPreset } from './types.js';
 import {
   preparePresetPackages,

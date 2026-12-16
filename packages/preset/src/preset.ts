@@ -9,7 +9,7 @@ import {
 } from './prepare.js';
 import type { PreparedBundle } from './bundle.js';
 import type { ResolvedPreset } from './types.js';
-import satisfies from 'semver/functions/satisfies.js';
+import { satisfies } from './semverLite.js';
 import { BundleError, MAX_BROWSER_STORAGE_BYTES, verifyBundle } from './bundle.js';
 
 /** Whole-preset identity includes both execution locations and the captured inheritance graph. */
