@@ -818,6 +818,12 @@ export class AgentChatManager {
     session.status = 'running';
   }
 
+  hasActiveSessions(): boolean {
+    return [...this.sessions.values()].some(
+      session => session.status === 'running' || session.status === 'waiting',
+    );
+  }
+
   dispose(): void {
     this.disposed = true;
     for (const unsubscribe of this.unsubscribe.values()) unsubscribe();

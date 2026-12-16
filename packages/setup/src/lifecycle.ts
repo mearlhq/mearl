@@ -56,7 +56,10 @@ import { installManagedPlugins, uninstallManagedPlugins } from './managedPlugins
 import { uninstallPlugin } from './plugin.js';
 import { uninstallProviderPackage, updateInstalledProviderPackages } from './provider.js';
 import { packageRegistryEnvironment } from './npmRegistry.js';
-import { cleanupUninstalledRuntime } from './runtimeCleanup.js';
+import {
+  cleanupUninstalledRuntime,
+  restartOutdatedExtensionNativeHosts,
+} from './runtimeCleanup.js';
 import { prepareSetupPreset } from './setupPreset.js';
 import { prepareBrowserSetupPreset } from './browserPreset.js';
 import type { PresetInstallStatus, StagedPresetInstallation } from './preset.js';
@@ -128,6 +131,7 @@ export interface MearlLifecycleDependencies {
   /** Prepare the selected manager after packages are usable and before Skill operations. */
   prepareSkills?: () => Promise<void>;
   cleanupRuntime?: typeof cleanupUninstalledRuntime;
+  restartNativeHosts?: typeof restartOutdatedExtensionNativeHosts;
   cleanupNativeHost?: typeof uninstallNativeHostArtifacts;
   readNativeHostRegistration?: typeof readNativeHostRegistration;
   confirm?: (message: string) => Promise<boolean>;
@@ -703,6 +707,7 @@ async function executeLifecycle(
     }
   }
 
+  let updatedLocalVersion: string | undefined;
   for (const profile of lifecycleSelected) {
     const config = MEARL_PROFILES[profile];
     const current = detected.get(profile);
@@ -775,10 +780,12 @@ async function executeLifecycle(
         detectPackage(config.anchorPackage, config.anchorBins, {
           env: prependCommandPath(packageResult.command.command, env),
         }) ?? current;
+      const refreshedVersion = installedVersion(refreshed);
+      if (profile === 'local') updatedLocalVersion = refreshedVersion;
       if (previous) {
-        const version = installedVersion(refreshed);
         const label = { local: 'Native Host', cloud: 'Cloud server', mcp: 'MCP server' }[profile];
-        if (version && version !== previous) writeLine(`${label}: ${previous} → ${version}.`);
+        if (refreshedVersion && refreshedVersion !== previous)
+          writeLine(`${label}: ${previous} → ${refreshedVersion}.`);
       }
       if (!refreshed) {
         writeLine(
@@ -1028,6 +1035,32 @@ async function executeLifecycle(
     } catch (error) {
       writeLine(`Provider updates: ${error instanceof Error ? error.message : String(error)}`);
       providersOk = false;
+    }
+  }
+
+  if (
+    packagesOk &&
+    options.operation === 'update' &&
+    lifecycleSelected.includes('local')
+  ) {
+    const skipHostPid = Number(env.MEARL_SETUP_SKIP_HOST_PID);
+    try {
+      const restarted = await (
+        dependencies.restartNativeHosts ?? restartOutdatedExtensionNativeHosts
+      )({
+        targetVersion: updatedLocalVersion,
+        ...(Number.isInteger(skipHostPid) && skipHostPid > 0 ? { skipPids: [skipHostPid] } : {}),
+      });
+      if (restarted.restarted > 0 || restarted.deferred > 0) {
+        const parts: string[] = [];
+        if (restarted.restarted > 0) parts.push(`restarted ${restarted.restarted}`);
+        if (restarted.deferred > 0) parts.push(`deferred ${restarted.deferred} until idle`);
+        writeLine(`Native Host: ${parts.join(', ')}.`);
+      }
+    } catch (error) {
+      writeLine(
+        `Native Host restart: ${error instanceof Error ? error.message : String(error)}`,
+      );
     }
   }
 

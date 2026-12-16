@@ -284,6 +284,7 @@ export async function runNativeHostUpdate(
       ? (currentInstallation?.binDirectory ?? null)
       : options.packageBinDirectory;
   let childEnvironment = npmExecEnvironment(prependNodePath(environment, nodePath));
+  childEnvironment.MEARL_SETUP_SKIP_HOST_PID = String(process.pid);
   if (managerCommand) childEnvironment = prependCommandPath(managerCommand, childEnvironment);
   if (packageBinDirectory) {
     childEnvironment = prependPathDirectory(packageBinDirectory, childEnvironment);
@@ -340,6 +341,65 @@ export async function runNativeHostUpdate(
       );
     }
   });
+}
+
+export type GracefulRestartStatus = 'current' | 'restarting' | 'deferred';
+
+export interface GracefulRestartControllerOptions {
+  isBusy: () => boolean;
+  requestRestart: () => void;
+  log: (...args: unknown[]) => void;
+  pollIntervalMs?: number;
+}
+
+/** Defers extension-mode host restarts until in-flight IPC requests and agent turns finish. */
+export class GracefulRestartController {
+  #pending = false;
+  #pollTimer: ReturnType<typeof setInterval> | null = null;
+
+  constructor(private readonly options: GracefulRestartControllerOptions) {}
+
+  request(options: {
+    currentVersion?: string;
+    targetVersion?: string;
+  } = {}): { status: GracefulRestartStatus; closeHost?: boolean } {
+    if (
+      options.targetVersion &&
+      options.currentVersion &&
+      options.currentVersion === options.targetVersion
+    ) {
+      return { status: 'current' };
+    }
+    if (!this.options.isBusy()) {
+      this.dispose();
+      this.options.log('Restarting Native Host immediately after update');
+      return { status: 'restarting', closeHost: true };
+    }
+    this.#pending = true;
+    if (!this.#pollTimer) {
+      this.#pollTimer = setInterval(() => {
+        this.checkIdle();
+      }, this.options.pollIntervalMs ?? 1_000);
+      this.#pollTimer.unref?.();
+    }
+    this.options.log('Deferred Native Host restart until active work finishes');
+    return { status: 'deferred' };
+  }
+
+  checkIdle(): void {
+    if (!this.#pending || this.options.isBusy()) return;
+    this.dispose();
+    this.options.log('Active work finished; restarting Native Host after update');
+    this.options.requestRestart();
+  }
+
+  dispose(): void {
+    this.#pending = false;
+    if (this.#pollTimer) {
+      clearInterval(this.#pollTimer);
+      this.#pollTimer = null;
+    }
+  }
 }
 
 export class NativeHostUpdateCoordinator {

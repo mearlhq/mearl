@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  GracefulRestartController,
   NativeHostUpdateCoordinator,
   NativeHostUpdateFailure,
   nativeHostUpdateCommand,
@@ -269,4 +270,106 @@ describe('Native Host automatic update', () => {
 
 it('keeps beta setup and runtime updates on the exact release', () => {
   expect(nativeHostUpdateCommand('3.0.0-beta.0').args).toEqual(['--yes', '@mearl/setup@3.0.0-beta.0', 'update', '--local', '--yes', '--skip-skill']);
+});
+
+describe('GracefulRestartController', () => {
+  it('returns current without restarting when already on the target version', () => {
+    const requestRestart = vi.fn();
+    const controller = new GracefulRestartController({
+      isBusy: () => false,
+      requestRestart,
+      log: vi.fn(),
+    });
+
+    expect(controller.request({ currentVersion: '2.5.0', targetVersion: '2.5.0' })).toEqual({
+      status: 'current',
+    });
+    expect(requestRestart).not.toHaveBeenCalled();
+  });
+
+  it('requests immediate closeHost when idle', () => {
+    const requestRestart = vi.fn();
+    const controller = new GracefulRestartController({
+      isBusy: () => false,
+      requestRestart,
+      log: vi.fn(),
+    });
+
+    expect(controller.request({ currentVersion: '2.4.0', targetVersion: '2.5.0' })).toEqual({
+      status: 'restarting',
+      closeHost: true,
+    });
+    expect(requestRestart).not.toHaveBeenCalled();
+  });
+
+  it('defers restart while busy and restarts once idle', () => {
+    let busy = true;
+    const requestRestart = vi.fn();
+    const controller = new GracefulRestartController({
+      isBusy: () => busy,
+      requestRestart,
+      log: vi.fn(),
+      pollIntervalMs: 60_000,
+    });
+
+    try {
+      expect(controller.request({ currentVersion: '2.4.0', targetVersion: '2.5.0' })).toEqual({
+        status: 'deferred',
+      });
+      controller.checkIdle();
+      expect(requestRestart).not.toHaveBeenCalled();
+
+      busy = false;
+      controller.checkIdle();
+      expect(requestRestart).toHaveBeenCalledOnce();
+    } finally {
+      controller.dispose();
+    }
+  });
+
+  it('cancels a deferred restart when disposed', () => {
+    let busy = true;
+    const requestRestart = vi.fn();
+    const controller = new GracefulRestartController({
+      isBusy: () => busy,
+      requestRestart,
+      log: vi.fn(),
+      pollIntervalMs: 60_000,
+    });
+
+    expect(controller.request({ currentVersion: '2.4.0', targetVersion: '2.5.0' })).toEqual({
+      status: 'deferred',
+    });
+    controller.dispose();
+    busy = false;
+    controller.checkIdle();
+    expect(requestRestart).not.toHaveBeenCalled();
+  });
+});
+
+it('tells setup update to skip the invoking host PID when run by host-updater', async () => {
+  const runner = vi.fn<CommandRunner>(async () => ({ code: 0, stdout: '', stderr: '' }));
+  const lockDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'mearl-host-updater-env-'));
+  temporaryDirectories.push(lockDirectory);
+
+  await runNativeHostUpdate('2.4.0', {
+    areTargetsInstalled: async () => true,
+    environment: { PATH: '/usr/bin' },
+    nodePath: '/tools/node/bin/node',
+    packageBinDirectory: null,
+    packageManagerCommand: null,
+    packageRunner: '/tools/node/bin/npx',
+    runner,
+    updateLockPath: path.join(lockDirectory, 'native-host-update.lock'),
+  });
+
+  expect(runner).toHaveBeenCalledWith(
+    '/tools/node/bin/npx',
+    expect.any(Array),
+    expect.objectContaining({
+      env: expect.objectContaining({
+        MEARL_SETUP_SKIP_HOST_PID: String(process.pid),
+      }),
+    }),
+  );
 });

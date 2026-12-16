@@ -18,7 +18,10 @@ vi.mock('@mearl/client/plugin', () => ({
   pluginDirectory: () => join(home, customRegistry ? 'custom' : '.mearl/plugins'),
 }));
 vi.mock('@mearl/provider/host', () => ({ listInstalledProviders: () => [] }));
-import { cleanupUninstalledRuntime } from '../runtimeCleanup.js';
+import {
+  cleanupUninstalledRuntime,
+  restartOutdatedExtensionNativeHosts,
+} from '../runtimeCleanup.js';
 import { cleanupPluginRuntime } from '@mearl/client/plugin';
 
 beforeEach(() => {
@@ -163,5 +166,134 @@ it('does not signal a reused PID with a Native Host name in its arguments', asyn
   } finally {
     child.kill();
     await exited;
+  }
+});
+
+it('gracefully restarts outdated extension-mode Native Hosts and skips daemons and update lock owners', async () => {
+  const spawnSleeper = async () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+      stdio: 'ignore',
+    });
+    const exited = once(child, 'exit');
+    await once(child, 'spawn');
+    return { child, exited };
+  };
+
+  const idleOld = await spawnSleeper();
+  const busyOld = await spawnSleeper();
+  const legacyOld = await spawnSleeper();
+  const legacyFailing = await spawnSleeper();
+  const currentExt = await spawnSleeper();
+  const cdpDaemon = await spawnSleeper();
+  const lockOwner = await spawnSleeper();
+  const explicitlySkipped = await spawnSleeper();
+
+  try {
+    writeFileSync(
+      file('native-host-update.lock'),
+      JSON.stringify({ pid: lockOwner.child.pid!, startedAt: Date.now() }),
+    );
+    writeRecord(file('browsers/idle-old.json'), {
+      pid: idleOld.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.4.0',
+      socketPath: join(home, `mearl-agent-${idleOld.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/busy-old.json'), {
+      pid: busyOld.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.4.0',
+      socketPath: join(home, `mearl-agent-${busyOld.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/legacy-old.json'), {
+      pid: legacyOld.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.3.0',
+      socketPath: join(home, `mearl-agent-${legacyOld.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/legacy-failing.json'), {
+      pid: legacyFailing.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.3.0',
+      socketPath: join(home, `mearl-agent-${legacyFailing.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/current-ext.json'), {
+      pid: currentExt.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.5.0',
+      socketPath: join(home, `mearl-agent-${currentExt.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/cdp-daemon.json'), {
+      pid: cdpDaemon.child.pid!,
+      transport: 'cdp',
+      nativeHostVersion: '2.4.0',
+      socketPath: join(home, `mearl-agent-${cdpDaemon.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/lock-owner.json'), {
+      pid: lockOwner.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.4.0',
+      socketPath: join(home, `mearl-agent-${lockOwner.child.pid}.sock`),
+    });
+    writeRecord(file('browsers/explicitly-skipped.json'), {
+      pid: explicitlySkipped.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '2.4.0',
+      socketPath: join(home, `mearl-agent-${explicitlySkipped.child.pid}.sock`),
+    });
+
+    const invokeHost = vi.fn(
+      async (action: string, _data?: unknown, opts?: { socketPath?: string }) => {
+        expect(action).toBe('host_restart');
+        if (opts?.socketPath === join(home, `mearl-agent-${idleOld.child.pid}.sock`)) {
+          return { status: 'restarting', version: '2.4.0' };
+        }
+        if (opts?.socketPath === join(home, `mearl-agent-${busyOld.child.pid}.sock`)) {
+          return { status: 'deferred', version: '2.4.0' };
+        }
+        if (
+          opts?.socketPath === join(home, `mearl-agent-${legacyOld.child.pid}.sock`) ||
+          opts?.socketPath === join(home, `mearl-agent-${legacyFailing.child.pid}.sock`)
+        ) {
+          throw new Error('Unsupported action: host_restart');
+        }
+        throw new Error(`Unexpected socket: ${opts?.socketPath}`);
+      },
+    );
+    const stopHost = vi.fn(async (record: { pid: number }) => {
+      if (record.pid === legacyFailing.child.pid) {
+        throw new Error('Could not stop Mearl Native Host');
+      }
+    });
+
+    const result = await restartOutdatedExtensionNativeHosts({
+      targetVersion: '2.5.0',
+      dataDir: join(home, '.mearl'),
+      skipPids: [explicitlySkipped.child.pid!],
+      invokeHost: invokeHost as never,
+      stopHost,
+    });
+
+    expect(result).toEqual({ restarted: 2, deferred: 1, skipped: 3, failed: 1 });
+    expect(invokeHost).toHaveBeenCalledTimes(4);
+    expect(stopHost).toHaveBeenCalledTimes(2);
+    expect(stopHost).toHaveBeenCalledWith(expect.objectContaining({ pid: legacyOld.child.pid }));
+    expect(stopHost).toHaveBeenCalledWith(
+      expect.objectContaining({ pid: legacyFailing.child.pid }),
+    );
+  } finally {
+    for (const { child, exited } of [
+      idleOld,
+      busyOld,
+      legacyOld,
+      legacyFailing,
+      currentExt,
+      cdpDaemon,
+      lockOwner,
+      explicitlySkipped,
+    ]) {
+      child.kill();
+      await exited;
+    }
   }
 });

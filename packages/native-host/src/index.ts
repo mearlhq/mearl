@@ -81,7 +81,11 @@ import {
 } from './browser-registry.js';
 import { isPrivateExtensionAction } from './internal-extension-actions.js';
 import { NATIVE_HOST_VERSION } from './version.js';
-import { NativeHostUpdateCoordinator, runNativeHostUpdate } from './host-updater.js';
+import {
+  GracefulRestartController,
+  NativeHostUpdateCoordinator,
+  runNativeHostUpdate,
+} from './host-updater.js';
 import { updateSetupManagedExtension } from './extension-updater.js';
 import { parseNativeHostRuntimeArgs, type NativeHostRuntimeArgs } from './runtimeArgs.js';
 import {
@@ -582,8 +586,18 @@ const nativeHostUpdateCoordinator = new NativeHostUpdateCoordinator({
   log,
   runUpdate: targetVersion => runNativeHostUpdate(targetVersion),
   requestRestart: () => {
+    const outcome = gracefulRestartController.request();
+    if (outcome.closeHost) shutdownWithDeadline();
+  },
+});
+
+let activeExternalHostRequests = 0;
+const gracefulRestartController = new GracefulRestartController({
+  isBusy: () => activeExternalHostRequests > 0 || Boolean(agentChatManager?.hasActiveSessions()),
+  requestRestart: () => {
     shutdownWithDeadline();
   },
+  log,
 });
 
 let agentChatManager: AgentChatManager | null = null;
@@ -1385,6 +1399,22 @@ async function dispatchHostRequest(
     const status = await requestPresetBrowser({ operation: 'status' });
     return { data: { ...status, uninstallSupported: true } };
   }
+  if (action === 'host_restart') {
+    if (managed || controlSource !== 'local' || request.controlSessionId !== undefined)
+      throw new Error('Host restart requires local setup');
+    if (isDaemonMode)
+      return {
+        data: { status: 'unsupported', reason: 'daemon', version: NATIVE_HOST_VERSION },
+      };
+    const outcome = gracefulRestartController.request({
+      currentVersion: NATIVE_HOST_VERSION,
+      targetVersion: typeof data.targetVersion === 'string' ? data.targetVersion : undefined,
+    });
+    return {
+      data: { status: outcome.status, version: NATIVE_HOST_VERSION },
+      ...(outcome.closeHost ? { closeHost: true } : {}),
+    };
+  }
   if (action === 'preset_browser_uninstall') {
     if (managed || controlSource !== 'local' || request.controlSessionId !== undefined)
       throw new Error('Preset removal requires local setup');
@@ -1714,9 +1744,18 @@ async function dispatchHostRequest(
 
 const listenOn = createHostIpc({
   async dispatch(request) {
-    const result = await dispatchHostRequest(request);
-    if (result.data?.[CLOSED_OWN_MANAGED_HOST]) result.closeHost = true;
-    return result;
+    const trackActivity = request?.action !== 'host_restart';
+    if (trackActivity) activeExternalHostRequests += 1;
+    try {
+      const result = await dispatchHostRequest(request);
+      if (result.data?.[CLOSED_OWN_MANAGED_HOST]) result.closeHost = true;
+      return result;
+    } finally {
+      if (trackActivity) {
+        activeExternalHostRequests = Math.max(0, activeExternalHostRequests - 1);
+        setImmediate(() => gracefulRestartController.checkIdle());
+      }
+    }
   },
   versionWarning: buildVersionWarning,
   shutdown: shutdownWithDeadline,
@@ -1789,6 +1828,7 @@ function cleanupInstanceSocketFile(): void {
 }
 
 function cleanupAndExit(code: number): void {
+  gracefulRestartController.dispose();
   controlSessionManager?.artifacts.disposeSync();
   cancelInventoryExit();
   // Cloud-connector child processes are intentionally NOT killed here. They run

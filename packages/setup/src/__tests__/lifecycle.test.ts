@@ -56,6 +56,7 @@ function dependencies(
     | 'readManagement'
     | 'claimLifecycle'
     | 'cleanupRuntime'
+    | 'restartNativeHosts'
     | 'confirm'
     | 'detectPackage'
     | 'detectProfiles'
@@ -83,6 +84,7 @@ function dependencies(
     })),
     cleanupNativeHost: vi.fn(() => true),
     cleanupRuntime: vi.fn(async () => {}),
+    restartNativeHosts: vi.fn(async () => ({ restarted: 0, deferred: 0, skipped: 0, failed: 0 })),
     confirm: vi.fn(async () => true),
     detectPackage: vi.fn(() => null),
     detectProfiles: vi.fn(() => detected),
@@ -1830,4 +1832,39 @@ it('rejects an explicit version outside the preset range before installing packa
   );
   expect(deps.runCommand).not.toHaveBeenCalled();
   expect(deps.writeLine).toHaveBeenCalledWith(expect.stringContaining('SETUP_RUNTIME_CONFLICT'));
+});
+
+it('restarts outdated extension Native Hosts after updating local profile', async () => {
+  const deps = dependencies(new Map([['local', detectedPackage('local')]]));
+  deps.restartNativeHosts.mockResolvedValue({ restarted: 1, deferred: 1, skipped: 0, failed: 0 });
+
+  expect(await runMearlLifecycle({ operation: 'update', skipSkill: true }, deps)).toBe(true);
+  expect(deps.restartNativeHosts).toHaveBeenCalledOnce();
+  expect(deps.writeLine).toHaveBeenCalledWith('Native Host: restarted 1, deferred 1 until idle.');
+});
+
+it('forwards MEARL_SETUP_SKIP_HOST_PID to restartNativeHosts', async () => {
+  const deps = dependencies(new Map([['local', detectedPackage('local')]]));
+
+  expect(
+    await runMearlLifecycle(
+      {
+        operation: 'update',
+        skipSkill: true,
+        env: { ...process.env, MEARL_SETUP_SKIP_HOST_PID: '42424' },
+      },
+      deps,
+    ),
+  ).toBe(true);
+  expect(deps.restartNativeHosts).toHaveBeenCalledWith(
+    expect.objectContaining({ skipPids: [42424] }),
+  );
+});
+
+it('keeps local update successful when restarting Native Hosts fails', async () => {
+  const deps = dependencies(new Map([['local', detectedPackage('local')]]));
+  deps.restartNativeHosts.mockRejectedValue(new Error('socket busy'));
+
+  expect(await runMearlLifecycle({ operation: 'update', skipSkill: true }, deps)).toBe(true);
+  expect(deps.writeLine).toHaveBeenCalledWith('Native Host restart: socket busy');
 });
