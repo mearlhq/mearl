@@ -140,6 +140,7 @@ console.log('Agent Monkey script loaded');
     const [isNewDraft, setIsNewDraft] = useState(false);
     const [notice, setNotice] = useState(null);
     const [busy, setBusy] = useState(false);
+    const [loaded, setLoaded] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
 
@@ -174,6 +175,7 @@ console.log('Agent Monkey script loaded');
       } catch (error) {
         setNotice({ type: 'error', text: String(error?.message ?? error) });
       } finally {
+        setLoaded(true);
         setRefreshing(false);
       }
     }
@@ -571,13 +573,20 @@ console.log('Agent Monkey script loaded');
                     </div>
                   `}
 
-                  ${filteredScripts.length === 0
-                    ? tab === 'current'
-                      ? renderEmpty('emptyCurrentTitle', 'emptyCurrentDesc', true)
-                      : tab === 'trash'
-                        ? renderEmpty('emptyTrashTitle', 'emptyTrashDesc', false)
-                        : renderEmpty('emptyTitle', 'emptyDesc', true)
-                    : filteredScripts.map(
+                  ${!loaded
+                    ? html`
+                        <div class="skeleton-list" aria-busy="true">
+                          <div class="skeleton-card"></div>
+                          <div class="skeleton-card"></div>
+                        </div>
+                      `
+                    : filteredScripts.length === 0
+                      ? tab === 'current'
+                        ? renderEmpty('emptyCurrentTitle', 'emptyCurrentDesc', true)
+                        : tab === 'trash'
+                          ? renderEmpty('emptyTrashTitle', 'emptyTrashDesc', false)
+                          : renderEmpty('emptyTitle', 'emptyDesc', true)
+                      : filteredScripts.map(
                         script => html`
                           <div
                             class=${`card ${selectedId === script.id ? 'selected' : ''}`}
