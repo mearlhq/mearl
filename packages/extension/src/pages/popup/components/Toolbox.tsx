@@ -218,40 +218,44 @@ function ToolRow({ description, icon, onClick, pluginActions, title }: ToolRowPr
         type="button"
         onClick={onClick}
         disabled={pluginActions?.uninstalling || Boolean(pluginActions?.updatePhase)}
-        className={`flex min-h-12.5 w-full cursor-pointer items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-bg-hover/40 disabled:cursor-default ${confirmingUninstall || pluginActions?.uninstalling || pluginActions?.updatePhase ? 'pr-32' : pluginActions ? 'pr-14' : ''}`}
+        className="flex w-full cursor-pointer flex-col gap-1.5 rounded-md border border-border/50 bg-bg-primary px-3 py-2 text-left transition-colors hover:border-border hover:bg-bg-hover/30 disabled:cursor-default"
       >
-        <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-bg-secondary text-text-secondary transition-colors group-hover:text-text-primary">
-          <ToolboxIcon icon={icon} className="h-3.5 w-3.5" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1 text-xs font-medium text-text-primary">
-            <span className="truncate">{title}</span>
-            {pluginActions?.togglingSkill ? (
-              <LoaderCircle
-                className="w-3 h-3 shrink-0 animate-spin text-text-secondary"
-                aria-hidden="true"
-              />
-            ) : pluginActions?.skillEnabled === false ? (
-              <span
-                role="img"
-                aria-label={t('toolboxSkillDisabled')}
-                title={t('toolboxSkillDisabled')}
-                className="shrink-0 text-text-secondary"
-              >
-                <PowerOff className="w-3 h-3" aria-hidden="true" />
-              </span>
-            ) : null}
-          </span>
-          {description && (
-            <span className="mt-0.5 block truncate text-3xs text-text-secondary">
-              {description}
+        <span
+          className={`flex min-w-0 items-center gap-1.5 text-xs font-medium text-text-primary ${confirmingUninstall || pluginActions?.uninstalling || pluginActions?.updatePhase ? 'pr-24' : pluginActions ? 'pr-12' : ''}`}
+        >
+          <ToolboxIcon
+            icon={icon}
+            className="h-3.5 w-3.5 shrink-0 text-text-secondary transition-colors group-hover:text-text-primary"
+          />
+          <span className="truncate">{title}</span>
+          {pluginActions?.togglingSkill ? (
+            <LoaderCircle
+              className="w-3 h-3 shrink-0 animate-spin text-text-secondary"
+              aria-hidden="true"
+            />
+          ) : pluginActions?.skillEnabled === false ? (
+            <span
+              role="img"
+              aria-label={t('toolboxSkillDisabled')}
+              title={t('toolboxSkillDisabled')}
+              className="shrink-0 text-text-secondary"
+            >
+              <PowerOff className="w-3 h-3" aria-hidden="true" />
             </span>
-          )}
+          ) : null}
         </span>
+        {description && (
+          <span
+            className="block truncate text-3xs leading-4 text-text-secondary"
+            title={description}
+          >
+            {description}
+          </span>
+        )}
       </button>
       {pluginActions && (
         <div
-          className={`absolute inset-y-0 right-2 flex items-center gap-1 transition-opacity ${confirmingUninstall || pluginActions.uninstalling || pluginActions.updatePhase ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'}`}
+          className={`absolute top-1.5 right-2 flex items-center gap-1 transition-opacity ${confirmingUninstall || pluginActions.uninstalling || pluginActions.updatePhase ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'}`}
         >
           {pluginActions.uninstalling ? (
             <button
@@ -1081,8 +1085,8 @@ export function Toolbox({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto">
-        <ul className="shrink-0 divide-y divide-border border-b border-border bg-bg-primary empty:border-b-0">
+      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-bg-secondary/40">
+        <ul className="grid shrink-0 grid-cols-1 gap-2 p-2.5 sm:grid-cols-2 empty:hidden">
           {sortedRows.slice(pinnedCount).map(row => (
             <ToolRow
               key={row.id}
