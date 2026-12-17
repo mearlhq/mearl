@@ -121,6 +121,7 @@ export const toolbox = {
       'logs',
       'storage',
       'tabs',
+      'check-user-scripts',
       'global-toggle',
       'permissions-list',
       'permissions-update',
@@ -671,6 +672,16 @@ export default function register(app) {
       };
     },
     '列出当前浏览器可注入的 HTTP(S) 标签页',
+  );
+
+  app.toolboxCommand(
+    'check-user-scripts',
+    async () => {
+      await app.page('user_scripts', {});
+      const sync = await syncBrowserUserScripts(app, dir());
+      return { ready: true, sync };
+    },
+    '检查并触发浏览器「允许用户脚本」宿主引导，就绪后自动同步脚本',
   );
 
   app.toolboxCommand(

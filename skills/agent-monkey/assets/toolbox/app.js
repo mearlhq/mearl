@@ -45,7 +45,8 @@
       ranOk: '已在当前页运行',
       noPending: '当前脚本无待审批高危权限',
       permGuideTitle: '需要开启浏览器「允许用户脚本」',
-      permGuideDesc: '请打开 chrome://extensions/ 进入 Mearl 扩展详情页，开启「允许用户脚本（Allow User Scripts）」（Chrome 138 以下需开启开发者模式）。',
+      permGuideDesc: '点击「去开启」直达 Mearl 扩展详情页打开开关，完成后点「重新检测」。',
+      permGuideOpen: '去开启',
       permGuideRetry: '重新检测',
     },
     en: {
@@ -89,7 +90,8 @@
       ranOk: 'Executed on current page',
       noPending: 'No pending high-risk permissions',
       permGuideTitle: 'Enable "Allow User Scripts" in browser',
-      permGuideDesc: 'Open chrome://extensions/, open Mearl extension details, and enable "Allow User Scripts" (or Developer mode on Chrome < 138).',
+      permGuideDesc: 'Click "Enable" to open Mearl extension details, turn on Allow User Scripts, then click Recheck.',
+      permGuideOpen: 'Enable',
       permGuideRetry: 'Recheck',
     },
   };
@@ -522,9 +524,26 @@ console.log('Agent Monkey script loaded');
               <div class="guide-title">${t('permGuideTitle')}</div>
               <div class="guide-desc">${t('permGuideDesc')}</div>
             </div>
-            <button class="btn primary sm" onClick=${refreshAll} disabled=${refreshing}>
-              ${t('permGuideRetry')}
-            </button>
+            <div class="toolbar-actions">
+              <button
+                class="btn primary sm"
+                onClick=${async () => {
+                  try {
+                    await bridge.invoke('check-user-scripts', {});
+                    await refreshAll();
+                  } catch (error) {
+                    if (!error?.handledByHost) {
+                      setNotice({ type: 'error', text: String(error?.message ?? error) });
+                    }
+                  }
+                }}
+              >
+                ${t('permGuideOpen')}
+              </button>
+              <button class="btn sm" onClick=${refreshAll} disabled=${refreshing}>
+                ${t('permGuideRetry')}
+              </button>
+            </div>
           </div>
         `}
 
