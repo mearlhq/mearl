@@ -109,17 +109,34 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   browsers: {
     en: {
       title: 'Browsers and control sessions',
-      lead: 'To reuse a sign-in, connect to the browser where you’re already signed in. For an isolated test, launch a separate instance.',
-      sections: [
+      lead: 'One session model across your signed-in Chrome, isolated test browsers, remote CDP, and desktop/mobile Providers — pin task ownership without hijacking everyday tabs, and pause for human login or confirmation anytime.',
+      routes: [
         {
           id: 'connections',
-          title: 'Choose a connection',
-          text: 'Mearl discovers connected browsers and reports each instance’s browserId and connection state.',
+          title: 'Flexible connections',
+          text: 'Reuse your signed-in Chrome via extension, launch isolated CDP browsers, or add desktop/mobile Providers.',
+        },
+        {
+          id: 'sessions',
+          title: 'Control sessions & handoff',
+          text: 'Pin routing to one target, hand over for login or verification, and resume seamlessly.',
+        },
+      ],
+      sections: [
+        {
+          id: 'local-architecture',
+          title: 'One routing and session model across every target',
+          text: 'Every local or cloud call flows through Mearl Native Host to your chosen Chrome extension, direct CDP instance, or external Provider — while control sessions lock target ownership and let a human step in and hand back at any step.',
+        },
+        {
+          id: 'connections',
+          title: 'Choose the right connection',
+          text: 'Run mearl browser_list to see all available instances, their browserId, and connection state.',
           items: [
-            'Chrome extension: use the current Chrome profile and its signed-in pages.',
-            'CDP: connect directly to local or remote Chrome, or launch a separate managed instance.',
-            'Cloud access: Cloud Server relays requests through Cloud Connector on the Mearl host that manages the configured browser connection.',
-            'Browser Provider: connect native desktop apps (@mearl/provider-desktop), phones and simulators (@mearl/provider-mobile), Firefox (@mearl/provider-firefox), EgoLite (@mearl/provider-ego), or other platforms. Supported actions and lifecycle operations depend on the Provider.',
+            'Chrome extension: reuse your current Chrome profile, open tabs, and existing sign-ins.',
+            'Direct CDP: connect to local/remote Chrome or Electron renderers, or launch a separate managed instance for isolated tests.',
+            'Browser Providers: extend the exact same commands to native desktop apps (@mearl/provider-desktop), phones and simulators (@mearl/provider-mobile), Firefox (@mearl/provider-firefox), or EgoLite (@mearl/provider-ego).',
+            'Cloud access: Cloud Server relays requests through Cloud Connector to your Mearl host and its configured browser connections.',
           ],
           command: chooseBrowser,
           links: [
@@ -129,49 +146,61 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           ],
         },
         {
-          id: 'remote-cdp',
-          title: 'Connect to an existing remote CDP endpoint',
-          text: [
-            'If your browser service supplies a browser-level CDP WebSocket URL (wss://), the local Native Host can connect to it directly through the built-in CDP Provider. Store the full URL in a private file on the machine running the Native Host, with permissions set to 0600 on Unix. Pass only the absolute file path as endpointFile and omit port and userDataDir.',
-            'The --local flag sends these commands to the local Native Host. Use the browserId returned by attach to list tabs and detach when finished. Detach ends the Mearl connection. Your browser service still manages the remote browser’s lifecycle.',
-          ],
-          command: attachRemoteCdp,
-        },
-        {
-          id: 'local-architecture',
-          title: 'How a command reaches your browser',
-          text: 'With the extension connection, actions run in the selected Chrome profile. If you pick a direct CDP connection, the Native Host sends commands to Chrome over CDP instead.',
-        },
-        {
           id: 'sessions',
-          title: 'Keep actions on the same target',
-          text: 'Use the returned browserId to select an instance and the tabId for subsequent page actions. A control session pins routing and task ownership while keeping that browser profile’s existing cookies and storage.',
+          title: 'Pin routing with a control session',
+          text: 'Pass browserId to pick an instance and tabId for page actions. Starting a control session pins routing and task ownership to that browser while preserving its existing cookies and storage.',
           command: newSession,
         },
         {
           id: 'handoff',
-          title: 'Hand control to a person',
-          text: 'Pause the control session for login, a verification prompt, or manual inspection. After the person hands it back, read the page again before continuing. Releasing the session normally leaves the result tabs open.',
+          title: 'Pause anytime for human handoff',
+          text: 'Hit a login wall, 2FA prompt, or visual check? Pause the control session and hand control to a person. Once handed back, read a fresh snapshot before continuing; ending the session normally leaves result tabs open.',
           links: [
             { label: 'CLI session reference', path: 'packages/client/README.md' },
             { label: 'EgoLite cooperation', page: 'ego-lite' },
           ],
         },
+        {
+          id: 'remote-cdp',
+          title: 'Advanced: attach to an existing remote CDP endpoint',
+          text: [
+            'If a remote browser service supplies a browser-level CDP WebSocket URL (wss://), connect directly via the built-in CDP Provider. Save the full URL in a private file on the Native Host machine (mode 0600 on Unix) and pass its absolute path as endpointFile (omit port and userDataDir).',
+            'Use --local to target the local Native Host, reuse the returned browserId to list tabs, and call detach when finished (detach ends only Mearl’s link; the remote browser remains managed by your service).',
+          ],
+          command: attachRemoteCdp,
+        },
       ],
     },
     'zh-CN': {
       title: '浏览器连接与控制会话',
-      lead: '日常操作可以沿用浏览器里的登录状态。需要隔离测试环境时，可以启动独立的浏览器实例。',
-      sections: [
+      lead: '一套会话模型打通日常已登录 Chrome、隔离测试浏览器、远程 CDP 与桌面/手机 Provider —— 锁定任务归属不串页，遇到登录或确认随时交给人接管，完成后交回 Agent 继续。',
+      routes: [
         {
           id: 'connections',
-          title: '选择连接方式',
-          text: '运行 mearl browser_list，查看每个浏览器实例的 browserId 和连接状态。',
+          title: '多种连接方式',
+          text: '用扩展复用日常 Chrome 登录态、用 CDP 跑隔离测试，或按需接入桌面与手机 Provider。',
+        },
+        {
+          id: 'sessions',
+          title: '控制会话与人工接管',
+          text: '绑定目标实例不抢焦点，遇到验证随时暂停交给人处理，交还后无缝衔接。',
+        },
+      ],
+      sections: [
+        {
+          id: 'local-architecture',
+          title: '一套路由与会话模型，覆盖所有目标环境',
+          text: '无论是本机 CLI/MCP 还是云端调用，命令都经由 Mearl Native Host 统一分发到 Chrome 扩展、内置 CDP 或外部 Provider；同时由控制会话管住目标归属，支持任务中途随时人工接管与交还。',
+        },
+        {
+          id: 'connections',
+          title: '按场景选择连接方式',
+          text: '运行 mearl browser_list 查看当前可用实例的 browserId 和连接状态。',
           items: [
-            '安装 Chrome 扩展后，可以继续使用当前配置下的标签页和登录状态。',
-            '通过 CDP 可以连接本机或远程的 Chrome，也可以让 Mearl 启动独立的 Chrome 实例。',
-            '云端调用经 Cloud Server 和 Cloud Connector 转发到 Mearl 主机，再使用主机上配置的浏览器连接。',
-            '安装对应的 Provider，即可连接桌面应用（@mearl/provider-desktop）、手机浏览器和原生应用（@mearl/provider-mobile）、Firefox（@mearl/provider-firefox）或 EgoLite（@mearl/provider-ego）。各平台支持哪些页面操作和实例管理命令，由对应的 Provider 声明。',
+            'Chrome 扩展：直接复用日常 Chrome 配置下的标签页与登录态，零重复登录。',
+            '内置 CDP：直连本机或远程 Chrome / Electron 渲染页，或启动独立托管实例跑隔离测试。',
+            '官方与外部 Provider：用同一套命令延伸到桌面原生 App（@mearl/provider-desktop）、手机与模拟器（@mearl/provider-mobile）、Firefox（@mearl/provider-firefox）和 EgoLite（@mearl/provider-ego）。',
+            '云端中转：经 Cloud Server 和 Cloud Connector 转发到目标 Mearl 主机，复用主机已配置的浏览器连接。',
           ],
           command: chooseBrowser,
           links: [
@@ -181,33 +210,28 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
           ],
         },
         {
-          id: 'remote-cdp',
-          title: '通过 CDP 连接远程浏览器',
-          text: [
-            '如果服务商提供浏览器级别的 CDP WebSocket 地址（wss://），可以用 Native Host 内置的 CDP Provider 直接连接。在运行 Native Host 的电脑上，将完整地址保存到私有文件中（Unix 系统请将文件权限设为 0600）。把文件的绝对路径传给 endpointFile，省略 port 和 userDataDir。',
-            '--local 将这些命令发给本机 Native Host。用 attach 返回的 browserId 查看标签页，用完后执行 detach。detach 只断开 Mearl 的连接，远程浏览器仍由服务商管理。',
-          ],
-          command: attachRemoteCdp,
-        },
-        {
-          id: 'local-architecture',
-          title: '一条命令怎样到达浏览器',
-          text: '使用扩展时，命令在选定的 Chrome 配置下执行。通过 CDP 连接时，Native Host 直接把命令发给 Chrome。',
-        },
-        {
           id: 'sessions',
-          title: '指定浏览器和标签页',
-          text: '用 browserId 选择浏览器实例，后续操作沿用目标页面的 tabId。控制会话会将任务绑定到选定的浏览器，继续使用该配置下的 Cookie 和本地存储。',
+          title: '用控制会话锁定目标实例',
+          text: '用 browserId 选定实例，后续操作沿用目标页面的 tabId。开启控制会话后，任务归属会锁定到当前浏览器，并继续沿用该配置下的 Cookie 和本地存储。',
           command: newSession,
         },
         {
           id: 'handoff',
-          title: '暂停任务，手动操作',
-          text: '需要登录、验证或手动检查时，可以暂停控制会话。你交还控制权后，Agent 应先查看页面的最新状态，再继续操作。释放会话时通常会保留显示结果的标签页。',
+          title: '随时暂停交接，人机接力完成任务',
+          text: '遇到登录、二次验证或人工复核时，暂停控制会话交给人处理；交还控制权后先读取最新页面快照再继续。释放会话时通常会保留展示结果的标签页。',
           links: [
             { label: 'CLI 会话参考', path: 'packages/client/README.md' },
             { label: '与 EgoLite 协作', page: 'ego-lite' },
           ],
+        },
+        {
+          id: 'remote-cdp',
+          title: '进阶：通过 CDP 连接已有远程浏览器',
+          text: [
+            '如果云端或外部浏览器服务提供浏览器级 CDP WebSocket 地址（wss://），可直接用内置 CDP Provider 接入。在运行 Native Host 的机器上将完整地址写入私有文件（Unix 权限设为 0600），把绝对路径传给 endpointFile（省略 port 和 userDataDir）。',
+            '--local 将命令发往本机 Native Host；用返回的 browserId 查看标签页，结束后执行 detach（仅断开 Mearl 连接，远程浏览器仍由原服务管理）。',
+          ],
+          command: attachRemoteCdp,
         },
       ],
     },
@@ -815,12 +839,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   'ego-lite': {
     en: {
       title: 'Use Mearl with EgoLite',
-      lead: 'Bind a Mearl task session to an Ego Space and use either the native page route or a matching Mearl extension.',
+      lead: 'Bring Mearl’s snapshots, debugging, and device emulation straight into EgoLite Agent Spaces — with optional extension acceleration and unified handoff control.',
       sections: [
         {
           id: 'setup',
-          title: 'Install the independent Provider',
-          text: 'Install the Ego Provider with Mearl setup. The session workflow requires Node.js 22.23.4+, support for Provider task sessions on both the Mearl host and the Provider, and an executable ego-browser. Start Ego Lite before listing browsers. With older versions, use browser_manage launch and the resulting browser ID for direct Space control.',
+          title: 'Install and start in one command',
+          text: 'Install @mearl/provider-ego (requires Node.js 22.23.4+ and an installed ego-browser), launch Ego Lite, and open a task session bound to an Agent Space.',
           command: egoSetup,
           links: [
             {
@@ -831,30 +855,30 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'extension-agent',
-          title: 'Keep the extension optional',
-          text: 'Space lifecycle uses the native Ego route. Mearl prefers the extension for supported page actions when Agent service is enabled and the extension can match the native page. Otherwise it selects the Provider page route.',
+          title: 'Native route by default, extension when available',
+          text: 'Space lifecycle runs over Ego’s native channel. When the Mearl extension has Agent service enabled and matches the active page, Mearl prefers the extension for supported page actions; otherwise it seamlessly uses the Provider route.',
           items: [
-            'You can explicitly enable or disable Agent access in extension settings. This preference stays local to the browser profile and does not sync to other browsers.',
-            'The selected page route appears in session.task.pageTransport. A disconnected extension ends page dispatch on that route. Inspect the page state before reattaching.',
+            'You can toggle Agent access per browser profile in extension settings.',
+            'Inspect session.task.pageTransport to see which page route is active; recheck page state before reattaching if the extension disconnects.',
           ],
         },
         {
           id: 'identify',
-          title: 'Use one Space per task',
-          text: 'Create a session with providerOptions.name or attach an existing Agent Space with providerOptions.spaceId. Reuse the returned sessionId and tabId.',
+          title: 'One Space per task',
+          text: 'Create a fresh Space with providerOptions.name or attach an existing one with providerOptions.spaceId, then reuse the returned sessionId and tabId across actions.',
         },
         {
           id: 'control',
-          title: 'Keep control in Ego',
-          text: 'Use session_manage with the session ID for handoff, resume and end. Resume after the user explicitly returns control. The end operation closes session-created pages by default. Pass numeric tab IDs from tab_list in keepTabIds to retain results.',
+          title: 'Unified handoff and session cleanup',
+          text: 'Use session_manage to hand off, resume (only after the user explicitly returns control), and end a session. Ending closes session-created tabs by default; pass tab_list IDs in keepTabIds to preserve result pages.',
           command: `mearl session_manage --session '<sessionId>' --payload '{"operation":"handoff"}'
 mearl session_manage --session '<sessionId>' --payload '{"operation":"resume"}'
 mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keepTabIds":[1,2]}'`,
         },
         {
           id: 'emulation',
-          title: 'Device shells, WebViews and App services',
-          text: 'Configure device and App emulation independently through set_device_emulation and set_app_profile. Enable deviceShell to use a device shell and root WebView. The shared native page host supplies installed App protocol and authorization services; real authorization requires user approval, and takeover cancels pending authorization. Retained pages depend on their page route for emulation and host services. Use get_capabilities to check available operations.',
+          title: 'Device shells, WebViews, and App services',
+          text: 'Configure device emulation and App Profiles independently via set_device_emulation and set_app_profile (enable deviceShell for system bars and a root WebView). Shared native host services support installed App protocols and user-approved authorization; use get_capabilities to inspect available actions.',
           links: [
             { label: 'Provider contracts', path: 'packages/provider/README.en.md', shared: true },
             { label: 'Device emulation and App Profiles', page: 'emulation' },
@@ -872,12 +896,12 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
     },
     'zh-CN': {
       title: '与 EgoLite 协作',
-      lead: '将 Mearl 会话绑定到 Ego Space，并通过匹配到同一页面的扩展或 Ego 原生通道执行页面操作。',
+      lead: '把 Mearl 的快照交互、网络调试与端模拟能力接入 EgoLite Agent Space —— 原生通道开箱即用，装上扩展还可自动加速，全程统一交接控制权。',
       sections: [
         {
           id: 'setup',
-          title: '安装独立 Provider',
-          text: '通过 Mearl setup 安装 Ego Provider。会话流程需要 Node.js 22.23.4+、可执行的 ego-browser，以及均支持 Provider 任务会话的 Mearl 宿主和 Provider。启动 Ego Lite 后列出浏览器。旧版可用 browser_manage launch，并用返回的浏览器 ID 操作 Space。',
+          title: '一行命令安装接入',
+          text: '安装 @mearl/provider-ego（需要 Node.js 22.23.4+ 与本机 ego-browser），启动 Ego Lite 后即可新建绑定到 Agent Space 的任务会话。',
           command: egoSetup,
           links: [
             { label: 'Provider 源码与构建说明', url: 'https://github.com/mearlhq/provider-ego' },
@@ -885,22 +909,22 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         },
         {
           id: 'extension-agent',
-          title: '按需使用扩展',
-          text: 'Space 生命周期由 Ego 原生通道管理。扩展已启用 Agent 服务并能匹配同一物理页面时，Mearl 优先通过扩展执行受支持的页面操作。其他情况选择 Provider 页面通道。',
+          title: '原生通道保底，扩展按需加速',
+          text: 'Space 生命周期由 Ego 原生通道管理。若扩展已开启 Agent 服务且匹配到同一页面，Mearl 会优先通过扩展执行受支持的页面动作；否则自动走 Provider 原生页面通道。',
           items: [
-            '可在扩展设置中明确开启或关闭 Agent 接入。偏好仅保存在当前浏览器配置中，不同步到其他浏览器。',
-            'session.task.pageTransport 显示会话选定的页面通道。扩展断开后该通道停止派发操作，重新关联前先核对页面状态。',
+            '可在扩展设置中按浏览器配置开关 Agent 接入权限。',
+            '通过 session.task.pageTransport 查看当前页面通道；扩展断开后重新关联前请先核对页面状态。',
           ],
         },
         {
           id: 'identify',
           title: '一个任务对应一个 Space',
-          text: '通过 providerOptions.name 创建会话，或用 providerOptions.spaceId 关联已有 Agent Space。后续复用返回的 sessionId 和页面 tabId。',
+          text: '用 providerOptions.name 创建新 Space，或用 providerOptions.spaceId 关联已有 Agent Space，后续复用返回的 sessionId 和 tabId。',
         },
         {
           id: 'control',
-          title: '由 Ego 统一控制权',
-          text: '通过 session_manage 和会话 ID 交接、恢复及结束任务。仅在用户明确交还后恢复。end 默认关闭本次会话新建的页面，用 keepTabIds 和 tab_list 返回的数字 ID 保留结果页。',
+          title: '统一交接控制权与会话清理',
+          text: '通过 session_manage 执行交接（handoff）、恢复（仅在用户明确交还后 resume）与结束（end）。end 默认关闭本次会话新建的页面，传入 keepTabIds 可保留结果页。',
           command: `mearl session_manage --session '<sessionId>' --payload '{"operation":"handoff"}'
 mearl session_manage --session '<sessionId>' --payload '{"operation":"resume"}'
 mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keepTabIds":[1,2]}'`,
@@ -908,7 +932,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'emulation',
           title: '设备外壳、WebView 与 App 服务',
-          text: '通过 set_device_emulation 和 set_app_profile 分别配置设备模拟与 App Profile，启用 deviceShell 可使用设备外壳和根 WebView。共享原生页面宿主提供已安装 App 的协议和授权服务；真实授权仍需用户批准，接管会取消待授权会话。保留页面的模拟和宿主服务依赖会话选定的页面通道，可用 get_capabilities 检查支持的操作。',
+          text: '用 set_device_emulation 和 set_app_profile 分别配置设备模拟与 App Profile，开启 deviceShell 可使用设备外壳与根 WebView。共享原生页面宿主提供已安装 App 协议与需用户批准的授权服务，可用 get_capabilities 检查支持的操作。',
           links: [
             { label: 'Provider 接口', path: 'packages/provider/README.md', shared: true },
             { label: '设备模拟与 App Profile', page: 'emulation' },
@@ -926,36 +950,23 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
   'skill-plugins': {
     en: {
       title: 'Develop Mearl Skill plugins',
-      lead: 'Define a Skill, register its commands, and use Mearl Skill Creator to build and verify a reusable workflow.',
+      lead: 'Turn any verified browser or API workflow into a reusable Skill — complete with CLI/MCP commands and an optional Toolbox UI that shares the same logic, or let Mearl Skill Creator build and verify it for you.',
       sections: [
         {
-          id: 'choose',
-          title: 'Skill and plugin structure',
-          text: 'A guidance Skill describes when and how an agent should use existing tools. Add a plugin when the Skill needs its own executable commands or Toolbox interface.',
-          items: [
-            'SKILL.md declares the name and description and explains when to use the Skill, its inputs and outputs, and how to verify the result.',
-            'Use scripts/main.mjs or scripts/main.py as the plugin entry point. The entry point exposes register(app), which declares commands through app.command().',
-            'Keep registration and help free of browser calls and business operations. Put those operations in command handlers with inputs and results that can be represented as JSON.',
-            'For a Toolbox interface, declare toolbox metadata and bundle its resources with the Skill. Share the business logic between the Toolbox and command handlers.',
-          ],
-          links: [
-            {
-              label: 'Skill plugin specification',
-              path: 'skills/mearl-skill-creator/references/cli-plugin.md',
-              shared: true,
-            },
-            { label: 'Browse ready-to-use Skills', page: 'reference/skills' },
-          ],
+          id: 'plugin-architecture',
+          title: 'One plugin, shared by Agent CLI/MCP and Toolbox UI',
+          text: 'Write business logic once in a Mearl Skill plugin: agents invoke it via CLI, SDK, or MCP, while humans can run the exact same operation from a bundled Toolbox UI — reusing Mearl’s browser actions and sign-in state whenever needed.',
+          links: [{ label: 'Plugin host capabilities', path: 'docs/plugin-runtime.md' }],
         },
         {
           id: 'reuse-workflow',
-          title: 'Build a Skill with Mearl Skill Creator',
-          text: 'Install Mearl Skill Creator in an agent that can use Mearl. Give it the website, the task, and the expected result. To update a Skill, give it the existing Skill path and the behavior you want to change.',
+          title: 'Generate and verify a Skill with Mearl Skill Creator',
+          text: 'No need to wire boilerplate by hand. Install Mearl Skill Creator, describe the target site, task, and expected output, and let your agent explore, verify in the real browser, and generate a ready-to-use Skill.',
           command: skillCreatorInstall,
           steps: [
-            'Describe the task. For example, use mearl-skill-creator to build a report-export Skill for https://example.com/reports that accepts a date range and returns a CSV.',
-            'Have the agent verify the workflow in the intended browser. Use an API for steps that can run through a verified endpoint and browser actions for steps that depend on the page.',
-            'Review the generated SKILL.md and any plugin code. Check that the workflow documents authentication, its inputs and outputs, and how to confirm success.',
+            'Describe the goal (for example, build a report-export Skill for https://example.com/reports taking a date range and returning CSV).',
+            'Let the agent verify the workflow in the target browser — using verified HTTP endpoints where possible and browser actions where the UI is required.',
+            'Review the generated SKILL.md and plugin code to confirm auth assumptions, inputs/outputs, and success checks.',
           ],
           links: [
             {
@@ -976,15 +987,28 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
           ],
         },
         {
-          id: 'plugin-architecture',
-          title: 'How a Skill command runs',
-          text: 'The Toolbox and agent tools can share the same business operation. The plugin defines its inputs and results, and can call Mearl browser actions when the task needs the current page or sign-in.',
-          links: [{ label: 'Plugin host capabilities', path: 'docs/plugin-runtime.md' }],
+          id: 'choose',
+          title: 'Skill and plugin structure',
+          text: 'A guidance Skill teaches an agent when and how to combine existing tools; add a plugin entry when you want custom executable commands or a Toolbox UI.',
+          items: [
+            'SKILL.md declares metadata and documents when to use the Skill, its inputs/outputs, and verification steps.',
+            'scripts/main.mjs or scripts/main.py exports register(app) and declares JSON-friendly commands via app.command().',
+            'Keep registration and --help side-effect free; place browser calls and business logic inside command handlers.',
+            'For a Toolbox UI, declare toolbox metadata and bundle its assets so both UI and CLI share one implementation.',
+          ],
+          links: [
+            {
+              label: 'Skill plugin specification',
+              path: 'skills/mearl-skill-creator/references/cli-plugin.md',
+              shared: true,
+            },
+            { label: 'Browse ready-to-use Skills', page: 'reference/skills' },
+          ],
         },
         {
           id: 'install',
-          title: 'Register and verify a local plugin',
-          text: 'Register the generated Skill directory and check the CLI help. Substitute your actual directory and registered plugin name for the example values. Verify the inputs and results on the intended browser, then use the same registered name with SDK invokePlugin or MCP plugin_invoke.',
+          title: 'Register and test locally',
+          text: 'Register the Skill directory, inspect its CLI help, and verify inputs/outputs on the target browser. The same registered name works with SDK invokePlugin and MCP plugin_invoke.',
           command: registerReportPlugin,
           links: [
             { label: 'CLI and TypeScript SDK', page: 'reference/cli-sdk' },
@@ -993,8 +1017,8 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         },
         {
           id: 'distribute',
-          title: 'Distribute a Skill',
-          text: 'Publish the complete skills/<name> directory with its SKILL.md, scripts, and bundled assets. A standard Skills manager can discover the directory. For a Skill that includes a Mearl plugin, use setup plugin install to install the Skill and register its commands together. Use a Preset to distribute Skills, Providers, Profiles, and integrations together.',
+          title: 'Share and distribute',
+          text: 'Publish the complete skills/<name> directory (SKILL.md, scripts, and bundled assets). Standard Skills tools discover it automatically; use setup plugin install to install a Skill and register its Mearl commands in one step, or bundle Skills, Providers, and Profiles into a Preset.',
           links: [
             { label: 'Release guide', path: 'docs/releases.md' },
             { label: 'Preset reference', page: 'reference/presets' },
@@ -1004,36 +1028,23 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
     },
     'zh-CN': {
       title: '开发 Mearl Skill 插件',
-      lead: '了解 Skill 的结构和插件命令规范，用 Mearl Skill Creator 创建并验证可复用的流程。',
+      lead: '把验证通的网页或接口流程沉淀为可复用的 Skill —— 一份代码同时提供 Agent 命令与可视化工具箱界面，也可以一句话交给 Mearl Skill Creator 自动探索、生成并实测。',
       sections: [
         {
-          id: 'choose',
-          title: 'Skill 与插件的结构',
-          text: '指引型 Skill 告诉 Agent 何时、如何调用已有工具。需要提供自己的可执行命令或工具箱界面时，可以为 Skill 添加插件。',
-          items: [
-            'SKILL.md 声明名称和描述，说明适用场景、输入输出和结果验证方式。',
-            '用 scripts/main.mjs 或 scripts/main.py 作为插件入口。入口提供 register(app)，通过 app.command() 声明命令。',
-            '注册和查看帮助时保持无副作用。浏览器调用和业务操作放在命令处理函数中，入参和返回值应能用 JSON 表示。',
-            '需要工具箱界面时，声明 toolbox 并随 Skill 打包资源。工具箱与命令处理函数复用业务逻辑。',
-          ],
-          links: [
-            {
-              label: 'Skill 插件规范',
-              path: 'skills/mearl-skill-creator/references/cli-plugin.md',
-              shared: true,
-            },
-            { label: '浏览现成 Skills', page: 'reference/skills' },
-          ],
+          id: 'plugin-architecture',
+          title: '一份插件逻辑，Agent 与工具箱界面共用',
+          text: '业务操作只需写一次：Agent 通过 CLI、SDK 或 MCP 调用，开发者也可从内置工具箱页面直接点选执行；需要页面上下文或登录态时，直接复用 Mearl 的浏览器能力。',
+          links: [{ label: '插件宿主能力', path: 'docs/plugin-runtime.md' }],
         },
         {
           id: 'reuse-workflow',
-          title: '用 Mearl Skill Creator 创建 Skill',
-          text: '在已接入 Mearl 的 Agent 中安装 Creator。新建时提供网站、目标操作和预期结果。改造时提供现有 Skill 的路径和希望调整的行为。',
+          title: '用 Mearl Skill Creator 自动生成并验证',
+          text: '不必从零手写模板。在已接入 Mearl 的 Agent 中安装 Creator，说清目标网站、操作和预期产出，让 Agent 在真实浏览器里探明流程、完成实测并生成完整 Skill。',
           command: skillCreatorInstall,
           steps: [
-            '说清任务。例如，用 mearl-skill-creator 把 https://example.com/reports 的报表导出做成 report-export Skill，输入日期范围，返回 CSV。',
-            '让 Agent 在目标浏览器中验证流程。能通过已验证的接口完成的步骤可直接调用接口，依赖页面的步骤使用浏览器操作。',
-            '检查生成的 SKILL.md 和插件代码，确认登录要求、输入输出及成功判定都已写清楚。',
+            '描述目标（例如把 https://example.com/reports 的报表导出做成 report-export Skill，输入日期范围，返回 CSV）。',
+            '让 Agent 在目标浏览器中实测验证：有已验证接口的步骤直调接口，依赖界面的步骤走浏览器操作。',
+            '核对生成的 SKILL.md 与插件代码，确认登录要求、输入输出与成功判定清晰完整。',
           ],
           links: [
             {
@@ -1054,15 +1065,28 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
           ],
         },
         {
-          id: 'plugin-architecture',
-          title: '一条 Skill 命令怎样执行',
-          text: '工具箱和 Agent 可以复用同一项业务操作。插件定义输入和结果，任务需要使用当前网页或登录态时，可以调用 Mearl 的浏览器动作。',
-          links: [{ label: '插件宿主能力', path: 'docs/plugin-runtime.md' }],
+          id: 'choose',
+          title: 'Skill 与插件的结构',
+          text: '指引型 Skill 告诉 Agent 何时、如何组合现有工具；需要自定义可执行命令或可视化工具箱界面时，再为 Skill 添加插件入口。',
+          items: [
+            'SKILL.md 声明名称和描述，写清适用场景、输入输出与结果验证方式。',
+            'scripts/main.mjs 或 scripts/main.py 导出 register(app)，通过 app.command() 声明 JSON 入参/出参命令。',
+            '注册和查看 --help 保持无副作用，把浏览器调用与业务逻辑放在命令处理函数中。',
+            '需要工具箱界面时声明 toolbox 并随 Skill 打包资源，与命令处理函数复用同一套业务逻辑。',
+          ],
+          links: [
+            {
+              label: 'Skill 插件规范',
+              path: 'skills/mearl-skill-creator/references/cli-plugin.md',
+              shared: true,
+            },
+            { label: '浏览现成 Skills', page: 'reference/skills' },
+          ],
         },
         {
           id: 'install',
-          title: '注册并验证本地插件',
-          text: '注册生成的 Skill 目录，再查看 CLI 帮助。将示例替换为实际目录和注册名，在目标浏览器验证入参和结果。SDK 的 invokePlugin 与 MCP 的 plugin_invoke 使用同一个注册名。',
+          title: '本地注册并验证',
+          text: '注册 Skill 目录并查看 CLI 帮助，在目标浏览器上实测入参和结果；SDK 的 invokePlugin 与 MCP 的 plugin_invoke 共用同一个注册名。',
           command: registerReportPlugin,
           links: [
             { label: 'CLI 与 TypeScript SDK', page: 'reference/cli-sdk' },
@@ -1071,8 +1095,8 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         },
         {
           id: 'distribute',
-          title: '分发 Skill',
-          text: '分发完整的 skills/<name> 目录，包含 SKILL.md、脚本和打包后的资源。标准 Skills 工具可以发现该目录。带 Mearl 插件的 Skill 用 setup plugin install 一次完成安装和命令注册。要一起分发 Skills、Providers、Profile 和集成，可以用 Preset 组合安装。',
+          title: '分发与组合安装',
+          text: '发布完整的 skills/<name> 目录（含 SKILL.md、脚本与打包资源），标准 Skills 工具即可发现；带 Mearl 插件的 Skill 用 setup plugin install 一步完成安装和命令注册，也可通过 Preset 整套分发 Skills、Providers 与 Profiles。',
           links: [
             { label: '发布说明', path: 'docs/releases.md' },
             { label: 'Preset 参考', page: 'reference/presets' },
@@ -1084,7 +1108,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
   'bb-browser': {
     en: {
       title: 'Run bb-browser site adapters',
-      lead: 'Reuse community or private bb-browser site scripts in a Mearl-connected browser, including the page’s existing sign-in state.',
+      lead: 'Tap into ready-made community or private bb-browser site scripts right inside your signed-in Mearl browser — skip writing site scrapers from scratch.',
       sections: [
         {
           id: 'install',
@@ -1136,7 +1160,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
     },
     'zh-CN': {
       title: '运行 bb-browser 站点适配器',
-      lead: '在 Mearl 连接的浏览器里复用社区或私有 bb-browser 站点脚本，并使用该页面已有的登录态。',
+      lead: '在 Mearl 连接的浏览器里直接复用社区现成或私有的 bb-browser 站点脚本，沿用页面登录态，免从零编写站点自动化。',
       sections: [
         {
           id: 'install',
