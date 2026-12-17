@@ -214,6 +214,10 @@ describe('analytics', () => {
 
     await trackEvent('sub_ms_event', undefined, { engagementTime: 0.2 });
     expect(payloadAt(0).events[0].params.engagement_time_msec).toBe(1);
+    expect(payloadAt(0).events[0].params.page_title).toBe('background');
+    expect(payloadAt(0).events[0].params.page_location).toBe(
+      'https://mearl-extension.local/background',
+    );
   });
 
   it('redacts direct identifiers and secrets while preserving the error structure', () => {

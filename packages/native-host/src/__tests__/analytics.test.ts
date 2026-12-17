@@ -72,6 +72,7 @@ describe('native-host analytics', () => {
         duration_ms: 25,
         extension_version: '2.0.0',
         mearl_version: 'overridden',
+        page_location: 'https://override.example.com/custom',
         ga_reserved: 'dropped',
         google_reserved: 'dropped',
         firebase_reserved: 'dropped',
@@ -101,6 +102,8 @@ describe('native-host analytics', () => {
             name: 'agent_action',
             params: {
               action: 'tab_list',
+              page_title: 'tab_list',
+              page_location: 'https://mearl-cli.local/cli/tab_list',
               success: true,
               transport: 'extension',
               browser_name: 'Chrome',
@@ -139,6 +142,8 @@ describe('native-host analytics', () => {
       expect(batched.events[1].params.engagement_time_msec).toBe(1);
       expect(batched.events[2].params.duration_ms).toBe(180_000);
       expect(batched.events[2].params.engagement_time_msec).toBe(60_000);
+      expect(batched.events[2].params.page_location).toBe('https://mearl-cli.local/cli/page_wait');
+      expect(batched.events[2].params.page_title).toBe('page_wait');
 
       vi.advanceTimersByTime(30 * 60 * 1000);
       trackAction('tab_list', { duration_ms: 10 });

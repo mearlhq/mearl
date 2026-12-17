@@ -19,6 +19,10 @@ const ANALYTICS_DISABLED_KEY = 'ga_analytics_disabled';
 const NATIVE_IDENTITY_SETTLED_KEY = 'ga_native_identity_settled';
 const NATIVE_IDENTITY_WAIT_MS = 2_000;
 const PAGE_ORIGIN = 'https://mearl-extension.local';
+const DEFAULT_PAGE_CONTEXT: Readonly<AnalyticsParams> = Object.freeze({
+  page_title: 'background',
+  page_location: `${PAGE_ORIGIN}/background`,
+});
 const CLIENT_ID_PATTERN = /^\d+\.\d+$/;
 const EVENT_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
 const PARAM_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
@@ -221,6 +225,7 @@ export function clearCachedAnalyticsClientId(): void {
   resolveNativeIdentityWaiters();
   environmentPromise = null;
   fallbackSession = null;
+  pageContext = null;
   if (identityListenerInstalled) {
     chrome.storage.onChanged?.removeListener?.(identityListener);
     identityListenerInstalled = false;
@@ -461,7 +466,7 @@ let engagementStart = 0;
 let accumulatedEngagement = 0;
 let isVisible = false;
 let engagementTrackingStarted = false;
-let pageContext: AnalyticsParams = {};
+let pageContext: AnalyticsParams | null = null;
 
 function pauseEngagementTimer() {
   if (isVisible) {
@@ -594,7 +599,7 @@ export async function trackEvent(
     };
 
     const eventParams: AnalyticsParams = {
-      ...pageContext,
+      ...(pageContext ?? DEFAULT_PAGE_CONTEXT),
       ...sanitizeEventParams(params),
       ...commonParams,
     };

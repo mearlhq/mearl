@@ -15,7 +15,8 @@ const PARAM_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
 const RESERVED_PARAM_PREFIX = /^(?:ga_|google_|firebase_)/i;
 const MAX_STRING_PARAM_LENGTH = 100;
 const MAX_USER_PROPERTY_LENGTH = 36;
-const MAX_CUSTOM_PARAMS = 14;
+const MAX_CUSTOM_PARAMS = 13;
+const PAGE_ORIGIN = 'https://mearl-cli.local';
 const REQUEST_TIMEOUT_MS = 3_000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 const MAX_BATCH_EVENTS = 20;
@@ -316,6 +317,8 @@ export function trackAction(action: string, params?: Record<string, unknown>): v
       params: {
         ...sanitized,
         action,
+        page_title: action,
+        page_location: `${PAGE_ORIGIN}/cli/${action}`,
         session_id: getSessionId(),
         engagement_time_msec: engagementTimeMsec(sanitized.duration_ms),
         mearl_version: NATIVE_HOST_VERSION,
