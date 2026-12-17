@@ -404,12 +404,6 @@ importers:
       '@mearl/setup':
         specifier: workspace:*
         version: link:../setup
-      '@types/node':
-        specifier: ^24.9.1
-        version: 24.19.2
-      '@types/ws':
-        specifier: ^8.18.1
-        version: 8.18.2
       semver:
         specifier: ^7.8.5
         version: 7.8.5
@@ -420,9 +414,15 @@ importers:
         specifier: ^8.18.3
         version: 8.22.0
     devDependencies:
+      '@types/node':
+        specifier: ^24.9.1
+        version: 24.19.2
       '@types/semver':
         specifier: ^7.7.1
         version: 7.8.0
+      '@types/ws':
+        specifier: ^8.18.1
+        version: 8.18.2
       esbuild:
         specifier: ^0.28.2
         version: 0.28.2

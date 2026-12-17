@@ -62,14 +62,14 @@
     "@mearl/daemon-core": "workspace:*",
     "@mearl/provider": "workspace:*",
     "@mearl/setup": "workspace:*",
-    "@types/node": "^24.9.1",
-    "@types/ws": "^8.18.1",
     "@mearl/agent-runtime": "workspace:*",
     "@mearl/preset": "workspace:*",
     "tough-cookie": "^6.0.0"
   },
   "devDependencies": {
+    "@types/node": "^24.9.1",
     "@types/semver": "^7.7.1",
+    "@types/ws": "^8.18.1",
     "esbuild": "^0.28.2",
     "typescript": "^5.8.3"
   },
