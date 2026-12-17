@@ -496,6 +496,213 @@ describe('Debugger Manager', () => {
         cleanupTab(tabId);
       }
     });
+
+    it('restricts app-profile Fetch interception to Document and downgrades after disabling modification', async () => {
+      mockChrome.debugger.attach.mockResolvedValue(undefined);
+      mockChrome.debugger.sendCommand.mockImplementation(async (_target, method) => {
+        if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script-1' };
+        return {};
+      });
+
+      const {
+        enableAppProfileDocumentBootstrapForTab,
+        enableModificationForTab,
+        disableModificationForTab,
+        cleanupTab,
+      } = await import('../debuggerManager');
+      const tabId = 99043;
+      try {
+        await enableAppProfileDocumentBootstrapForTab(tabId, resolveAppProfile('wallet').injected);
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith({ tabId }, 'Fetch.enable', {
+          patterns: [
+            { urlPattern: '*', requestStage: 'Request', resourceType: 'Document' },
+            { urlPattern: '*', requestStage: 'Response', resourceType: 'Document' },
+          ],
+        });
+
+        mockChrome.debugger.sendCommand.mockClear();
+        await enableModificationForTab(tabId);
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.enable',
+          expect.objectContaining({
+            patterns: expect.arrayContaining([
+              expect.objectContaining({ resourceType: 'XHR', requestStage: 'Request' }),
+              expect.objectContaining({ resourceType: 'Fetch', requestStage: 'Request' }),
+            ]),
+          }),
+        );
+
+        mockChrome.debugger.sendCommand.mockClear();
+        await disableModificationForTab(tabId);
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith({ tabId }, 'Fetch.enable', {
+          patterns: [
+            { urlPattern: '*', requestStage: 'Request', resourceType: 'Document' },
+            { urlPattern: '*', requestStage: 'Response', resourceType: 'Document' },
+          ],
+        });
+      } finally {
+        cleanupTab(tabId);
+      }
+    });
+
+    it('downgrades Fetch.enable to Document-only when modification is disabled after app profile attaches second', async () => {
+      mockChrome.debugger.attach.mockResolvedValue(undefined);
+      mockChrome.debugger.sendCommand.mockImplementation(async (_target, method) => {
+        if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script-1' };
+        return {};
+      });
+
+      const {
+        enableAppProfileDocumentBootstrapForTab,
+        enableModificationForTab,
+        disableModificationForTab,
+        cleanupTab,
+      } = await import('../debuggerManager');
+      const tabId = 99045;
+      try {
+        await enableModificationForTab(tabId);
+        await enableAppProfileDocumentBootstrapForTab(tabId, resolveAppProfile('wallet').injected);
+        mockChrome.debugger.sendCommand.mockClear();
+
+        await disableModificationForTab(tabId);
+        expect(mockChrome.debugger.sendCommand).toHaveBeenCalledWith({ tabId }, 'Fetch.enable', {
+          patterns: [
+            { urlPattern: '*', requestStage: 'Request', resourceType: 'Document' },
+            { urlPattern: '*', requestStage: 'Response', resourceType: 'Document' },
+          ],
+        });
+        expect(mockChrome.debugger.sendCommand).not.toHaveBeenCalledWith(
+          { tabId },
+          'Fetch.disable',
+          expect.anything(),
+        );
+      } finally {
+        cleanupTab(tabId);
+      }
+    });
+
+    it('restores Document-only Fetch patterns when enableModificationForTab fails after upgrading', async () => {
+      mockChrome.debugger.attach.mockResolvedValue(undefined);
+      let failChildFetch = false;
+      mockChrome.debugger.sendCommand.mockImplementation(async (target, method) => {
+        if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script-1' };
+        if (
+          failChildFetch &&
+          'sessionId' in target &&
+          target.sessionId === 'webview-1' &&
+          method === 'Fetch.enable'
+        ) {
+          throw new Error('child target failed');
+        }
+        return {};
+      });
+
+      const { enableAppProfileDocumentBootstrapForTab, enableModificationForTab, cleanupTab } =
+        await import('../debuggerManager');
+      const { registerRequestCollectionWebView } = await import('../backgroundRequestCollector');
+      const tabId = 99046;
+      try {
+        await enableAppProfileDocumentBootstrapForTab(tabId, resolveAppProfile('wallet').injected);
+        registerRequestCollectionWebView(tabId, 'webview-1');
+        mockChrome.debugger.sendCommand.mockClear();
+        failChildFetch = true;
+
+        await expect(enableModificationForTab(tabId)).rejects.toThrow('child target failed');
+        const mainFetchEnableCalls = mockChrome.debugger.sendCommand.mock.calls.filter(
+          ([target, method]) => !('sessionId' in target) && method === 'Fetch.enable',
+        );
+        expect(mainFetchEnableCalls.at(-1)).toEqual([
+          { tabId },
+          'Fetch.enable',
+          {
+            patterns: [
+              { urlPattern: '*', requestStage: 'Request', resourceType: 'Document' },
+              { urlPattern: '*', requestStage: 'Response', resourceType: 'Document' },
+            ],
+          },
+        ]);
+      } finally {
+        cleanupTab(tabId);
+      }
+    });
+
+    it('does not pass rewritten headers to Fetch.continueRequest for paused XHR/Fetch subresources under app profile', async () => {
+      mockChrome.debugger.attach.mockResolvedValue(undefined);
+      mockChrome.debugger.sendCommand.mockImplementation(async (_target, method) => {
+        if (method === 'Page.getFrameTree') return { frameTree: { frame: { id: 'main' } } };
+        if (method === 'Page.addScriptToEvaluateOnNewDocument') return { identifier: 'script-1' };
+        return {};
+      });
+
+      const { enableAppProfileDocumentBootstrapForTab, handleRequestPaused, cleanupTab } =
+        await import('../debuggerManager');
+      const tabId = 99044;
+      const config = resolveAppProfile('wallet').injected;
+      try {
+        await enableAppProfileDocumentBootstrapForTab(tabId, config);
+
+        mockChrome.debugger.sendCommand.mockClear();
+        await handleRequestPaused(tabId, {
+          requestId: 'xhr-1',
+          resourceType: 'XHR',
+          request: {
+            url: 'https://api.example.test/data',
+            method: 'POST',
+            headers: { 'User-Agent': 'old', Accept: 'application/json' },
+          },
+        });
+        expect(mockChrome.debugger.sendCommand).toHaveBeenLastCalledWith(
+          { tabId },
+          'Fetch.continueRequest',
+          { requestId: 'xhr-1' },
+        );
+
+        mockChrome.debugger.sendCommand.mockClear();
+        await handleRequestPaused(tabId, {
+          requestId: 'fetch-1',
+          resourceType: 'Fetch',
+          request: {
+            url: 'https://api.example.test/data',
+            method: 'POST',
+            headers: { 'User-Agent': 'old', Accept: 'application/json' },
+          },
+        });
+        expect(mockChrome.debugger.sendCommand).toHaveBeenLastCalledWith(
+          { tabId },
+          'Fetch.continueRequest',
+          { requestId: 'fetch-1' },
+        );
+
+        mockChrome.debugger.sendCommand.mockClear();
+        await handleRequestPaused(tabId, {
+          requestId: 'doc-1',
+          frameId: 'child-frame',
+          resourceType: 'Document',
+          request: {
+            url: 'https://example.test/page',
+            method: 'GET',
+            headers: { 'User-Agent': 'old', Accept: 'text/html' },
+          },
+        });
+        expect(mockChrome.debugger.sendCommand).toHaveBeenLastCalledWith(
+          { tabId },
+          'Fetch.continueRequest',
+          {
+            requestId: 'doc-1',
+            headers: [
+              { name: 'Accept', value: 'text/html' },
+              { name: 'User-Agent', value: config.userAgent },
+            ],
+          },
+        );
+      } finally {
+        cleanupTab(tabId);
+      }
+    });
   });
 
   describe('timezone override', () => {

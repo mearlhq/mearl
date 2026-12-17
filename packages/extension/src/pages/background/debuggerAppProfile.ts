@@ -25,7 +25,7 @@ import {
 import { getAppProfileBootstrapHeaderForTab, getAppProfileForTab } from './utils/appProfileRules';
 import { registerRequestCollectionWebView } from './backgroundRequestCollector';
 import { type TabState, tabStates, ensureTabState, withDebuggerSession } from './debuggerTabState';
-import { buildFetchPatterns, configureWebViewFetch } from './debuggerFetch';
+import { buildDocumentFetchPatterns, configureWebViewFetch } from './debuggerFetch';
 import {
   type EmulationConfig,
   sendEmulationCommands,
@@ -186,11 +186,10 @@ function buildDeviceShellChildTargetBootstrapScript(
 async function retainAppProfilePageDomain(tabId: number): Promise<void> {
   const state = ensureTabState(tabId);
   if (!state.appProfilePageLease) {
-    const includeGeneric = state.interceptGenericRequests;
     const pending = acquireDebuggerLease(tabId, {
       consumer: 'app-profile-page',
       domains: ['Page', 'Fetch'],
-      domainParams: { Fetch: { patterns: buildFetchPatterns(includeGeneric) } },
+      domainParams: { Fetch: { patterns: buildDocumentFetchPatterns() } },
       onInvalidated: () => {
         if (state.appProfilePageLease !== pending) return;
         state.appProfilePageLease = undefined;
@@ -199,23 +198,12 @@ async function retainAppProfilePageDomain(tabId: number): Promise<void> {
         state.appProfileUserAgent = undefined;
         state.rootWebViewNavigation?.dispose();
         state.rootWebViewNavigation = undefined;
-        if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
       },
     });
     state.appProfilePageLease = pending;
-    void pending.then(
-      () => {
-        if (
-          state.appProfilePageLease === pending &&
-          state.appliedGenericFetchPatterns === undefined
-        ) {
-          state.appliedGenericFetchPatterns = includeGeneric;
-        }
-      },
-      () => {
-        if (state.appProfilePageLease === pending) state.appProfilePageLease = undefined;
-      },
-    );
+    void pending.catch(() => {
+      if (state.appProfilePageLease === pending) state.appProfilePageLease = undefined;
+    });
   }
   await state.appProfilePageLease;
 }
@@ -297,7 +285,6 @@ export async function enableAppProfileDocumentBootstrapForTab(
         .catch(() => {});
       const pageLease = state.appProfilePageLease;
       state.appProfilePageLease = undefined;
-      if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
       await pageLease?.then(lease => lease.release()).catch(() => {});
     }
     throw error;
@@ -311,7 +298,6 @@ export async function disableAppProfileDocumentBootstrapForTab(tabId: number): P
   const pageLease = state.appProfileChildTargetEnvironment ? undefined : state.appProfilePageLease;
   if (pageLease) {
     state.appProfilePageLease = undefined;
-    if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
   }
 
   await withDebuggerSession(tabId, 'app-profile-document-bootstrap', async () => {
@@ -468,7 +454,6 @@ export async function prepareDeviceShellWebViewEnvironmentForTab(
       if (!state.appProfileDocumentBootstrap) {
         const lease = state.appProfilePageLease;
         state.appProfilePageLease = undefined;
-        if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
         state.rootWebViewNavigation?.dispose();
         state.rootWebViewNavigation = undefined;
         await lease?.then(current => current.release()).catch(() => {});
@@ -511,7 +496,6 @@ export async function clearDeviceShellWebViewEnvironmentForTab(tabId: number): P
     if (!state.appProfileDocumentBootstrap) {
       const lease = state.appProfilePageLease;
       state.appProfilePageLease = undefined;
-      if (!state.modificationActive) state.appliedGenericFetchPatterns = undefined;
       await lease?.then(current => current.release()).catch(() => {});
     }
   });

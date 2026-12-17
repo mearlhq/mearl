@@ -15,6 +15,14 @@ import {
   ensureTabState,
 } from './debuggerTabState';
 
+// 仅拦截文档导航（App 端模拟与设备壳导航使用，避免无谓暂停 XHR/Fetch 业务请求）
+export function buildDocumentFetchPatterns() {
+  return [
+    { urlPattern: '*', requestStage: 'Request', resourceType: 'Document' },
+    { urlPattern: '*', requestStage: 'Response', resourceType: 'Document' },
+  ];
+}
+
 // 构建 Fetch 拦截规则列表
 export function buildFetchPatterns(includeGeneric: boolean) {
   const protocolPatterns = [
@@ -23,10 +31,7 @@ export function buildFetchPatterns(includeGeneric: boolean) {
     { urlPattern: '*', requestStage: 'Response', resourceType: 'XHR' },
     { urlPattern: '*', requestStage: 'Response', resourceType: 'Fetch' },
   ];
-  const documentPatterns = [
-    { urlPattern: '*', requestStage: 'Request', resourceType: 'Document' },
-    { urlPattern: '*', requestStage: 'Response', resourceType: 'Document' },
-  ];
+  const documentPatterns = buildDocumentFetchPatterns();
   if (!includeGeneric) return [...protocolPatterns, ...documentPatterns];
   return [
     ...protocolPatterns,
@@ -77,6 +82,15 @@ async function updateWebViewFetch(tabId: number, state: TabState): Promise<void>
   );
 }
 
+async function restoreAppProfileFetchPatterns(tabId: number, state: TabState): Promise<void> {
+  if (!state.appProfilePageLease || state.modificationActive) return;
+  await chrome.debugger
+    .sendCommand({ tabId }, 'Fetch.enable', {
+      patterns: buildDocumentFetchPatterns(),
+    })
+    .catch(() => {});
+}
+
 // 启用修改功能（Fetch 拦截 + 日志缓冲）
 export async function enableModificationForTab(tabId: number) {
   const state = ensureTabState(tabId);
@@ -98,10 +112,11 @@ export async function enableModificationForTab(tabId: number) {
         state.appliedGenericFetchPatterns = undefined;
       },
     });
-    if (
-      hadAppProfileFetch &&
-      state.appliedGenericFetchPatterns !== state.interceptGenericRequests
-    ) {
+    const needsFetchUpdate =
+      hadAppProfileFetch ||
+      Boolean(state.appProfilePageLease) ||
+      includeGeneric !== state.interceptGenericRequests;
+    if (needsFetchUpdate) {
       await chrome.debugger.sendCommand({ tabId }, 'Fetch.enable', {
         patterns: buildFetchPatterns(state.interceptGenericRequests),
       });
@@ -114,9 +129,10 @@ export async function enableModificationForTab(tabId: number) {
   } catch (error) {
     state.modificationLease = undefined;
     state.modificationActive = false;
-    if (!state.appProfilePageLease) state.appliedGenericFetchPatterns = undefined;
+    state.appliedGenericFetchPatterns = undefined;
     await updateWebViewFetch(tabId, state).catch(() => {});
     await lease?.release();
+    await restoreAppProfileFetchPatterns(tabId, state);
     await stopRequestCollection(tabId, 'response-modification');
     throw error;
   }
@@ -133,9 +149,10 @@ export async function disableModificationForTab(tabId: number) {
   const lease = state.modificationLease;
   state.modificationLease = undefined;
   state.modificationActive = false;
-  if (!state.appProfilePageLease) state.appliedGenericFetchPatterns = undefined;
+  state.appliedGenericFetchPatterns = undefined;
   await updateWebViewFetch(tabId, state).catch(() => {});
   await lease?.release();
+  await restoreAppProfileFetchPatterns(tabId, state);
   notifyDebuggerStatusChanged(tabId, false);
   await stopRequestCollection(tabId, 'response-modification');
 }

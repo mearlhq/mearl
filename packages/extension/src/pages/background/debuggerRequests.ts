@@ -127,8 +127,11 @@ export async function handleRequestPaused(tabId: number, params: any, sessionId?
       console.warn('[DeviceShell] Failed to prepare root navigation:', error);
     }
   }
-  // Fetch continuations explicitly carry the same UA as the document-start profile.
-  const userAgent = sessionId ? undefined : state?.appProfileUserAgent;
+  // Document continuations explicitly carry the same UA as the document-start profile.
+  // Subresources (XHR/Fetch/etc.) rely on the tab's DNR User-Agent rule so Fetch.continueRequest
+  // does not rewrite their request headers.
+  const userAgent =
+    !sessionId && params.resourceType === 'Document' ? state?.appProfileUserAgent : undefined;
   const resumeHeaders =
     responseStatusCode == null &&
     !params.responseErrorReason &&
