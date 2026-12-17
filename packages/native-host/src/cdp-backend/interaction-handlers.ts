@@ -10,6 +10,7 @@ import {
   getBrowserFileUploadContext,
   PageActionDispatchUncertainError,
   setBrowserFileInputFiles,
+  runWithClipboardCapture,
   PageActionPreconditionError,
   checkPageActionPrecondition,
   matchAXNodesByText,
@@ -360,8 +361,18 @@ async function resolveScopeBackendNodeId(session: PageSession, scope: string): P
 // ─── Exported handlers ────────────────────────────────────────────────────────
 
 export async function cdpPageClick(session: PageSession, data: PageClickParams): Promise<any> {
-  const { selector, text, role, exact, scope, clickMode, point, frameId, coordinateSpace } =
-    data ?? {};
+  const {
+    selector,
+    text,
+    role,
+    exact,
+    scope,
+    clickMode,
+    captureClipboard,
+    point,
+    frameId,
+    coordinateSpace,
+  } = data ?? {};
 
   const hasSelector = typeof selector === 'string' && selector.length > 0;
   const hasText = typeof text === 'string' && text.length > 0;
@@ -376,6 +387,9 @@ export async function cdpPageClick(session: PageSession, data: PageClickParams):
     throw new PageActionPreconditionError(
       'page_click: "clickMode" must be one of auto, dom, mouse, touch',
     );
+  }
+  if (captureClipboard !== undefined && typeof captureClipboard !== 'boolean') {
+    throw new PageActionPreconditionError('page_click: "captureClipboard" must be a boolean');
   }
   if (scope !== undefined && !hasText) {
     throw new PageActionPreconditionError(
@@ -477,130 +491,149 @@ export async function cdpPageClick(session: PageSession, data: PageClickParams):
     return dispatchTarget;
   };
 
-  if (hasSelector) {
-    if ((selector as string).startsWith('@e')) {
-      const ref = selector as string;
-      const result = await withSnapshotRef(session, ref, async entry => {
+  return runWithClipboardCapture({
+    enabled: captureClipboard === true,
+    evaluate: async expression => {
+      const res = await sendCdpDeviceShellPageCommand(session, 'Runtime.evaluate', {
+        expression,
+        returnByValue: true,
+        awaitPromise: true,
+      });
+      return res?.result?.value;
+    },
+    run: async () => {
+      if (hasSelector) {
+        if ((selector as string).startsWith('@e')) {
+          const ref = selector as string;
+          const result = await withSnapshotRef(session, ref, async entry => {
+            const requestedTarget: PageClickRequestedTarget = {
+              kind: 'ref',
+              selector: ref,
+              role: entry.role,
+              name: entry.name,
+            };
+            let dispatchTarget: PageClickDispatchTarget;
+            if (
+              effectiveClickMode === 'dom' ||
+              (policy.stateAwareControls && isNativeToggleControl(entry.role))
+            ) {
+              dispatchTarget = await clickByBackendNodeJs(session, entry.backendNodeId, entry.name);
+            } else {
+              const coord = await getElementCoordsByBackendNodeId(
+                session,
+                entry.backendNodeId,
+                entry.name,
+              );
+              if (policy.stateAwareControls && isStateAwareClickTarget(coord)) {
+                dispatchTarget = await clickByBackendNodeJs(
+                  session,
+                  entry.backendNodeId,
+                  entry.name,
+                );
+              } else {
+                dispatchTarget = await dispatchTrustedClick(
+                  requestedTarget,
+                  { x: coord.x, y: coord.y },
+                  coord,
+                );
+              }
+            }
+            return createPageClickResult(requestedTarget, dispatchTarget);
+          });
+          return finalize(result);
+        }
+
+        if (effectiveClickMode !== 'dom') {
+          const coord = await getElementCoordsBySelector(session, selector as string);
+          const requestedTarget: PageClickRequestedTarget = {
+            kind: 'selector',
+            selector: selector as string,
+          };
+          if (policy.stateAwareControls && isStateAwareClickTarget(coord)) {
+            const dispatchTarget = await clickBySelectorJs(session, selector as string);
+            return finalize(createPageClickResult(requestedTarget, dispatchTarget));
+          }
+          return finalize(
+            createPageClickResult(
+              requestedTarget,
+              await dispatchTrustedClick(requestedTarget, { x: coord.x, y: coord.y }, coord),
+            ),
+          );
+        }
+        const dispatchTarget = await clickBySelectorJs(session, selector as string);
+        return finalize(
+          createPageClickResult({ kind: 'selector', selector: selector as string }, dispatchTarget),
+        );
+      }
+
+      if (hasText) {
+        const scopeBackendNodeId = scope
+          ? await resolveScopeBackendNodeId(session, scope)
+          : undefined;
+        const axResult = await sendCdpDeviceShellPageCommand(
+          session,
+          scopeBackendNodeId === undefined
+            ? 'Accessibility.getFullAXTree'
+            : 'Accessibility.queryAXTree',
+          scopeBackendNodeId === undefined ? {} : { backendNodeId: scopeBackendNodeId },
+        );
+        const nodes: AXTextMatchNode[] = axResult.nodes ?? [];
+        const { hits } = matchAXNodesByText(nodes, { text: text as string, role, exact });
+
+        if (hits.length === 0) {
+          const exactSuffix = exact === false ? ' (substring match)' : '';
+          const roleSuffix = role ? ` with role "${role}"` : '';
+          throw new PageActionPreconditionError(
+            `page_click: text "${text}"${roleSuffix}${exactSuffix}${scope ? ` in scope "${scope}"` : ''} not found. ` +
+              `Run page_snapshot to inspect the page, or try exact: false for substring matching.`,
+          );
+        }
+        if (hits.length > 1) {
+          const candidates = formatAXTextMatchCandidates(hits);
+          throw new PageActionPreconditionError(
+            `page_click: text "${text}"${scope ? ` in scope "${scope}"` : ''} matched ${hits.length} elements. ` +
+              `Refine with "role" or "exact: true", or run page_snapshot and use an "@eN" ref:\n${candidates}`,
+          );
+        }
+
+        const hit = hits[0];
         const requestedTarget: PageClickRequestedTarget = {
-          kind: 'ref',
-          selector: ref,
-          role: entry.role,
-          name: entry.name,
+          kind: 'text',
+          name: hit.name,
+          role: hit.role || undefined,
+          ...(scope ? { scope } : {}),
         };
         let dispatchTarget: PageClickDispatchTarget;
         if (
           effectiveClickMode === 'dom' ||
-          (policy.stateAwareControls && isNativeToggleControl(entry.role))
+          (policy.stateAwareControls && isNativeToggleControl(hit.role))
         ) {
-          dispatchTarget = await clickByBackendNodeJs(session, entry.backendNodeId, entry.name);
+          dispatchTarget = await clickByBackendNodeJs(session, hit.backendNodeId, hit.name);
         } else {
-          const coord = await getElementCoordsByBackendNodeId(
-            session,
-            entry.backendNodeId,
-            entry.name,
-          );
-          if (policy.stateAwareControls && isStateAwareClickTarget(coord)) {
-            dispatchTarget = await clickByBackendNodeJs(session, entry.backendNodeId, entry.name);
-          } else {
-            dispatchTarget = await dispatchTrustedClick(
-              requestedTarget,
-              { x: coord.x, y: coord.y },
-              coord,
-            );
-          }
+          const coord = await getElementCoordsByBackendNodeId(session, hit.backendNodeId, hit.name);
+          dispatchTarget =
+            policy.stateAwareControls && isStateAwareClickTarget(coord)
+              ? await clickByBackendNodeJs(session, hit.backendNodeId, hit.name)
+              : await dispatchTrustedClick(requestedTarget, { x: coord.x, y: coord.y }, coord);
         }
-        return createPageClickResult(requestedTarget, dispatchTarget);
-      });
-      return finalize(result);
-    }
-
-    if (effectiveClickMode !== 'dom') {
-      const coord = await getElementCoordsBySelector(session, selector as string);
-      const requestedTarget: PageClickRequestedTarget = {
-        kind: 'selector',
-        selector: selector as string,
-      };
-      if (policy.stateAwareControls && isStateAwareClickTarget(coord)) {
-        const dispatchTarget = await clickBySelectorJs(session, selector as string);
         return finalize(createPageClickResult(requestedTarget, dispatchTarget));
       }
+
+      // hasPoint
+      if (!point) throw new PageActionPreconditionError('page_click point is required');
+      if (effectiveClickMode === 'dom') {
+        const dispatchTarget = await clickByPointJs(session, point);
+        return finalize(createPageClickResult({ kind: 'point', point }, dispatchTarget));
+      }
+      const requestedTarget: PageClickRequestedTarget = { kind: 'point', point };
       return finalize(
         createPageClickResult(
           requestedTarget,
-          await dispatchTrustedClick(requestedTarget, { x: coord.x, y: coord.y }, coord),
+          await dispatchTrustedClick(requestedTarget, point, { tag: '', text: '' }),
         ),
       );
-    }
-    const dispatchTarget = await clickBySelectorJs(session, selector as string);
-    return finalize(
-      createPageClickResult({ kind: 'selector', selector: selector as string }, dispatchTarget),
-    );
-  }
-
-  if (hasText) {
-    const scopeBackendNodeId = scope ? await resolveScopeBackendNodeId(session, scope) : undefined;
-    const axResult = await sendCdpDeviceShellPageCommand(
-      session,
-      scopeBackendNodeId === undefined
-        ? 'Accessibility.getFullAXTree'
-        : 'Accessibility.queryAXTree',
-      scopeBackendNodeId === undefined ? {} : { backendNodeId: scopeBackendNodeId },
-    );
-    const nodes: AXTextMatchNode[] = axResult.nodes ?? [];
-    const { hits } = matchAXNodesByText(nodes, { text: text as string, role, exact });
-
-    if (hits.length === 0) {
-      const exactSuffix = exact === false ? ' (substring match)' : '';
-      const roleSuffix = role ? ` with role "${role}"` : '';
-      throw new PageActionPreconditionError(
-        `page_click: text "${text}"${roleSuffix}${exactSuffix}${scope ? ` in scope "${scope}"` : ''} not found. ` +
-          `Run page_snapshot to inspect the page, or try exact: false for substring matching.`,
-      );
-    }
-    if (hits.length > 1) {
-      const candidates = formatAXTextMatchCandidates(hits);
-      throw new PageActionPreconditionError(
-        `page_click: text "${text}"${scope ? ` in scope "${scope}"` : ''} matched ${hits.length} elements. ` +
-          `Refine with "role" or "exact: true", or run page_snapshot and use an "@eN" ref:\n${candidates}`,
-      );
-    }
-
-    const hit = hits[0];
-    const requestedTarget: PageClickRequestedTarget = {
-      kind: 'text',
-      name: hit.name,
-      role: hit.role || undefined,
-      ...(scope ? { scope } : {}),
-    };
-    let dispatchTarget: PageClickDispatchTarget;
-    if (
-      effectiveClickMode === 'dom' ||
-      (policy.stateAwareControls && isNativeToggleControl(hit.role))
-    ) {
-      dispatchTarget = await clickByBackendNodeJs(session, hit.backendNodeId, hit.name);
-    } else {
-      const coord = await getElementCoordsByBackendNodeId(session, hit.backendNodeId, hit.name);
-      dispatchTarget =
-        policy.stateAwareControls && isStateAwareClickTarget(coord)
-          ? await clickByBackendNodeJs(session, hit.backendNodeId, hit.name)
-          : await dispatchTrustedClick(requestedTarget, { x: coord.x, y: coord.y }, coord);
-    }
-    return finalize(createPageClickResult(requestedTarget, dispatchTarget));
-  }
-
-  // hasPoint
-  if (!point) throw new PageActionPreconditionError('page_click point is required');
-  if (effectiveClickMode === 'dom') {
-    const dispatchTarget = await clickByPointJs(session, point);
-    return finalize(createPageClickResult({ kind: 'point', point }, dispatchTarget));
-  }
-  const requestedTarget: PageClickRequestedTarget = { kind: 'point', point };
-  return finalize(
-    createPageClickResult(
-      requestedTarget,
-      await dispatchTrustedClick(requestedTarget, point, { tag: '', text: '' }),
-    ),
-  );
+    },
+  });
 }
 
 async function scrollDragSourceIntoView(

@@ -859,6 +859,12 @@ export const COMMANDS = [
         description:
           'Default auto: visible pages use trusted input matching the device, hidden pages use the DOM; dom/mouse/touch force a dispatch method',
       },
+      {
+        name: 'captureClipboard',
+        type: 'boolean',
+        description:
+          'Default false; when true, intercepts clipboard writes during the click and returns action.data.clipboard without modifying the OS clipboard',
+      },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
       { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },

@@ -22,7 +22,7 @@ Ordinary response `session` includes session ID, browser, transport, state, and 
 With nonempty `fields`, `browser_diagnostics` (`operation: "requests"`) returns extracted fields and request metadata by default. To also include bodies, pass
 `includeBody:true`. Otherwise `postData` / `responseBody` are omitted.
 
-`browser_page_click.clickMode` defaults to `auto`: visible desktop pages use trusted mouse input and simulated mobile pages use trusted touch. Hidden pages use a DOM fallback without switching tabs or restoring windows, returning `dispatchMode: "dom"` and `fallbackReason: "page-hidden"`. Override with `dom` / `mouse` / `touch`. Explicit `touch` requires a visible target or returns a precondition error. Trusted input returns the actual `pointerType`.
+`browser_page_click.clickMode` defaults to `auto`: visible desktop pages use trusted mouse input and simulated mobile pages use trusted touch. Hidden pages use a DOM fallback without switching tabs or restoring windows, returning `dispatchMode: "dom"` and `fallbackReason: "page-hidden"`. Override with `dom` / `mouse` / `touch`. Explicit `touch` requires a visible target or returns a precondition error. Trusted input returns the actual `pointerType`. Pass `captureClipboard: true` on copy buttons to intercept and return `clipboard: { text, source }` without modifying the OS clipboard.
 
 ## Code composition
 

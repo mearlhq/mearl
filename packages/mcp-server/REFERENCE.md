@@ -22,7 +22,7 @@
 `browser_diagnostics`（`operation: "requests"`）指定非空 `fields` 时默认只返回提取字段及请求元数据；同时需要正文时传
 `includeBody:true`。省略正文时不返回 `postData` / `responseBody` 字段。
 
-`browser_page_click.clickMode` 默认 `auto`：可见桌面页使用可信 mouse，移动模拟页使用可信 touch；目标页隐藏时不会切换标签或还原窗口，而是使用 DOM fallback，并返回 `dispatchMode: "dom"`、`fallbackReason: "page-hidden"`。可用 `dom` / `mouse` / `touch` 覆盖自动策略；显式 `touch` 要求目标页可见，否则会直接返回前置条件错误；可信输入返回实际 `pointerType`。
+`browser_page_click.clickMode` 默认 `auto`：可见桌面页使用可信 mouse，移动模拟页使用可信 touch；目标页隐藏时不会切换标签或还原窗口，而是使用 DOM fallback，并返回 `dispatchMode: "dom"`、`fallbackReason: "page-hidden"`。可用 `dom` / `mouse` / `touch` 覆盖自动策略；显式 `touch` 要求目标页可见，否则会直接返回前置条件错误；可信输入返回实际 `pointerType`。点击「复制链接」等按钮时可传 `captureClipboard: true`，在不改动系统剪贴板的情况下拦截并返回 `clipboard: { text, source }`。
 
 ## 代码组合调用
 

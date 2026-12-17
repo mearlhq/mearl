@@ -1422,3 +1422,122 @@ describe('page waiting', () => {
     );
   });
 });
+
+describe('page_click captureClipboard', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('rejects non-boolean captureClipboard before dispatching', async () => {
+    await expect(
+      handlePageClick({ tabId: 1, selector: '#copy', captureClipboard: 'yes' as any }, () => null),
+    ).rejects.toMatchObject({
+      pageActionFailureStage: 'precondition',
+      message: 'page_click: "captureClipboard" must be a boolean',
+    });
+    expect(acquireDebuggerLease).not.toHaveBeenCalled();
+  });
+
+  it('installs, collects, and attaches captured clipboard text on click', async () => {
+    const evalCalls: string[] = [];
+    chrome.debugger.sendCommand = vi.fn(async (_target, method, params: any) => {
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params.expression ?? '');
+        evalCalls.push(expr);
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('patchProperty')) {
+          return { result: { value: true } };
+        }
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('state.cleanup()')) {
+          return {
+            result: {
+              value: { text: 'https://example.com/copied', source: 'clipboard-writeText' },
+            },
+          };
+        }
+        return {
+          result: {
+            value: {
+              tag: 'button',
+              text: 'Copy link',
+              selector: '#copy',
+              dispatchMode: 'dom',
+            },
+          },
+        };
+      }
+      return {};
+    }) as any;
+
+    const result = await handlePageClick(
+      { tabId: 1, selector: '#copy', clickMode: 'dom', captureClipboard: true },
+      () => null,
+    );
+
+    expect(result).toMatchObject({
+      clicked: true,
+      clipboard: {
+        text: 'https://example.com/copied',
+        source: 'clipboard-writeText',
+      },
+    });
+    expect(evalCalls.some(expr => expr.includes('patchProperty'))).toBe(true);
+    expect(evalCalls.some(expr => expr.includes('state.cleanup()'))).toBe(true);
+  });
+
+  it('cleans up installed clipboard capture when click fails', async () => {
+    const evalCalls: string[] = [];
+    chrome.debugger.sendCommand = vi.fn(async (_target, method, params: any) => {
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params.expression ?? '');
+        evalCalls.push(expr);
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('patchProperty')) {
+          return { result: { value: true } };
+        }
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('state.cleanup()')) {
+          return { result: { value: null } };
+        }
+        return {
+          result: {
+            value: { error: 'Element not found: #missing' },
+          },
+        };
+      }
+      return {};
+    }) as any;
+
+    await expect(
+      handlePageClick(
+        { tabId: 1, selector: '#missing', clickMode: 'dom', captureClipboard: true },
+        () => null,
+      ),
+    ).rejects.toThrow('#missing');
+    expect(evalCalls.some(expr => expr.includes('state.cleanup()'))).toBe(true);
+  });
+
+  it('does not fail page_click when finish evaluation throws after navigation', async () => {
+    chrome.debugger.sendCommand = vi.fn(async (_target, method, params: any) => {
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params.expression ?? '');
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('patchProperty')) {
+          return { result: { value: true } };
+        }
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('state.cleanup()')) {
+          throw new Error('Execution context was destroyed.');
+        }
+        return {
+          result: {
+            value: { tag: 'a', text: 'Go', selector: '#nav', dispatchMode: 'dom' },
+          },
+        };
+      }
+      return {};
+    }) as any;
+
+    const result = await handlePageClick(
+      { tabId: 1, selector: '#nav', clickMode: 'dom', captureClipboard: true },
+      () => null,
+    );
+    expect(result).toMatchObject({ clicked: true, tag: 'a' });
+    expect(result.clipboard).toBeUndefined();
+  });
+});

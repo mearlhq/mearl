@@ -703,6 +703,7 @@ describe('MCP consolidated tool contracts', () => {
     const click = tools.find((tool: any) => tool.name === 'browser_page_click');
     const evaluate = tools.find((tool: any) => tool.name === 'browser_page_eval');
     expect(click.inputSchema.properties.frameId.type).toBe('string');
+    expect(click.inputSchema.properties.captureClipboard.type).toBe('boolean');
     expect(click.inputSchema.properties.coordinateSpace.enum).toEqual([
       'outer-viewport',
       'active-frame',

@@ -1,5 +1,6 @@
 import { sendPageCommand, runPageScript } from '../pageDialogs';
 import {
+  runWithClipboardCapture,
   PageActionPreconditionError,
   checkPageActionPrecondition,
   matchAXNodesByText,
@@ -78,6 +79,9 @@ export async function handlePageClick(
   }
 
   const target = checkPageActionPrecondition(() => validateClickTarget(data));
+  if (target === 'selector') {
+    checkPageActionPrecondition(() => validatePageElementSelector(data.selector, 'page_click'));
+  }
   const frame = await resolveClickFrame(tabId, data.frameId);
   const requestedMode = data.clickMode ?? 'auto';
   const [visibilityState, touchEmulationEnabled] =
@@ -100,54 +104,81 @@ export async function handlePageClick(
     policy.fallbackReason ? { ...result, fallbackReason: policy.fallbackReason } : result;
   const requestedTarget = describeRequestedClickTarget(data, target);
 
-  try {
-    switch (target) {
-      case 'selector': {
-        checkPageActionPrecondition(() => validatePageElementSelector(data.selector, 'page_click'));
-        const selector = data.selector as string;
-        if (selector.startsWith('@e')) {
-          return finalize(
-            await clickByRef(tabId, selector, effectiveClickMode, policy.stateAwareControls, frame),
-          );
-        }
-        if (effectiveClickMode === 'dom') {
-          const dispatchTarget = await clickViaJS(tabId, selector, frame);
-          return finalize(createPageClickResult({ kind: 'selector', selector }, dispatchTarget));
-        }
-        const dispatchTarget = await clickViaCDP(
-          tabId,
-          selector,
-          effectiveClickMode,
-          policy.stateAwareControls,
-          frame,
-        );
-        return finalize(createPageClickResult({ kind: 'selector', selector }, dispatchTarget));
-      }
-      case 'text': {
-        return finalize(
-          await clickByText(
-            tabId,
-            data.text as string,
-            data.role,
-            data.exact,
-            data.scope,
-            effectiveClickMode,
-            policy.stateAwareControls,
-            frame,
-          ),
-        );
-      }
-      case 'point':
-        return finalize(
-          await clickByPoint(
-            tabId,
-            data.point as { x: number; y: number },
-            effectiveClickMode,
-            data.coordinateSpace ?? (frame?.phoneFrame ? 'active-frame' : 'outer-viewport'),
-            frame,
-          ),
-        );
+  let captureFrame = frame;
+  if (
+    data.captureClipboard === true &&
+    !data.frameId &&
+    target === 'selector' &&
+    typeof data.selector === 'string' &&
+    data.selector.startsWith('@e')
+  ) {
+    const refEntry = resolveRef(tabId, data.selector);
+    if (refEntry?.frameId) {
+      captureFrame = await resolveClickFrame(tabId, refEntry.frameId).catch(() => frame);
     }
+  }
+
+  try {
+    return await runWithClipboardCapture({
+      enabled: data.captureClipboard === true,
+      evaluate: expression => evaluateInClickFrame(tabId, expression, captureFrame),
+      run: async () => {
+        switch (target) {
+          case 'selector': {
+            const selector = data.selector as string;
+            if (selector.startsWith('@e')) {
+              return finalize(
+                await clickByRef(
+                  tabId,
+                  selector,
+                  effectiveClickMode,
+                  policy.stateAwareControls,
+                  frame,
+                ),
+              );
+            }
+            if (effectiveClickMode === 'dom') {
+              const dispatchTarget = await clickViaJS(tabId, selector, frame);
+              return finalize(
+                createPageClickResult({ kind: 'selector', selector }, dispatchTarget),
+              );
+            }
+            const dispatchTarget = await clickViaCDP(
+              tabId,
+              selector,
+              effectiveClickMode,
+              policy.stateAwareControls,
+              frame,
+            );
+            return finalize(createPageClickResult({ kind: 'selector', selector }, dispatchTarget));
+          }
+          case 'text': {
+            return finalize(
+              await clickByText(
+                tabId,
+                data.text as string,
+                data.role,
+                data.exact,
+                data.scope,
+                effectiveClickMode,
+                policy.stateAwareControls,
+                frame,
+              ),
+            );
+          }
+          case 'point':
+            return finalize(
+              await clickByPoint(
+                tabId,
+                data.point as { x: number; y: number },
+                effectiveClickMode,
+                data.coordinateSpace ?? (frame?.phoneFrame ? 'active-frame' : 'outer-viewport'),
+                frame,
+              ),
+            );
+        }
+      },
+    });
   } catch (error) {
     throw withPageActionDispatchAttempt(error, {
       action: 'page_click',
@@ -180,6 +211,9 @@ function validateClickTarget(data: PageClickParams): 'selector' | 'text' | 'poin
 
   if (data.clickMode !== undefined && !['auto', 'dom', 'mouse', 'touch'].includes(data.clickMode)) {
     throw new Error('page_click: "clickMode" must be one of auto, dom, mouse, touch');
+  }
+  if (data.captureClipboard !== undefined && typeof data.captureClipboard !== 'boolean') {
+    throw new Error('page_click: "captureClipboard" must be a boolean');
   }
   if (data.scope !== undefined && !hasText) {
     throw new Error('page_click: "scope" is only supported with the "text" target');

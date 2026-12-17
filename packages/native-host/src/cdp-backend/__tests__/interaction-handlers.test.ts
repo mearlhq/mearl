@@ -102,6 +102,125 @@ describe('native CDP interaction handlers', () => {
     expect(sendCommand).not.toHaveBeenCalled();
   });
 
+  it('rejects non-boolean captureClipboard on CDP page_click', async () => {
+    const sendCommand = vi.fn();
+    const session = { client: { sendCommand, on: vi.fn(() => () => {}) } } as any;
+
+    await expect(
+      cdpPageClick(session, {
+        tabId: 1,
+        selector: '#copy',
+        captureClipboard: 1 as any,
+      }),
+    ).rejects.toMatchObject({
+      pageActionFailureStage: 'precondition',
+      message: 'page_click: "captureClipboard" must be a boolean',
+    });
+    expect(sendCommand).not.toHaveBeenCalled();
+  });
+
+  it('captures clipboard text during CDP page_click and cleans up on error', async () => {
+    const expressions: string[] = [];
+    const sendCommand = vi.fn(async (method: string, params: any) => {
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params.expression ?? '');
+        expressions.push(expr);
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('patchProperty')) {
+          return { result: { value: true } };
+        }
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('state.cleanup()')) {
+          return {
+            result: {
+              value: { text: 'https://example.com/cdp-copied', source: 'execCommand-copy' },
+            },
+          };
+        }
+        return {
+          result: {
+            value: { tag: 'button', text: 'Copy', selector: '#copy', dispatchMode: 'dom' },
+          },
+        };
+      }
+      return {};
+    });
+    const session = { client: { sendCommand, on: vi.fn(() => () => {}) } } as any;
+
+    const result = await cdpPageClick(session, {
+      tabId: 1,
+      selector: '#copy',
+      clickMode: 'dom',
+      captureClipboard: true,
+    });
+    expect(result).toMatchObject({
+      clicked: true,
+      clipboard: {
+        text: 'https://example.com/cdp-copied',
+        source: 'execCommand-copy',
+      },
+    });
+    expect(expressions.some(expr => expr.includes('patchProperty'))).toBe(true);
+    expect(expressions.some(expr => expr.includes('state.cleanup()'))).toBe(true);
+  });
+
+  it('cleans up clipboard capture on CDP click error and tolerates destroyed context on finish', async () => {
+    const errorExpressions: string[] = [];
+    const errorSendCommand = vi.fn(async (method: string, params: any) => {
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params.expression ?? '');
+        errorExpressions.push(expr);
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('patchProperty')) {
+          return { result: { value: true } };
+        }
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('state.cleanup()')) {
+          return { result: { value: null } };
+        }
+        return { result: { value: { error: 'Element not found: #missing' } } };
+      }
+      return {};
+    });
+    const errorSession = {
+      client: { sendCommand: errorSendCommand, on: vi.fn(() => () => {}) },
+    } as any;
+
+    await expect(
+      cdpPageClick(errorSession, {
+        tabId: 1,
+        selector: '#missing',
+        clickMode: 'dom',
+        captureClipboard: true,
+      }),
+    ).rejects.toThrow('#missing');
+    expect(errorExpressions.some(expr => expr.includes('state.cleanup()'))).toBe(true);
+
+    const navSendCommand = vi.fn(async (method: string, params: any) => {
+      if (method === 'Runtime.evaluate') {
+        const expr = String(params.expression ?? '');
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('patchProperty')) {
+          return { result: { value: true } };
+        }
+        if (expr.includes('__mearlClipboardCapture') && expr.includes('state.cleanup()')) {
+          throw new Error('Execution context was destroyed.');
+        }
+        return {
+          result: { value: { tag: 'a', text: 'Go', selector: '#nav', dispatchMode: 'dom' } },
+        };
+      }
+      return {};
+    });
+    const navSession = {
+      client: { sendCommand: navSendCommand, on: vi.fn(() => () => {}) },
+    } as any;
+
+    const navResult = await cdpPageClick(navSession, {
+      tabId: 1,
+      selector: '#nav',
+      clickMode: 'dom',
+      captureClipboard: true,
+    });
+    expect(navResult).toMatchObject({ clicked: true, tag: 'a' });
+    expect(navResult.clipboard).toBeUndefined();
+  });
+
   it('dispatches paired key events with normalized modifiers', async () => {
     const sendCommand = vi.fn(async (method: string, params: any) => {
       if (method === 'Runtime.evaluate' && params.expression === 'document.visibilityState') {

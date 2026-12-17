@@ -240,6 +240,7 @@ const LAB_HTML = `<!doctype html>
     <h2>Multiline ContentEditable</h2>
     <div id="multiline-editor" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Release Notes"></div>
     <button id="save-note" type="button">Save Note</button>
+    <button id="copy-share-link" type="button">Copy Share Link</button>
     <p id="editor-submit-guard">no-premature-enter</p>
     <pre id="note-output"></pre>
   </section>
@@ -301,6 +302,9 @@ const LAB_HTML = `<!doctype html>
     document.getElementById('save-note').addEventListener('click', () => {
       const normalized = editor.innerText.replace(/\\r\\n/g, '\\n').trim();
       document.getElementById('note-output').textContent = normalized;
+    });
+    document.getElementById('copy-share-link').addEventListener('click', () => {
+      void navigator.clipboard?.writeText('https://lab.example/shared/release-42');
     });
 
     // 3. Deep Overlay / Portal ARIA Menu

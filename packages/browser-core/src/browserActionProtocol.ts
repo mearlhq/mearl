@@ -801,6 +801,8 @@ export interface PageClickParams {
   exact?: boolean;
   scope?: string;
   clickMode?: 'auto' | 'dom' | 'mouse' | 'touch';
+  /** Intercept and return text written to the clipboard during the click without modifying the OS clipboard. */
+  captureClipboard?: boolean;
   observe?: PageObservationWaitOptions | false;
   diagnostics?: PageDiagnosticsSetting;
 }

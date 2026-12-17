@@ -9,6 +9,8 @@
  *   4. All dependencies must be passed explicitly as parameters
  */
 
+import type { PageClickClipboardCapture } from './clipboardCapture.js';
+
 export type PageClickTargetStrategy =
   | 'self'
   | 'actionable-ancestor'
@@ -133,6 +135,7 @@ export interface PageClickResultData {
   dispatchMode?: PageClickDispatchMode;
   pointerType?: PageClickPointerType;
   fallbackReason?: PageClickFallbackReason;
+  clipboard?: PageClickClipboardCapture;
 }
 
 export type PageClickDispatchEvidence = Omit<

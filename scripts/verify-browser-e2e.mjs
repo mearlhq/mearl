@@ -174,6 +174,20 @@ async function runInteractionLabSuite({ mode, env, browserArg, origin, uploadFil
     multiline,
     `${mode}: multiline contenteditable must preserve all lines`,
   );
+  const copyClick = await invoke('page_click', {
+    tabId,
+    selector: '#copy-share-link',
+    captureClipboard: true,
+    observe: { network: false },
+  });
+  assert.deepEqual(
+    copyClick?.action?.data?.clipboard,
+    {
+      text: 'https://lab.example/shared/release-42',
+      source: 'clipboard-writeText',
+    },
+    `${mode}: captureClipboard should return text written during page_click`,
+  );
 
   // 3. Deep Overlay / Portal ARIA menuitem via delta observation @eN ref
   const openMenuResult = await invoke('page_click', {

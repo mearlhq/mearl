@@ -453,6 +453,13 @@ const RAW_BROWSER_ACTION_SPECS: readonly BrowserActionSpec[] = [
         options: ['', 'auto', 'dom', 'mouse', 'touch'],
       },
       {
+        name: 'captureClipboard',
+        label: { zh: '捕获复制内容', en: 'Capture Clipboard' },
+        kind: 'boolean',
+        width: 'half',
+        advanced: true,
+      },
+      {
         name: 'point',
         label: { zh: '坐标 (JSON)', en: 'Point (JSON)' },
         kind: 'json',

@@ -46,6 +46,7 @@ export type {
   AppProfileHostCapabilities,
 } from './app-profile-runtime/types.js';
 export * from './axTextMatch.js';
+export * from './clipboardCapture.js';
 export * from './domClicking.js';
 export * from './pageDragging.js';
 export * from './pagePressing.js';

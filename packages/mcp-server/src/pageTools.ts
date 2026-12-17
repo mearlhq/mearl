@@ -323,6 +323,11 @@ export function pageTools() {
               'Default auto: visible pages use trusted input matching the device, hidden pages use DOM; dom/mouse/touch can force a mode',
             default: 'auto',
           },
+          captureClipboard: {
+            type: 'boolean',
+            description:
+              'When true, intercepts clipboard writes during the click and returns clipboard.{text,source} without modifying the OS clipboard',
+          },
           observe: OBSERVE_INPUT_SCHEMA,
           diagnostics: DIAGNOSTICS_INPUT_SCHEMA,
         },

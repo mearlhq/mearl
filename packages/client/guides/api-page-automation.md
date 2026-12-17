@@ -54,6 +54,8 @@ On a visible page, auto uses trusted mouse/touch according to the device, and on
 
 With pure CDP click observation on, if a background DOM click issues a `_blank` window-open request but no new page is observed, `action.data.hint` suggests checking the tabs first. When a trusted click is confirmed to be needed, pass `clickMode: "mouse"` explicitly.
 
+For "Copy link" or similar buttons that write to the clipboard without exposing the text in the DOM, pass `captureClipboard: true`. This intercepts `navigator.clipboard.writeText`, `navigator.clipboard.write`, and `document.execCommand('copy')` during the click and returns `action.data.clipboard: { text, source }` without modifying the OS clipboard, including in background tabs and remote browsers.
+
 ## page_drag
 
 The start point is scrolled into the viewport automatically, but the end point must be visible at the same time, otherwise scroll first. Coordinates suit Canvas or in-component gestures, and refs suit drag-and-drop of visible elements. The DOM fallback uses untrusted events. If the page rejects untrusted events, take over with trusted input on a visible page.
