@@ -42,18 +42,20 @@ const emulateOnOpen = `mearl tab_open --payload '{"url":"https://m.example.com",
 mearl tab_open --payload '{"url":"https://example.com/app/home","appProfile":"<profileId>","os":"android"}'`;
 const profileCreatorInstall =
   'npx skills add https://github.com/mearlhq/mearl --skill mearl-profile-creator --global';
-const desktopSetup = `npx @mearl/setup provider install @mearl/provider-desktop
-mearl desktop --help
+const desktopSetup = `# 1. Install once
+npx @mearl/setup provider install @mearl/provider-desktop
+
+# 2. Launch any native app and inspect its UI tree
 mearl browser_manage --local --payload '{"operation":"launch","provider":"desktop","providerOptions":{"appId":"com.apple.calculator"}}'
-mearl tab_list --browser '<browserId>'
 mearl page_snapshot --browser '<browserId>' --payload '{"tabId":1}'`;
-const mobileSetup = `npx @mearl/setup provider install @mearl/provider-mobile
-mearl mobile --help
-mearl browser_list --local --payload '{"provider":"mobile","launchForm":{"variant":"ios","values":{}}}'
-mearl browser_manage --local --payload '{"operation":"launch","provider":"mobile","providerOptions":{"platform":"ios","deviceId":"<deviceId>"}}'`;
-const mobileNativeSetup = `mearl browser_manage --local --timeout 180 --payload '{"operation":"attach","provider":"mobile","providerOptions":{"platform":"ios","nativeApp":true}}'
-mearl tab_list --browser '<browserId>'
+const mobileSetup = `# 1. Install once (no helper APK, no browser extension)
+npx @mearl/setup provider install @mearl/provider-mobile
+
+# 2. Attach to a connected phone (USB or Wi-Fi) — auto-selected when one device is ready
+mearl browser_manage --local --payload '{"operation":"attach","provider":"mobile","providerOptions":{"platform":"ios","nativeApp":true}}'
 mearl page_snapshot --browser '<browserId>' --payload '{"tabId":1}'`;
+const mobileNativeSetup = `# Also works with Android (USB or direct Wi-Fi IP without external adb)
+mearl browser_manage --local --payload '{"operation":"attach","provider":"mobile","providerOptions":{"platform":"android","nativeApp":true,"deviceId":"192.168.1.20:5555"}}'`;
 const providerCapabilities = `mearl browser_list
 mearl get_capabilities --browser '<browserId>'`;
 const egoSetup = `npx @mearl/setup provider install @mearl/provider-ego
@@ -637,31 +639,31 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   'desktop-and-mobile': {
     en: {
       title: 'Control desktop apps and phones',
-      lead: 'Install official Mearl Providers to automate native desktop apps and control phone browsers, App WebViews, and mobile native interfaces with the same workflow.',
+      lead: 'One command to install. Zero browser extensions, zero helper APKs, zero Appium setup — control macOS, Windows, Linux, Android, and iOS with the exact same Mearl workflow.',
       routes: [
         {
           id: 'desktop',
-          title: 'Desktop apps',
-          text: 'Launch or attach to native macOS, Windows, and Linux apps, read window structure, and interact with controls.',
+          title: 'Native desktop apps',
+          text: 'macOS, Windows, and Linux native apps — instant UI tree snapshots, clicks, typing, scrolling, and screenshots.',
         },
         {
           id: 'mobile',
-          title: 'Phones & simulators',
-          text: 'Debug Android Chrome, iOS Safari, and App WebViews, and automate Android / iOS native interfaces.',
+          title: 'Phones & simulators (USB / Wi-Fi)',
+          text: 'Android & iOS native apps, Chrome/Safari/WebView debugging, live interactive screen mirroring, and wireless control.',
         },
       ],
       sections: [
         {
           id: 'desktop',
-          title: 'Control native desktop apps',
+          title: 'Desktop native apps, ready in seconds',
           text: [
-            'Install @mearl/provider-desktop (requires Mearl 3.5.0 or later) to control native macOS, Windows, and Linux apps without the Chrome extension. Each app instance gets a browserId, and each accessible window gets a tabId.',
-            'Snapshots read the macOS accessibility tree, Windows UI Automation tree, or Linux AT-SPI tree so agents can click, type, scroll, wait, and capture screenshots through standard Mearl actions.',
+            'Install @mearl/provider-desktop and Mearl talks directly to the OS accessibility tree (macOS Accessibility, Windows UI Automation, Linux AT-SPI). No Chrome extension, no custom automation build, and no per-app instrumentation.',
+            'Launch or attach to any app from Browser Manager or via CLI/Agent — each app maps to a browserId and each window maps to a tabId, so your agent already knows how to snapshot, click, type, scroll, and capture screenshots.',
           ],
           items: [
-            'macOS 14+: grant Accessibility permission to the host running the Provider (and Screen Recording for screenshots). Select apps by bundle ID (for example, com.apple.calculator) or pid:<number>.',
-            'Windows: run Mearl on the signed-in user’s interactive desktop and identify apps by executable name or local absolute path.',
-            'Linux: start Mearl from the user’s graphical session with Python 3.9+, PyGObject, and AT-SPI installed. Use a .desktop ID, executable name, path, or pid:<number>.',
+            'All three desktop platforms: macOS 14+ (bundle ID or PID), Windows (exe name or path), and Linux graphical sessions (.desktop ID, binary name, or PID).',
+            'Seamless Electron workflow: inspect renderer web pages over CDP and operate native menus, dialogs, and window controls through Desktop Provider.',
+            'Lightweight by design: attaches cleanly to running apps and leaves them untouched on detach.',
           ],
           command: desktopSetup,
           links: [
@@ -673,20 +675,21 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'mobile',
-          title: 'Debug phone browsers and control mobile apps',
+          title: 'Phones & simulators: web, WebView, and native in one tool',
           text: [
-            'Install @mearl/provider-mobile (requires Mearl 3.5.0 or later) to work with connected Android devices, iPhones, and macOS iOS Simulators without the Chrome extension. Detaching keeps the app, browser, and tabs open.',
-            'Web debugging targets reuse the phone’s existing signed-in state and support snapshots, actions, screenshots, network requests, console logs, cookies, mocks, and header rules. Native targets read the device accessibility tree and support control refs, touch coordinates, typing, scrolling, and screenshots.',
+            'Install @mearl/provider-mobile to control real Android phones, iPhones, and macOS iOS Simulators — with no helper APK installed on Android, no WebDriverAgent signing on physical iPhones, and no browser extension required.',
+            'Pick a device in Browser Manager (auto-selected when one device is ready) or just ask your agent. Detaching always preserves the phone’s apps, browsers, signed-in sessions, and open tabs.',
           ],
           items: [
-            'Android: install Android SDK Platform-Tools (adb) and enable USB debugging or wireless debugging. Supports Chrome, inspectable App WebViews, and native screens/apps.',
-            'iOS: trust the computer over USB and enable Safari Web Inspector for web pages or inspectable WebViews. Native device control uses USB on macOS with iOS 27+ and Developer Mode enabled; iOS 17+ simulators on macOS use Xcode Web Inspector and XCTest.',
-            'In the example below, replace <deviceId> with an available device from browser_list, or pass nativeApp: true to attach to a native screen or app.',
+            'Wireless-first convenience: Android supports zero-adb direct Wi-Fi TCP (just pass IP:port) alongside USB ADB; iOS automatically enables Wi-Fi connections on first USB attach and works over both USB and Wi-Fi (including direct IP when mDNS is blocked).',
+            'Full mobile web & WebView debugging: debug Android Chrome, iOS Safari, and inspectable App WebViews with existing logins — including snapshots, console logs, network capture, cookies, live mocks, header rules, timezone overrides, and file upload/download.',
+            'Full native UI control: read Android and iOS (27+ physical / 17+ Simulator) accessibility trees with @eN refs, coordinate tap/drag/scroll, text input, screenshots, and deep-link URL app launches.',
+            'Live interactive screen mirroring: open an on-demand localhost screen preview or embed the live phone screen directly inside Codex and Antigravity via the built-in MCP App to tap, drag, scroll, and copy screenshots.',
           ],
-          command: `${mobileSetup}\n\n# Attach to native iOS interface (use platform: "android" for Android)\n${mobileNativeSetup}`,
+          command: `${mobileSetup}\n\n${mobileNativeSetup}`,
           links: [
             {
-              label: 'Mobile Provider docs',
+              label: 'Mobile Provider docs & wireless guide',
               url: 'https://github.com/mearlhq/provider-mobile',
             },
             { label: 'Need viewport emulation instead?', page: 'emulation' },
@@ -694,12 +697,11 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'workflow',
-          title: 'Use the same actions across targets',
-          text: 'Once an instance is launched or attached, pass its browserId and tabId to the same CLI, SDK, or MCP commands used for browsers. Run mearl <providerId> --help for Provider-specific setup options and mearl get_capabilities to inspect the actions supported by a target.',
+          title: 'One workflow from browser to desktop and mobile',
+          text: 'Every target speaks the same Mearl protocol: browserId + tabId plus standard actions like page_snapshot, page_click, page_type, page_screenshot, and get_requests. Agents and scripts work across web, desktop, and mobile without learning a second toolset.',
           items: [
-            'Check platform support and verification status in each Provider’s README before relying on a specific OS or transport path.',
-            'For Electron apps, attach through CDP to work with renderer web pages, or use Desktop App Provider when you need native menus and window controls.',
-            'Other official Providers follow the same installation pattern, including @mearl/provider-firefox and @mearl/provider-ego.',
+            'Run mearl <providerId> --help anytime for quick device setup tips, or mearl get_capabilities to inspect the exact actions supported by the connected target.',
+            'Extensible by design: official Providers for Firefox (@mearl/provider-firefox) and EgoLite (@mearl/provider-ego) install and run with the exact same pattern.',
           ],
           command: providerCapabilities,
           links: [
@@ -712,31 +714,31 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '控制桌面 App 与手机',
-      lead: '安装对应的官方 Provider 后，就能用同一套 Mearl 命令操作桌面和手机上的原生应用，也能调试手机浏览器和 App WebView。',
+      lead: '一行命令装完，免浏览器扩展、免手机辅助 APK、免折腾 Appium —— 用同一套 Mearl 能力，轻松驾驭 macOS、Windows、Linux、Android 与 iOS。',
       routes: [
         {
           id: 'desktop',
           title: '桌面原生 App',
-          text: '启动或接入 macOS、Windows 和 Linux 原生 App，读取窗口结构并操作原生控件。',
+          text: '覆盖 macOS、Windows 与 Linux 原生应用，直读系统控件树，开箱支持快照、点击、输入、滚动与截图。',
         },
         {
           id: 'mobile',
-          title: '手机与模拟器',
-          text: '调试 Android Chrome、iOS Safari 和 App WebView，并操作 Android / iOS 原生界面。',
+          title: '手机与模拟器（USB / Wi-Fi）',
+          text: '一站搞定 Android / iOS 原生操控、Chrome / Safari / App WebView 调试、无线直连与实时投屏手控。',
         },
       ],
       sections: [
         {
           id: 'desktop',
-          title: '操作桌面原生 App',
+          title: '桌面原生 App，装完即用',
           text: [
-            '安装 @mearl/provider-desktop（需要 Mearl 3.5.0 或更新版本）后，无需 Chrome 扩展即可控制 macOS、Windows 和 Linux 原生 App。每个 App 实例对应一个 browserId，每个可访问的窗口对应一个 tabId。',
-            '快照读取 macOS 无障碍树、Windows UI Automation 树或 Linux AT-SPI 树，Agent 可沿用标准的 page_snapshot、page_click、page_type、page_scroll、page_wait 和 page_screenshot 完成操作。',
+            '一行命令安装 @mearl/provider-desktop，Mearl 直接对接系统原生无障碍树（macOS Accessibility、Windows UI Automation、Linux AT-SPI），无需浏览器扩展，也无需重编或注入目标应用。',
+            '可在浏览器管理器里可视化启动或接入，也可直接交给 Agent 自动操作 —— 每个 App 映射为 browserId，每个窗口映射为 tabId，沿用熟悉的 page_snapshot、page_click、page_type、page_screenshot 即可完成自动化。',
           ],
           items: [
-            'macOS 14+：为运行 Provider 的宿主授予「辅助功能」权限（截图与预览还需「屏幕录制」权限）。通过 Bundle ID（如 com.apple.calculator）或 pid:<数字> 指定 App。',
-            'Windows：在当前登录用户的交互式桌面运行 Mearl，通过 exe 名称或本地绝对路径接入 App。',
-            'Linux：在图形会话中启动 Mearl，并安装系统 Python 3.9+、PyGObject 和 AT-SPI。支持 .desktop ID、可执行文件名、绝对路径或 pid:<数字>。',
+            '三端原生全覆盖：支持 macOS 14+（Bundle ID / PID）、Windows（exe 名称或路径）与 Linux 图形会话（.desktop ID / 可执行名 / PID）。',
+            'Electron 应用无缝衔接：渲染层网页走 CDP 调试，原生菜单、系统弹窗和窗口控件交给 Desktop Provider。',
+            '轻巧无侵入：按需接入运行中的 App，断开后原样保留应用状态。',
           ],
           command: desktopSetup,
           links: [
@@ -748,20 +750,21 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'mobile',
-          title: '调试手机网页，操作原生应用',
+          title: '手机与模拟器：网页调试 + 原生操控全覆盖',
           text: [
-            '安装 @mearl/provider-mobile（需要 Mearl 3.5.0 或更新版本）后，无需浏览器扩展即可接入 Android 设备、iPhone 或 macOS 上的 iOS 模拟器。断开连接后，原有的 App、浏览器和标签页都会保留。',
-            '手机网页调试沿用手机原有登录态，支持页面快照、操作、截图、网络请求、控制台日志、Cookie、Mock 与请求头规则；原生模式读取设备无障碍树，支持控件引用、坐标触摸、输入、滚动和截图。',
+            '安装 @mearl/provider-mobile 即可连接 Android 真机、iPhone 真机和 macOS iOS 模拟器 —— Android 无需安装任何辅助 APK，iOS 真机无需重签 WebDriverAgent，全程无需浏览器扩展。',
+            '在浏览器管理器中点选设备（单台设备自动选中）或直接告诉 Agent 要测什么即可上手；detach 断开后完整保留手机原有的 App、浏览器、登录态和标签页。',
           ],
           items: [
-            'Android：安装 Android SDK Platform-Tools（adb），开启 USB 调试或无线调试。支持 Chrome、开启调试的 App WebView 以及原生屏幕与 App。',
-            'iOS：USB 信任电脑并开启 Safari「Web 检查器」即可调试网页或可检查的 App WebView；原生真机控制需在 macOS 上通过 USB 连接已开启开发者模式的 iOS 27+ 设备，macOS 上的 iOS 17+ 模拟器基于 Xcode Web Inspector 与 XCTest 运行。',
-            '将示例中的 <deviceId> 替换为 browser_list 返回的可用设备，或传入 nativeApp: true 接入原生界面与 App。',
+            '支持无线调试，摆脱数据线：Android 内置纯 Node.js Wi-Fi 直连（直接传 IP:端口，免装外部 adb），同时兼容 USB ADB；iOS 首次插线自动开启无线连接，拔线即可 Wi-Fi 调试网页与原生界面（企业网拦截 mDNS 也能填 IP 直连）。',
+            '完整手机网页与 WebView 调试：覆盖 Android Chrome、iOS Safari 与可调试 App WebView，沿用真机登录态，支持快照交互、抓包、控制台日志、Cookie、实时 Mock、请求头规则、时区覆盖与文件上传下载。',
+            '完整原生界面操控：支持 Android 真机、iOS 27+ 真机（USB / Wi-Fi）与 iOS 17+ 模拟器，提供无障碍树 @eN 精准点击、坐标手势、输入、滚动、截图以及带深链 URL 启动 App。',
+            '内置实时交互投屏：可一键打开本地实时画面预览与手控，也可通过内置 MCP App 把手机画面直接嵌入 Codex / Antigravity 对话中点按、滑动和复制截图。',
           ],
-          command: `${mobileSetup}\n\n# 接入 iOS 原生界面（Android 将 platform 改为 "android"）\n${mobileNativeSetup}`,
+          command: `${mobileSetup}\n\n${mobileNativeSetup}`,
           links: [
             {
-              label: 'Mobile Provider 文档',
+              label: 'Mobile Provider 文档与无线指南',
               url: 'https://github.com/mearlhq/provider-mobile',
             },
             { label: '只需在浏览器内模拟视口？', page: 'emulation' },
@@ -769,12 +772,11 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'workflow',
-          title: '跨端复用同一套命令',
-          text: '启动或接入目标后，沿用相同的 browserId 和 tabId 调用 CLI、SDK 或 MCP 动作。安装后可运行 mearl <providerId> --help 查看设备准备和参数说明，用 mearl get_capabilities 查询目标实际支持的动作。',
+          title: '从浏览器到桌面与手机，始终是同一套工作流',
+          text: '无论目标是网页、桌面应用还是手机真机，都统一用 browserId + tabId 寻址，复用同一套 CLI、SDK 和 MCP 动作。Agent 学会一次，就能跨端协同完成全链路任务。',
           items: [
-            '要了解哪些系统和连接方式已通过验证、有哪些限制，请查阅对应 Provider 仓库的 README。',
-            '调试 Electron 应用中的网页时，通过 CDP 连接。要操作原生菜单或窗口控件，请使用桌面应用 Provider（@mearl/provider-desktop）。',
-            '其他官方 Provider 同样通过 setup provider install 安装，例如 @mearl/provider-firefox 和 @mearl/provider-ego。',
+            '安装后运行 mearl <providerId> --help 随时查看精简设备指引，运行 mearl get_capabilities 查询当前目标支持的全部能力。',
+            '统一扩展生态：@mearl/provider-firefox、@mearl/provider-ego 等官方 Provider 均采用同样的安装与接入方式。',
           ],
           command: providerCapabilities,
           links: [

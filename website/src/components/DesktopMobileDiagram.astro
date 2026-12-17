@@ -52,14 +52,14 @@ const copy: Record<Locale, Copy> = {
     targetMobileWeb: {
       title: '手机浏览器与 App WebView',
       badge: '网页调试',
-      line1: 'Android (ADB + CDP) · iOS / 模拟器 (Web Inspector)',
-      line2: '沿用手机登录态 · 支持抓包、Cookie 与实时 Mock',
+      line1: 'Android (USB / 免 adb Wi-Fi) · iOS (USB / Wi-Fi / 模拟器)',
+      line2: '沿用手机登录态 · 抓包、Cookie、Mock 与上传下载',
     },
     targetMobileNative: {
-      title: '手机原生界面与 App',
-      badge: '原生控件',
-      line1: 'Android ADB 无障碍树 · iOS 27+ USB / 模拟器 XCTest',
-      line2: '控件引用 @eN、坐标触摸、输入、滚动与截图',
+      title: '手机原生界面与实时投屏',
+      badge: '原生操控',
+      line1: 'Android (免 APK) · iOS 27+ (USB / Wi-Fi) · 模拟器 XCTest',
+      line2: '@eN 控件、手势、截图、深链启动与嵌入式实时投屏',
     },
     legend: {
       desktop: '桌面原生控制',
@@ -95,14 +95,14 @@ const copy: Record<Locale, Copy> = {
     targetMobileWeb: {
       title: 'Phone browsers & App WebViews',
       badge: 'Web debug',
-      line1: 'Android (ADB + CDP) · iOS / Simulator (Web Inspector)',
-      line2: 'Reuse phone sign-in · requests, cookies & live mocks',
+      line1: 'Android (USB / zero-adb Wi-Fi) · iOS (USB / Wi-Fi / Sim)',
+      line2: 'Reuse sign-in · requests, cookies, mocks & uploads',
     },
     targetMobileNative: {
-      title: 'Mobile native screens & apps',
+      title: 'Mobile native UI & live screen',
       badge: 'Native UI',
-      line1: 'Android ADB a11y tree · iOS 27+ USB / Sim XCTest',
-      line2: '@eN refs, touch coordinates, typing & screenshots',
+      line1: 'Android (no APK) · iOS 27+ (USB / Wi-Fi) · Sim XCTest',
+      line2: '@eN refs, gestures, deep-link launch & live mirroring',
     },
     legend: {
       desktop: 'Desktop native control',
