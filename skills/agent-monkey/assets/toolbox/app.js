@@ -494,6 +494,22 @@ console.log('Agent Monkey script loaded');
                     <${Icon} name="download" cls="icon-sm" />
                     <span>${t('exportMenu')}</span>
                   </button>
+                  ${deletedScripts.length > 0 && html`
+                    <div class="menu-divider"></div>
+                    <button
+                      class="menu-item danger"
+                      role="menuitem"
+                      disabled=${busy}
+                      onClick=${async () => {
+                        setMoreOpen(false);
+                        await bridge.invoke('empty-trash', {});
+                        await refreshAll();
+                      }}
+                    >
+                      <${Icon} name="trash" cls="icon-sm" />
+                      <span>${t('emptyTrashBtn')}</span>
+                    </button>
+                  `}
                 </div>
               `}
             </div>
@@ -562,14 +578,6 @@ console.log('Agent Monkey script loaded');
                           `,
                         )}
                       </div>
-                    </div>
-                  `}
-
-                  ${tab === 'trash' && deletedScripts.length > 0 && html`
-                    <div style="display:flex;justify-content:flex-end">
-                      <button class="btn danger sm" onClick=${async () => { await bridge.invoke('empty-trash', {}); await refreshAll(); }}>
-                        ${t('emptyTrashBtn')}
-                      </button>
                     </div>
                   `}
 

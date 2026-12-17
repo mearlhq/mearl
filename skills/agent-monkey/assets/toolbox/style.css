@@ -452,6 +452,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .menu-item:hover:not(:disabled) { background: var(--hover); }
 .menu-item:disabled { opacity: 0.4; cursor: default; }
 .menu-item .icon-sm { color: var(--muted); }
+.menu-item.danger { color: var(--danger); }
+.menu-item.danger .icon-sm { color: var(--danger); }
+.menu-divider {
+  height: 1px;
+  margin: 2px 4px;
+  background: var(--border);
+}
 
 .skeleton-list {
   display: flex;
