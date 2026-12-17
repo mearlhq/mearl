@@ -1,8 +1,33 @@
 import { createHash } from 'node:crypto';
+import { statSync, utimesSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { claimRecord, keyedConfigFile, readRecord, type DaemonRecord } from '@mearl/daemon-core';
+import { dirname } from 'node:path';
+import {
+  claimRecord,
+  keyedConfigFile,
+  pruneStaleRecords,
+  readRecord,
+  type DaemonRecord,
+} from '@mearl/daemon-core';
 import type { BrowserSource } from '@mearl/browser-core';
 import { decodeBrowserTarget, GLOBAL_BROWSER_PREFIX, type BrowserTarget } from './browserTarget.js';
+
+const BROWSER_ROUTE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+const BROWSER_ROUTE_MAX_ENTRIES = 500;
+const BROWSER_ROUTE_TOUCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
+let routesPrunedThisProcess = false;
+
+function touchRouteIfOld(file: string): void {
+  try {
+    const now = Date.now();
+    if (now - statSync(file).mtimeMs >= BROWSER_ROUTE_TOUCH_INTERVAL_MS) {
+      const current = new Date(now);
+      utimesSync(file, current, current);
+    }
+  } catch {
+    // Best-effort LRU refresh; lookup still succeeds if mtime cannot be updated.
+  }
+}
 
 interface BrowserRouteRecord extends DaemonRecord {
   scope: string;
@@ -84,7 +109,8 @@ export class BrowserRoutes {
   get(id: string): BrowserTarget | undefined {
     const cached = this.targets.get(id);
     if (cached) return cached;
-    const record = readRecord<BrowserRouteRecord>(keyedConfigFile('browser-routes', id));
+    const file = keyedConfigFile('browser-routes', id);
+    const record = readRecord<BrowserRouteRecord>(file);
     const target = record?.target;
     if (
       !target ||
@@ -97,6 +123,7 @@ export class BrowserRoutes {
     ) {
       return undefined;
     }
+    touchRouteIfOld(file);
     this.targets.set(id, target);
     return target;
   }
@@ -109,7 +136,17 @@ export class BrowserRoutes {
     if (!existing) {
       try {
         const file = keyedConfigFile('browser-routes', id);
-        if (!claimRecord(file, { pid: process.pid, scope, target })) existing = this.get(id);
+        if (!claimRecord(file, { pid: process.pid, scope, target })) {
+          existing = this.get(id);
+        } else if (!routesPrunedThisProcess) {
+          routesPrunedThisProcess = true;
+          pruneStaleRecords(dirname(file), {
+            maxAgeMs: BROWSER_ROUTE_MAX_AGE_MS,
+            maxEntries: BROWSER_ROUTE_MAX_ENTRIES,
+            isLive: () => false,
+            exclude: [file],
+          });
+        }
       } catch {
         // Discovery can still resolve the target when the index cannot be written.
       }

@@ -338,3 +338,79 @@ export function readLiveRecords<T extends DaemonRecord = DaemonRecord>(
   }
   return out;
 }
+
+export interface PruneStaleRecordsOptions {
+  /** Remove inactive records whose mtime is at least this old. */
+  maxAgeMs?: number;
+  /** Cap total records in the directory by pruning oldest inactive records first. */
+  maxEntries?: number;
+  /** Determine whether a record is still actively owned and must not be pruned. */
+  isLive?: (record: DaemonRecord) => boolean;
+  /** File paths to skip (for example, the caller's own active record). */
+  exclude?: readonly string[];
+  /** Reference timestamp for age checks (defaults to Date.now()). */
+  now?: number;
+}
+
+/**
+ * Prune inactive keyed record files by age (TTL) and/or count cap (oldest mtime first).
+ * Live records and excluded paths are never removed.
+ */
+export function pruneStaleRecords(dir: string, options: PruneStaleRecordsOptions = {}): number {
+  const { maxAgeMs, maxEntries } = options;
+  if (maxAgeMs === undefined && maxEntries === undefined) return 0;
+
+  const now = options.now ?? Date.now();
+  const isLive = options.isLive ?? isDaemonRecordAlive;
+  const exclude = new Set(options.exclude ?? []);
+  const files = listRecordFiles(dir);
+  if (files.length === 0) return 0;
+
+  let removed = 0;
+  let kept = 0;
+  const candidates: Array<{ file: string; mtimeMs: number }> = [];
+
+  for (const file of files) {
+    if (exclude.has(file)) {
+      kept++;
+      continue;
+    }
+    let mtimeMs: number;
+    try {
+      mtimeMs = statSync(file).mtimeMs;
+    } catch {
+      continue;
+    }
+    if (maxAgeMs !== undefined && now - mtimeMs >= maxAgeMs) {
+      const rec = readRecord(file);
+      if (!rec || !isLive(rec)) {
+        removeInactiveRecord(file, isLive);
+        if (!existsSync(file)) {
+          removed++;
+          continue;
+        }
+      }
+      kept++;
+      continue;
+    }
+    candidates.push({ file, mtimeMs });
+  }
+
+  if (maxEntries !== undefined && candidates.length + kept > maxEntries) {
+    candidates.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    let excess = candidates.length + kept - maxEntries;
+    for (const { file } of candidates) {
+      if (excess <= 0) break;
+      const rec = readRecord(file);
+      if (!rec || !isLive(rec)) {
+        removeInactiveRecord(file, isLive);
+        if (!existsSync(file)) {
+          removed++;
+          excess--;
+        }
+      }
+    }
+  }
+
+  return removed;
+}

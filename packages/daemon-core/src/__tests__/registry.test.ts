@@ -1,11 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   claimLiveRecord,
   claimRecord,
   isDaemonRecordAlive,
+  pruneStaleRecords,
   readLiveRecords,
   readRecord,
   removeInvalidRecord,
@@ -120,5 +129,47 @@ describe('daemon registry', () => {
     writeFileSync(file, '{invalid');
     expect(removeInvalidRecord(file)).toBe(true);
     expect(removeInvalidRecord(file)).toBe(false);
+  });
+
+  it('prunes expired and excess inactive records while keeping live and excluded ones', () => {
+    tempDir = mkdtempSync(join(tmpdir(), 'mearl-registry-'));
+    const now = Date.now();
+    const dayMs = 24 * 60 * 60 * 1000;
+    const setAgeDays = (file: string, days: number) => {
+      const time = new Date(now - days * dayMs);
+      utimesSync(file, time, time);
+    };
+
+    const expiredDead = join(tempDir, 'expired-dead.json');
+    const expiredLive = join(tempDir, 'expired-live.json');
+    const expiredExcluded = join(tempDir, 'expired-excluded.json');
+    const oldestFresh = join(tempDir, 'oldest-fresh.json');
+    const newerFresh = join(tempDir, 'newer-fresh.json');
+
+    writeRecord(expiredDead, { pid: 2_147_483_647 });
+    writeRecord(expiredLive, { pid: process.pid });
+    writeRecord(expiredExcluded, { pid: 2_147_483_647 });
+    writeRecord(oldestFresh, { pid: 2_147_483_647 });
+    writeRecord(newerFresh, { pid: 2_147_483_647 });
+
+    setAgeDays(expiredDead, 10);
+    setAgeDays(expiredLive, 10);
+    setAgeDays(expiredExcluded, 10);
+    setAgeDays(oldestFresh, 3);
+    setAgeDays(newerFresh, 1);
+
+    const removed = pruneStaleRecords(tempDir, {
+      maxAgeMs: 7 * dayMs,
+      maxEntries: 3,
+      exclude: [expiredExcluded],
+      now,
+    });
+
+    expect(removed).toBe(2);
+    expect(existsSync(expiredDead)).toBe(false);
+    expect(existsSync(oldestFresh)).toBe(false);
+    expect(existsSync(expiredLive)).toBe(true);
+    expect(existsSync(expiredExcluded)).toBe(true);
+    expect(existsSync(newerFresh)).toBe(true);
   });
 });

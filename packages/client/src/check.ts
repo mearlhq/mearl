@@ -1,6 +1,8 @@
+import { existsSync } from 'node:fs';
 import type { CloudConnectorInfo, CloudConnectorListResult } from '@mearl/cloud-types';
 import { checkProviderPackageUpdate, listInstalledProviders } from '@mearl/provider/host';
 import { inspectNativeHostInstallation, type NativeHostDiagnostic } from './nativeHost.js';
+import { findPluginRegistration, listPluginNames } from './plugins/pluginRegistry.js';
 import { findBrowserMatches, isShortBrowserId } from './browserRoutes.js';
 import type {
   BrowserCapabilities,
@@ -127,6 +129,11 @@ export interface UnifiedCheckOptions {
   checkUpdates?: boolean;
 }
 
+export interface PluginDiagnostic {
+  label: string;
+  details?: string[];
+}
+
 export interface UnifiedCheckDependencies {
   createClient?: (options: UnifiedClientOptions) => CheckClient;
   writeJson?: (json: string) => void;
@@ -135,6 +142,35 @@ export interface UnifiedCheckDependencies {
   listProviders?: typeof listInstalledProviders;
   checkProviderUpdate?: typeof checkProviderPackageUpdate;
   inspectNativeHostInstallation?: () => NativeHostDiagnostic[];
+  inspectPluginRegistrations?: () => PluginDiagnostic[];
+}
+
+function inspectPluginRegistrations(): PluginDiagnostic[] {
+  const diagnostics: PluginDiagnostic[] = [];
+  for (const name of listPluginNames()) {
+    try {
+      const registration = findPluginRegistration(name);
+      if (!registration) continue;
+      if (!existsSync(registration.entry)) {
+        diagnostics.push({
+          label: `Plugin "${name}" entry file is missing`,
+          details: [
+            registration.entry,
+            `Run \`mearl plugin uninstall ${name}\` to remove the stale registration, or reinstall the plugin.`,
+          ],
+        });
+      }
+    } catch (error) {
+      diagnostics.push({
+        label: `Plugin "${name}" registration is invalid`,
+        details: [
+          formatError(error),
+          `Run \`mearl plugin uninstall ${name}\` to remove the broken registration.`,
+        ],
+      });
+    }
+  }
+  return diagnostics;
 }
 
 const UPDATE_SOURCES = {
@@ -406,6 +442,10 @@ export async function runUnifiedCheck(
       )();
       environment.push(...diagnostics.map(item => ({ status: 'warning' as const, ...item })));
     }
+    const pluginDiagnostics = (
+      dependencies.inspectPluginRegistrations ?? inspectPluginRegistrations
+    )();
+    environment.push(...pluginDiagnostics.map(item => ({ status: 'warning' as const, ...item })));
     let targets = connected;
     if (options.browser) {
       const matches =

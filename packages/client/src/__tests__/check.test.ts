@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { runUnifiedCheck, type UnifiedCheckDependencies } from '../check.js';
 import { findBrowserMatches } from '../browserRoutes.js';
@@ -10,6 +13,7 @@ function createDependencies(
   const dependencies: UnifiedCheckDependencies = {
     createClient: vi.fn(() => client),
     inspectNativeHostInstallation: vi.fn(() => []),
+    inspectPluginRegistrations: vi.fn(() => []),
     listProviders: vi.fn(() => []),
     writeLine,
   };
@@ -818,5 +822,48 @@ describe('runUnifiedCheck', () => {
       runUnifiedCheck({ clientVersion: '2.9.0', local: true }, dependencies),
     ).resolves.toBe(true);
     expect(client.invoke.mock.calls.some(call => call[0] === 'get_browser_access_url')).toBe(false);
+  });
+
+  it('reports missing or invalid plugin registrations as warnings without failing check', async () => {
+    const pluginDir = mkdtempSync(join(tmpdir(), 'mearl-check-plugins-'));
+    const validEntry = join(pluginDir, 'valid-main.mjs');
+    writeFileSync(validEntry, 'export {};\n');
+    writeFileSync(join(pluginDir, 'healthy.json'), JSON.stringify({ entry: validEntry }));
+    writeFileSync(
+      join(pluginDir, 'missing.json'),
+      JSON.stringify({ entry: join(pluginDir, 'deleted.mjs') }),
+    );
+    writeFileSync(join(pluginDir, 'broken.json'), '{not-json');
+    vi.stubEnv('MEARL_PLUGIN_DIR', pluginDir);
+    try {
+      const { dependencies } = createDependencies(async action => {
+        if (action === 'browser_list') return { connectedCount: 1, browsers: [BROWSERS[0]] };
+        if (action === 'get_versions') return { nativeHost: '3.0.0', extension: '3.0.0' };
+        throw new Error(`unexpected ${action}`);
+      });
+      const { inspectPluginRegistrations: _omit, ...realPluginDeps } = dependencies;
+      const result = await runUnifiedCheck(
+        { clientVersion: '3.0.0', json: true, local: true },
+        { ...realPluginDeps, writeJson: () => {} },
+      );
+
+      expect(result.ok).toBe(true);
+      expect(result.environment).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            status: 'warning',
+            label: 'Plugin "missing" entry file is missing',
+          }),
+          expect.objectContaining({
+            status: 'warning',
+            label: 'Plugin "broken" registration is invalid',
+          }),
+        ]),
+      );
+      expect(result.environment.some(item => item.label.includes('healthy'))).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+      rmSync(pluginDir, { recursive: true, force: true });
+    }
   });
 });

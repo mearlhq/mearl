@@ -246,6 +246,20 @@ function hasLiveLifecycleLock(browserId: string): boolean {
   }
 }
 
+function cleanupManagedCdpState(
+  browserId: string,
+  userDataDir: string,
+  removeProfileState: boolean,
+): void {
+  const stateKey = `${browserId}:${userDataDir}`;
+  const pluginPagesFile = keyedConfigFile('plugin-pages', stateKey);
+  pruneCdpSessionStorage(pluginPagesFile);
+  if (removeProfileState) {
+    removeRecord(keyedConfigFile('cdp-targets', stateKey));
+    rmSync(`${pluginPagesFile}.d`, { recursive: true, force: true });
+  }
+}
+
 function listRecords(): ManagedBrowserState[] {
   pruneOrphanLogs(keyedDir(MANAGED_BROWSERS_SUBDIR));
   const records: ManagedBrowserState[] = [];
@@ -260,9 +274,7 @@ function listRecords(): ManagedBrowserState[] {
       // Closing owns cleanup and may still need its host to send the receipt.
       if (hasLiveLifecycleLock(record.browserId) || readRecord(file)?.pid !== record.pid) continue;
       signalProcess(record.hostPid, 'SIGTERM', `--browser-id ${record.browserId}`);
-      pruneCdpSessionStorage(
-        keyedConfigFile('plugin-pages', `${record.browserId}:${record.userDataDir}`),
-      );
+      cleanupManagedCdpState(record.browserId, record.userDataDir, !record.persistent);
       removeRecord(keyedConfigFile('browsers', record.browserId));
       if (!record.persistent) {
         removeRecord(file);
@@ -362,6 +374,7 @@ async function removeStoppedInstance(browserId: string): Promise<void> {
   if (!record || isManagedProcess(record.pid, record.userDataDir)) return;
 
   await stopProcess(record.hostPid, `--browser-id ${record.browserId}`);
+  cleanupManagedCdpState(record.browserId, record.userDataDir, !record.persistent);
   removeRecord(file);
   removeRecord(keyedConfigFile('browsers', record.browserId));
   if (!record.persistent) rmSync(record.userDataDir, { recursive: true, force: true });
@@ -576,10 +589,10 @@ export async function closeManagedBrowser(
     const closingOwnHost = record.hostPid === process.pid;
     if (!closingOwnHost && !(await stopProcess(record.hostPid, `--browser-id ${browserId}`)))
       throw new Error(`Managed browser host did not exit: ${browserId}`);
-    pruneCdpSessionStorage(keyedConfigFile('plugin-pages', `${browserId}:${record.userDataDir}`));
+    const deleteProfile = options.deleteProfile === true || !record.persistent;
+    cleanupManagedCdpState(browserId, record.userDataDir, deleteProfile);
     removeRecord(keyedConfigFile('browsers', browserId));
 
-    const deleteProfile = options.deleteProfile === true || !record.persistent;
     const stoppedRecord = stoppedPersistentBrowserRecord(record, deleteProfile);
     if (stoppedRecord) {
       writeRecord(recordFile, stoppedRecord);

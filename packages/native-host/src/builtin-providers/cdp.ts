@@ -1,4 +1,5 @@
-import { keyedConfigFile } from '@mearl/daemon-core';
+import { dirname } from 'node:path';
+import { isDaemonRecordAlive, keyedConfigFile, pruneStaleRecords } from '@mearl/daemon-core';
 import {
   shouldObservePageAction,
   startCdpRecording,
@@ -24,6 +25,9 @@ import { NATIVE_HOST_VERSION } from '../version.js';
 import { toTimeoutMs } from './action-timeout.js';
 import { CDP_PROVIDER } from './cdp-attach.js';
 import type { HostBrowserProvider, ManagedBrowserActionOptions } from './host-browser-provider.js';
+
+const CDP_TARGETS_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+let cdpTargetsPrunedThisProcess = false;
 
 interface CdpProviderOptions {
   args: NativeHostRuntimeArgs;
@@ -267,6 +271,14 @@ export class CdpBrowserProvider implements HostBrowserProvider {
     if (!this.session) {
       const { cdpEndpointFile, cdpPort, cdpUserDataDir } = this.options.args;
       const targetRegistryFile = keyedConfigFile('cdp-targets', this.stateKey);
+      if (!cdpTargetsPrunedThisProcess) {
+        cdpTargetsPrunedThisProcess = true;
+        pruneStaleRecords(dirname(targetRegistryFile), {
+          maxAgeMs: CDP_TARGETS_MAX_AGE_MS,
+          isLive: isDaemonRecordAlive,
+          exclude: [targetRegistryFile],
+        });
+      }
       this.session = cdpEndpointFile
         ? new CdpSession({
             targetRegistryFile,

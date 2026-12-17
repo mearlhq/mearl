@@ -1,11 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, rmSync, readFileSync, statSync, existsSync, mkdirSync } from 'node:fs';
+import {
+  mkdtempSync,
+  rmSync,
+  readFileSync,
+  statSync,
+  existsSync,
+  mkdirSync,
+  utimesSync,
+} from 'node:fs';
 import { hashKey, writeRecord } from '@mearl/daemon-core';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID, webcrypto } from 'node:crypto';
 import { createContext, runInContext, type Context } from 'node:vm';
-import { CdpPluginPageHost, pruneCdpSessionStorage } from '../plugin-pages.js';
+import {
+  CdpPluginPageHost,
+  pruneCdpSessionStorage,
+  pruneStaleCdpPluginPages,
+} from '../plugin-pages.js';
 import { CdpSession } from '../cdp-session.js';
 
 function emitter() {
@@ -497,5 +509,61 @@ describe('CDP plugin page adapter with the shared document runtime', () => {
     ).rejects.toThrow('PLUGIN_PAGE_NOT_FOUND');
     const fresh = await f.attach();
     expect(await f.send(fresh, 'restored')).toEqual({ kind: 'value', value: 'restored' });
+  });
+
+  it('removes empty storage directories and stale session-only directories while preserving persistent rules', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'mearl-cdp-pages-prune-'));
+    try {
+      const now = Date.now();
+      const dayMs = 24 * 60 * 60 * 1000;
+      const setAgeDays = (file: string, days: number) => {
+        const time = new Date(now - days * dayMs);
+        utimesSync(file, time, time);
+      };
+
+      const pruned = join(dir, 'pruned.json');
+      mkdirSync(`${pruned}.d`, { recursive: true });
+      writeRecord(join(`${pruned}.d`, `session-${hashKey('k')}.json`), {
+        pid: process.pid,
+        identity: 'old',
+        value: 1,
+      });
+      pruneCdpSessionStorage(pruned);
+      expect(existsSync(`${pruned}.d`)).toBe(false);
+
+      const current = join(dir, 'current.json');
+      const emptyDir = join(dir, 'empty.json.d');
+      const staleSessionDir = join(dir, 'stale-session.json.d');
+      const liveSessionDir = join(dir, 'live-session.json.d');
+      const persistentDir = join(dir, 'persistent.json.d');
+      for (const d of [`${current}.d`, emptyDir, staleSessionDir, liveSessionDir, persistentDir]) {
+        mkdirSync(d, { recursive: true });
+      }
+
+      const staleFile = join(staleSessionDir, `session-${hashKey('a')}.json`);
+      writeRecord(staleFile, { pid: 2_147_483_647, identity: 'x', value: 1 });
+      setAgeDays(staleFile, 10);
+
+      const liveFile = join(liveSessionDir, `session-${hashKey('b')}.json`);
+      writeRecord(liveFile, { pid: process.pid, identity: 'x', value: 1 });
+      setAgeDays(liveFile, 10);
+
+      const persistentSession = join(persistentDir, `session-${hashKey('c')}.json`);
+      const persistentRule = join(persistentDir, `persistent-${hashKey('c')}.json`);
+      writeRecord(persistentSession, { pid: 2_147_483_647, identity: 'x', value: 1 });
+      writeRecord(persistentRule, { pid: 2_147_483_647, identity: 'x', value: 2 });
+      setAgeDays(persistentSession, 10);
+      setAgeDays(persistentRule, 10);
+
+      const removed = pruneStaleCdpPluginPages(current, { maxAgeMs: 7 * dayMs, now });
+      expect(removed).toBe(2);
+      expect(existsSync(emptyDir)).toBe(false);
+      expect(existsSync(staleSessionDir)).toBe(false);
+      expect(existsSync(`${current}.d`)).toBe(true);
+      expect(existsSync(liveSessionDir)).toBe(true);
+      expect(existsSync(persistentDir)).toBe(true);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

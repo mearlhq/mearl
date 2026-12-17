@@ -10,14 +10,17 @@ import {
 import {
   ensureDir,
   hashKey,
+  isDaemonRecordAlive,
   keyedConfigFile,
   listRecordFiles,
   readRecord,
+  removeRecord,
   removeRecordIfPid,
   writeRecord,
 } from '@mearl/daemon-core';
 import { randomUUID } from 'node:crypto';
-import { basename, join } from 'node:path';
+import { readdirSync, rmdirSync, statSync } from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 import type { CdpSession } from './cdp-session.js';
 import type { CdpChildSession } from './client.js';
 import { readCdpFrameEntries } from './frame-tree.js';
@@ -41,14 +44,98 @@ interface Target {
   dispose: () => void;
 }
 
+const CDP_PLUGIN_PAGES_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_STORAGE_FILE = /^session-[a-f0-9]{16}\.json$/;
+let pluginPagesPrunedThisProcess = false;
+
+function removeEmptyDir(dir: string): boolean {
+  try {
+    rmdirSync(dir);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Session values belong to one browser lifetime; persistent activation rules outlive it. */
 export function pruneCdpSessionStorage(storageFile: string, currentIdentity?: string): void {
-  for (const file of listRecordFiles(`${storageFile}.d`)) {
-    if (!/^session-[a-f0-9]{16}\.json$/.test(basename(file))) continue;
+  const dir = `${storageFile}.d`;
+  for (const file of listRecordFiles(dir)) {
+    if (!SESSION_STORAGE_FILE.test(basename(file))) continue;
     const saved = readRecord(file);
     if (saved && (currentIdentity === undefined || saved.identity !== currentIdentity))
       removeRecordIfPid(file, saved.pid);
   }
+  removeEmptyDir(dir);
+}
+
+/**
+ * Reclaim empty `.json.d` directories and stale session-only directories whose owners have
+ * exited past the grace period. Directories with persistent activation rules are never deleted.
+ */
+export function pruneStaleCdpPluginPages(
+  currentStorageFile: string,
+  options: { maxAgeMs?: number; now?: number } = {},
+): number {
+  const maxAgeMs = options.maxAgeMs ?? CDP_PLUGIN_PAGES_MAX_AGE_MS;
+  const now = options.now ?? Date.now();
+  const root = dirname(currentStorageFile);
+  const currentDirName = `${basename(currentStorageFile)}.d`;
+
+  let entries: string[];
+  try {
+    entries = readdirSync(root);
+  } catch {
+    return 0;
+  }
+
+  let removed = 0;
+  for (const entry of entries) {
+    if (!entry.endsWith('.json.d') || entry === currentDirName) continue;
+    const dir = join(root, entry);
+    let children: string[];
+    try {
+      children = readdirSync(dir);
+    } catch {
+      continue;
+    }
+    if (children.length === 0) {
+      if (removeEmptyDir(dir)) removed++;
+      continue;
+    }
+    if (!children.every(name => SESSION_STORAGE_FILE.test(name))) continue;
+
+    const files = children.map(name => join(dir, name));
+    const records: Array<{ file: string; pid: number | null }> = [];
+    let allStale = true;
+    for (const file of files) {
+      let mtimeMs: number;
+      try {
+        mtimeMs = statSync(file).mtimeMs;
+      } catch {
+        allStale = false;
+        break;
+      }
+      if (now - mtimeMs < maxAgeMs) {
+        allStale = false;
+        break;
+      }
+      const saved = readRecord(file);
+      if (saved && isDaemonRecordAlive(saved)) {
+        allStale = false;
+        break;
+      }
+      records.push({ file, pid: saved ? saved.pid : null });
+    }
+    if (!allStale) continue;
+
+    for (const { file, pid } of records) {
+      if (pid === null) removeRecord(file);
+      else removeRecordIfPid(file, pid);
+    }
+    if (removeEmptyDir(dir)) removed++;
+  }
+  return removed;
 }
 
 /** Port-shaped bridge keeps the document runtime independent of Chrome extension APIs. */
@@ -174,6 +261,10 @@ class CdpPageAdapter implements PluginPageHostAdapter {
     return (this.storage ??= (async () => {
       const identity = await this.cdp.browserSessionIdentity();
       pruneCdpSessionStorage(this.storageFile, identity);
+      if (!pluginPagesPrunedThisProcess) {
+        pluginPagesPrunedThisProcess = true;
+        pruneStaleCdpPluginPages(this.storageFile);
+      }
       return {
         identity,
         session: {} as Record<string, any>,
