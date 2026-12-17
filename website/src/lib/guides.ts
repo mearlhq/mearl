@@ -215,22 +215,39 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   'browser-automation': {
     en: {
       title: 'Automate a page',
-      lead: 'Use a page snapshot to find controls and verify the result of an interaction, or call tools a site provides through WebMCP.',
+      lead: 'Skip brittle selectors and full-page DOM dumps — act on compact @eN interactive snapshots with built-in change feedback, compose repeatable scripts or Skills, and call native WebMCP tools when sites expose them.',
+      routes: [
+        {
+          id: 'snapshot',
+          title: 'Interactive @eN snapshots',
+          text: 'Compact viewport control trees with built-in action feedback — fewer tokens, fewer redundant steps.',
+        },
+        {
+          id: 'compose',
+          title: 'Scripts & reusable Skills',
+          text: 'Compose conditions and loops via mearl run, TypeScript SDK, or MCP, then package proven flows as Skills.',
+        },
+        {
+          id: 'webmcp',
+          title: 'Native WebMCP tools',
+          text: 'Discover and invoke structured tools registered by a site directly when Chrome WebMCP is enabled.',
+        },
+      ],
       sections: [
         {
           id: 'snapshot',
-          title: 'Start with a snapshot',
-          text: 'Use the tabId returned by tab_open or tab_list in the example. An interactive snapshot returns a compact view of the viewport’s controls. Use its element refs to click, type, hover, or select. Read a fresh snapshot after navigation or when refs go stale.',
+          title: 'Lightweight snapshots, direct @eN actions',
+          text: 'Instead of scraping raw HTML or guessing CSS selectors, take a compact interactive snapshot of the current viewport. Every visible control gets a short ref (@eN) you can click, type, hover, or select directly. Refresh the snapshot after navigation or when refs change.',
           command: snapshot,
         },
         {
           id: 'observe',
-          title: 'Read what the action changed',
-          text: 'Page actions can report changed controls, notifications, navigation, and newly opened tabs. Use these results to decide whether you need another snapshot. Use a screenshot to check visual layout and page inspection to diagnose an overlapping or clipped element.',
+          title: 'Built-in change feedback on every action',
+          text: 'After a click, fill, or submission, Mearl reports main-document control changes, notifications, navigation, and newly opened tabs right in the action result — so you only take another snapshot when needed. Use screenshots for visual checks and page inspection to diagnose overlapping or clipped elements.',
           steps: [
-            'For an order search, read a snapshot of the filters, then fill the order number and submit.',
-            'Check the result count or the matching order in the action observation. Take a fresh snapshot of the results if the observation is inconclusive.',
-            'If the site opens a new tab, use its returned tabId. Verify the order number there before reading the details.',
+            'Search an order: read a snapshot of the filter area, fill the order number, and submit.',
+            'Check the returned count or matching row directly from the action observation; take a fresh snapshot only if you need more detail or inspect an iframe.',
+            'If the site opens a new tab, continue with its returned tabId and verify the order before reading details.',
           ],
           links: [
             {
@@ -243,8 +260,8 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'compose',
-          title: 'Compose a repeatable flow',
-          text: 'Use mearl run for JavaScript with conditions, loops, and browser or Skill commands. Applications can call the TypeScript SDK directly. MCP clients can run the shared actions or use browser_run_code for a scripted sequence.',
+          title: 'From one-off actions to scripts and Skills',
+          text: 'Use mearl run for JavaScript workflows with conditions, loops, browser actions, and Skill commands. Applications can call the TypeScript SDK directly, and MCP clients can invoke shared actions or run scripted sequences with browser_run_code.',
           links: [
             { label: 'Package a workflow as a Skill', page: 'skill-plugins' },
             { label: 'CLI and SDK reference', path: 'packages/client/README.md' },
@@ -253,12 +270,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'webmcp',
-          title: 'Discover and call WebMCP tools',
-          text: 'WebMCP lets a site expose actions such as looking up an order. Mearl discovers tools registered by the main document in the selected Chrome tab. The extension connection and direct CDP both support discovery and calling, subject to the browser’s WebMCP capabilities.',
+          title: 'Call site-native WebMCP tools',
+          text: 'When a site registers structured actions through WebMCP (such as looking up an order), Mearl discovers them in the active Chrome tab over both extension and direct CDP connections so agents can call tools directly instead of clicking through forms.',
           steps: [
-            'Check the webmcp array returned by tab_open, page_navigate, or page_snapshot. Discovery runs in the background. If the directory is missing or truncated, request it explicitly with includeWebMcp set to "full".',
-            'Use the returned ref and the tool’s input schema with page_call_tool. The SDK exposes pageCallTool and MCP exposes browser_page_eval with toolRef. Refresh the directory after navigation or if the ref expires.',
-            'WebMCP is experimental in Chrome and must be enabled for the site or browser. If a browser can only list tools, Mearl reports discovery-only. If no callable tool is available, use the snapshot workflow above.',
+            'Check the webmcp array returned by tab_open, page_navigate, or page_snapshot; pass includeWebMcp: "full" if you need the complete directory.',
+            'Invoke a tool with page_call_tool using its ref and input schema (pageCallTool in SDK, or browser_page_eval with toolRef in MCP). Refresh after navigation.',
+            'WebMCP is experimental in Chrome and requires site or browser enablement. If a browser reports discovery-only or no callable tool is available, fall back naturally to the snapshot workflow above.',
           ],
           command: webMcp,
           links: [
@@ -273,22 +290,39 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '自动化操作网页',
-      lead: '用页面快照找到控件，操作后核对结果。也可以直接调用网站提供的 WebMCP 工具。',
+      lead: '不必啃整页 DOM，也不用写脆弱选择器 —— 用轻量交互快照 @eN 直接操作，动作自带主文档变化反馈；支持脚本与 Skill 编排，站点开放 WebMCP 时还可直调原生工具。',
+      routes: [
+        {
+          id: 'snapshot',
+          title: '交互快照 @eN',
+          text: '精简列出视口内可操作控件，每次操作自带增量反馈，更稳也更省上下文。',
+        },
+        {
+          id: 'compose',
+          title: '脚本编排与 Skill',
+          text: '用 mearl run、TypeScript SDK 或 MCP 组合条件与循环，并将验证通的流程沉淀为 Skill。',
+        },
+        {
+          id: 'webmcp',
+          title: 'WebMCP 原生工具',
+          text: '站点启用 Chrome WebMCP 时，直接发现并调用结构化工具，省去逐个点界面。',
+        },
+      ],
       sections: [
         {
           id: 'snapshot',
-          title: '先读取页面快照',
-          text: '将示例中的 tabId 替换为 tab_open 或 tab_list 返回的值。交互快照会列出当前视口内的控件。用快照中的元素引用指定要点击、输入、悬停或选择的控件。页面跳转或引用失效后，重新获取快照。',
+          title: '轻量快照，用 @eN 直接操作',
+          text: '交互快照只返回当前视口内精简的可交互控件树，为每个控件分配简短引用（@eN），直接用于点击、输入、悬停或选择，无需手写易碎的 CSS/XPath 选择器。页面跳转或引用失效后再重新获取快照。',
           command: snapshot,
         },
         {
           id: 'observe',
-          title: '根据操作结果决定下一步',
-          text: '操作后，先看哪些控件发生了变化、有没有通知、页面是否跳转或打开了新标签页，再决定是否需要重新获取快照。可以用截图查看布局，用页面检查工具找出哪些元素被遮挡或裁切。',
+          title: '动作自带变化反馈，少走无效轮次',
+          text: '点击、输入或提交后，操作结果会一并返回主文档内的控件变更、提示通知、页面跳转和新开标签页，不必每步都盲目重拍快照。需要核对视觉布局或排查 iframe / 遮挡裁切时，再按需补拍截图或使用页面检查工具。',
           steps: [
-            '查订单时，先读取筛选区域的快照，再填写订单号并提交查询。',
-            '核对返回的订单数量或订单信息。如果信息不全，再获取查询结果区域的快照。',
-            '如果站点打开了新标签页，沿用返回的新 tabId，核对订单号后再读详情。',
+            '查订单时，先读取筛选区域的快照，填写订单号并提交查询。',
+            '直接从动作反馈中核对结果数量或匹配行，信息不足时再补拍结果区快照。',
+            '若站点打开了新标签页，沿用返回的新 tabId 核对订单号后再读详情。',
           ],
           links: [
             {
@@ -301,8 +335,8 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'compose',
-          title: '把重复操作写成脚本',
-          text: '用 mearl run 编写包含条件、循环、浏览器动作和 Skill 命令的 JavaScript。应用可直接调用 TypeScript SDK。MCP 客户端既可调用共享动作，也可通过 browser_run_code 运行一组脚本步骤。',
+          title: '从单步操作到脚本与可复用 Skill',
+          text: '用 mearl run 编写包含条件、循环、浏览器动作和 Skill 命令的 JavaScript；应用可直接调用 TypeScript SDK；MCP 客户端既可调用共享动作，也可通过 browser_run_code 执行一组脚本步骤。',
           links: [
             { label: '把流程封装成 Skill', page: 'skill-plugins' },
             { label: 'CLI 和 SDK 参考', path: 'packages/client/README.md' },
@@ -311,12 +345,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'webmcp',
-          title: '发现和调用 WebMCP 工具',
-          text: '网站可以通过 WebMCP 提供查询订单等工具。Mearl 会在当前选定的 Chrome 标签页中查找主文档注册的工具。通过扩展或 CDP 连接时都可以查找和调用工具，具体取决于浏览器对 WebMCP 的支持情况。',
+          title: '发现并直调站点 WebMCP 工具',
+          text: '网站通过 WebMCP 注册查询订单等结构化工具时，Mearl 可在扩展或 CDP 连接下自动发现并直接调用，跳过繁琐的表单点击。',
           steps: [
-            '查看 tab_open、page_navigate 或 page_snapshot 返回的 webmcp 数组。发现过程在后台运行。目录缺失或被截断时，把 includeWebMcp 设为 "full" 显式补查。',
-            '用返回的 ref 和工具的输入 Schema 调用 page_call_tool。SDK 入口是 pageCallTool，MCP 入口是 browser_page_eval（传 toolRef）。页面跳转或引用失效后重新获取目录。',
-            'WebMCP 在 Chrome 中仍是实验功能，需要站点或浏览器启用。浏览器只能列出工具时，Mearl 返回 discovery-only 状态。没有可调用工具时，可继续使用前面的快照工作流。',
+            '查看 tab_open、page_navigate 或 page_snapshot 返回的 webmcp 数组；目录缺失或被截断时传 includeWebMcp: "full" 显式补查。',
+            '用返回的 ref 和输入 Schema 调用 page_call_tool（SDK 为 pageCallTool，MCP 为 browser_page_eval 传 toolRef）；页面跳转后重新获取目录。',
+            'WebMCP 在 Chrome 中仍是实验功能，需站点或浏览器开启；浏览器仅支持发现（discovery-only）或无可用工具时，可自然回退到上面的快照流程。',
           ],
           command: webMcp,
           links: [
@@ -333,24 +367,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   'web-debugging': {
     en: {
       title: 'Debug a web app',
-      lead: 'Reproduce the issue once and inspect the requests and logs from that attempt. Change one condition and repeat the same action to verify the result.',
+      lead: 'Reproduce once, isolate only the new requests and errors with checkpoints, and test edge cases with live mocks — without touching backend code.',
       sections: [
         {
-          id: 'devtools',
-          title: 'Open the Mearl panel',
-          text: 'On the page with the issue, open Chrome DevTools and select Mearl. Reproduce the issue, then check the request status, response body, and console errors.',
-          links: [{ label: 'Chrome extension', page: 'extension' }],
-        },
-        {
-          id: 'trace',
-          title: 'Trace a single reproduction',
-          text: 'Record a checkpoint on the target tab. Reproduce the issue, then substitute the returned cursor to inspect only the new requests and logs. Start with request metadata and read the response body when it matters.',
-          command: diagnostics,
-        },
-        {
           id: 'change',
-          title: 'Test an empty list with a mock',
-          text: 'Toggle “Mock an empty list” below to compare the API response and the ferry timetable. The example updates instantly. When debugging your own site, refresh the target page or repeat the search after each change to the mock.',
+          title: 'Test edge cases instantly with live mocks',
+          text: 'No need to edit backend responses or set up a separate proxy. Toggle “Mock an empty list” below to see the API response and ferry timetable update together. When debugging your own site, refresh or repeat the action after changing a mock or request-header rule to verify the UI.',
           links: [
             {
               label: 'Request diagnostics guide',
@@ -360,28 +382,28 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             { label: 'Replay with browser sign-in', page: 'authenticated-requests' },
           ],
         },
+        {
+          id: 'trace',
+          title: 'Capture only this reproduction with checkpoints',
+          text: 'Skip scrolling through hundreds of unrelated requests. Mark a checkpoint on the target tab, reproduce the issue, and query with the returned cursor to inspect only the new requests and console errors. Scan metadata first and read response bodies only for the failing calls.',
+          command: diagnostics,
+        },
+        {
+          id: 'devtools',
+          title: 'Inspect and collaborate in Chrome DevTools',
+          text: 'Open Chrome DevTools and switch to the Mearl panel to view captured requests, response bodies, console errors, and active mocks alongside your agent — humans and agents share the exact same live debugging state.',
+          links: [{ label: 'Chrome extension', page: 'extension' }],
+        },
       ],
     },
     'zh-CN': {
       title: '排查网页问题',
-      lead: '先复现一次问题，查看这次操作产生的请求和日志。再改变一个条件，重做同样的操作，核对页面结果。',
+      lead: '边复现、边精准抓包、边实时 Mock —— 免改后端代码验证边界态，用检查点过滤历史噪音，人机共享同一套调试现场。',
       sections: [
         {
-          id: 'devtools',
-          title: '打开 Mearl 调试面板',
-          text: '在出现问题的网页打开 Chrome DevTools，选择 Mearl。复现问题后，检查请求状态、响应正文和控制台错误。',
-          links: [{ label: 'Chrome 扩展', page: 'extension' }],
-        },
-        {
-          id: 'trace',
-          title: '只看这次复现的数据',
-          text: '先在目标标签页记录一个检查点，再复现问题。把返回的 cursor 填入查询，只读取本次新增的请求和日志。先看请求元信息，定位到具体请求后再读正文。',
-          command: diagnostics,
-        },
-        {
           id: 'change',
-          title: '用 Mock 测试空列表',
-          text: '切换下方的「模拟空列表」开关，接口响应和渡轮时刻表会同步变化。实际调试网站时，每次开启或关闭 Mock 后，都要刷新目标网页或重新查询，再核对页面显示的结果。',
+          title: '免改后端，用实时 Mock 验证边界场景',
+          text: '不用改服务端代码，也不用另起抓包代理。直接切换下方的「模拟空列表」开关，体验接口响应与渡轮时刻表同步变化。实际调试站点时，开启或调整 Mock 与请求规则后刷新页面或重做操作，即可即时验证界面表现。',
           links: [
             {
               label: '请求诊断指南',
@@ -391,24 +413,36 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             { label: '带浏览器登录态重放请求', page: 'authenticated-requests' },
           ],
         },
+        {
+          id: 'trace',
+          title: '用检查点只抓这次复现的请求和日志',
+          text: '告别在成百上千条历史请求里大海捞针。先在目标标签页打一个检查点，再复现问题，用返回的 cursor 只拉取本次新增的请求和控制台错误。先看请求元信息，定位目标后再按需读正文，大幅节省排查与上下文开销。',
+          command: diagnostics,
+        },
+        {
+          id: 'devtools',
+          title: '在 Chrome DevTools 面板随时查看和接手',
+          text: '在出问题的页面打开 Chrome DevTools 并切到 Mearl 面板，即可可视化查看请求状态、响应正文、控制台报错与当前生效的 Mock；开发者在面板里的操作与 Agent 的 CLI / MCP 共享同一份实时状态。',
+          links: [{ label: 'Chrome 扩展', page: 'extension' }],
+        },
       ],
     },
   },
   'authenticated-requests': {
     en: {
       title: 'Send authenticated requests',
-      lead: 'Replay an HTTP request using the cookies from a browser you have already signed in to.',
+      lead: 'Stop copying cookies or cURL commands by hand — call protected HTTP endpoints directly in the background using your signed-in browser session, without stealing focus or switching tabs.',
       sections: [
         {
           id: 'replay',
-          title: 'Choose the signed-in browser',
-          text: 'Open or sign in to the site in the target browser. Use browser_list to get its browserId, then replace the sample URL with a known endpoint. Mearl sends a GET request with matching browser cookies by default. The result includes the HTTP status, body, and attached cookie count.',
+          title: 'Call signed-in endpoints in the background',
+          text: 'Reuse any browser where you are already signed in. Pass its browserId and target URL to send_request: Mearl sends the HTTP request in the background with matching browser cookies and returns the status, response body, and attached cookie count — leaving your active tabs untouched.',
           command: signedRequest,
         },
         {
           id: 'permission',
-          title: 'Handle permissions and expired sessions',
-          text: 'If the host asks for domain access, grant access in Chrome before retrying. In extension mode, Mearl attaches the matching cookies inside the extension. Check for a login page, expired session, or unexpected browser if the response differs from what you saw in the original tab.',
+          title: 'Scoped domain approval and safe session handling',
+          text: 'In extension mode, matching cookies are attached directly inside Chrome without exporting raw credentials to scripts. When a host requests access to a new domain, approve it in Chrome before retrying; if a response differs from the page, check whether the session expired or returned a login screen.',
           links: [
             {
               label: 'Request troubleshooting',
@@ -419,40 +453,35 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'choose',
-          title: 'Choose the right request path',
-          text: 'Use send_request when you know the HTTP endpoint. Inspect requests in DevTools or get_requests when you first need to learn what the page sends. For protocol-specific or managed authentication, use the installed capability’s command and its authorization flow.',
+          title: 'From request discovery to reusable Skills',
+          text: 'Not sure what endpoint a page calls? Inspect it first in DevTools or with get_requests, verify the read-only response with send_request, then parameterize inputs (such as date ranges) and package it into a repeatable Skill. For protocol-specific or managed auth, use the corresponding installed capability.',
+          steps: [
+            'Apply a known filter in the page and spot the request that loads the data.',
+            'Replay the same request with send_request against the same browser profile and compare the payload with the page.',
+            'Package the verified call as a Skill with parameterized inputs, validating both HTTP status and response format to catch expired sessions.',
+          ],
           links: [
-            { label: 'Inspect and replay requests', page: 'web-debugging' },
+            { label: 'Inspect and mock requests', page: 'web-debugging' },
+            { label: 'Package a reusable Skill', page: 'skill-plugins' },
             { label: 'Run a site adapter', page: 'bb-browser' },
           ],
-        },
-        {
-          id: 'verify-result',
-          title: 'Verify a report request before reusing it',
-          text: 'For a recurring report, start with a read-only request you have observed in a successful page session.',
-          steps: [
-            'Apply a known date filter in the page and identify the request that loads the report.',
-            'Reproduce the request with the same filter and the same browser profile. Check the response body and compare the rows with the page.',
-            'Keep the date range as an input when packaging the call into a Skill. Check the response format as well as the status, since an expired session can return a login page.',
-          ],
-          links: [{ label: 'Package a reusable workflow', page: 'skill-plugins' }],
         },
       ],
     },
     'zh-CN': {
       title: '发送带登录态的请求',
-      lead: '用浏览器里已有的登录 Cookie 重放 HTTP 请求。',
+      lead: '告别手动抄 Cookie 和复制 cURL —— 直接借用已登录浏览器的会话在后台发 HTTP 请求，不抢焦点、不切标签页，扩展模式下 Cookie 全程留在浏览器内。',
       sections: [
         {
           id: 'replay',
-          title: '选择已登录的浏览器',
-          text: '先在目标浏览器打开站点并登录，通过 browser_list 取得 browserId，再把示例 URL 替换为已知接口。Mearl 默认发送 GET 请求并附带匹配的浏览器 Cookie。结果包含 HTTP 状态、响应正文和附带的 Cookie 数量。',
+          title: '借用已登录浏览器，后台直发请求',
+          text: '无需重新登录或导出凭据。用 browser_list 选定已登录的浏览器，把目标接口传给 send_request，Mearl 会在后台自动附带匹配的浏览器 Cookie 发起请求，直接返回状态码、响应正文和附带的 Cookie 数量，完全不打扰当前标签页。',
           command: signedRequest,
         },
         {
           id: 'permission',
-          title: '处理域名授权和登录过期问题',
-          text: '如果宿主要求域名权限，在 Chrome 中授权后再重试。使用扩展连接时，匹配的 Cookie 在扩展内附加。如果响应和原标签页不同，检查是否返回登录页、会话已失效，或选错了浏览器。',
+          title: '按域名按需授权，会话可控可核对',
+          text: '使用扩展连接时，匹配的 Cookie 在 Chrome 内部附加，不向脚本暴露明文凭据。访问未授权域名时按 Chrome 提示批准即可；若响应与原页面不一致，重点排查是否选错浏览器或会话已过期返回登录页。',
           links: [
             {
               label: '请求排查指南',
@@ -463,23 +492,18 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'choose',
-          title: '选择发送请求的方式',
-          text: '如果已知 HTTP 接口，直接用 send_request。要先了解网页发出了哪些请求，可以用 DevTools 或 get_requests 查看。涉及特定协议或托管身份时，请使用对应能力包提供的命令，并按提示完成授权。',
+          title: '从抓包发现到沉淀为可复用 Skill',
+          text: '已知接口直接用 send_request 重放；不清楚接口参数时，先通过 DevTools 或 get_requests 抓一次页面请求，核对返回数据后，把日期等参数抽成输入封装为日常巡检或报表 Skill。涉及专用协议或托管身份时，使用对应已安装能力包的命令。',
+          steps: [
+            '在页面上套用已知筛选条件，找到加载目标数据的真实只读请求。',
+            '沿用同一浏览器配置与参数执行 send_request，对比响应正文与页面展示。',
+            '封装成 Skill 时把查询条件留作输入，同时校验状态码与返回结构，避免把过期跳转的登录页当成正常数据。',
+          ],
           links: [
-            { label: '检查与重放请求', page: 'web-debugging' },
+            { label: '检查与 Mock 请求', page: 'web-debugging' },
+            { label: '封装可复用的 Skill', page: 'skill-plugins' },
             { label: '运行站点适配器', page: 'bb-browser' },
           ],
-        },
-        {
-          id: 'verify-result',
-          title: '先验证报表请求，再复用',
-          text: '如果要定期读取报表，先从页面实际成功发出的一条只读请求开始。',
-          steps: [
-            '在页面上选择一个已知的日期范围，找到加载报表数据的请求。',
-            '沿用同一个浏览器配置和日期范围重放请求，检查响应正文，对比返回的数据与页面。',
-            '封装成 Skill 时，把日期范围留作输入。除了状态码，也要检查响应格式，避免把会话过期后返回的登录页当成报表。',
-          ],
-          links: [{ label: '封装可复用的流程', page: 'skill-plugins' }],
         },
       ],
     },
@@ -487,47 +511,47 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   emulation: {
     en: {
       title: 'Device emulation and App Profiles',
-      lead: 'Choose the environment that matches what you need to verify.',
+      lead: 'Verify mobile layouts, system bars, and App WebView / JSBridge behavior right inside desktop Chrome — test most H5 flows without reaching for a physical phone every time.',
       routes: [
         {
           id: 'device',
-          title: 'Mobile website',
-          text: 'Apply a device preset to a web page to check layout, touch, and viewport size.',
+          title: 'Mobile website presets',
+          text: 'One preset sets viewport, DPR, User-Agent, touch, and optional device shell frames.',
         },
         {
           id: 'app',
-          title: 'App WebView',
-          text: 'Use an installed App Profile to test a page that depends on an App’s User-Agent, JSBridge, or WebView behavior.',
+          title: 'App WebView & JSBridge',
+          text: 'Load an installed App Profile to emulate client User-Agent, JSBridge calls, and WebView container behavior.',
         },
       ],
       sections: [
         {
           id: 'device',
-          title: 'Test a mobile viewport',
-          text: 'Run get_capabilities to see available presets (such as iphone-17-pro, pixel-11, and ipad-mini-a17-pro), then apply a preset to set viewport size, pixel ratio, user agent, and touch input at once. Replace the sample tabId with your target, enable deviceShell when you need system bars and a framed WebView, and set a time-zone override separately with set_timezone.',
+          title: 'Ready-to-use mobile viewports and device shells',
+          text: 'Run get_capabilities to view built-in presets (such as iphone-17-pro, pixel-11, and ipad-mini-a17-pro) and apply viewport size, pixel ratio, User-Agent, and touch input in one call. Enable deviceShell to preview system bars and WebView chrome, and pair with set_timezone when testing locale-sensitive pages.',
           command: emulate,
         },
         {
           id: 'app',
-          title: 'Use an App Profile for WebView testing',
-          text: 'App Profiles define user agent, JSBridge behavior, and WebView settings. Query get_capabilities on the target browser to find installed Profile IDs and details, then enable one with set_app_profile. Bridge responses simulate page-visible behavior; native sign-in or payments depend on separately available capabilities.',
+          title: 'Emulate App WebViews and JSBridge with App Profiles',
+          text: 'Test H5 pages that branch on an App’s User-Agent or JSBridge right in desktop Chrome. Query get_capabilities on the target browser to see installed Profile IDs and supported bridge methods, then turn one on with set_app_profile. Profiles emulate page-visible UA and JSBridge responses; real native sign-in or payments depend on separately available host capabilities.',
           command: findProfiles,
           steps: [
-            'Open the page you want to test in a regular browser and capture its layout and available actions.',
-            'Query get_capabilities to get the installed Profile ID, then apply it with set_app_profile (which reloads the tab by default) and verify User-Agent or JSBridge behavior.',
-            'Clear the profile afterward with set_app_profile (enabled: false).',
+            'Open the target H5 page in a regular browser to establish a baseline.',
+            'Query get_capabilities for installed Profile IDs, enable one with set_app_profile (reloads by default), and verify UA and JSBridge behavior.',
+            'Reset anytime with set_app_profile (enabled: false).',
           ],
           links: [{ label: 'Install a Profile', path: 'packages/setup/README.md' }],
         },
         {
           id: 'verify',
-          title: 'Apply before navigation when it matters',
-          text: 'Pass emulation or appProfile to tab_open when a new page must see the environment on its first load. For an existing tab, apply the corresponding setting and use the response to verify the viewport and profile. Clear the setting explicitly when you want to restore the tab.',
+          title: 'Active from first paint, easy to compare and reset',
+          text: 'Pass emulation or appProfile directly to tab_open so the environment is active before the page’s first load and startup scripts see the right UA and viewport immediately. Compare desktop vs. mobile or in-App renders side by side, then clear the setting explicitly when done.',
           command: emulateOnOpen,
           steps: [
-            'For a mobile checkout layout, run the same steps at desktop size and at the target device preset. Capture the point where the layout changes.',
-            'If the difference only appears inside an App, load its installed profile before navigation. Check the User-Agent or JSBridge behavior the page uses to choose its layout.',
-            'Repeat the same steps after the fix and compare the screenshots and request results.',
+            'Run the same flow at desktop width and at the target device preset to capture layout breakpoints.',
+            'For App-only behavior, open a fresh tab with appProfile enabled before navigation so first-load detection sees the emulated container.',
+            'Re-run after your fix to compare screenshots and network calls.',
           ],
           links: [
             {
@@ -540,12 +564,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'extend-apps',
-          title: 'Create an App Profile',
-          text: 'Use the mearl-profile-creator Skill to build or update emulation for an App WebView. Give your agent an existing definition, a client behavior sample, or the relevant documentation, plus the behavior your H5 page needs.',
+          title: 'Build your own App Profile in minutes',
+          text: 'Need to emulate an internal or custom App? Use the mearl-profile-creator Skill — share an existing config, sample client behavior, or docs with your agent to generate and update an App Profile automatically.',
           steps: [
-            'Define the User-Agent and version. Add a page runtime to implement JSBridge callbacks or container interactions when needed.',
-            'List the Profile under contributions.appProfiles in bundle.json. Add an App ID mapping if a Preset will select it.',
-            'Install the Profile in a test browser, find its ID with mearl get_capabilities, and open a fresh tab with the profile enabled to verify first-load behavior.',
+            'Define the User-Agent and version, and add a page runtime for JSBridge callbacks or container behavior when needed.',
+            'Register the Profile under contributions.appProfiles in bundle.json (and add an App ID mapping if selected by a Preset).',
+            'Install it in a test browser, confirm its ID via mearl get_capabilities, and open a fresh tab to verify first-load behavior.',
           ],
           command: profileCreatorInstall,
           links: [
@@ -562,47 +586,47 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
     },
     'zh-CN': {
       title: '设备模拟与 App Profile',
-      lead: '先选要验证的环境，再按对应步骤操作。',
+      lead: '在桌面浏览器里直接还原移动视口、系统栏外壳与 App WebView / JSBridge 环境 —— 大部分 H5 布局与端内逻辑不用每次掏真机就能快速验完。',
       routes: [
         {
           id: 'device',
-          title: '移动网页',
-          text: '给网页套用设备预设，检查移动端布局、触摸和视口大小。',
+          title: '移动网页预设',
+          text: '一条命令同时配齐视口、DPR、UA、触摸输入与可选设备外壳。',
         },
         {
           id: 'app',
-          title: 'App WebView',
-          text: '用已安装的 App Profile 验证依赖客户端 User-Agent、JSBridge 或 WebView 行为的网页。',
+          title: 'App WebView 与 JSBridge',
+          text: '挂载已安装的 App Profile，在桌面端还原客户端 UA、JSBridge 回调与容器行为。',
         },
       ],
       sections: [
         {
           id: 'device',
-          title: '测试移动端视口',
-          text: '先用 get_capabilities 查看支持的设备预设（常见如 iphone-17-pro、pixel-11、ipad-mini-a17-pro），再套用预设一次设置视口尺寸、像素比、User-Agent 和触摸输入。将示例中的 tabId 替换为目标标签页 ID；需要显示系统栏和 WebView 边框时可开启 deviceShell，时区用 set_timezone 单独设置。',
+          title: '开箱即用的移动端视口与设备外壳',
+          text: '用 get_capabilities 查看内置设备预设（如 iphone-17-pro、pixel-11、ipad-mini-a17-pro），一条命令即可同步设置视口尺寸、像素比、User-Agent 和触摸输入。开启 deviceShell 还能叠加系统状态栏与 WebView 边框，配合 set_timezone 验证跨时区页面。',
           command: emulate,
         },
         {
           id: 'app',
-          title: '用 Profile 开启 App 端模拟',
-          text: 'Profile 定义 User-Agent、JSBridge 行为和 WebView 容器设置。先在目标浏览器执行 get_capabilities 查出已安装的 Profile ID 和支持的桥方法，再用 set_app_profile 启用。桥接回包模拟网页可见行为，真实原生登录或支付依赖另行可用的宿主能力。',
+          title: '用 App Profile 还原 WebView 与 JSBridge',
+          text: '无需反复打包或拿真机扫码，在桌面 Chrome 就能测依赖客户端 UA 和 JSBridge 的 H5 页面。先用 get_capabilities 查出当前浏览器已安装的 Profile ID 及支持的桥方法，再用 set_app_profile 启用。Profile 模拟网页可见的 UA 与桥接回包；真实原生登录或支付依赖另行可用的宿主能力。',
           command: findProfiles,
           steps: [
-            '在普通浏览器中打开待验证的网页，记录布局和可用操作。',
-            '用 get_capabilities 查出已安装的 Profile ID，再用 set_app_profile 应用（默认会刷新页面），检查依赖 User-Agent 或 JSBridge 的行为。',
-            '验证完成后用 set_app_profile（传 enabled: false）清除模拟配置。',
+            '在普通浏览器中打开待测页面，建立默认基线。',
+            '用 get_capabilities 查出已安装的 Profile ID，执行 set_app_profile 应用（默认自动刷新），验证依赖 UA 或 JSBridge 的端内逻辑。',
+            '验收完成后传 enabled: false 一键清除模拟配置。',
           ],
           links: [{ label: '安装 Profile', path: 'packages/setup/README.md' }],
         },
         {
           id: 'verify',
-          title: '在页面加载前设置模拟环境',
-          text: '要让模拟环境在页面首次加载时就生效，请在 tab_open 中直接传入 emulation 或 appProfile。对已打开的标签页，可以直接应用设置，再根据返回结果核对视口和 App Profile。要恢复原来的环境，请显式清除模拟配置。',
+          title: '首屏即生效：导航前注入，一键对比与还原',
+          text: '在 tab_open 时直接传入 emulation 或 appProfile，让模拟环境在首屏脚本执行前就生效，确保页面初始化判断拿到正确的 UA 和视口。便于桌面端、移动端与 App 内嵌态快速对照，用完显式清除即可恢复。',
           command: emulateOnOpen,
           steps: [
-            '验收移动端结算页时，分别在桌面视口和目标设备预设下走同一套步骤，截图记录布局出现差异的位置。',
-            '如果问题只在 App 里出现，在导航前开启对应的端模拟，检查页面用来判断环境的 User-Agent 或 JSBridge 行为。',
-            '修复后跑同一套步骤，对照截图和请求结果。',
+            '验收移动端页面时，分别在桌面视口和目标设备预设下跑同一套步骤，截图定位断点差异。',
+            '涉及仅在 App 内触发的逻辑时，在打开新标签页前注入 appProfile，验证首屏环境判断与桥接调用。',
+            '修复后重跑同一流程，对照截图和请求结果。',
           ],
           links: [
             {
@@ -615,12 +639,12 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
         {
           id: 'extend-apps',
-          title: '创建 App Profile',
-          text: '使用 mearl-profile-creator Skill 新建或更新 App WebView 端模拟。提供已有配置、客户端行为样本或相关文档，并说明 H5 页面依赖哪些行为。',
+          title: '几步沉淀团队自用的 App Profile',
+          text: '需要模拟自研或内部 App？交给 mearl-profile-creator Skill —— 只需提供已有配置、客户端行为样本或文档，Agent 就能帮你快速生成和更新端模拟 Profile。',
           steps: [
-            '定义 User-Agent 和版本。需要实现 JSBridge 回调或容器交互时，添加页面运行时。',
-            '在 bundle.json 的 contributions.appProfiles 中列出 Profile。由 Preset 选择实现时，添加 App ID 映射。',
-            '在测试浏览器安装 Profile，用 mearl get_capabilities 查询 ID，再应用该 Profile 打开新标签页，验证首屏行为。',
+            '定义 User-Agent 和版本，按需补充页面运行时以实现 JSBridge 回调或容器交互。',
+            '在 bundle.json 的 contributions.appProfiles 中登记 Profile（如需由 Preset 选择则补充 App ID 映射）。',
+            '安装到测试浏览器，用 mearl get_capabilities 确认 ID，新开标签页验证首屏行为。',
           ],
           command: profileCreatorInstall,
           links: [
