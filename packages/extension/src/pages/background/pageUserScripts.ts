@@ -3,20 +3,37 @@ import { getChromiumMajorVersion } from '../../shared/chromiumVersion';
 
 import { resolveToolboxPageFrame } from './toolboxPageFrame';
 
+export interface RegisteredUserScriptDefinition {
+  id: string;
+  matches: string[];
+  excludeMatches?: string[];
+  runAt?: 'document_start' | 'document_end' | 'document_idle';
+  world?: 'USER_SCRIPT' | 'MAIN';
+  worldId?: string;
+  allFrames?: boolean;
+  js: { code: string }[];
+}
+
 interface UserScriptsApi {
   configureWorld(properties: { worldId: string; messaging: boolean }): Promise<void>;
   execute(injection: {
     target: { tabId: number } & ({ frameIds: number[] } | { documentIds: string[] });
-    world: 'USER_SCRIPT';
-    worldId: string;
+    world: 'USER_SCRIPT' | 'MAIN';
+    worldId?: string;
     js: { code: string }[];
     injectImmediately: boolean;
-  }): Promise<{
-    result?: { ok?: boolean; value?: unknown; error?: string };
-    error?: string;
-    frameId?: number;
-    documentId?: string;
-  }[]>;
+  }): Promise<
+    {
+      result?: { ok?: boolean; value?: unknown; error?: string };
+      error?: string;
+      frameId?: number;
+      documentId?: string;
+    }[]
+  >;
+  getScripts?(filter?: { ids?: string[] }): Promise<RegisteredUserScriptDefinition[]>;
+  register?(scripts: RegisteredUserScriptDefinition[]): Promise<void>;
+  update?(scripts: RegisteredUserScriptDefinition[]): Promise<void>;
+  unregister?(filter?: { ids?: string[] }): Promise<void>;
 }
 
 export async function configurePageUserScripts(

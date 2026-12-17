@@ -34,7 +34,28 @@ export type PluginPageOperation =
   | 'send'
   | 'detach'
   | 'events'
-  | 'activation';
+  | 'activation'
+  | 'user_scripts'
+  | 'execute_script';
+export type PluginPageScriptWorld = 'USER_SCRIPT' | 'MAIN';
+export type PluginPageScriptRunAt = 'document_start' | 'document_end' | 'document_idle';
+export interface PluginPageRegisteredScript {
+  id: string;
+  matches: string[];
+  excludeMatches?: string[];
+  runAt?: PluginPageScriptRunAt;
+  world?: PluginPageScriptWorld;
+  allFrames?: boolean;
+  code: string;
+}
+export interface PluginPageRegisteredScriptInfo {
+  id: string;
+  matches: string[];
+  excludeMatches?: string[];
+  runAt: PluginPageScriptRunAt;
+  world: PluginPageScriptWorld;
+  allFrames: boolean;
+}
 export interface PluginPageEventBinding {
   command: string;
   schema: Record<string, unknown>;
@@ -104,7 +125,11 @@ export interface PluginPageBinding {
 const pattern = /^(https?|\*):\/\/(\*|\*\.[a-z0-9.-]+|[a-z0-9.-]+|localhost)(:\d+)?(\/[^#]*)$/i;
 const localPattern = /^file:\/\/\/(?:[^/*?#\\]+\/)+(?:\*|[^/*?#\\]+)\.html$/;
 export function isPluginPageMatchPattern(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 2048 && (pattern.test(value) || localPattern.test(value));
+  return (
+    typeof value === 'string' &&
+    value.length <= 2048 &&
+    (pattern.test(value) || localPattern.test(value))
+  );
 }
 export function matchesPluginPageURL(matches: readonly string[], value: string): boolean {
   let url: URL;
@@ -117,8 +142,14 @@ export function matchesPluginPageURL(matches: readonly string[], value: string):
     if (url.hostname || !url.pathname.endsWith('.html')) return false;
     url.search = '';
     url.hash = '';
-    return matches.some(item => localPattern.test(item) && (item === url.href ||
-      (item.endsWith('/*.html') && item.slice(0, item.lastIndexOf('/') + 1) === url.href.slice(0, url.href.lastIndexOf('/') + 1))));
+    return matches.some(
+      item =>
+        localPattern.test(item) &&
+        (item === url.href ||
+          (item.endsWith('/*.html') &&
+            item.slice(0, item.lastIndexOf('/') + 1) ===
+              url.href.slice(0, url.href.lastIndexOf('/') + 1))),
+    );
   }
   if (!['http:', 'https:'].includes(url.protocol)) return false;
   return matches.some(item => {

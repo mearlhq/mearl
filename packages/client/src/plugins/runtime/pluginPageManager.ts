@@ -397,12 +397,16 @@ export class PluginPageManager {
     )
       throw new Error('Invalid plugin page scope');
     const operation = input.operation;
-    if (execution.expectedTarget && operation === 'activation' && input.enabled !== undefined)
+    if (
+      execution.expectedTarget &&
+      ((operation === 'activation' && input.enabled !== undefined) ||
+        (operation === 'user_scripts' && input.scripts !== undefined))
+    )
       throw failure(
         'PLUGIN_PAGE_TARGET_CHANGED',
         'Document-bound calls cannot configure browser activation',
       );
-    if (operation === 'attach' || operation === 'activation') {
+    if (operation === 'attach' || operation === 'activation' || operation === 'user_scripts') {
       if (
         Object.keys(options).some(
           key =>
@@ -436,7 +440,7 @@ export class PluginPageManager {
         client?.disconnect();
       }
     }
-    if (operation === 'attach' || operation === 'activation') {
+    if (operation === 'attach' || operation === 'activation' || operation === 'user_scripts') {
       const revision = execution.revision ?? capturePluginRevision(plugin);
       if (input.installationId !== undefined && input.installationId !== revision.installationId)
         throw failure(
@@ -478,6 +482,14 @@ export class PluginPageManager {
           return await invoke({
             ...input,
             operation: 'activation',
+            plugin,
+            installationId: revision.installationId,
+            allowedMatches: runtime.matches,
+          });
+        if (operation === 'user_scripts')
+          return await invoke({
+            ...input,
+            operation: 'user_scripts',
             plugin,
             installationId: revision.installationId,
             allowedMatches: runtime.matches,
@@ -714,6 +726,32 @@ export class PluginPageManager {
         firstAvailableSequence: first,
         gap: Number(cursor) < first - 1,
       } satisfies PluginPageEvents;
+    }
+    if (operation === 'execute_script') {
+      const timeoutSec = input.timeoutSec as number | undefined;
+      if (
+        timeoutSec !== undefined &&
+        (typeof timeoutSec !== 'number' ||
+          !Number.isFinite(timeoutSec) ||
+          timeoutSec <= 0 ||
+          timeoutSec > 300)
+      )
+        throw new Error('Page request timeoutSec must be between 0 and 300');
+      await this.validate(record);
+      execution.signal?.throwIfAborted();
+      const response = await this.invoke(
+        record,
+        {
+          operation: 'execute_script',
+          instanceId: record.value.instanceId,
+          tabId: record.value.target.tabId,
+          code: input.code,
+          world: input.world,
+          timeoutSec,
+        },
+        timeoutSec,
+      );
+      return response?.value ?? null;
     }
     if (operation !== 'send') throw new Error('Unknown plugin page operation');
     const timeoutSec = input.timeoutSec as number | undefined;

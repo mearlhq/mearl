@@ -9,6 +9,7 @@ it.each([
   ['bbrowser', 'mearl-bbrowser', ['site'], [], []],
   ['translate', 'immersive-translate', [], ['preferences', 'settings', 'start', 'state', 'stop', 'display', 'retry'], []],
   ['overlay', 'design-overlay', ['tabs', 'state', 'update', 'apply', 'clear', 'compare', 'import'], ['pick', 'cancel-pick', 'capture', 'begin-import', 'import-chunk', 'resource-chunk'], ['initialize', 'sync']],
+  ['monkey', 'agent-monkey', ['list', 'get', 'validate', 'create', 'update', 'delete', 'status', 'run', 'logs', 'storage'], ['page-list', 'tabs', 'global-toggle', 'permissions-list', 'permissions-update', 'restore', 'purge', 'empty-trash', 'check-update', 'apply-update', 'export-begin', 'export-chunk', 'import-begin', 'import-chunk', 'import-cancel'], ['initialize-monkey', 'ingest-log', 'sync-menu', 'handle-gm-call']],
 ])('registers %s without browser activity and preserves command access', async (name, skill, publicCommands, pageCommands, runtimeCommands) => {
   const invoke = vi.fn();
   const entry = fileURLToPath(new URL(`../../${skill}/scripts/main.mjs`, import.meta.url));

@@ -588,9 +588,9 @@ mearl browser_list`,
         summary: '汇总并分组打开的标签页，一键清理 Mearl 控制的任务标签。',
       },
       {
-        id: 'format-converter',
-        name: '格式转换',
-        summary: '在本地转换时间戳，支持 Base64、图片和 URL 编解码。',
+        id: 'agent-monkey',
+        name: 'AI 油猴',
+        summary: '兼容 Tampermonkey 的网页用户脚本管理器，支持 Agent 创建、调试与工具箱管理。',
       },
     ],
 
@@ -1189,9 +1189,10 @@ mearl browser_list`,
         summary: 'Group open tabs and clean up Mearl-controlled task tabs in one step.',
       },
       {
-        id: 'format-converter',
-        name: 'Format Converter',
-        summary: 'Convert timestamps and encode/decode Base64, images, and URLs locally.',
+        id: 'agent-monkey',
+        name: 'Agent Monkey',
+        summary:
+          'Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.',
       },
     ],
 

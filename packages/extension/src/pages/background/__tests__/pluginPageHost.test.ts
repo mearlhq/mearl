@@ -85,11 +85,22 @@ beforeEach(() => {
   serviceOwner = { hostId: 'execution-host', epoch: 'epoch-one' };
   lastReceived = 0;
   native = vi.fn(reply);
+  const registeredScripts = new Map<string, any>();
   api = {
     configureWorld: vi.fn().mockResolvedValue(undefined),
     execute: vi.fn(async ({ target }: any) => [
       { frameId: 12, documentId: target.documentIds[0], result: { ok: true, value: null } },
     ]),
+    getScripts: vi.fn(async () => [...registeredScripts.values()]),
+    register: vi.fn(async (scripts: any[]) => {
+      for (const script of scripts) registeredScripts.set(script.id, script);
+    }),
+    update: vi.fn(async (scripts: any[]) => {
+      for (const script of scripts) registeredScripts.set(script.id, script);
+    }),
+    unregister: vi.fn(async (filter?: { ids?: string[] }) => {
+      for (const id of filter?.ids ?? []) registeredScripts.delete(id);
+    }),
   };
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('chrome', {
@@ -121,10 +132,17 @@ afterEach(() => {
 
 it('requires both file permissions to resolve a local preview in the main frame', async () => {
   const url = 'file:///home/example/.mearl/plugin-previews/fixture/preview.html';
-  vi.mocked(chrome.webNavigation.getFrame).mockResolvedValue({ documentId, documentLifecycle: 'active', url } as never);
+  vi.mocked(chrome.webNavigation.getFrame).mockResolvedValue({
+    documentId,
+    documentLifecycle: 'active',
+    url,
+  } as never);
   const fileAccess = vi.fn().mockResolvedValue(false);
   const contains = vi.fn().mockResolvedValue(false);
-  Object.assign(chrome, { extension: { isAllowedFileSchemeAccess: fileAccess }, permissions: { contains } });
+  Object.assign(chrome, {
+    extension: { isAllowedFileSchemeAccess: fileAccess },
+    permissions: { contains },
+  });
   const resolve = { operation: 'resolve', tabId: 7, frame: 'main' };
   await expect(host.handle(resolve)).rejects.toThrow('DOMAIN_PERMISSION_REQUIRED');
   fileAccess.mockResolvedValue(true);
@@ -737,5 +755,102 @@ describe('browser document runtime host', () => {
     await expect(host.handle({ ...base, operation: 'message_commit' })).rejects.toThrow(
       'not found',
     );
+  });
+
+  it('registers, updates and unregisters namespaced declarative user scripts across worlds', async () => {
+    const installA = '11111111-1111-4111-8111-111111111111';
+    const installB = '22222222-2222-4222-8222-222222222222';
+    const first = await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+      scripts: [
+        {
+          id: 'early',
+          matches: ['https://example.test/*'],
+          excludeMatches: ['https://example.test/skip/*'],
+          runAt: 'document_start',
+          world: 'MAIN',
+          allFrames: true,
+          code: 'window.__early = true;',
+        },
+        {
+          id: 'isolated',
+          matches: ['https://example.test/*'],
+          runAt: 'document_idle',
+          world: 'USER_SCRIPT',
+          code: 'console.log("hi");',
+        },
+      ],
+    });
+    expect(first.scripts).toEqual([
+      {
+        id: 'early',
+        matches: ['https://example.test/*'],
+        excludeMatches: ['https://example.test/skip/*'],
+        runAt: 'document_start',
+        world: 'MAIN',
+        allFrames: true,
+      },
+      {
+        id: 'isolated',
+        matches: ['https://example.test/*'],
+        runAt: 'document_idle',
+        world: 'USER_SCRIPT',
+        allFrames: false,
+      },
+    ]);
+    expect(api.register).toHaveBeenCalledTimes(1);
+    const registeredArgs = api.register.mock.calls[0][0];
+    expect(registeredArgs[0].world).toBe('MAIN');
+    expect(registeredArgs[0].worldId).toBeUndefined();
+    expect(registeredArgs[1].world).toBe('USER_SCRIPT');
+    expect(registeredArgs[1].worldId).toBe('mearl-page-monkey');
+
+    // Another installation stays isolated
+    const emptyOther = await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installB,
+    });
+    expect(emptyOther.scripts).toEqual([]);
+
+    // Update one and remove the other
+    const second = await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+      scripts: [
+        {
+          id: 'early',
+          matches: ['https://example.test/app/*'],
+          runAt: 'document_end',
+          world: 'MAIN',
+          code: 'window.__early = 2;',
+        },
+      ],
+    });
+    expect(api.unregister).toHaveBeenCalledTimes(1);
+    expect(api.update).toHaveBeenCalledTimes(1);
+    expect(second.scripts).toHaveLength(1);
+    expect(second.scripts[0].runAt).toBe('document_end');
+  });
+
+  it('executes one-off scripts in MAIN world on an attached plugin page instance', async () => {
+    const attached = await attach();
+    api.execute.mockResolvedValueOnce([
+      { frameId: 12, documentId: 'document-one', result: { ok: true, value: { ran: 42 } } },
+    ]);
+    const out = await host.handle({
+      operation: 'execute_script',
+      instanceId: attached.instanceId,
+      tabId: attached.target.tabId,
+      world: 'MAIN',
+      code: '({ ran: 42 })',
+    });
+    expect(out).toEqual({ value: { ran: 42 } });
+    const lastCall = api.execute.mock.calls.at(-1)?.[0];
+    expect(lastCall.world).toBe('MAIN');
+    expect(lastCall.worldId).toBeUndefined();
   });
 });

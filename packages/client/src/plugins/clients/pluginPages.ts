@@ -13,6 +13,10 @@ export type {
   PluginPageActivation,
   PluginPageTarget,
   PluginPageOperation,
+  PluginPageRegisteredScript,
+  PluginPageRegisteredScriptInfo,
+  PluginPageScriptRunAt,
+  PluginPageScriptWorld,
 } from '@mearl/browser-core';
 
 export class PluginPageClient {

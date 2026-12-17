@@ -5,6 +5,9 @@ import {
   type PluginPageInstance,
   type PluginPageFrame,
   type PluginPagePort,
+  type PluginPageRegisteredScript,
+  type PluginPageRegisteredScriptInfo,
+  type PluginPageScriptWorld,
   type PluginPageTarget,
 } from '@mearl/browser-core';
 import {
@@ -41,7 +44,73 @@ interface Target {
   frames: Map<string, string>;
   documents: Map<string, Document>;
   worlds: Map<string, { contextId: number; documentId: string; frameId: string }>;
+  userScriptIds: Map<string, string[]>;
   dispose: () => void;
+}
+
+const CDP_USER_SCRIPTS_KEY = 'pluginUserScripts.v1';
+
+function matchPatternToRegExpSource(pattern: string): string {
+  const match = pattern.match(
+    /^(\*|https?):\/\/(\*|\*\.[a-z0-9.-]+|[a-z0-9.-]+|localhost)(:\d+)?(\/[^#]*)$/i,
+  );
+  if (!match) return '^$';
+  const scheme = match[1] === '*' ? 'https?' : match[1].toLowerCase();
+  const host = match[2].toLowerCase();
+  const hostExpr =
+    host === '*'
+      ? '[^/:]+'
+      : host.startsWith('*.')
+        ? `(?:[^/:]+\\.)?${host.slice(2).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+        : host.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const portExpr = match[3] ? match[3].replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : '(?::\\d+)?';
+  const pathExpr = match[4]
+    .split('*')
+    .map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return `^${scheme}://${hostExpr}${portExpr}${pathExpr}(?:#.*)?$`;
+}
+
+function wrapCdpUserScript(script: PluginPageRegisteredScript): string {
+  const matchSources = script.matches.map(matchPatternToRegExpSource);
+  const excludeSources = (script.excludeMatches ?? []).map(matchPatternToRegExpSource);
+  const runAt = script.runAt ?? 'document_idle';
+  const allFrames = script.allFrames === true;
+  return `(() => {
+    try {
+      if (!${JSON.stringify(allFrames)} && window !== window.top) return;
+      const href = String(location.href || '');
+      const matches = ${JSON.stringify(matchSources)}.map(s => new RegExp(s, 'i'));
+      const excludes = ${JSON.stringify(excludeSources)}.map(s => new RegExp(s, 'i'));
+      if (!matches.some(r => r.test(href)) || excludes.some(r => r.test(href))) return;
+      const run = () => {
+${script.code}
+      };
+      const runAt = ${JSON.stringify(runAt)};
+      if (runAt === 'document_start') {
+        run();
+      } else if (runAt === 'document_end') {
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run, { once: true });
+        else run();
+      } else {
+        if (document.readyState === 'complete') queueMicrotask(run);
+        else window.addEventListener('load', () => queueMicrotask(run), { once: true });
+      }
+    } catch (error) {
+      console.error('[mearl:user-script]', error);
+    }
+  })();`;
+}
+
+function toCdpUserScriptInfo(script: PluginPageRegisteredScript): PluginPageRegisteredScriptInfo {
+  return {
+    id: script.id,
+    matches: script.matches,
+    ...(script.excludeMatches?.length ? { excludeMatches: script.excludeMatches } : {}),
+    runAt: script.runAt ?? 'document_idle',
+    world: script.world ?? 'USER_SCRIPT',
+    allFrames: script.allFrames === true,
+  };
 }
 
 const CDP_PLUGIN_PAGES_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -390,6 +459,7 @@ class CdpPageAdapter implements PluginPageHostAdapter {
       frames: new Map(),
       documents: new Map(),
       worlds: new Map(),
+      userScriptIds: new Map(),
       dispose: () => {
         for (const remove of disposers.splice(0)) remove();
         for (const [id, port] of this.ports)
@@ -472,6 +542,18 @@ class CdpPageAdapter implements PluginPageHostAdapter {
       await client.sendCommand('Runtime.addBinding', { name: this.binding });
       await client.sendCommand('Runtime.enable');
       if (this.stopped) throw new Error('CDP page host stopped during attachment');
+      const savedUserScripts = readRecord(this.storagePath('persistent', CDP_USER_SCRIPTS_KEY));
+      if (
+        savedUserScripts?.value &&
+        typeof savedUserScripts.value === 'object' &&
+        !Array.isArray(savedUserScripts.value) &&
+        Object.keys(savedUserScripts.value).length > 0
+      ) {
+        await this.applyAllUserScriptsToTarget(
+          target,
+          savedUserScripts.value as Record<string, PluginPageRegisteredScript[]>,
+        );
+      }
       return target;
     } catch (error) {
       target.dispose();
@@ -527,46 +609,60 @@ class CdpPageAdapter implements PluginPageHostAdapter {
     return (await this.documentTarget(tabId, frame, expectedDocumentId)).identity;
   }
 
-  async execute(instance: PluginPageInstance, code: string, timeoutMs = 30000): Promise<any> {
+  async execute(
+    instance: PluginPageInstance,
+    code: string,
+    timeoutMs = 30000,
+    world: PluginPageScriptWorld = 'USER_SCRIPT',
+  ): Promise<any> {
     const identity = instance.target;
     const { target, identity: current } = await this.documentTarget(
       identity.tabId,
       identity.frameId,
       identity.documentId,
     );
-    const key = `${identity.frameId}:${instance.plugin}`;
-    let world = target.worlds.get(key);
-    if (!world || world.documentId !== current.documentId) {
-      const context = await target.client.sendCommand('Page.createIsolatedWorld', {
-        frameId: identity.frameId,
-        worldName: `mearl-page-${instance.plugin}`,
-      });
-      world = {
-        contextId: context.executionContextId,
-        documentId: current.documentId,
-        frameId: String(identity.frameId),
-      };
-      target.worlds.set(key, world);
-      try {
-        const installed = await target.client.sendCommand('Runtime.evaluate', {
-          expression: `(${installCdpPluginPageBridge.toString()})(${JSON.stringify(this.binding)})`,
-          contextId: world.contextId,
-          returnByValue: true,
+    let contextId: number;
+    if (world === 'MAIN') {
+      const document = target.documents.get(String(identity.frameId));
+      if (!document || document.documentId !== current.documentId)
+        throw new Error('PLUGIN_PAGE_INVALIDATED: Main world execution context is unavailable');
+      contextId = document.contextId;
+    } else {
+      const key = `${identity.frameId}:${instance.plugin}`;
+      let isolated = target.worlds.get(key);
+      if (!isolated || isolated.documentId !== current.documentId) {
+        const context = await target.client.sendCommand('Page.createIsolatedWorld', {
+          frameId: identity.frameId,
+          worldName: `mearl-page-${instance.plugin}`,
         });
-        if (installed.exceptionDetails)
-          throw new Error(
-            installed.exceptionDetails.text ?? 'CDP page bridge could not be installed',
-          );
-      } catch (error) {
-        if (target.worlds.get(key) === world) target.worlds.delete(key);
-        throw error;
+        isolated = {
+          contextId: context.executionContextId,
+          documentId: current.documentId,
+          frameId: String(identity.frameId),
+        };
+        target.worlds.set(key, isolated);
+        try {
+          const installed = await target.client.sendCommand('Runtime.evaluate', {
+            expression: `(${installCdpPluginPageBridge.toString()})(${JSON.stringify(this.binding)})`,
+            contextId: isolated.contextId,
+            returnByValue: true,
+          });
+          if (installed.exceptionDetails)
+            throw new Error(
+              installed.exceptionDetails.text ?? 'CDP page bridge could not be installed',
+            );
+        } catch (error) {
+          if (target.worlds.get(key) === isolated) target.worlds.delete(key);
+          throw error;
+        }
       }
+      contextId = isolated.contextId;
     }
     const reply = await target.client.sendCommand(
       'Runtime.evaluate',
       {
         expression: `(async () => { try { return { ok: true, value: await (${code}\n) }; } catch (error) { return { ok: false, error: String(error?.message ?? error) }; } })()`,
-        contextId: world.contextId,
+        contextId,
         awaitPromise: true,
         returnByValue: true,
       },
@@ -578,6 +674,84 @@ class CdpPageAdapter implements PluginPageHostAdapter {
         reply.result?.value?.error ?? reply.exceptionDetails?.text ?? 'CDP page returned no result',
       );
     return reply.result.value.value;
+  }
+
+  private async readStoredUserScripts(): Promise<Record<string, PluginPageRegisteredScript[]>> {
+    const stored = await this.persistent.get([CDP_USER_SCRIPTS_KEY]);
+    const raw = stored[CDP_USER_SCRIPTS_KEY];
+    return raw && typeof raw === 'object' && !Array.isArray(raw)
+      ? (raw as Record<string, PluginPageRegisteredScript[]>)
+      : {};
+  }
+
+  private async applyUserScriptsToTarget(
+    target: Target,
+    namespace: string,
+    plugin: string,
+    scripts: PluginPageRegisteredScript[],
+  ): Promise<void> {
+    const previous = target.userScriptIds.get(namespace) ?? [];
+    for (const identifier of previous) {
+      await target.client
+        .sendCommand('Page.removeScriptToEvaluateOnNewDocument', { identifier }, 5000)
+        .catch(() => {});
+    }
+    if (!scripts.length) {
+      target.userScriptIds.delete(namespace);
+      return;
+    }
+    const ids: string[] = [];
+    for (const script of scripts) {
+      const world = script.world ?? 'USER_SCRIPT';
+      const params: Record<string, unknown> = {
+        source: wrapCdpUserScript(script),
+      };
+      if (world === 'USER_SCRIPT') params.worldName = `mearl-page-${plugin}`;
+      const result = await target.client
+        .sendCommand('Page.addScriptToEvaluateOnNewDocument', params, 5000)
+        .catch(() => null);
+      if (result?.identifier) ids.push(String(result.identifier));
+    }
+    target.userScriptIds.set(namespace, ids);
+  }
+
+  private async applyAllUserScriptsToTarget(
+    target: Target,
+    all: Record<string, PluginPageRegisteredScript[]>,
+  ): Promise<void> {
+    for (const [namespace, scripts] of Object.entries(all)) {
+      const plugin = namespace.split(':')[0] ?? '';
+      if (!plugin || !Array.isArray(scripts) || !scripts.length) continue;
+      await this.applyUserScriptsToTarget(target, namespace, plugin, scripts);
+    }
+  }
+
+  async getUserScripts(
+    plugin: string,
+    installationId: string,
+  ): Promise<PluginPageRegisteredScriptInfo[]> {
+    const all = await this.readStoredUserScripts();
+    const list = all[`${plugin}:${installationId}`] ?? [];
+    return list.map(toCdpUserScriptInfo);
+  }
+
+  async syncUserScripts(
+    plugin: string,
+    installationId: string,
+    scripts: PluginPageRegisteredScript[],
+  ): Promise<PluginPageRegisteredScriptInfo[]> {
+    const namespace = `${plugin}:${installationId}`;
+    const all = await this.readStoredUserScripts();
+    if (scripts.length) all[namespace] = scripts;
+    else delete all[namespace];
+    await this.persistent.set({ [CDP_USER_SCRIPTS_KEY]: all });
+    await Promise.all(
+      [...this.targets.values()].map(async targetPromise => {
+        const target = await targetPromise.catch(() => null);
+        if (target) await this.applyUserScriptsToTarget(target, namespace, plugin, scripts);
+      }),
+    );
+    return scripts.map(toCdpUserScriptInfo);
   }
 
   reconnect(instance: PluginPageInstance): Promise<boolean> {

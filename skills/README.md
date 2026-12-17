@@ -52,6 +52,12 @@
 
   `immersive-translate`
 
+- [AI 油猴](agent-monkey/SKILL.md)
+
+  兼容 Tampermonkey 的用户脚本管理器，支持 Agent 创建调试与工具箱管理。
+
+  `agent-monkey`
+
 ## 安装 Skills
 
 安装核心 `mearl` 主 Skill 与本机组件：

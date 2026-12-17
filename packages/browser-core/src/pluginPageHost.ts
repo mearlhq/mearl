@@ -12,7 +12,11 @@ import type {
   PluginPageActivation,
   PluginPageFrame,
   PluginPageInstance,
+  PluginPageRegisteredScript,
+  PluginPageRegisteredScriptInfo,
   PluginPageRuntime,
+  PluginPageScriptRunAt,
+  PluginPageScriptWorld,
   PluginPageTarget,
 } from './pluginPages.js';
 
@@ -64,7 +68,21 @@ export interface PluginPageHostAdapter {
     frame: PluginPageFrame,
     expectedDocumentId?: string,
   ): Promise<Omit<PluginPageTarget, 'browserSessionId'>>;
-  execute(instance: PluginPageInstance, code: string, timeoutMs?: number): Promise<any>;
+  execute(
+    instance: PluginPageInstance,
+    code: string,
+    timeoutMs?: number,
+    world?: PluginPageScriptWorld,
+  ): Promise<any>;
+  syncUserScripts?(
+    plugin: string,
+    installationId: string,
+    scripts: PluginPageRegisteredScript[],
+  ): Promise<PluginPageRegisteredScriptInfo[]>;
+  getUserScripts?(
+    plugin: string,
+    installationId: string,
+  ): Promise<PluginPageRegisteredScriptInfo[]>;
   reconnect?(instance: PluginPageInstance): Promise<boolean>;
   tabs(): Promise<number[]>;
   listen(listeners: {
@@ -206,8 +224,13 @@ export class PluginPageRuntimeHost {
     return this.writes;
   }
 
-  private execute(record: RecordState, code: string, timeoutMs?: number): Promise<any> {
-    return this.adapter.execute(record.instance, code, timeoutMs);
+  private execute(
+    record: RecordState,
+    code: string,
+    timeoutMs?: number,
+    world?: PluginPageScriptWorld,
+  ): Promise<any> {
+    return this.adapter.execute(record.instance, code, timeoutMs, world);
   }
 
   private async resolve(
@@ -217,12 +240,10 @@ export class PluginPageRuntimeHost {
   ): Promise<PluginPageTarget> {
     if (!Number.isSafeInteger(tabId) || Number(tabId) < 0)
       throw new Error('Plugin page requires an explicit tabId');
-    if (
-      !(
-        (typeof frame === 'string' && frame.length > 0 && frame.length <= 256) ||
-        (Number.isSafeInteger(frame) && Number(frame) >= 0)
-      )
-    )
+    if (!(
+      (typeof frame === 'string' && frame.length > 0 && frame.length <= 256) ||
+      (Number.isSafeInteger(frame) && Number(frame) >= 0)
+    ))
       throw new Error('Invalid plugin page frame selector');
     if (expectedDocumentId !== undefined && typeof expectedDocumentId !== 'string')
       throw new Error('Invalid plugin page document identity');
@@ -232,7 +253,10 @@ export class PluginPageRuntimeHost {
       expectedDocumentId as string | undefined,
     );
     const url = new URL(target.url);
-    if (!['http:', 'https:'].includes(url.protocol) && (url.protocol !== 'file:' || url.hostname || frame !== 'main'))
+    if (
+      !['http:', 'https:'].includes(url.protocol) &&
+      (url.protocol !== 'file:' || url.hostname || frame !== 'main')
+    )
       throw new Error('Plugin pages require an HTTP(S) document or a main-frame local preview');
     return { ...target, browserSessionId: this.sessionId };
   }
@@ -414,6 +438,42 @@ export class PluginPageRuntimeHost {
         return this.resolve(data.tabId, data.frame ?? 'business', data.expectedDocumentId);
       case 'activation':
         return this.activation(data);
+      case 'user_scripts':
+        return this.userScripts(data);
+      case 'execute_script': {
+        const record = this.records.get(data.instanceId);
+        if (!record || record.instance.target.tabId !== data.tabId)
+          throw new Error('PLUGIN_PAGE_NOT_FOUND: Plugin page instance was not found');
+        if (record.expires <= Date.now()) {
+          await this.remove(record);
+          throw new Error('PLUGIN_PAGE_INVALIDATED: Plugin page execution lease expired');
+        }
+        if (
+          typeof data.code !== 'string' ||
+          !data.code.trim() ||
+          new TextEncoder().encode(data.code).length > 512 * 1024
+        )
+          throw new Error('Invalid plugin page script code');
+        const world: PluginPageScriptWorld = data.world === undefined ? 'USER_SCRIPT' : data.world;
+        if (world !== 'USER_SCRIPT' && world !== 'MAIN')
+          throw new Error('Invalid plugin page script world');
+        try {
+          await this.current(record);
+        } catch (error) {
+          if (!isPluginPageUnavailable(error)) await this.remove(record);
+          throw error;
+        }
+        record.expires = Date.now() + PLUGIN_PAGE_LEASE_MS;
+        this.leasesDirty = true;
+        const result = await this.execute(
+          record,
+          data.code,
+          data.timeoutSec === undefined ? undefined : data.timeoutSec * 1000,
+          world,
+        );
+        await this.current(record);
+        return { value: result ?? null };
+      }
       case 'attach': {
         const instance = data.instance as PluginPageInstance;
         if (
@@ -766,6 +826,75 @@ export class PluginPageRuntimeHost {
       throw new Error('PLUGIN_PAGE_INVALIDATED: Page left its activation URL range');
   }
 
+  private async userScripts(data: Record<string, any>): Promise<unknown> {
+    if (!/^[a-z][a-z0-9_-]*$/.test(data.plugin)) throw new Error('Invalid user scripts plugin');
+    if (typeof data.installationId !== 'string' || !/^[a-f0-9-]{36}$/i.test(data.installationId))
+      throw new Error('User scripts require a plugin installation identity');
+    if (data.scripts === undefined) {
+      if (!this.adapter.getUserScripts)
+        throw new Error('USER_SCRIPTS_UNSUPPORTED: Browser host does not support user scripts');
+      return { scripts: await this.adapter.getUserScripts(data.plugin, data.installationId) };
+    }
+    if (!this.adapter.syncUserScripts)
+      throw new Error('USER_SCRIPTS_UNSUPPORTED: Browser host does not support user scripts');
+    if (!Array.isArray(data.scripts) || data.scripts.length > 128)
+      throw new Error('User scripts must be an array of at most 128 entries');
+    const seenIds = new Set<string>();
+    let totalBytes = 0;
+    const normalized: PluginPageRegisteredScript[] = [];
+    for (const entry of data.scripts) {
+      if (!entry || typeof entry !== 'object' || Array.isArray(entry))
+        throw new Error('Invalid user script entry');
+      if (typeof entry.id !== 'string' || !/^[a-zA-Z0-9._-]{1,64}$/.test(entry.id))
+        throw new Error('Invalid user script id');
+      if (seenIds.has(entry.id)) throw new Error(`Duplicate user script id: ${entry.id}`);
+      seenIds.add(entry.id);
+      if (
+        !Array.isArray(entry.matches) ||
+        !entry.matches.length ||
+        entry.matches.length > 64 ||
+        !entry.matches.every(isPluginPageMatchPattern)
+      )
+        throw new Error(`Invalid matches for user script: ${entry.id}`);
+      const excludeMatches = entry.excludeMatches;
+      if (
+        excludeMatches !== undefined &&
+        (!Array.isArray(excludeMatches) ||
+          excludeMatches.length > 64 ||
+          !excludeMatches.every(isPluginPageMatchPattern))
+      )
+        throw new Error(`Invalid excludeMatches for user script: ${entry.id}`);
+      const runAt: PluginPageScriptRunAt = entry.runAt ?? 'document_idle';
+      if (!['document_start', 'document_end', 'document_idle'].includes(runAt))
+        throw new Error(`Invalid runAt for user script: ${entry.id}`);
+      const world: PluginPageScriptWorld = entry.world ?? 'USER_SCRIPT';
+      if (world !== 'USER_SCRIPT' && world !== 'MAIN')
+        throw new Error(`Invalid world for user script: ${entry.id}`);
+      const allFrames = entry.allFrames === true;
+      if (typeof entry.code !== 'string' || !entry.code.trim())
+        throw new Error(`Invalid code for user script: ${entry.id}`);
+      const bytes = new TextEncoder().encode(entry.code).length;
+      if (bytes > 512 * 1024) throw new Error(`User script exceeds 512 KiB: ${entry.id}`);
+      totalBytes += bytes;
+      if (totalBytes > 4 * 1024 * 1024) throw new Error('Registered user scripts exceed 4 MiB');
+      normalized.push({
+        id: entry.id,
+        matches: [...new Set<string>(entry.matches)],
+        ...(excludeMatches?.length ? { excludeMatches: [...new Set<string>(excludeMatches)] } : {}),
+        runAt,
+        world,
+        allFrames,
+        code: entry.code,
+      });
+    }
+    const scripts = await this.adapter.syncUserScripts(
+      data.plugin,
+      data.installationId,
+      normalized,
+    );
+    return { scripts };
+  }
+
   private async activation(data: Record<string, any>, preserveManual = false): Promise<unknown> {
     if (!/^[a-z][a-z0-9_-]*$/.test(data.plugin)) throw new Error('Invalid page activation plugin');
     if (data.enabled === undefined) return { activation: this.rules.get(data.plugin) ?? null };
@@ -807,7 +936,10 @@ export class PluginPageRuntimeHost {
         !Array.isArray(matches) ||
         !matches.length ||
         matches.length > 64 ||
-        !matches.every(match => isPluginPageMatchPattern(match) && !(match.startsWith('file:') && match.includes('*'))) ||
+        !matches.every(
+          match =>
+            isPluginPageMatchPattern(match) && !(match.startsWith('file:') && match.includes('*')),
+        ) ||
         !Array.isArray(data.allowedMatches) ||
         !data.allowedMatches.every(isPluginPageMatchPattern)
       )
@@ -815,12 +947,10 @@ export class PluginPageRuntimeHost {
       if (data.persistence !== undefined && !['session', 'persistent'].includes(data.persistence))
         throw new Error('Invalid page activation persistence');
       const frame = data.frame ?? 'business';
-      if (
-        !(
-          (typeof frame === 'string' && frame.length > 0 && frame.length <= 256) ||
-          (Number.isSafeInteger(frame) && frame >= 0)
-        )
-      )
+      if (!(
+        (typeof frame === 'string' && frame.length > 0 && frame.length <= 256) ||
+        (Number.isSafeInteger(frame) && frame >= 0)
+      ))
         throw new Error('Invalid activation frame');
       if (new TextEncoder().encode(JSON.stringify(data.input ?? {})).length > 64 * 1024)
         throw new Error('Page activation input exceeds 64 KiB');

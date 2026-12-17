@@ -52,6 +52,12 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `immersive-translate`
 
+- [Agent Monkey](agent-monkey/SKILL.md)
+
+  Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.
+
+  `agent-monkey`
+
 ## Install Skills
 
 Install the core `mearl` Skill and local components:

@@ -15,6 +15,7 @@ When both the site or business object and the task intent match, prefer an insta
 | The user explicitly asks to compress images with TinyPNG | tinypng-compress |
 | Overlay a design mockup on a page and compare pixel differences | design-overlay |
 | Continuous bilingual reading for web pages | immersive-translate |
+| Manage, create, test, and debug Tampermonkey-compatible `.user.js` userscripts | agent-monkey |
 | Run bb-browser site adapters | mearl-bbrowser |
 | Create, edit or review App WebView app profile configs | mearl-profile-creator |
 | Develop or review external browser and real-device Providers | mearl-provider-creator |
