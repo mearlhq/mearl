@@ -1,10 +1,13 @@
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import {
   adoptAnalyticsClientId,
+  applyNativeAnalyticsHandshake,
   clearCachedAnalyticsClientId,
   initAnalytics,
+  markNativeAnalyticsIdentitySettled,
   normalizePlatformArch,
   normalizePlatformOs,
+  readStoredAnalyticsClientId,
   sanitizeAnalyticsText,
   setAnalyticsDisabled,
   trackEvent,
@@ -228,6 +231,7 @@ describe('analytics', () => {
 
   it('keeps the extension id until the native host id replaces it', async () => {
     localGet.mockResolvedValue({ ga_client_id: 'legacy-uuid-client' });
+    markNativeAnalyticsIdentitySettled();
 
     await trackEvent('import_mock', { result_count: 1 });
 
@@ -278,6 +282,7 @@ describe('analytics', () => {
 
   it('keeps adopted native id when racing with initial extension id write and ignores storage errors', async () => {
     localGet.mockResolvedValueOnce({});
+    markNativeAnalyticsIdentitySettled();
     let finishInitialWrite!: () => void;
     localSet.mockImplementationOnce(
       () =>
@@ -334,5 +339,104 @@ describe('analytics', () => {
     );
     await trackEvent('import_mock', { result_count: 3 });
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits briefly for native host identity before minting an extension client id', async () => {
+    localGet.mockResolvedValue({});
+
+    const pending = trackEvent('extension_install', undefined, { engagementTime: 1 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    expect(adoptAnalyticsClientId('555555.666666')).toBe(true);
+    await pending;
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(payloadAt(0).client_id).toBe('555555.666666');
+    expect(localSet).not.toHaveBeenCalledWith(
+      expect.objectContaining({ ga_client_source: 'extension' }),
+    );
+  });
+
+  it('unblocks immediately when native identity settles as unavailable or disabled', async () => {
+    localGet.mockResolvedValue({});
+
+    const pendingInstall = trackEvent('extension_install', undefined, { engagementTime: 1 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    markNativeAnalyticsIdentitySettled();
+    await pendingInstall;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(payloadAt(0).client_id).toMatch(/^\d+\.\d+$/);
+
+    clearCachedAnalyticsClientId();
+    localGet.mockResolvedValue({});
+    const pendingDisabled = trackEvent('extension_update', undefined, { engagementTime: 1 });
+    await Promise.resolve();
+    await Promise.resolve();
+    setAnalyticsDisabled(true);
+    await pendingDisabled;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('reads stored client id for ping without creating a new one', async () => {
+    localGet.mockResolvedValueOnce({});
+    await expect(readStoredAnalyticsClientId()).resolves.toBeUndefined();
+    expect(localSet).not.toHaveBeenCalled();
+
+    localGet.mockResolvedValueOnce({ ga_client_id: '444444.555555' });
+    await expect(readStoredAnalyticsClientId()).resolves.toBe('444444.555555');
+  });
+
+  it('skips native identity wait when native source is already synced', async () => {
+    await trackEvent('page_view');
+    expect(sessionGet).not.toHaveBeenCalledWith('ga_native_identity_settled');
+    expect(payloadAt(0).client_id).toBe('1234567890.1785123456');
+  });
+
+  it('waits on extension-sourced ids, falls back after 2s timeout, and commits local before session settlement', async () => {
+    localGet.mockResolvedValue({
+      ga_client_id: '111111.222222',
+      ga_client_source: 'extension',
+    });
+
+    const pendingTimeout = trackEvent('extension_update', undefined, { engagementTime: 1 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await pendingTimeout;
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(payloadAt(0).client_id).toBe('111111.222222');
+
+    clearCachedAnalyticsClientId();
+    sessionSet.mockClear();
+    let resolveLocalWrite!: () => void;
+    localSet.mockImplementationOnce(
+      () =>
+        new Promise<void>(resolve => {
+          resolveLocalWrite = resolve;
+        }),
+    );
+
+    applyNativeAnalyticsHandshake({
+      disabled: false,
+      clientId: '888888.999999',
+    });
+    expect(localSet).toHaveBeenLastCalledWith({
+      ga_analytics_disabled: false,
+      ga_client_id: '888888.999999',
+      ga_client_source: 'native',
+    });
+    expect(sessionSet).not.toHaveBeenCalledWith({ ga_native_identity_settled: true });
+
+    resolveLocalWrite();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(sessionSet).toHaveBeenCalledWith({ ga_native_identity_settled: true });
   });
 });

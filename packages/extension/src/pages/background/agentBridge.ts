@@ -139,7 +139,11 @@ import {
   type PageUploadChunkRequest,
 } from '@mearl/browser-core';
 import { isAgentDomainAuthorized } from '../../shared/proxyPermissions';
-import { adoptAnalyticsClientId, setAnalyticsDisabled } from '../../shared/analytics';
+import {
+  applyNativeAnalyticsHandshake,
+  markNativeAnalyticsIdentitySettled,
+  readStoredAnalyticsClientId,
+} from '../../shared/analytics';
 import { startExtensionNavigationObserver } from './agentHandlers/navigationObserver';
 import { isAgentActionAllowedByInternalBoundary } from './agentMessageTrust';
 import { getExtensionInstallationInfo } from '../../shared/extensionInstallation';
@@ -591,12 +595,10 @@ export class AgentBridge {
         }
         if (message.type === 'pong') {
           console.log('[AgentBridge] Native host responded to ping, connection stable');
-          if (typeof message.analyticsDisabled === 'boolean') {
-            setAnalyticsDisabled(message.analyticsDisabled);
-          }
-          if (typeof message.analyticsClientId === 'string') {
-            adoptAnalyticsClientId(message.analyticsClientId);
-          }
+          applyNativeAnalyticsHandshake({
+            disabled: message.analyticsDisabled,
+            clientId: message.analyticsClientId,
+          });
           this.currentConnectionGotPong = true;
           this.missingNativeHostCandidates.clear();
           this.missingNativeHostsReported = false;
@@ -723,6 +725,9 @@ export class AgentBridge {
           missingCandidate &&
           this.hostCandidates.length > 1 &&
           this.missingNativeHostCandidates.size < this.hostCandidates.length;
+        if (!this.currentConnectionGotPong && !shouldTryAlternate) {
+          markNativeAnalyticsIdentitySettled();
+        }
         if (!this.currentConnectionGotPong && this.hostCandidates.length > 1) {
           this.hostCandidateIndex = (this.hostCandidateIndex + 1) % this.hostCandidates.length;
         }
@@ -734,8 +739,8 @@ export class AgentBridge {
       const port = this.nativePort;
       const checkForUpdates = !nativeHostUpdateCheckConsumed;
       this.currentConnectionChecksForUpdates = checkForUpdates;
-      this.ensureBrowserIdentity()
-        .then(identity => {
+      Promise.all([this.ensureBrowserIdentity(), readStoredAnalyticsClientId()])
+        .then(([identity, analyticsClientId]) => {
           // The port may have been torn down while we were reading storage.
           if (this.nativePort !== port) return;
           port.postMessage({
@@ -751,6 +756,7 @@ export class AgentBridge {
             checkForUpdates,
             browserId: identity.browserId,
             browserName: identity.browserName,
+            ...(analyticsClientId ? { analyticsClientId } : {}),
           });
         })
         .catch(error => {
@@ -772,6 +778,7 @@ export class AgentBridge {
         });
     } catch (error) {
       console.error('[AgentBridge] Failed to connect to native host:', error);
+      markNativeAnalyticsIdentitySettled();
       this.scheduleReconnect();
     }
   }

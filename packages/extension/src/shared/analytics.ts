@@ -16,6 +16,8 @@ const MAX_CUSTOM_PARAMS = 13;
 const CLIENT_ID_SOURCE_EXTENSION = 'extension';
 const CLIENT_ID_SOURCE_NATIVE = 'native';
 const ANALYTICS_DISABLED_KEY = 'ga_analytics_disabled';
+const NATIVE_IDENTITY_SETTLED_KEY = 'ga_native_identity_settled';
+const NATIVE_IDENTITY_WAIT_MS = 2_000;
 const PAGE_ORIGIN = 'https://mearl-extension.local';
 const CLIENT_ID_PATTERN = /^\d+\.\d+$/;
 const EVENT_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
@@ -155,7 +157,16 @@ function getExtensionEnvironment(): Promise<ExtensionEnvironment> {
 let clientIdCache: string | null = null;
 let clientIdRequest: Promise<string> | null = null;
 let analyticsDisabledCache: boolean | null = null;
+let nativeIdentitySettledCache = false;
 let identityListenerInstalled = false;
+const nativeIdentityWaiters = new Set<() => void>();
+
+function resolveNativeIdentityWaiters(): void {
+  if (nativeIdentityWaiters.size === 0) return;
+  const waiters = [...nativeIdentityWaiters];
+  nativeIdentityWaiters.clear();
+  for (const resolve of waiters) resolve();
+}
 
 function isClientId(value: unknown): value is string {
   return typeof value === 'string' && CLIENT_ID_PATTERN.test(value);
@@ -176,12 +187,24 @@ const identityListener = (
   changes: Record<string, chrome.storage.StorageChange>,
   area: string,
 ): void => {
+  if (area === 'session') {
+    if (changes[NATIVE_IDENTITY_SETTLED_KEY]?.newValue === true) {
+      nativeIdentitySettledCache = true;
+      resolveNativeIdentityWaiters();
+    }
+    return;
+  }
   if (area !== 'local') return;
   if (ANALYTICS_DISABLED_KEY in changes) {
     analyticsDisabledCache = changes[ANALYTICS_DISABLED_KEY]?.newValue === true;
+    if (analyticsDisabledCache) resolveNativeIdentityWaiters();
   }
   if (changes.ga_client_source?.newValue === CLIENT_ID_SOURCE_EXTENSION) return;
   if (isClientId(changes.ga_client_id?.newValue)) clientIdCache = changes.ga_client_id.newValue;
+  if (changes.ga_client_source?.newValue === CLIENT_ID_SOURCE_NATIVE) {
+    nativeIdentitySettledCache = true;
+    resolveNativeIdentityWaiters();
+  }
 };
 
 function ensureIdentityListener(): void {
@@ -194,6 +217,8 @@ export function clearCachedAnalyticsClientId(): void {
   clientIdCache = null;
   clientIdRequest = null;
   analyticsDisabledCache = null;
+  nativeIdentitySettledCache = false;
+  resolveNativeIdentityWaiters();
   environmentPromise = null;
   fallbackSession = null;
   if (identityListenerInstalled) {
@@ -202,9 +227,29 @@ export function clearCachedAnalyticsClientId(): void {
   }
 }
 
+export function markNativeAnalyticsIdentitySettled(): void {
+  nativeIdentitySettledCache = true;
+  resolveNativeIdentityWaiters();
+  const sessionStorage = chrome?.storage?.session;
+  if (!sessionStorage?.set) return;
+  void Promise.resolve(sessionStorage.set({ [NATIVE_IDENTITY_SETTLED_KEY]: true })).catch(() => {});
+}
+
+export async function readStoredAnalyticsClientId(): Promise<string | undefined> {
+  if (clientIdCache) return clientIdCache;
+  try {
+    const stored = await chrome.storage.local.get('ga_client_id');
+    if (isClientId(stored.ga_client_id)) return stored.ga_client_id;
+  } catch {
+    // best-effort
+  }
+  return undefined;
+}
+
 export function setAnalyticsDisabled(disabled: boolean): void {
   ensureIdentityListener();
   analyticsDisabledCache = disabled;
+  if (disabled) resolveNativeIdentityWaiters();
   void Promise.resolve(chrome.storage.local.set({ [ANALYTICS_DISABLED_KEY]: disabled })).catch(
     () => {},
   );
@@ -218,21 +263,114 @@ export function adoptAnalyticsClientId(value: unknown): boolean {
   if (!isClientId(value)) return false;
   ensureIdentityListener();
   clientIdCache = value;
+  nativeIdentitySettledCache = true;
+  resolveNativeIdentityWaiters();
   void Promise.resolve(
     chrome.storage.local.set({
       ga_client_id: value,
       ga_client_source: CLIENT_ID_SOURCE_NATIVE,
     }),
-  ).catch(() => {});
+  )
+    .catch(() => {})
+    .finally(() => {
+      markNativeAnalyticsIdentitySettled();
+    });
   return true;
 }
 
+export function applyNativeAnalyticsHandshake(handshake: {
+  disabled?: unknown;
+  clientId?: unknown;
+}): void {
+  ensureIdentityListener();
+  const localPatch: Record<string, unknown> = {};
+  if (typeof handshake.disabled === 'boolean') {
+    analyticsDisabledCache = handshake.disabled;
+    localPatch[ANALYTICS_DISABLED_KEY] = handshake.disabled;
+  }
+  if (isClientId(handshake.clientId)) {
+    clientIdCache = handshake.clientId;
+    localPatch.ga_client_id = handshake.clientId;
+    localPatch.ga_client_source = CLIENT_ID_SOURCE_NATIVE;
+  }
+  nativeIdentitySettledCache = true;
+  resolveNativeIdentityWaiters();
+
+  if (Object.keys(localPatch).length === 0) {
+    markNativeAnalyticsIdentitySettled();
+    return;
+  }
+  void Promise.resolve(chrome.storage.local.set(localPatch))
+    .catch(() => {})
+    .finally(() => {
+      markNativeAnalyticsIdentitySettled();
+    });
+}
+
+async function waitForNativeIdentity(): Promise<void> {
+  if (nativeIdentitySettledCache || isAnalyticsDisabledCached()) return;
+  const sessionStorage = chrome?.storage?.session;
+  if (!sessionStorage?.get) {
+    nativeIdentitySettledCache = true;
+    return;
+  }
+  try {
+    const sessionData = await sessionStorage.get(NATIVE_IDENTITY_SETTLED_KEY);
+    if (sessionData?.[NATIVE_IDENTITY_SETTLED_KEY] === true) {
+      nativeIdentitySettledCache = true;
+      return;
+    }
+  } catch {
+    nativeIdentitySettledCache = true;
+    return;
+  }
+  if (nativeIdentitySettledCache || isAnalyticsDisabledCached()) return;
+  ensureIdentityListener();
+  await new Promise<void>(resolve => {
+    let finished = false;
+    const finish = (timedOut = false) => {
+      if (finished) return;
+      finished = true;
+      if (timedOut) nativeIdentitySettledCache = true;
+      clearTimeout(timer);
+      nativeIdentityWaiters.delete(finish);
+      resolve();
+    };
+    const timer = setTimeout(() => finish(true), NATIVE_IDENTITY_WAIT_MS);
+    nativeIdentityWaiters.add(finish);
+  });
+}
+
+async function readLocalIdentity(): Promise<Record<string, unknown>> {
+  return chrome.storage.local.get(['ga_client_id', 'ga_client_source', ANALYTICS_DISABLED_KEY]);
+}
+
 async function loadOrCreateClientId(): Promise<string> {
-  const stored = await chrome.storage.local.get(['ga_client_id', ANALYTICS_DISABLED_KEY]);
+  let stored = await readLocalIdentity();
   if (analyticsDisabledCache === null) {
     analyticsDisabledCache = stored[ANALYTICS_DISABLED_KEY] === true;
   }
   if (analyticsDisabledCache) return '';
+  if (stored.ga_client_source === CLIENT_ID_SOURCE_NATIVE && isClientId(stored.ga_client_id)) {
+    clientIdCache = stored.ga_client_id;
+    nativeIdentitySettledCache = true;
+    return stored.ga_client_id;
+  }
+  if (!nativeIdentitySettledCache) {
+    await waitForNativeIdentity();
+    if (isAnalyticsDisabledCached()) return '';
+    if (clientIdCache && nativeIdentitySettledCache) return clientIdCache;
+    stored = await readLocalIdentity();
+    if (stored[ANALYTICS_DISABLED_KEY] === true) {
+      analyticsDisabledCache = true;
+      return '';
+    }
+    if (stored.ga_client_source === CLIENT_ID_SOURCE_NATIVE && isClientId(stored.ga_client_id)) {
+      clientIdCache = stored.ga_client_id;
+      nativeIdentitySettledCache = true;
+      return stored.ga_client_id;
+    }
+  }
   if (clientIdCache) return clientIdCache;
   if (isClientId(stored.ga_client_id)) {
     clientIdCache = stored.ga_client_id;

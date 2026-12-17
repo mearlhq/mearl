@@ -7,6 +7,7 @@ vi.mock('node:fs', () => ({
     readFileSync: vi.fn(() => JSON.stringify({ clientId: '1234567890.1785123456' })),
     mkdirSync: vi.fn(),
     writeFileSync: vi.fn(),
+    linkSync: vi.fn(),
     renameSync: vi.fn(),
     unlinkSync: vi.fn(),
   },
@@ -19,11 +20,13 @@ vi.mock('../version.js', () => ({
 import {
   classifyAnalyticsError,
   flushAnalytics,
+  getAnalyticsClientId,
   normalizeArch,
   normalizeBrowserFamily,
   normalizeNodeMajor,
   normalizeOsName,
   normalizeOsVersion,
+  resetCachedAnalyticsClientId,
   resolveBuildChannel,
   trackAction,
 } from '../analytics.js';
@@ -36,7 +39,12 @@ describe('native-host analytics', () => {
   const expectedNodeMajor = normalizeNodeMajor(process.versions.node);
 
   beforeEach(() => {
+    resetCachedAnalyticsClientId();
     fetchMock.mockClear();
+    vi.mocked(fs.writeFileSync).mockReset();
+    vi.mocked(fs.linkSync).mockReset();
+    vi.mocked(fs.renameSync).mockReset();
+    vi.mocked(fs.unlinkSync).mockReset();
     vi.mocked(fs.readFileSync).mockReturnValue(
       JSON.stringify({ clientId: '1234567890.1785123456' }),
     );
@@ -266,5 +274,64 @@ describe('native-host analytics', () => {
     trackAction('tab_list');
     await flushAnalytics(100);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('adopts a valid extension client id only when config.json has no clientId yet', () => {
+    vi.mocked(fs.readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    });
+
+    expect(getAnalyticsClientId('777777.888888')).toBe('777777.888888');
+    expect(fs.writeFileSync).toHaveBeenCalledWith(
+      expect.stringContaining('config.json.'),
+      expect.stringContaining('"clientId": "777777.888888"'),
+      expect.objectContaining({ mode: 0o600 }),
+    );
+    expect(fs.linkSync).toHaveBeenCalledWith(
+      expect.stringContaining('config.json.'),
+      expect.stringContaining('config.json'),
+    );
+
+    resetCachedAnalyticsClientId();
+    vi.mocked(fs.readFileSync).mockReturnValueOnce(
+      JSON.stringify({ clientId: '1234567890.1785123456' }),
+    );
+    expect(getAnalyticsClientId('999999.111111')).toBe('1234567890.1785123456');
+
+    resetCachedAnalyticsClientId();
+    vi.mocked(fs.readFileSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+    });
+    expect(getAnalyticsClientId('not-a-valid-id')).toMatch(/^\d+\.\d+$/);
+  });
+
+  it('adopts the winning clientId or preserves existing keys when concurrent first-create hits EEXIST', () => {
+    vi.mocked(fs.readFileSync)
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      })
+      .mockReturnValueOnce(JSON.stringify({ clientId: '333333.444444' }));
+    vi.mocked(fs.linkSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
+    });
+
+    expect(getAnalyticsClientId('777777.888888')).toBe('333333.444444');
+
+    resetCachedAnalyticsClientId();
+    vi.mocked(fs.readFileSync)
+      .mockImplementationOnce(() => {
+        throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
+      })
+      .mockReturnValueOnce(JSON.stringify({ analyticsDisabled: false }));
+    vi.mocked(fs.linkSync).mockImplementationOnce(() => {
+      throw Object.assign(new Error('EEXIST'), { code: 'EEXIST' });
+    });
+
+    expect(getAnalyticsClientId('777777.888888')).toBe('777777.888888');
+    expect(fs.writeFileSync).toHaveBeenLastCalledWith(
+      expect.stringContaining('config.json.'),
+      expect.stringContaining('"analyticsDisabled": false'),
+      expect.objectContaining({ mode: 0o600 }),
+    );
   });
 });

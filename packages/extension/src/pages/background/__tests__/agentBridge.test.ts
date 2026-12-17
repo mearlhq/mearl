@@ -7,8 +7,11 @@ const enhancementMocks = vi.hoisted(() => ({ handleBrowserEnhancement: vi.fn() }
 vi.mock('../browserEnhancements', () => enhancementMocks);
 
 const analyticsMocks = vi.hoisted(() => ({
-  adoptAnalyticsClientId: vi.fn(),
-  setAnalyticsDisabled: vi.fn(),
+  applyNativeAnalyticsHandshake: vi.fn(),
+  markNativeAnalyticsIdentitySettled: vi.fn(),
+  readStoredAnalyticsClientId: vi
+    .fn<() => Promise<string | undefined>>()
+    .mockResolvedValue(undefined),
 }));
 const actionTargetMocks = vi.hoisted(() => ({
   prepareTabForAgent: vi.fn().mockResolvedValue(undefined),
@@ -65,8 +68,9 @@ vi.mock('../backgroundPageActivity', () => ({
 }));
 
 vi.mock('../../../shared/analytics', () => ({
-  adoptAnalyticsClientId: analyticsMocks.adoptAnalyticsClientId,
-  setAnalyticsDisabled: analyticsMocks.setAnalyticsDisabled,
+  applyNativeAnalyticsHandshake: analyticsMocks.applyNativeAnalyticsHandshake,
+  markNativeAnalyticsIdentitySettled: analyticsMocks.markNativeAnalyticsIdentitySettled,
+  readStoredAnalyticsClientId: analyticsMocks.readStoredAnalyticsClientId,
 }));
 vi.mock('../agentHandlers/tabHandlers', async importOriginal => ({
   ...(await importOriginal<typeof import('../agentHandlers/tabHandlers')>()),
@@ -200,8 +204,11 @@ describe('AgentBridge native handshake', () => {
       analyticsDisabled: false,
       analyticsClientId: '1234567890.1785123456',
     });
-    expect(analyticsMocks.setAnalyticsDisabled).toHaveBeenCalledWith(false);
-    expect(analyticsMocks.adoptAnalyticsClientId).toHaveBeenCalledWith('1234567890.1785123456');
+    expect(analyticsMocks.applyNativeAnalyticsHandshake).toHaveBeenCalledWith({
+      disabled: false,
+      clientId: '1234567890.1785123456',
+    });
+    analyticsMocks.readStoredAnalyticsClientId.mockResolvedValueOnce('1234567890.1785123456');
     bridge.reset();
 
     await vi.waitFor(() => expect(postMessage).toHaveBeenCalledTimes(2));
@@ -217,6 +224,7 @@ describe('AgentBridge native handshake', () => {
       checkForUpdates: false,
       browserId: 'browser-1',
       browserName: expect.any(String),
+      analyticsClientId: '1234567890.1785123456',
     });
   });
 

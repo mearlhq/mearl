@@ -466,7 +466,9 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
           presetInstallationRevision,
           presetInstallationProtocol: PRESET_INSTALLATION_PROTOCOL,
           analyticsDisabled,
-          ...(analyticsDisabled ? {} : { analyticsClientId: getAnalyticsClientId() }),
+          ...(analyticsDisabled
+            ? {}
+            : { analyticsClientId: getAnalyticsClientId(message.analyticsClientId) }),
           agentPolicy,
         });
       });

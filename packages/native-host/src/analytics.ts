@@ -2,7 +2,12 @@ import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { nativeCapabilities } from './native-capability-services.js';
 import { NATIVE_HOST_VERSION } from './version.js';
-import { readMearlConfig, writeMearlConfig, type MearlConfig } from './config.js';
+import {
+  createMearlConfigIfMissing,
+  readMearlConfig,
+  writeMearlConfig,
+  type MearlConfig,
+} from './config.js';
 
 const CLIENT_ID_PATTERN = /^\d+\.\d+$/;
 const EVENT_NAME_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
@@ -135,16 +140,42 @@ function createClientId(seed: string = randomUUID()): string {
   return `${first || 1}.${second || 1}`;
 }
 
-export function getAnalyticsClientId(): string {
+function persistInitialClientId(config: MearlConfig, candidate: string): string {
+  const payload = { ...config, clientId: candidate };
+  if (Object.keys(config).length === 0) {
+    try {
+      if (createMearlConfigIfMissing(payload)) return candidate;
+      const existing = readMearlConfig();
+      if (existing.clientId && CLIENT_ID_PATTERN.test(existing.clientId)) {
+        return existing.clientId;
+      }
+      writeConfig({ ...existing, clientId: candidate });
+      return candidate;
+    } catch {
+      // Fall through to best-effort atomic write.
+    }
+  }
+  writeConfig(payload);
+  return candidate;
+}
+
+export function getAnalyticsClientId(preferredClientId?: unknown): string {
   if (clientId) return clientId;
   const config = readMearlConfig();
   if (config.clientId && CLIENT_ID_PATTERN.test(config.clientId)) {
     clientId = config.clientId;
     return clientId;
   }
-  clientId = createClientId(config.clientId);
-  writeConfig({ ...config, clientId });
+  const candidate =
+    typeof preferredClientId === 'string' && CLIENT_ID_PATTERN.test(preferredClientId)
+      ? preferredClientId
+      : createClientId(config.clientId);
+  clientId = persistInitialClientId(config, candidate);
   return clientId;
+}
+
+export function resetCachedAnalyticsClientId(): void {
+  clientId = null;
 }
 
 function getSessionId(now = Date.now()): number {

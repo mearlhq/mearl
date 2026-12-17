@@ -171,7 +171,7 @@ import {
 } from './devicePreviewPanel';
 import { cleanupControlledTab } from './agentHandlers/controlledTabs';
 import { groupAgentNavigationTarget } from './agentHandlers/agentTabGroups';
-import { trackEvent } from '../../shared/analytics';
+import { markNativeAnalyticsIdentitySettled, trackEvent } from '../../shared/analytics';
 import { clearPageRefsForNavigation, disposePageRefs } from './agentHandlers/pageRefs';
 import {
   AGENT_SIDE_PANEL_STATE_CHANGED_ACTION,
@@ -272,8 +272,10 @@ function ensureAgentBridge(reset = false): AgentBridge {
 const agentServiceReady = Promise.resolve()
   .then(async () => {
     if (await readAgentAccess()) ensureNativeBridge(false);
+    else markNativeAnalyticsIdentitySettled();
   })
   .catch(error => {
+    markNativeAnalyticsIdentitySettled();
     console.warn('[Background] Failed to read Agent service config:', error);
   });
 
