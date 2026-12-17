@@ -81,7 +81,7 @@ If it still fails after retrying, troubleshoot as follows:
 
 **Using browser extension mode:**
 
-Confirm Chrome is open and wait for the extension to connect. If you only installed the npm package, the extension registration stays as is. Register with Setup or the MCP configuration wizard, or run `mearl-native-host --init` manually. For a dev-build extension, pass `--extension-id '<actual extension ID>'`, then reload the extension.
+Confirm Chrome is open and wait for the extension to connect. Each Chrome profile has its own extension installation and Agent service toggle, and closing all windows of a profile disconnects its extension; after switching Chrome profile windows, confirm the Mearl extension is installed, enabled, and has Agent service turned on in the active profile. If you only installed the npm package, the extension registration stays as is. Register with Setup or the MCP configuration wizard, or run `mearl-native-host --init` manually. For a dev-build extension, pass `--extension-id '<actual extension ID>'`, then reload the extension.
 
 **Desktop host controlled via CDP:**
 

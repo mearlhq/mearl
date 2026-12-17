@@ -187,6 +187,7 @@ export interface AgentBridgeStatus {
 }
 
 const MAX_RECONNECT_ATTEMPTS = 5;
+const FOCUS_RECONNECT_COOLDOWN_MS = 3_000;
 
 function agentAuthorizationDomain(rawUrl: string): string | undefined {
   const url = new URL(rawUrl);
@@ -262,6 +263,7 @@ export class AgentBridge {
   private pendingSessionInteractions = new Map<AbortController, number>();
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
   private reconnectAttempts = 0;
+  private lastConnectAttemptAt = 0;
   private readonly maxReconnectAttempts = MAX_RECONNECT_ATTEMPTS;
   private currentTabId: number | null = null;
   private isStarted = false;
@@ -483,7 +485,9 @@ export class AgentBridge {
     // 跨窗口切换时 onActivated 不会触发，需要额外监听窗口焦点变化
     chrome.windows.onFocusChanged.addListener(windowId => {
       if (windowId === chrome.windows.WINDOW_ID_NONE) return;
-      this.notifyFocus();
+      if (!this.reconnectIfWaiting()) {
+        this.notifyFocus();
+      }
       chrome.tabs
         .query({ active: true, windowId })
         .then(tabs => {
@@ -557,9 +561,20 @@ export class AgentBridge {
     }
   }
 
+  /** Retry immediately when a window gains focus while waiting in reconnect backoff. */
+  private reconnectIfWaiting(): boolean {
+    if (!this.isStarted || this.nativePort || !this.reconnectTimer) return false;
+    if (Date.now() - this.lastConnectAttemptAt < FOCUS_RECONNECT_COOLDOWN_MS) return false;
+    clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    this.setupNativeMessaging();
+    return true;
+  }
+
   // Native Messaging
 
   private setupNativeMessaging(): void {
+    this.lastConnectAttemptAt = Date.now();
     this.agentAccess?.changed(false);
     this.agentAccessRevision++;
     this.agentPolicy = undefined;

@@ -177,6 +177,11 @@ describe('runUnifiedCheck', () => {
       { ...dependencies, writeJson: () => {} },
     );
     expect(JSON.stringify(localResult.environment)).not.toContain('mearl connector_list');
+    const localNoBrowser = localResult.environment.find(
+      item => item.label === 'No connected browser',
+    );
+    expect(localNoBrowser?.details?.join('\n')).toContain('active Chrome profile window');
+    expect(localNoBrowser?.details?.join('\n')).toContain('Agent service');
   });
 
   it('reports newer releases without failing a ready browser and tolerates an unavailable source', async () => {

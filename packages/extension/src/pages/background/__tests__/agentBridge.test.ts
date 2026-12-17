@@ -258,6 +258,59 @@ describe('AgentBridge native handshake', () => {
     await vi.waitFor(() => expect(ready).toHaveBeenCalledOnce());
   });
 
+  it('reconnects on window focus after cooldown without resetting backoff prematurely', async () => {
+    let now = 10_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+
+    bridge = new AgentBridge(new Map());
+    bridge.start();
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(1);
+
+    // Complete initial handshake, then disconnect so a timed reconnect backoff is scheduled.
+    addMessageListener.mock.calls[0]![0]({
+      type: 'pong',
+      version: '2.0.0',
+      rpcVersion: EXTENSION_RPC_VERSION,
+    });
+    addDisconnectListener.mock.calls[0]![0]();
+    expect(bridge.getStatus().connected).toBe(false);
+    expect(bridge.getStatus().attempts).toBe(1);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(1);
+
+    const onFocusChanged = (chrome.windows.onFocusChanged.addListener as Mock).mock.calls[0]![0];
+    onFocusChanged(chrome.windows.WINDOW_ID_NONE);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(1);
+
+    // Rapid focus changes within cooldown do not trigger a reconnect storm.
+    now += 1_000;
+    onFocusChanged(42);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(1);
+
+    // Once cooldown elapses, focusing a window triggers an immediate reconnect without resetting attempts.
+    now += 3_000;
+    onFocusChanged(42);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
+    expect(bridge.getStatus().attempts).toBe(1);
+
+    // Successful handshake resets attempts; subsequent focus events notify focus instead of reconnecting.
+    addMessageListener.mock.calls[1]![0]({
+      type: 'pong',
+      version: '2.0.0',
+      rpcVersion: EXTENSION_RPC_VERSION,
+    });
+    expect(bridge.getStatus().attempts).toBe(0);
+    postMessage.mockClear();
+    onFocusChanged(43);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
+    expect(postMessage).toHaveBeenCalledWith({ type: 'browser_focus' });
+
+    // Destroyed bridge ignores window focus events.
+    bridge.destroy();
+    now += 10_000;
+    onFocusChanged(44);
+    expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
+  });
+
   it('sends Skill installation requests while browser actions from agents are disabled', async () => {
     bridge = new AgentBridge(new Map(), new Map(), () => false);
     bridge.start();
