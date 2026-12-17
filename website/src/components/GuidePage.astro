@@ -74,7 +74,7 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
     </>}
   </header>
 
-  {guide?.routes && <div class="docs-topic-grid docs-task-grid">
+  {guide?.routes && <div class={guide.routes.length === 2 ? 'docs-topic-grid' : 'docs-topic-grid docs-task-grid'}>
     {guide.routes.map(({ id, title, text }) => (
       <a href={`#${id}`}><strong>{title}<ArrowRight size={15} aria-hidden="true" /></strong><span>{text}</span></a>
     ))}

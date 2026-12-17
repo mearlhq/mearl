@@ -654,6 +654,21 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
       ],
       sections: [
         {
+          id: 'workflow',
+          title: 'One workflow from browser to desktop and mobile',
+          text: 'Every target speaks the same Mearl protocol: browserId + tabId plus standard actions like page_snapshot, page_click, page_type, page_screenshot, and get_requests. Agents and scripts work across web, desktop, and mobile without learning a second toolset.',
+          items: [
+            'Run mearl <providerId> --help anytime for quick device setup tips, or mearl get_capabilities to inspect the exact actions supported by the connected target.',
+            'Extensible by design: official Providers for Firefox (@mearl/provider-firefox) and EgoLite (@mearl/provider-ego) install and run with the exact same pattern.',
+          ],
+          command: providerCapabilities,
+          links: [
+            { label: 'Connections & sessions', page: 'browsers' },
+            { label: 'Page automation', page: 'browser-automation' },
+            { label: 'Develop custom Providers', page: 'reference/providers' },
+          ],
+        },
+        {
           id: 'desktop',
           title: 'Desktop native apps, ready in seconds',
           text: [
@@ -695,21 +710,6 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
             { label: 'Need viewport emulation instead?', page: 'emulation' },
           ],
         },
-        {
-          id: 'workflow',
-          title: 'One workflow from browser to desktop and mobile',
-          text: 'Every target speaks the same Mearl protocol: browserId + tabId plus standard actions like page_snapshot, page_click, page_type, page_screenshot, and get_requests. Agents and scripts work across web, desktop, and mobile without learning a second toolset.',
-          items: [
-            'Run mearl <providerId> --help anytime for quick device setup tips, or mearl get_capabilities to inspect the exact actions supported by the connected target.',
-            'Extensible by design: official Providers for Firefox (@mearl/provider-firefox) and EgoLite (@mearl/provider-ego) install and run with the exact same pattern.',
-          ],
-          command: providerCapabilities,
-          links: [
-            { label: 'Connections & sessions', page: 'browsers' },
-            { label: 'Page automation', page: 'browser-automation' },
-            { label: 'Develop custom Providers', page: 'reference/providers' },
-          ],
-        },
       ],
     },
     'zh-CN': {
@@ -728,6 +728,21 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
         },
       ],
       sections: [
+        {
+          id: 'workflow',
+          title: '从浏览器到桌面与手机，始终是同一套工作流',
+          text: '无论目标是网页、桌面应用还是手机真机，都统一用 browserId + tabId 寻址，复用同一套 CLI、SDK 和 MCP 动作。Agent 学会一次，就能跨端协同完成全链路任务。',
+          items: [
+            '安装后运行 mearl <providerId> --help 随时查看精简设备指引，运行 mearl get_capabilities 查询当前目标支持的全部能力。',
+            '统一扩展生态：@mearl/provider-firefox、@mearl/provider-ego 等官方 Provider 均采用同样的安装与接入方式。',
+          ],
+          command: providerCapabilities,
+          links: [
+            { label: '浏览器连接与会话', page: 'browsers' },
+            { label: '网页自动化', page: 'browser-automation' },
+            { label: '开发自定义 Provider', page: 'reference/providers' },
+          ],
+        },
         {
           id: 'desktop',
           title: '桌面原生 App，装完即用',
@@ -768,21 +783,6 @@ export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
               url: 'https://github.com/mearlhq/provider-mobile',
             },
             { label: '只需在浏览器内模拟视口？', page: 'emulation' },
-          ],
-        },
-        {
-          id: 'workflow',
-          title: '从浏览器到桌面与手机，始终是同一套工作流',
-          text: '无论目标是网页、桌面应用还是手机真机，都统一用 browserId + tabId 寻址，复用同一套 CLI、SDK 和 MCP 动作。Agent 学会一次，就能跨端协同完成全链路任务。',
-          items: [
-            '安装后运行 mearl <providerId> --help 随时查看精简设备指引，运行 mearl get_capabilities 查询当前目标支持的全部能力。',
-            '统一扩展生态：@mearl/provider-firefox、@mearl/provider-ego 等官方 Provider 均采用同样的安装与接入方式。',
-          ],
-          command: providerCapabilities,
-          links: [
-            { label: '浏览器连接与会话', page: 'browsers' },
-            { label: '网页自动化', page: 'browser-automation' },
-            { label: '开发自定义 Provider', page: 'reference/providers' },
           ],
         },
       ],
