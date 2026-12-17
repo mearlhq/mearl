@@ -73,10 +73,12 @@ export async function buildTabEmulationCommands(
     return buildEnableEmulationCommands(config);
   }
   const [metrics, ...environment] = buildEnableEmulationCommands({ ...config, scale: 1 });
-  // The shell uses the browser's available space. Its iframe keeps the preset viewport.
+  // The shell uses the browser's available space and native DPR so cross-origin extension
+  // OOPIFs composite and hit-test at 1:1. The business WebView keeps the preset viewport
+  // and defines window.devicePixelRatio in its bootstrap.
   return [
     ...(resetViewport ? [{ method: 'Emulation.clearDeviceMetricsOverride', params: {} }] : []),
-    { ...metrics, params: { ...metrics.params, width: 0, height: 0 } },
+    { ...metrics, params: { ...metrics.params, width: 0, height: 0, deviceScaleFactor: 0 } },
     ...environment,
   ];
 }
@@ -304,11 +306,13 @@ export async function ensureDeviceShellParentEnvironment(
 function emulationMetricsMatch(
   state: EmulationRuntimeState | null,
   config: EmulationConfig,
+  ignoreDeviceScaleFactor = false,
 ): boolean {
   return Boolean(
     state &&
     state.screenWidth === config.width &&
-    Math.abs(state.deviceScaleFactor - config.deviceScaleFactor) < 0.01,
+    (ignoreDeviceScaleFactor ||
+      Math.abs(state.deviceScaleFactor - config.deviceScaleFactor) < 0.01),
   );
 }
 
@@ -316,12 +320,25 @@ export function emulationRuntimeStateMatches(
   state: EmulationRuntimeState | null,
   config: EmulationConfig,
   expectedUserAgent = config.userAgent,
+  options: { ignoreDeviceScaleFactor?: boolean } = {},
 ): boolean {
   return Boolean(
-    emulationMetricsMatch(state, config) &&
+    emulationMetricsMatch(state, config, options.ignoreDeviceScaleFactor) &&
     state?.userAgent === expectedUserAgent &&
     (config.touch ? state.maxTouchPoints > 0 : state.maxTouchPoints === 0),
   );
+}
+
+export async function emulationRuntimeStateMatchesForTab(
+  tabId: number,
+  state: EmulationRuntimeState | null,
+  config: EmulationConfig,
+  expectedUserAgent = config.userAgent,
+): Promise<boolean> {
+  const shell = await getDeviceShellForTab(tabId);
+  return emulationRuntimeStateMatches(state, config, expectedUserAgent, {
+    ignoreDeviceScaleFactor: Boolean(shell?.config.phoneFrame),
+  });
 }
 
 async function readEmulationRuntimeStateForTarget(

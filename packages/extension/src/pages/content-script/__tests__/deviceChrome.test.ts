@@ -613,6 +613,7 @@ describe('Quick device chrome', () => {
     const panel = previewRoot.querySelector('iframe')!;
     expect(backdrop.hidden).toBe(false);
     expect(backdrop.dataset.dock).toBe('bottom');
+    expect(backdrop.dataset.covering).toBe('true');
     expect(panel.hidden).toBe(false);
     expect(panel.dataset.dock).toBe('bottom');
     expect(panel.dataset.ready).toBe('false');
@@ -622,6 +623,7 @@ describe('Quick device chrome', () => {
 
     ready(url.mock.calls[0]![1]);
     expect(panel.dataset.ready).toBe('true');
+    expect(backdrop.dataset.covering).toBe('false');
   });
 
   it('aligns the debug button vertically with the visible toolbar and animates toolbar toggles', () => {

@@ -288,9 +288,10 @@ function createPreviewControls(
     .debug-toggle[aria-expanded="true"] { color: light-dark(#2359d2, #96b5ff); }
     .panel-backdrop { position: absolute; right: 0; bottom: 0; box-sizing: border-box;
       pointer-events: auto; background: light-dark(#fff, #0f0f0f); }
+    .panel-backdrop[data-covering="true"] { z-index: 1; }
     .panel-backdrop[hidden] { display: none; }
     .panel-backdrop[data-dock="bottom"] { box-shadow: 0 -8px 24px light-dark(#070a131f, #00000066); }
-    .panel-status { position: absolute; right: 0; bottom: 0; z-index: 1;
+    .panel-status { position: absolute; right: 0; bottom: 0; z-index: 2;
       display: grid; place-content: center; justify-items: center; gap: 8px; box-sizing: border-box;
       pointer-events: none; background: light-dark(#fff, #0f0f0f);
       color: light-dark(#19212d, #ecedf2); font: 12px system-ui, sans-serif; }
@@ -309,10 +310,10 @@ function createPreviewControls(
       .debug-toggle, .toolbar-toggle { transition: none !important; }
     }
     iframe { right: 0; bottom: 0; border: 0; background: light-dark(#fff, #0f0f0f); }
-    iframe[data-ready="false"] { opacity: 0; pointer-events: none; }
+    iframe[data-ready="false"] { pointer-events: none; }
     :is(.panel-backdrop, iframe, .panel-status)[data-dock="right"] { border-left: 1px solid light-dark(#dce1e8, #383e48); }
     :is(.panel-backdrop, iframe, .panel-status)[data-dock="bottom"] { border-top: 1px solid light-dark(#dce1e8, #383e48); }
-    [role="separator"] { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 1;
+    [role="separator"] { position: absolute; top: 0; bottom: 0; width: 9px; z-index: 2;
       pointer-events: auto; touch-action: none; cursor: col-resize; }
     [role="separator"]::after { content: ''; position: absolute; width: 2px; height: 24px;
       top: calc(50% - 12px); left: 4px; border-radius: 2px; background: light-dark(#a6b0bf, #687486); }
@@ -437,6 +438,7 @@ function createPreviewControls(
     backdrop.style.width = boxWidth;
     backdrop.style.height = boxHeight;
     backdrop.dataset.dock = dock;
+    backdrop.dataset.covering = String(!frame || frame.dataset.ready !== 'true');
     status.hidden = !open || !statusLabel.textContent;
     status.style.width = boxWidth;
     status.style.height = boxHeight;
@@ -510,14 +512,19 @@ function createPreviewControls(
   };
   const mountFrame = (token: string, retry: boolean) => {
     removeFrame();
+    const { panelWidth, panelHeight } = area();
     const mounted = document.createElement('iframe');
     frame = mounted;
     viewer = crypto.getRandomValues(new Uint32Array(4)).join('-');
     mounted.name = '__mearl_preview_panel__';
     mounted.title = options.label;
     mounted.dataset.ready = 'false';
+    mounted.dataset.dock = panelWidth ? 'right' : 'bottom';
+    mounted.style.width = panelWidth ? `${panelWidth}px` : '100%';
+    mounted.style.height = panelHeight ? `${panelHeight}px` : '100%';
     mounted.src = options.url(token, viewer);
     mounted.hidden = !open;
+    backdrop.dataset.covering = 'true';
     root.appendChild(mounted);
     if (!retry) {
       // A committed extension document is cross-origin. An accessible blank document
@@ -623,6 +630,7 @@ function createPreviewControls(
     window.clearTimeout(readyTimer);
     window.clearTimeout(loadingTimer);
     if (frame) frame.dataset.ready = 'true';
+    backdrop.dataset.covering = 'false';
     showStatus();
   });
   window.addEventListener('message', receivePanelMessage);

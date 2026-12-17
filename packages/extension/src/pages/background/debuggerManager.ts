@@ -59,6 +59,7 @@ export {
   reapplyEmulationForTab,
   type EmulationRuntimeState,
   emulationRuntimeStateMatches,
+  emulationRuntimeStateMatchesForTab,
   readEmulationRuntimeState,
   reloadTabInSession,
   navigateTabInSession,

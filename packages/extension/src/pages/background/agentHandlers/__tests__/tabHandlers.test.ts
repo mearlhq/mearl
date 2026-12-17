@@ -47,6 +47,33 @@ vi.mock('../../debuggerManager', () => ({
         touch: boolean;
       },
       expectedUserAgent = config.userAgent,
+      options: { ignoreDeviceScaleFactor?: boolean } = {},
+    ) =>
+      Boolean(
+        state &&
+        state.screenWidth === config.width &&
+        (options.ignoreDeviceScaleFactor ||
+          Math.abs(state.deviceScaleFactor - config.deviceScaleFactor) < 0.01) &&
+        state.userAgent === expectedUserAgent &&
+        (config.touch ? state.maxTouchPoints > 0 : state.maxTouchPoints === 0),
+      ),
+  ),
+  emulationRuntimeStateMatchesForTab: vi.fn(
+    async (
+      _tabId: number,
+      state: {
+        screenWidth: number;
+        deviceScaleFactor: number;
+        userAgent: string;
+        maxTouchPoints: number;
+      } | null,
+      config: {
+        width: number;
+        deviceScaleFactor: number;
+        userAgent: string;
+        touch: boolean;
+      },
+      expectedUserAgent = config.userAgent,
     ) =>
       Boolean(
         state &&
@@ -108,6 +135,7 @@ import {
 import {
   enableAppProfileDocumentBootstrapForTab,
   enableEmulationForTab,
+  emulationRuntimeStateMatchesForTab,
   enableSafeAreaInsetsForTab,
   navigateTabInSession,
   prepareDeviceShellWebViewEnvironmentForTab,
@@ -1110,6 +1138,23 @@ describe('applyEmulationWithReload', () => {
     expect(vi.mocked(reloadTabInSession)).toHaveBeenCalledTimes(1);
   });
 
+  it('手机外壳模式下通过 tab 级实测校验放行宿主机 DPR', async () => {
+    const hostDprState = { ...inEffect, deviceScaleFactor: 2 };
+    vi.mocked(readEmulationRuntimeState).mockResolvedValue(hostDprState);
+    vi.mocked(emulationRuntimeStateMatchesForTab).mockResolvedValueOnce(true);
+
+    await expect(applyEmulationWithReload(1, config, 'https://example.test/')).resolves.toBe(true);
+
+    expect(vi.mocked(emulationRuntimeStateMatchesForTab)).toHaveBeenCalledWith(
+      1,
+      hostDprState,
+      config,
+      config.userAgent,
+    );
+    expect(vi.mocked(enableEmulationForTab)).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(reapplyEmulationForTab)).not.toHaveBeenCalled();
+  });
+
   /**
    * session 可能被外部断开，override 随之消失，所以每轮都要重新下发再重载。
    * 重设走 reapplyEmulationForTab：clear + set 在同一 session 内完成，避免
@@ -1617,6 +1662,31 @@ describe('tab_open 首次导航前应用模拟', () => {
       vi.mocked(navigateTabInSession).mock.invocationCallOrder[0]!,
     );
     expect(navigateTabInSession).toHaveBeenCalledWith(91, 'https://example.test/target');
+  });
+
+  it('tab_open 开启设备外壳时走 tab 级实测校验（兼容 phoneFrame 沿用宿主机 DPR）', async () => {
+    setupOpen();
+    const config = resolveEmulationConfig({ enabled: true, preset: 'iphone-17-pro' });
+    const hostDprState = {
+      screenWidth: config.width,
+      deviceScaleFactor: 2,
+      userAgent: config.userAgent,
+      maxTouchPoints: 5,
+    };
+    vi.mocked(readEmulationRuntimeState).mockResolvedValue(hostDprState);
+    vi.mocked(emulationRuntimeStateMatchesForTab).mockResolvedValueOnce(true);
+
+    await handleTabOpen({
+      url: 'https://example.test/target',
+      emulation: { preset: 'iphone-17-pro', deviceShell: true },
+    } as never);
+
+    expect(emulationRuntimeStateMatchesForTab).toHaveBeenCalledWith(
+      91,
+      hostDprState,
+      config,
+      config.userAgent,
+    );
   });
 
   it('带 appProfile 时只注入 App 环境，不隐式启用设备模拟', async () => {

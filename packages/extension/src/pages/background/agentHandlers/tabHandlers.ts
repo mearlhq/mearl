@@ -36,6 +36,7 @@ import {
   enableEmulationForTab,
   enableSafeAreaInsetsForTab,
   emulationRuntimeStateMatches,
+  emulationRuntimeStateMatchesForTab,
   navigateTabInSession,
   readEmulationRuntimeState,
   readSafeAreaRuntimeState,
@@ -502,7 +503,7 @@ export async function applyEmulationWithReload(
         : reloadTabInSession(tabId),
     );
     const state = await readEmulationRuntimeState(tabId);
-    if (emulationStateMatches(state, config, expectedUserAgent)) {
+    if (await emulationRuntimeStateMatchesForTab(tabId, state, config, expectedUserAgent)) {
       trace('verified', { attempt: attempt + 1, settledBy });
       return true;
     }
@@ -916,7 +917,14 @@ export async function handleTabOpen(
     if (emulationConfig) {
       const runtimeState = await readEmulationRuntimeState(tabId);
       const expectedRuntimeUa = resolvedProfile?.ua ?? emulationConfig.userAgent;
-      if (!emulationStateMatches(runtimeState, emulationConfig, expectedRuntimeUa)) {
+      if (
+        !(await emulationRuntimeStateMatchesForTab(
+          tabId,
+          runtimeState,
+          emulationConfig,
+          expectedRuntimeUa,
+        ))
+      ) {
         throw new Error('tab_open could not establish the requested emulation state');
       }
     }

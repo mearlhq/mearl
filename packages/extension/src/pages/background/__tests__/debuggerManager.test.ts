@@ -1216,6 +1216,7 @@ describe('设备模拟下发', () => {
     const { applyDeviceShellForTab, clearDeviceShellForTab } = await import('../deviceShellRules');
     const {
       enableEmulationForTab,
+      emulationRuntimeStateMatchesForTab,
       prepareDeviceShellWebViewEnvironmentForTab,
       handleAppProfileChildTargetEvent,
       cleanupTab,
@@ -1247,13 +1248,25 @@ describe('设备模拟下发', () => {
               height: 0,
               screenWidth: config.width,
               screenHeight: config.height,
-              deviceScaleFactor: config.deviceScaleFactor,
+              deviceScaleFactor: 0,
               mobile: config.mobile,
               scale: 1,
             }),
           ],
         ]),
       );
+      await expect(
+        emulationRuntimeStateMatchesForTab(
+          tabId,
+          {
+            screenWidth: config.width,
+            deviceScaleFactor: 2,
+            userAgent: config.userAgent,
+            maxTouchPoints: 5,
+          },
+          config,
+        ),
+      ).resolves.toBe(true);
 
       await prepareDeviceShellWebViewEnvironmentForTab(tabId, config);
       mockChrome.debugger.sendCommand.mockClear();
@@ -1288,6 +1301,18 @@ describe('设备模拟下发', () => {
         'Emulation.setVisibleSize',
         { width: Math.round(config.width * 0.75), height: Math.round(config.height * 0.75) },
       );
+      await expect(
+        emulationRuntimeStateMatchesForTab(
+          tabId,
+          {
+            screenWidth: config.width,
+            deviceScaleFactor: 2,
+            userAgent: config.userAgent,
+            maxTouchPoints: 5,
+          },
+          config,
+        ),
+      ).resolves.toBe(false);
     } finally {
       await clearDeviceShellForTab(tabId);
       cleanupTab(tabId);
