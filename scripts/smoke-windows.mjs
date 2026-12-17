@@ -40,7 +40,8 @@ for (const name of ['setup', 'native-host', 'client']) {
 const installationSite = JSON.parse(
   await readFile(new URL('../packages/preset/installation-site.json', import.meta.url), 'utf8'),
 );
-const extensionIds = [installationSite.extensionId, installationSite.edgeExtensionId];
+const extensionId = installationSite.extensionId;
+const extensionIds = [extensionId, installationSite.edgeExtensionId];
 const hosts = ['ai.mearl.skills', 'ai.mearl.mcp'];
 const proof = {
   mode, version, platform: process.platform, packageInstallWithoutRegistration: false,
