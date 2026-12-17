@@ -44,6 +44,9 @@
       running: '运行中…',
       ranOk: '已在当前页运行',
       noPending: '当前脚本无待审批高危权限',
+      permGuideTitle: '需要开启浏览器「允许用户脚本」',
+      permGuideDesc: '请打开 chrome://extensions/ 进入 Mearl 扩展详情页，开启「允许用户脚本（Allow User Scripts）」（Chrome 138 以下需开启开发者模式）。',
+      permGuideRetry: '重新检测',
     },
     en: {
       tabCurrent: 'Current Page',
@@ -85,6 +88,9 @@
       running: 'Running…',
       ranOk: 'Executed on current page',
       noPending: 'No pending high-risk permissions',
+      permGuideTitle: 'Enable "Allow User Scripts" in browser',
+      permGuideDesc: 'Open chrome://extensions/, open Mearl extension details, and enable "Allow User Scripts" (or Developer mode on Chrome < 138).',
+      permGuideRetry: 'Recheck',
     },
   };
 
@@ -161,10 +167,10 @@ console.log('Agent Monkey script loaded');
           (tabsRes.tabs || [])[0] ||
           null;
         setActiveTabInfo(currentTab);
-        if (currentTab) {
-          const st = await bridge.invoke('status', { tabId: currentTab.id }).catch(() => null);
-          setPageStatus(st);
-        }
+        const st = await bridge
+          .invoke('status', currentTab ? { tabId: currentTab.id } : { checkRuntime: true })
+          .catch(() => null);
+        setPageStatus(st);
       } catch (error) {
         setNotice({ type: 'error', text: String(error?.message ?? error) });
       } finally {
@@ -491,6 +497,18 @@ console.log('Agent Monkey script loaded');
             </div>
           </div>
         </div>
+
+        ${pageStatus && pageStatus.runtimeReady === false && html`
+          <div class="guide-banner" role="alert">
+            <div class="guide-body">
+              <div class="guide-title">${t('permGuideTitle')}</div>
+              <div class="guide-desc">${t('permGuideDesc')}</div>
+            </div>
+            <button class="btn primary sm" onClick=${refreshAll} disabled=${refreshing}>
+              ${t('permGuideRetry')}
+            </button>
+          </div>
+        `}
 
         ${notice && html`<div class=${`banner ${notice.type === 'error' ? 'error' : ''}`}>${notice.text}</div>`}
 

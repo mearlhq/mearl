@@ -426,23 +426,44 @@ export default function register(app) {
         const tab = tabs.find(t => t.id === tabId);
         if (!tab) throw new Error(`TAB_NOT_FOUND: Tab ${tabId} was not found`);
         targetUrl = tab.url;
-        if (!/^https?:\/\//i.test(targetUrl)) {
+      }
+
+      if (tabId !== null || params.checkRuntime === true) {
+        try {
+          const registered = await app.page('user_scripts', {});
+          registeredIds = new Set((registered?.scripts ?? []).map(s => s.id));
+          const expectedActive = scripts.filter(
+            s => globalEnabled && s.enabled && s.runAt !== 'context-menu' && s.matches.length > 0,
+          );
+          const needsResync =
+            expectedActive.some(s => !registeredIds.has(s.id)) ||
+            registeredIds.size !== expectedActive.length;
+          if (needsResync) {
+            const resynced = await syncBrowserUserScripts(app, storeDir);
+            if (resynced.synced) {
+              const refreshed = await app.page('user_scripts', {});
+              registeredIds = new Set((refreshed?.scripts ?? []).map(s => s.id));
+            }
+          }
+        } catch (error) {
+          runtimeReady = false;
+          runtimeError = String(error?.message ?? error);
+        }
+      }
+
+      if (tabId !== null) {
+        if (!/^https?:\/\//i.test(targetUrl || '')) {
           return {
             globalEnabled,
             tabId,
             url: targetUrl,
             injectable: false,
+            runtimeReady,
+            ...(runtimeError ? { runtimeError } : {}),
             reason: 'Only HTTP(S) pages support userscript injection',
             scripts: [],
             menuCommands: [],
           };
-        }
-        try {
-          const registered = await app.page('user_scripts', {});
-          registeredIds = new Set((registered?.scripts ?? []).map(s => s.id));
-        } catch (error) {
-          runtimeReady = false;
-          runtimeError = String(error?.message ?? error);
         }
         try {
           const { instances } = await app.page('list');
@@ -570,7 +591,7 @@ export default function register(app) {
 
       if (params.reload === true) {
         if (!isDraft) await syncBrowserUserScripts(app, storeDir);
-        await app.invoke('page_navigate', { tabId, action: 'reload' });
+        await app.invoke('page_navigate', { tabId, refresh: true });
         const waitMs = Math.min(15000, Math.max(200, Number(params.waitMs) || 1200));
         await new Promise(resolve => setTimeout(resolve, waitMs));
         const recentLogs = queryLogs(storeDir, { id: scriptObj.id, tabId, limit: 30 });

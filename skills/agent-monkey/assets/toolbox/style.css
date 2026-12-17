@@ -333,6 +333,33 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .banner.error { color: var(--danger); border-color: rgba(239, 68, 68, 0.35); background: rgba(239, 68, 68, 0.06); }
 
+.guide-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid rgba(217, 119, 6, 0.35);
+  background: rgba(217, 119, 6, 0.08);
+}
+.guide-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.guide-title {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--warn);
+}
+.guide-desc {
+  font-size: 0.69rem;
+  color: var(--text);
+  line-height: 1.4;
+}
+
 .empty-state {
   flex: 1;
   display: flex;
