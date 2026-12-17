@@ -367,54 +367,54 @@ function InstallableToolRow({
 }: InstallableToolRowProps) {
   const localized = localizeToolboxMetadata(tool);
   return (
-    <li className="flex min-w-0 items-center gap-2 px-3 py-2">
-      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded bg-bg-secondary text-text-secondary">
-        <ToolboxIcon icon={tool.icon} className="w-3 h-3" />
-      </span>
-      <div className="min-w-0 flex-1">
+    <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border/50 bg-bg-primary px-3 py-2 transition-colors hover:border-border">
+      <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
+          <ToolboxIcon icon={tool.icon} className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
           <h4 className="truncate text-xs font-medium text-text-primary">{localized.title}</h4>
           {tool.repository === 'mearlhq/mearl' && (
-            <span className="shrink-0 rounded bg-blue-500/10 px-1 py-0.5 text-3xs text-blue-600 dark:text-blue-400">
+            <span className="shrink-0 rounded bg-blue-500/8 px-1 py-0.5 text-3xs leading-none text-blue-600/80 dark:text-blue-400/80">
               {t('toolboxOfficial')}
             </span>
           )}
         </div>
-        <p className="mt-0.5 text-3xs leading-4 text-text-secondary">{localized.description}</p>
+        <button
+          type="button"
+          disabled={installed || Boolean(phase) || disabled}
+          onClick={() =>
+            onInstall({
+              id: tool.id,
+              plugin: tool.plugin,
+              repository: tool.repository,
+              skill: tool.skill,
+              title: localized.title,
+            })
+          }
+          aria-busy={!installed && phase === 'installing'}
+          aria-label={
+            installed
+              ? t('toolboxToolInstalled', localized.title)
+              : phase
+                ? undefined
+                : t('toolboxInstallTool', localized.title)
+          }
+          className={`flex h-5.5 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 text-3xs transition-colors disabled:cursor-default ${installed ? 'text-text-secondary/55' : 'bg-bg-secondary text-text-primary'} ${!phase && !installed ? 'enabled:hover:bg-bg-hover disabled:opacity-40' : ''}`}
+        >
+          {!installed && phase === 'installing' && (
+            <LoaderCircle className="w-3 h-3 animate-spin" aria-hidden="true" />
+          )}
+          {installed
+            ? t('toolboxInstalled')
+            : phase === 'installing'
+              ? t('toolboxInstalling')
+              : phase === 'queued'
+                ? t('toolboxInstallQueued')
+                : t('toolboxInstall')}
+        </button>
       </div>
-      <button
-        type="button"
-        disabled={installed || Boolean(phase) || disabled}
-        onClick={() =>
-          onInstall({
-            id: tool.id,
-            plugin: tool.plugin,
-            repository: tool.repository,
-            skill: tool.skill,
-            title: localized.title,
-          })
-        }
-        aria-busy={!installed && phase === 'installing'}
-        aria-label={
-          installed
-            ? t('toolboxToolInstalled', localized.title)
-            : phase
-              ? undefined
-              : t('toolboxInstallTool', localized.title)
-        }
-        className={`flex h-6 min-w-12 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 text-xxs transition-colors disabled:cursor-default ${installed ? 'text-text-secondary/70' : 'border border-border text-text-secondary'} ${!phase && !installed ? 'enabled:hover:bg-bg-hover enabled:hover:text-text-primary disabled:opacity-40' : ''}`}
-      >
-        {!installed && phase === 'installing' && (
-          <LoaderCircle className="w-3 h-3 animate-spin" aria-hidden="true" />
-        )}
-        {installed
-          ? t('toolboxInstalled')
-          : phase === 'installing'
-            ? t('toolboxInstalling')
-            : phase === 'queued'
-              ? t('toolboxInstallQueued')
-              : t('toolboxInstall')}
-      </button>
+      <p className="truncate text-3xs leading-4 text-text-secondary" title={localized.description}>
+        {localized.description}
+      </p>
     </li>
   );
 }
@@ -1136,7 +1136,7 @@ export function Toolbox({
         onClose={() => setInstallDialogOpen(false)}
         size="default"
         ariaLabel={t('toolboxInstallTools')}
-        contentStyle={{ maxWidth: 420, maxHeight: 'min(480px, calc(100vh - 24px))' }}
+        contentStyle={{ maxWidth: 600, maxHeight: 'min(480px, calc(100vh - 32px))' }}
       >
         <ModalHeader
           title={
@@ -1208,17 +1208,17 @@ export function Toolbox({
               {t('toolboxCatalogEmpty')}
             </p>
           )}
-          <div className="space-y-2">
+          <div className="space-y-3">
             {installableRepositories.map(
               ({ source, pendingPriority, repository, tools: availableTools }) => (
                 <section
                   key={`${source.id}:${repository}`}
                   aria-label={`${source.label} · ${repository}`}
                 >
-                  <h3 className="mb-1 truncate text-3xs text-text-secondary" title={repository}>
+                  <h3 className="mb-1.5 truncate text-3xs text-text-secondary" title={repository}>
                     {source.label} · {repository}
                   </h3>
-                  <ul className="divide-y divide-border rounded border border-border bg-bg-primary">
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                     {availableTools.map(tool => (
                       <InstallableToolRow
                         key={tool.id}
