@@ -37,11 +37,11 @@ https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
 ## What you can do
 
-- **Automate web pages.** Use compact snapshots and element refs to read pages, click, fill forms, upload and download files, and take screenshots. Supports silent background interactions and control sessions that pause to hand off login or confirmation steps to a person.
-- **Debug and verify web pages.** Inspect network requests, responses, and console logs. Mock responses in place to verify empty states and error paths.
+- **Automate web pages.** Act on compact `@eN` snapshots with built-in main-document change feedback to click, fill forms, upload/download files, and take screenshots. Supports silent background interactions, human handoff, and site-native Chrome WebMCP tools.
+- **Debug and verify web pages.** Use checkpoints to capture only the new requests, responses, and console errors from a reproduction, and mock API responses in place to test empty or error states.
 - **Make authenticated requests.** Replay a captured request or call a known HTTP endpoint with matching browser cookies without opening or switching tabs.
-- **Emulate mobile devices.** Change the viewport, touch input, user agent, and time zone, or enable App WebView emulation with App Profiles.
-- **Control desktop apps and phones.** Install official Providers to automate native macOS, Windows, and Linux apps via system accessibility trees (including background keystrokes on macOS), or debug phone browsers, App WebViews, iOS simulators, and Android / iOS native interfaces.
+- **Emulate mobile devices.** Switch viewport, device shell, touch input, user agent, and time zone in one call, or use App Profiles to emulate App WebViews and JSBridge right in desktop Chrome.
+- **Control desktop apps and phones.** Install official Providers to automate native macOS, Windows, and Linux apps without extensions, or connect Android (no helper APK, zero-`adb` Wi-Fi TCP) and iOS devices/simulators over USB or Wi-Fi for web, WebView, native UI, and live screen mirroring.
 - **Keep agent context lean and reuse workflows.** Use the CLI, Skills, `mearl run` scripts, TypeScript SDK, or optional MCP server. Package recurring tasks as Skills with instructions, executable commands, or a Toolbox interface.
 
 ## How Mearl compares
@@ -55,7 +55,7 @@ See the [product website comparison](https://mearlhq.github.io/mearl/en.html#com
 | Network debug & live mock | DevTools panel, checkpoint logs, in-place Fetch mocks | Logs & requests; mocking via route handlers | Lightweight traffic tracking; built for page actions | Built for site data & CLI actions, not DevTools debugging |
 | Cookie-backed HTTP (no tab) | `send_request` replays HTTP with browser cookies | Requires scripting a separate request context | Focused on browser session actions | Site adapters can wrap endpoints; no general capture/replay panel |
 | Desktop app control | macOS, Windows & Linux accessibility trees (background keys on macOS) | Browsers and Electron renderers only | Web browsers only | Browsers and Electron desktop apps |
-| Real phones, simulators & WebViews | Physical iPhone / Android browsers, WebViews, iOS Simulator, native UI & App Profiles | Viewport emulation; Android WebView experimental | Viewport emulation and iOS Simulator Safari | Desktop browser automation |
+| Real phones, simulators & WebViews | Physical Android / iOS (USB & Wi-Fi; no APK, zero-`adb` Android Wi-Fi) web, WebViews, native UI, live mirroring & App Profiles | Viewport emulation; Android WebView experimental | Viewport emulation and iOS Simulator Safari | Desktop browser automation |
 | Human handoff & reusable Skills | Pause/handoff sessions; package as Skill, CLI & Toolbox | Focused on generating Playwright test code | Composable shell scripts | YAML / TypeScript site adapter ecosystem |
 
 Pick Playwright MCP for cross-browser E2E suites, agent-browser for an ultra-light Rust browser CLI, or OpenCLI for ready-made site CLI adapters (use Chrome DevTools MCP for deep Chrome performance/heap traces, or Browser Use for a standalone Python web-agent loop). Dedicated AI browsers like Ego Lite work alongside Mearl through `@mearl/provider-ego`. Choose Mearl when your agent needs one workflow across signed-in Chrome, live API mocks, native desktop apps, and phones.
@@ -96,7 +96,7 @@ All of the options below use the same Mearl actions without requiring the Chrome
 
 - **CDP.** Connect to Chrome or Electron renderer pages with remote debugging enabled.
 - **[Desktop App Provider](https://github.com/mearlhq/provider-desktop).** Install with `npx @mearl/setup provider install @mearl/provider-desktop` to launch or attach to native macOS, Windows, and Linux apps, inspect window structure, and interact with native controls.
-- **[Mobile Provider](https://github.com/mearlhq/provider-mobile).** Install with `npx @mearl/setup provider install @mearl/provider-mobile` to debug Android Chrome, iOS Safari, and inspectable App WebViews, and control Android / iOS native interfaces and iOS simulators.
+- **[Mobile Provider](https://github.com/mearlhq/provider-mobile).** Install with `npx @mearl/setup provider install @mearl/provider-mobile` to debug Android Chrome, iOS Safari, and App WebViews over USB or Wi-Fi, control Android (no helper APK, zero-`adb` Wi-Fi) and iOS 27+ native interfaces plus simulators, and use live interactive screen mirroring (including Codex / Antigravity MCP App).
 - **[Firefox Provider](https://github.com/mearlhq/provider-firefox).** Install with `npx @mearl/setup provider install @mearl/provider-firefox` to connect to Firefox through WebDriver BiDi.
 - **[EgoLite Provider](https://github.com/mearlhq/provider-ego).** Install with `npx @mearl/setup provider install @mearl/provider-ego` to connect to Ego Lite or manage its Agent Spaces.
 - **[External Providers](packages/provider/README.en.md).** Connect other local or remote browsers and devices through the same protocol. Available actions depend on the Provider.
@@ -158,9 +158,7 @@ pnpm build
 
 Load `packages/extension/dist_chrome` as an unpacked extension. Use `pnpm dev:website` to develop the website.
 
-Run `pnpm dev:link` to build the checkout and symlink local CLI packages and commands (including `mearl`, `mearl-setup`, Native Host and MCP) into the global directory selected by `npm prefix -g`. This supports macOS/Linux and replaces existing installations without backups; repeated runs preserve correct links. Use `pnpm dev:link --dry-run` to preview or `pnpm dev:link --skip-build` to reuse existing build outputs. Ensure this prefix's `bin` directory is on `PATH` ahead of other Mearl installations.
-
-Rebuild after source changes. This command does not install Skills, register Native Messaging hosts or restart running processes; load or reload the browser extension separately. Run `mearl-native-host --init` to register the local Native Host with browsers.
+Run `pnpm dev:link` (macOS/Linux; supports `--dry-run` and `--skip-build`) to symlink locally built CLI, Native Host, and MCP binaries into `npm prefix -g`. Rebuild after edits; load the extension and run `mearl-native-host --init` separately when registering a local browser.
 
 The pre-commit hook checks and formats staged source files. Run `pnpm lint` and `pnpm format:check` to check manually. [Development guidelines](AGENTS.md) · [Release guide](docs/releases.en.md)
 
