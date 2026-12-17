@@ -140,11 +140,14 @@ console.log('Agent Monkey script loaded');
     const [draftCode, setDraftCode] = useState('');
     const [draftRev, setDraftRev] = useState(null);
     const [isNewDraft, setIsNewDraft] = useState(false);
-    const [notice, setNotice] = useState(null);
     const [busy, setBusy] = useState(false);
     const [loaded, setLoaded] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
+
+    const toast = (message, type = 'success') => {
+      void bridge.invoke('host.toast', { message: String(message || ''), type }).catch(() => {});
+    };
 
     useEffect(() => {
       if (!moreOpen) return;
@@ -174,8 +177,11 @@ console.log('Agent Monkey script loaded');
           .invoke('status', currentTab ? { tabId: currentTab.id } : { checkRuntime: true })
           .catch(() => null);
         setPageStatus(st);
+        if (st?.runtimeReady === false && String(st.runtimeError || '').includes('USER_SCRIPTS_DISABLED:')) {
+          await bridge.invoke('check-user-scripts', {}).catch(() => {});
+        }
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       } finally {
         setLoaded(true);
         setRefreshing(false);
@@ -187,7 +193,6 @@ console.log('Agent Monkey script loaded');
     }, []);
 
     async function openScript(id) {
-      setNotice(null);
       setIsNewDraft(false);
       setSelectedId(id);
       try {
@@ -195,12 +200,11 @@ console.log('Agent Monkey script loaded');
         setDraftCode(script.code || '');
         setDraftRev(script.revision);
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       }
     }
 
     function startNewScript() {
-      setNotice(null);
       setIsNewDraft(true);
       setSelectedId('__new__');
       const hostMatch = activeTabInfo?.url
@@ -212,7 +216,6 @@ console.log('Agent Monkey script loaded');
 
     async function saveDraft() {
       setBusy(true);
-      setNotice(null);
       try {
         if (isNewDraft) {
           const res = await bridge.invoke('create', { code: draftCode, enabled: true });
@@ -221,13 +224,13 @@ console.log('Agent Monkey script loaded');
               res.validation?.syntaxErrors?.[0]?.message ||
               res.validation?.metadataWarnings?.join('; ') ||
               t('validateErr');
-            setNotice({ type: 'error', text: `${t('validateErr')}: ${msg}` });
+            toast(`${t('validateErr')}: ${msg}`, 'error');
             return;
           }
           setIsNewDraft(false);
           setSelectedId(res.script.id);
           setDraftRev(res.script.revision);
-          setNotice({ type: 'ok', text: t('savedMsg') });
+          toast(t('savedMsg'), 'success');
         } else {
           const res = await bridge.invoke('update', {
             id: selectedId,
@@ -239,15 +242,15 @@ console.log('Agent Monkey script loaded');
               res.validation?.syntaxErrors?.[0]?.message ||
               res.validation?.metadataWarnings?.join('; ') ||
               t('validateErr');
-            setNotice({ type: 'error', text: `${t('validateErr')}: ${msg}` });
+            toast(`${t('validateErr')}: ${msg}`, 'error');
             return;
           }
           setDraftRev(res.script.revision);
-          setNotice({ type: 'ok', text: t('savedMsg') });
+          toast(t('savedMsg'), 'success');
         }
         await refreshAll();
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       } finally {
         setBusy(false);
       }
@@ -264,7 +267,7 @@ console.log('Agent Monkey script loaded');
         await refreshAll();
         if (selectedId === script.id) setDraftRev(r => (r ? r + 1 : r));
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       }
     }
 
@@ -274,7 +277,7 @@ console.log('Agent Monkey script loaded');
         setGlobalEnabled(res.globalEnabled);
         await refreshAll();
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       }
     }
 
@@ -294,23 +297,19 @@ console.log('Agent Monkey script loaded');
         setDraftRev(res.script.revision);
         await refreshAll();
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       }
     }
 
     async function runOnActiveTab(scriptId) {
       if (!activeTabInfo) return;
       setBusy(true);
-      setNotice({ type: 'ok', text: t('running') });
       try {
         const res = await bridge.invoke('run', { id: scriptId, tabId: activeTabInfo.id });
-        setNotice({
-          type: res.success ? 'ok' : 'error',
-          text: res.success ? t('ranOk') : res.error || t('validateErr'),
-        });
+        toast(res.success ? t('ranOk') : res.error || t('validateErr'), res.success ? 'success' : 'error');
         await refreshAll();
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       } finally {
         setBusy(false);
       }
@@ -321,7 +320,7 @@ console.log('Agent Monkey script loaded');
       try {
         await bridge.invoke('run', { tabId: activeTabInfo.id, menuCommandId: commandId });
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       }
     }
 
@@ -331,7 +330,7 @@ console.log('Agent Monkey script loaded');
         setSelectedId(null);
         await refreshAll();
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       }
     }
 
@@ -356,10 +355,10 @@ console.log('Agent Monkey script loaded');
             done: offset + chunkSize >= buf.length,
           });
         }
-        setNotice({ type: 'ok', text: t('savedMsg') });
+        toast(t('savedMsg'), 'success');
         await refreshAll();
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       } finally {
         setBusy(false);
       }
@@ -382,7 +381,7 @@ console.log('Agent Monkey script loaded');
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       } catch (error) {
-        setNotice({ type: 'error', text: String(error?.message ?? error) });
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
       } finally {
         setBusy(false);
       }
@@ -517,37 +516,6 @@ console.log('Agent Monkey script loaded');
             </div>
           </div>
         </div>
-
-        ${pageStatus && pageStatus.runtimeReady === false && html`
-          <div class="guide-banner" role="alert">
-            <div class="guide-body">
-              <div class="guide-title">${t('permGuideTitle')}</div>
-              <div class="guide-desc">${t('permGuideDesc')}</div>
-            </div>
-            <div class="toolbar-actions">
-              <button
-                class="btn primary sm"
-                onClick=${async () => {
-                  try {
-                    await bridge.invoke('check-user-scripts', {});
-                    await refreshAll();
-                  } catch (error) {
-                    if (!error?.handledByHost) {
-                      setNotice({ type: 'error', text: String(error?.message ?? error) });
-                    }
-                  }
-                }}
-              >
-                ${t('permGuideOpen')}
-              </button>
-              <button class="btn sm" onClick=${refreshAll} disabled=${refreshing}>
-                ${t('permGuideRetry')}
-              </button>
-            </div>
-          </div>
-        `}
-
-        ${notice && html`<div class=${`banner ${notice.type === 'error' ? 'error' : ''}`}>${notice.text}</div>`}
 
         ${tab !== 'logs' && html`
           <div class="search-row">
