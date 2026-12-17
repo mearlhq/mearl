@@ -8,6 +8,7 @@ import { t } from '../utils/i18n';
 import { CopyButton } from './CopyButton';
 import {
   DEFAULT_EXTENSION_ID,
+  KNOWN_STORE_EXTENSION_IDS,
   MEARL_DOC_URL,
   AGENT_INTEGRATION_MODE_STORAGE_KEY,
 } from '../../../shared/constants';
@@ -112,7 +113,7 @@ export const AgentStatusModal: FC<AgentStatusModalProps> = ({
     : setupCommand();
   const skillAgentPrompt = t('skillSetupAgentPrompt', settings.links?.skillSetup ?? MEARL_DOC_URL);
   const [extensionId, setExtensionId] = useState<string>(DEFAULT_EXTENSION_ID);
-  const shouldShowExtensionId = extensionId !== DEFAULT_EXTENSION_ID;
+  const shouldShowExtensionId = !KNOWN_STORE_EXTENSION_IDS.has(extensionId);
   const mcpSetupCommand = shouldShowExtensionId
     ? `${MCP_SETUP_BASE_COMMAND} --id=${extensionId}`
     : MCP_SETUP_BASE_COMMAND;

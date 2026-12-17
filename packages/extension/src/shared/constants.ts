@@ -1,4 +1,11 @@
-export const DEFAULT_EXTENSION_ID = 'aoehhjnofngknnjefamjbplchbolghkm';
+import installationSite from '@mearl/preset/installation-site.json';
+
+export const DEFAULT_EXTENSION_ID = installationSite.extensionId;
+export const EDGE_EXTENSION_ID = installationSite.edgeExtensionId;
+export const KNOWN_STORE_EXTENSION_IDS: ReadonlySet<string> = new Set([
+  DEFAULT_EXTENSION_ID,
+  EDGE_EXTENSION_ID,
+]);
 export const AGENT_INTEGRATION_MODE_STORAGE_KEY = 'mearl-integration-mode';
 export const MEARL_DOC_URL = 'https://github.com/mearlhq/mearl';
 

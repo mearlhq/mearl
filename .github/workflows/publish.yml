@@ -11,6 +11,7 @@ on:
       - .github/actions/setup-chrome-for-testing/**
       - scripts/ci-release.mjs
       - scripts/chrome-webstore.mjs
+      - scripts/edge-addons.mjs
       - scripts/publish-skillhub.mjs
       - scripts/publish.mjs
       - scripts/bump-version.mjs
@@ -22,6 +23,7 @@ on:
       - scripts/harness/**
       - scripts/__tests__/ci-release.test.mjs
       - scripts/__tests__/chrome-webstore.test.mjs
+      - scripts/__tests__/edge-addons.test.mjs
       - scripts/__tests__/publish-skillhub.test.mjs
       - scripts/__tests__/publish.test.mjs
       - scripts/__tests__/bump-version.test.mjs
@@ -320,3 +322,34 @@ jobs:
           CHROME_WEBSTORE_PUBLISHER_ID: ${{ vars.CHROME_WEBSTORE_PUBLISHER_ID }}
           CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON: ${{ secrets.CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON }}
         run: node scripts/chrome-webstore.mjs "$RUNNER_TEMP/mearl-release-artifacts"
+
+  edge-addons:
+    name: Submit Edge Add-ons review
+    needs: [build, publish]
+    if: github.repository == 'mearlhq/mearl' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.channel == 'stable' || inputs.channel == 'patch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: edge-addons
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: mearl-${{ needs.build.outputs.version }}
+          path: ${{ runner.temp }}/mearl-release-artifacts
+      - name: Submit the verified extension ZIP to Edge Add-ons
+        env:
+          RELEASE_CHANNEL: ${{ inputs.channel }}
+          EDGE_ADDONS_PRODUCT_ID: ${{ vars.EDGE_ADDONS_PRODUCT_ID }}
+          EDGE_ADDONS_CLIENT_ID: ${{ vars.EDGE_ADDONS_CLIENT_ID }}
+          EDGE_ADDONS_API_KEY: ${{ secrets.EDGE_ADDONS_API_KEY }}
+        run: node scripts/edge-addons.mjs "$RUNNER_TEMP/mearl-release-artifacts"

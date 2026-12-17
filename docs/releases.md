@@ -50,11 +50,11 @@ Mearl 3.3.0 移除了公开入口 `@mearl/native-host/external-page-host`。直�
 
 `beta` 通道的扩展制品关闭 Analytics。要为 `stable` 和 `patch` 通道启用 Analytics，在仓库的 Actions 设置中添加变量 `VITE_MEARL_ANALYTICS_ID` 和 secret `VITE_MEARL_ANALYTICS_SECRET`。两项均为空时关闭上报。构建会将两项值写入公开的扩展 JavaScript，发布前应让商店隐私披露与实际采集行为一致。
 
-npm 发布和 GitHub Release 完成后，**Submit Chrome Web Store review** 用同一份已校验的扩展 ZIP 提审。审核通过后商店自动上架。从 `main` 手动触发的 `stable` 和 `patch` 均执行这一步。
+npm 发布和 GitHub Release 完成后，**Submit Chrome Web Store review** 与 **Submit Edge Add-ons review** 用同一份已校验的扩展 ZIP 并行提审（Edge 提审前在临时副本中移除 `manifest.json` 的 `key` 字段）。审核通过后商店自动上架。从 `main` 手动触发的 `stable` 和 `patch` 均执行这一步。
 
-如果审核中的版本明确早于本次发布，工作流会撤回旧版本，再上传并提交新版本审核。若同版本已在审核，重跑会沿用现有审核。若有更新的版本在审核，或已有版本审核通过等待上架，工作流会停止并提示检查开发者后台。
+如果 Chrome 商店审核中的版本明确早于本次发布，工作流会撤回旧版本，再上传并提交新版本审核。若同版本已在审核，重跑会沿用现有审核。若有更新的版本在审核，或已有版本审核通过等待上架，工作流会停止并提示检查开发者后台。
 
-在 GitHub 的 `chrome-webstore` Environment 中限定部署分支为 `main`，将发布者 ID 配为变量 `CHROME_WEBSTORE_PUBLISHER_ID`，将获授权的 [Chrome Web Store 服务账号](https://developer.chrome.com/docs/webstore/service-accounts) JSON 配为 secret `CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON`。提审失败后先到开发者后台确认上传和审核状态。若同版本已上传为草稿，可直接在后台提交审核。重跑失败的 job 会沿用原制品。
+在 GitHub 的 `chrome-webstore` Environment 中限定部署分支为 `main`，将发布者 ID 配为变量 `CHROME_WEBSTORE_PUBLISHER_ID`，将获授权的 [Chrome Web Store 服务账号](https://developer.chrome.com/docs/webstore/service-accounts) JSON 配为 secret `CHROME_WEBSTORE_SERVICE_ACCOUNT_JSON`。在 `edge-addons` Environment 中限定部署分支为 `main`，将扩展 Product ID 和 Publish API v1.1 Client ID 配为变量 `EDGE_ADDONS_PRODUCT_ID`、`EDGE_ADDONS_CLIENT_ID`，将 API Key 配为 secret `EDGE_ADDONS_API_KEY`（Microsoft Partner Center 的 API Key 有效期为 72 天，到期前需在后台轮换并更新 secret）。提审失败后先到对应开发者后台确认上传和审核状态。重跑失败的 job 会沿用原制品。
 
 GitHub 扩展附件的下载权限由仓库可见性决定。开发验证可加载本地 `packages/extension/dist_chrome`；发行验证使用同版预发布 ZIP 解压后的目录。
 

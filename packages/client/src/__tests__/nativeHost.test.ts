@@ -2,7 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { inspectNativeHostInstallation, MEARL_NATIVE_HOST_NAMES } from '../nativeHost.js';
+import {
+  inspectNativeHostInstallation,
+  MEARL_NATIVE_HOST_NAMES,
+  readNativeHostRegistration,
+} from '../nativeHost.js';
 
 const directories: string[] = [];
 
@@ -134,5 +138,86 @@ describe('offline Native Messaging diagnostics', () => {
     expect(
       inspectNativeHostInstallation({ hostDir: installation.hostDir, platform: 'win32' }),
     ).toEqual([]);
+  });
+});
+
+describe('readNativeHostRegistration', () => {
+  it('accepts multiple allowed store extension origins and returns the primary extension ID', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mearl-native-home-'));
+    directories.push(home);
+    const hostDir = path.join(
+      home,
+      'Library/Application Support/Google/Chrome/NativeMessagingHosts',
+    );
+    fs.mkdirSync(hostDir, { recursive: true });
+    const hostName = MEARL_NATIVE_HOST_NAMES.skills;
+    const launcher = path.join(hostDir, `${hostName}-launcher.sh`);
+    const hostPath = path.join(hostDir, 'host.js');
+    fs.writeFileSync(
+      launcher,
+      `#!/bin/sh\n# mearl-native-host-launcher: ${JSON.stringify({
+        version: 1,
+        nodePaths: [process.execPath],
+        hostPath,
+      })}\n`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      path.join(hostDir, `${hostName}.json`),
+      JSON.stringify({
+        name: hostName,
+        type: 'stdio',
+        path: launcher,
+        allowed_origins: [
+          'chrome-extension://aoehhjnofngknnjefamjbplchbolghkm/',
+          'chrome-extension://cdobjbmmjoldanaaiakhoploddppmcoe/',
+        ],
+      }),
+    );
+
+    expect(
+      readNativeHostRegistration('skills', { homedir: () => home, platform: 'darwin' }),
+    ).toEqual({
+      extensionId: 'aoehhjnofngknnjefamjbplchbolghkm',
+      hostPath,
+    });
+  });
+
+  it('rejects registrations with empty or malformed allowed_origins', () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mearl-native-home-bad-'));
+    directories.push(home);
+    const hostDir = path.join(
+      home,
+      'Library/Application Support/Google/Chrome/NativeMessagingHosts',
+    );
+    fs.mkdirSync(hostDir, { recursive: true });
+    const hostName = MEARL_NATIVE_HOST_NAMES.skills;
+    const launcher = path.join(hostDir, `${hostName}-launcher.sh`);
+    const hostPath = path.join(hostDir, 'host.js');
+    fs.writeFileSync(
+      launcher,
+      `#!/bin/sh\n# mearl-native-host-launcher: ${JSON.stringify({
+        version: 1,
+        nodePaths: [process.execPath],
+        hostPath,
+      })}\n`,
+      { mode: 0o755 },
+    );
+    fs.writeFileSync(
+      path.join(hostDir, `${hostName}.json`),
+      JSON.stringify({
+        name: hostName,
+        type: 'stdio',
+        path: launcher,
+        allowed_origins: [
+          'chrome-extension://aoehhjnofngknnjefamjbplchbolghkm/',
+          'https://example.com/',
+        ],
+      }),
+    );
+
+    expect(
+      readNativeHostRegistration('skills', { homedir: () => home, platform: 'darwin' }),
+    ).toBeUndefined();
   });
 });

@@ -37,7 +37,10 @@ for (const name of ['setup', 'native-host', 'client']) {
   const installed = JSON.parse(await readFile(join(runtime, `node_modules/@mearl/${name}/package.json`), 'utf8'));
   assert.equal(installed.version, version, `Installed version: ${name}`);
 }
-const extensionId = 'aoehhjnofngknnjefamjbplchbolghkm';
+const installationSite = JSON.parse(
+  await readFile(new URL('../packages/preset/installation-site.json', import.meta.url), 'utf8'),
+);
+const extensionIds = [installationSite.extensionId, installationSite.edgeExtensionId];
 const hosts = ['ai.mearl.skills', 'ai.mearl.mcp'];
 const proof = {
   mode, version, platform: process.platform, packageInstallWithoutRegistration: false,
@@ -88,7 +91,10 @@ try {
     const file = join(resolveHostDir(), `${host}.json`);
     const registered = JSON.parse(await readFile(file, 'utf8'));
     assert.equal(registered.name, host);
-    assert.deepEqual(registered.allowed_origins, [`chrome-extension://${extensionId}/`]);
+    assert.deepEqual(
+      registered.allowed_origins,
+      extensionIds.map(id => `chrome-extension://${id}/`),
+    );
     assert.match(registered.path, /-launcher\.cmd$/);
     const query = execFileSync('reg', ['query', `HKCU\\SOFTWARE\\Google\\Chrome\\NativeMessagingHosts\\${host}`, '/ve'], { encoding: 'utf8' });
     assert.ok(query.includes(file), `Registry path does not match ${host}`);

@@ -30,7 +30,14 @@ import {
   uninstallNativeHostArtifacts,
 } from '@mearl/setup/native-host';
 
-const DEFAULT_EXTENSION_ID = 'aoehhjnofngknnjefamjbplchbolghkm';
+const installationSite = createRequire(import.meta.url)('@mearl/preset/installation-site.json') as {
+  extensionId: string;
+  edgeExtensionId: string;
+};
+const DEFAULT_EXTENSION_ID = installationSite.extensionId;
+const EDGE_EXTENSION_ID = installationSite.edgeExtensionId;
+// Keep Chrome's ID first so readNativeHostRegistration's primary extensionId round-trips both store IDs on upgrade.
+const DEFAULT_EXTENSION_IDS = [DEFAULT_EXTENSION_ID, EDGE_EXTENSION_ID] as const;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -181,12 +188,15 @@ export async function installNativeHost(options: InstallOptions = {}): Promise<b
     const launcherPath = createLauncherScript(hostDir, resolvedHostPath, hostName);
     log(`✅ Launcher script: ${launcherPath}`);
 
+    const allowedExtensionIds =
+      extensionId === DEFAULT_EXTENSION_ID ? [...DEFAULT_EXTENSION_IDS] : [extensionId];
+
     const manifest = {
       name: hostName,
       description: 'Mearl Native Messaging Bridge',
       path: launcherPath,
       type: 'stdio' as const,
-      allowed_origins: [`chrome-extension://${extensionId}/`],
+      allowed_origins: allowedExtensionIds.map(id => `chrome-extension://${id}/`),
     };
 
     const manifestPath = path.join(hostDir, `${hostName}.json`);
@@ -200,7 +210,7 @@ export async function installNativeHost(options: InstallOptions = {}): Promise<b
     }
 
     log(`✅ Manifest installed: ${manifestPath}`);
-    log(`✅ Extension ID: ${extensionId}`);
+    log(`✅ Extension ID: ${allowedExtensionIds.join(', ')}`);
     log(`✅ Host name: ${hostName}`);
 
     return true;
