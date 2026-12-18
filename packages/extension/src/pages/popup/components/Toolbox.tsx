@@ -453,9 +453,7 @@ function ToolOpening({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-primary">
-      <div
-        className={`flex shrink-0 items-center border-b border-border bg-toolbar py-1.5 text-text-primary ${onBack ? 'px-2' : 'px-3'}`}
-      >
+      <div className="flex shrink-0 items-center border-b border-border bg-toolbar px-2 py-1.5 text-text-primary">
         <div className="flex min-w-0 flex-1 items-center gap-1">
           {onBack && (
             <button

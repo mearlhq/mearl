@@ -1505,9 +1505,7 @@ export function SandboxToolPage({
       skillUpdate ||
       pageHeader.subtitle ||
       pageHeader.actions.length > 0 ? (
-        <header
-          className={`flex shrink-0 items-center justify-between border-b border-border bg-toolbar py-1.5 text-text-primary ${embedded && !onBack ? 'px-3' : 'px-2'}`}
-        >
+        <header className="flex shrink-0 items-center justify-between border-b border-border bg-toolbar px-2 py-1.5 text-text-primary">
           <div className="flex min-h-5.5 min-w-0 flex-1 items-center gap-1">
             {onBack ? (
               <button
