@@ -60,6 +60,12 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
 ## Install Skills
 
+### Install in WorkBuddy
+
+Search for `mearl` in WorkBuddy's SkillHub marketplace to install the core Mearl Skill and any standalone Skills directly. Once installed, ask your agent to finish setting up Mearl—no manual terminal commands needed.
+
+### Install via CLI
+
 Install the core `mearl` Skill and local components:
 
 ```bash

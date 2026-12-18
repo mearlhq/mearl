@@ -60,6 +60,12 @@
 
 ## 安装 Skills
 
+### 在 WorkBuddy 中安装
+
+在 WorkBuddy 的技能市场（SkillHub）搜索 `mearl` 即可直接安装 Mearl 主 Skill 与各独立 Skill。安装完成后，直接让 Agent 帮你完成 Mearl 配置即可开始使用，无需手动执行命令。
+
+### 通过 CLI 安装
+
 安装核心 `mearl` 主 Skill 与本机组件：
 
 ```bash
