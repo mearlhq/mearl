@@ -168,6 +168,7 @@ it('retains one version per workflow run and rejects changed source or channel',
   expect(() => verifySelection(record, 'stable', env)).toThrow('another workflow');
   expect(() => verifySelection(record, 'beta', { ...env, GITHUB_SHA: 'other' })).toThrow('another workflow');
   expect(() => releaseVersion('3.0.0-beta.1', 'stable')).toThrow('committed stable version');
+  expect(() => releaseVersion('3.11.1', 'stable')).toThrow('channel=patch');
   expect(() => releaseVersion('3.0.0', 'unknown')).toThrow('Choose beta, stable or patch');
 });
 

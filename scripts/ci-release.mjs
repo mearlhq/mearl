@@ -36,6 +36,9 @@ export function releaseVersion(sourceVersion, channel, published = []) {
   if (!match) throw new Error('Source version must be a stable or beta version');
   if (channel === 'stable') {
     if (match[4] !== undefined) throw new Error('Prepare the committed stable version before publishing');
+    if (Number(match[3]) !== 0) {
+      throw new Error('Stable channel is for X.Y.0 releases; publish patch releases with channel=patch without committing a patch version');
+    }
     return sourceVersion;
   }
   if (channel === 'patch') {

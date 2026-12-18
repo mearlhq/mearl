@@ -9,7 +9,19 @@ export async function workspaceManifests(directory = root) {
   return [join(directory, 'package.json'), ...workspacePackageManifests(directory)];
 }
 
-export async function bumpVersion(version, directory = root) {
+export function assertCommittedReleaseVersion(version) {
+  if (/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.0$/.test(version)) return;
+  if (/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.[1-9]\d*$/.test(version)) {
+    throw new Error(`Patch versions (${version}) are generated automatically during Publish; do not run pnpm bump or commit a patch version. Dispatch publish.yml with channel=patch instead.`);
+  }
+  if (/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-beta\.(0|[1-9]\d*)$/.test(version)) {
+    throw new Error(`Beta versions (${version}) are generated automatically during Publish; do not run pnpm bump or commit a beta version. Dispatch publish.yml with channel=beta instead.`);
+  }
+  throw new Error('Use an explicit stable major/minor release version (X.Y.0), for example 3.12.0');
+}
+
+export async function bumpVersion(version, directory = root, { allowGenerated = true } = {}) {
+  if (!allowGenerated) assertCommittedReleaseVersion(version);
   if (!/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-beta\.(0|[1-9]\d*))?$/.test(version)) {
     throw new Error('Use an explicit release version, for example 3.0.0-beta.0');
   }
@@ -48,5 +60,5 @@ export async function bumpVersion(version, directory = root) {
 }
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const { positionals } = parseArgs({ allowPositionals: true });
-  await bumpVersion(positionals[0] ?? '');
+  await bumpVersion(positionals[0] ?? '', root, { allowGenerated: false });
 }

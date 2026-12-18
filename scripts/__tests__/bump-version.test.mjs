@@ -35,6 +35,14 @@ it('rejects unsupported versions and invalid Skills before changing versions', a
   expect(JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version).toBe('2.22.0');
 });
 
+it('rejects patch and beta versions when bumping committed source versions', async () => {
+  const root = await fixture();
+  await expect(bumpVersion('3.11.1', root, { allowGenerated: false })).rejects.toThrow('channel=patch');
+  await expect(bumpVersion('3.11.0-beta.0', root, { allowGenerated: false })).rejects.toThrow('channel=beta');
+  await expect(bumpVersion('3.12.0', root, { allowGenerated: false })).resolves.toBeUndefined();
+  expect(JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version).toBe('3.12.0');
+});
+
 it('keeps the released Skill catalog unique and backed by installable directories', async () => {
   const catalog = JSON.parse(await readFile(new URL('../../skills/catalog.json', import.meta.url), 'utf8'));
   expect(catalog.length).toBeGreaterThan(0);
