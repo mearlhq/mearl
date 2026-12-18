@@ -90,16 +90,18 @@ function extensionAdapter(): PluginPageHostAdapter {
         );
       const prefix = userScriptPrefix(plugin, installationId);
       const existing = (await api.getScripts()).filter(script => script.id.startsWith(prefix));
-      const existingIds = new Set(existing.map(script => script.id));
+      const existingById = new Map(existing.map(script => [script.id, script]));
       const desiredIds = new Set(scripts.map(script => `${prefix}${script.id}`));
-      const staleIds = [...existingIds].filter(id => !desiredIds.has(id));
-      if (staleIds.length > 0) await api.unregister({ ids: staleIds });
       const toRegister: RegisteredUserScriptDefinition[] = [];
       const toUpdate: RegisteredUserScriptDefinition[] = [];
+      const toUnregister = new Set<string>(
+        [...existingById.keys()].filter(id => !desiredIds.has(id)),
+      );
       for (const script of scripts) {
         const scriptWorld = script.world ?? 'USER_SCRIPT';
+        const id = `${prefix}${script.id}`;
         const definition: RegisteredUserScriptDefinition = {
-          id: `${prefix}${script.id}`,
+          id,
           matches: script.matches,
           ...(script.excludeMatches?.length ? { excludeMatches: script.excludeMatches } : {}),
           runAt: script.runAt ?? 'document_idle',
@@ -108,9 +110,18 @@ function extensionAdapter(): PluginPageHostAdapter {
           allFrames: script.allFrames === true,
           js: [{ code: script.code }],
         };
-        if (existingIds.has(definition.id)) toUpdate.push(definition);
-        else toRegister.push(definition);
+        const prev = existingById.get(id);
+        const prevWorld = prev?.world ?? 'USER_SCRIPT';
+        if (prev && prevWorld === scriptWorld) {
+          toUpdate.push(definition);
+        } else {
+          // Chrome's userScripts.update() keeps the prior worldId when transitioning
+          // from USER_SCRIPT to MAIN, throwing "World ID can only be specified for USER_SCRIPT worlds."
+          if (prev) toUnregister.add(id);
+          toRegister.push(definition);
+        }
       }
+      if (toUnregister.size > 0) await api.unregister({ ids: [...toUnregister] });
       if (toUpdate.length > 0) await api.update(toUpdate);
       if (toRegister.length > 0) await api.register(toRegister);
       const synced = (await api.getScripts()).filter(script => script.id.startsWith(prefix));

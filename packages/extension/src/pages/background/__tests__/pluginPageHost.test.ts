@@ -833,6 +833,46 @@ describe('browser document runtime host', () => {
     expect(api.unregister).toHaveBeenCalledTimes(1);
     expect(api.update).toHaveBeenCalledTimes(1);
     expect(second.scripts).toHaveLength(1);
+
+    // Transitioning world (MAIN -> USER_SCRIPT -> MAIN) must unregister + register,
+    // because Chrome's userScripts.update() keeps the old worldId and throws for MAIN.
+    await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+      scripts: [
+        {
+          id: 'early',
+          matches: ['https://example.test/app/*'],
+          runAt: 'document_start',
+          world: 'USER_SCRIPT',
+          code: 'window.__early = 3;',
+        },
+      ],
+    });
+    expect(api.unregister).toHaveBeenCalledTimes(2);
+    expect(api.register).toHaveBeenCalledTimes(2);
+    expect(api.update).toHaveBeenCalledTimes(1);
+
+    await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+      scripts: [
+        {
+          id: 'early',
+          matches: ['https://example.test/app/*'],
+          runAt: 'document_start',
+          world: 'MAIN',
+          code: 'window.__early = 4;',
+        },
+      ],
+    });
+    expect(api.unregister).toHaveBeenCalledTimes(3);
+    expect(api.register).toHaveBeenCalledTimes(3);
+    expect(api.update).toHaveBeenCalledTimes(1);
+    expect(api.register.mock.calls[2][0][0].world).toBe('MAIN');
+    expect(api.register.mock.calls[2][0][0].worldId).toBeUndefined();
     expect(second.scripts[0].runAt).toBe('document_end');
   });
 
