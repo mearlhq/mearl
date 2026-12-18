@@ -30,6 +30,17 @@ export type Page = 'home' | 'extension' | 'installed' | Guide | `reference/${Ref
 
 export { repositoryUrl };
 export const chromeStoreUrl = `https://chromewebstore.google.com/detail/mearl/${installationSite.extensionId}`;
+export const edgeStoreUrl = installationSite.edgeExtensionId
+  ? `https://microsoftedge.microsoft.com/addons/detail/${installationSite.edgeExtensionId}`
+  : undefined;
+export const softwareVersion = extensionPackage.version;
+export const officialSameAs = [
+  repositoryUrl,
+  'https://github.com/mearlhq',
+  chromeStoreUrl,
+  edgeStoreUrl,
+  'https://www.npmjs.com/org/mearl',
+].filter((url): url is string => Boolean(url));
 export const releaseLine = extensionPackage.version.split('.').slice(0, 2).join('.');
 export const setupCommand = 'npx @mearl/setup';
 export const firstTask = `mearl run <<'JS'

@@ -196,6 +196,8 @@ try {
         : [];
       const meta = name =>
         document.querySelector('meta[property="' + name + '"], meta[name="' + name + '"]')?.getAttribute('content') ?? '';
+      const alternate = lang =>
+        document.querySelector('link[rel="alternate"][hreflang="' + lang + '"]')?.getAttribute('href') ?? '';
       return {
         title: document.title,
         pathname: location.pathname,
@@ -206,6 +208,10 @@ try {
         ogDescription: meta('og:description'),
         ogImage: meta('og:image'),
         twitterCard: meta('twitter:card'),
+        hreflangEn: alternate('en'),
+        hreflangZh: alternate('zh-CN'),
+        hreflangDefault: alternate('x-default'),
+        jsonLd: document.querySelector('script[type="application/ld+json"]')?.textContent ?? '',
       };
     })()`);
 
@@ -214,6 +220,13 @@ try {
     assert.ok(metrics.ogDescription.length > 0, `${label}: missing og:description`);
     assert.match(metrics.ogImage, /^https:\/\/.+\/og-image\.png$/, `${label}: invalid og:image (${metrics.ogImage})`);
     assert.equal(metrics.twitterCard, 'summary_large_image', `${label}: missing twitter:card`);
+    assert.ok(metrics.hreflangEn.length > 0, `${label}: missing hreflang="en"`);
+    assert.ok(metrics.hreflangZh.length > 0, `${label}: missing hreflang="zh-CN"`);
+    assert.equal(metrics.hreflangDefault, metrics.hreflangEn, `${label}: hreflang="x-default" must match en`);
+    assert.ok(metrics.jsonLd.length > 0, `${label}: missing JSON-LD structured data`);
+    const parsedJsonLd = JSON.parse(metrics.jsonLd);
+    assert.equal(parsedJsonLd['@context'], 'https://schema.org', `${label}: invalid JSON-LD @context`);
+    assert.ok(Array.isArray(parsedJsonLd['@graph']) && parsedJsonLd['@graph'].length >= 3, `${label}: incomplete JSON-LD @graph`);
     assert.ok(
       metrics.scrollWidth <= metrics.clientWidth + 2,
       `${label}: horizontal overflow scrollWidth=${metrics.scrollWidth} > clientWidth=${metrics.clientWidth} offenders=${JSON.stringify(metrics.offenders)}`,

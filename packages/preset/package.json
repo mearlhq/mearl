@@ -45,6 +45,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "homepage": "https://mearlhq.github.io/mearl/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mearlhq/mearl.git",

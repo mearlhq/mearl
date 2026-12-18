@@ -3,7 +3,20 @@ import { ArrowUpRight, Languages, Menu, Moon, Puzzle, Sun } from '@lucide/astro'
 import GitHubIcon from '../components/GitHubIcon.astro';
 import CustomWebsiteBanner from '../components/CustomWebsiteBanner.astro';
 import ThemeBootstrap from '../components/ThemeBootstrap.astro';
-import { docsNavigation, referenceLinks, releaseLine, repositoryUrl, siteBase, sitePath, type Locale, type Page } from '../lib/site';
+import {
+  chromeStoreUrl,
+  docsNavigation,
+  officialSameAs,
+  referenceLinks,
+  releaseLine,
+  repositoryUrl,
+  siteBase,
+  sitePath,
+  softwareVersion,
+  type Locale,
+  type Page,
+} from '../lib/site';
+import { buildStructuredData, serializeJsonLd } from '../lib/seo.mjs';
 import { siteCopy } from '../lib/site-copy';
 import '../styles/marketing.css';
 import '../styles/docs.css';
@@ -20,7 +33,30 @@ const otherLocale = locale === 'en' ? 'zh-CN' : 'en';
 const localeLink = sitePath(otherLocale, page);
 const home = sitePath(locale);
 const canonicalUrl = Astro.site ? new URL(sitePath(locale, page), Astro.site).href : undefined;
+const siteRootUrl = Astro.site ? new URL(siteBase, Astro.site).href : undefined;
+const homeUrl = Astro.site ? new URL(home, Astro.site).href : undefined;
 const ogImageUrl = Astro.site ? new URL(`${siteBase}og-image.png`, Astro.site).href : undefined;
+const logoUrl = Astro.site ? new URL(`${siteBase}favicon.png`, Astro.site).href : undefined;
+const structuredDataJson =
+  siteRootUrl && canonicalUrl && ogImageUrl
+    ? serializeJsonLd(
+        buildStructuredData({
+          siteUrl: siteRootUrl,
+          canonicalUrl,
+          homeUrl,
+          title,
+          description,
+          locale,
+          page,
+          imageUrl: ogImageUrl,
+          logoUrl,
+          version: softwareVersion,
+          repositoryUrl,
+          sameAs: officialSameAs,
+          downloadUrl: chromeStoreUrl,
+        }),
+      )
+    : undefined;
 const ogLocale = locale === 'en' ? 'en_US' : 'zh_CN';
 const ogAlternateLocale = locale === 'en' ? 'zh_CN' : 'en_US';
 const securityUrl = `${repositoryUrl}/blob/main/${locale === 'en' ? 'SECURITY.en.md' : 'SECURITY.md'}`;
@@ -43,7 +79,7 @@ const isDocsActive =
         <link rel="canonical" href={canonicalUrl} />
         <link rel="alternate" hreflang={otherLocale} href={new URL(localeLink, Astro.site).href} />
         <link rel="alternate" hreflang={locale} href={canonicalUrl} />
-        <link rel="alternate" hreflang="x-default" href={new URL(sitePath('zh-CN', page), Astro.site).href} />
+        <link rel="alternate" hreflang="x-default" href={new URL(sitePath('en', page), Astro.site).href} />
         <meta property="og:type" content={page === 'home' ? 'website' : 'article'} />
         <meta property="og:site_name" content="Mearl" />
         <meta property="og:title" content={title} />
@@ -60,6 +96,7 @@ const isDocsActive =
         <meta name="twitter:description" content={description} />
         <meta name="twitter:image" content={ogImageUrl} />
         <meta name="twitter:image:alt" content={t.ogImageAlt} />
+        {structuredDataJson && <script is:inline type="application/ld+json" set:html={structuredDataJson} />}
       </>
     )}
     <ThemeBootstrap />

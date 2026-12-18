@@ -38,6 +38,7 @@
   "devDependencies": {
     "typescript": "^5.8.3"
   },
+  "homepage": "https://mearlhq.github.io/mearl/",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/mearlhq/mearl.git",

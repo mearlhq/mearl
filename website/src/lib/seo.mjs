@@ -104,3 +104,137 @@ export function buildRobotsTxt(siteUrl) {
     '',
   ].join('\n');
 }
+
+/**
+ * @typedef {Object} StructuredDataOptions
+ * @property {string | URL} siteUrl
+ * @property {string} canonicalUrl
+ * @property {string} [homeUrl]
+ * @property {string} title
+ * @property {string} description
+ * @property {string} locale
+ * @property {string} page
+ * @property {string} [imageUrl]
+ * @property {string} [logoUrl]
+ * @property {string} [version]
+ * @property {string} [repositoryUrl]
+ * @property {string[]} [sameAs]
+ * @property {string} [downloadUrl]
+ */
+
+/**
+ * @param {StructuredDataOptions} options
+ * @returns {{ '@context': string, '@graph': Array<Record<string, any>> }}
+ */
+export function buildStructuredData({
+  siteUrl,
+  canonicalUrl,
+  homeUrl,
+  title,
+  description,
+  locale,
+  page,
+  imageUrl,
+  logoUrl,
+  version,
+  repositoryUrl,
+  sameAs = [],
+  downloadUrl,
+}) {
+  const rootUrl = siteUrl instanceof URL ? siteUrl.href : new URL(siteUrl).href;
+  const orgId = `${rootUrl}#organization`;
+  const websiteId = `${rootUrl}#website`;
+  const uniqueSameAs = [...new Set(sameAs.filter(Boolean))];
+
+  /** @type {Record<string, any>} */
+  const organization = {
+    '@type': 'Organization',
+    '@id': orgId,
+    name: 'Mearl',
+    url: rootUrl,
+    ...(logoUrl ? { logo: logoUrl } : {}),
+    ...(uniqueSameAs.length > 0 ? { sameAs: uniqueSameAs } : {}),
+  };
+
+  /** @type {Record<string, any>} */
+  const website = {
+    '@type': 'WebSite',
+    '@id': websiteId,
+    name: 'Mearl',
+    alternateName: ['MearlHQ', 'Mearl CLI'],
+    url: rootUrl,
+    inLanguage: ['zh-CN', 'en'],
+    publisher: { '@id': orgId },
+  };
+
+  /** @type {Array<Record<string, any>>} */
+  const graph = [organization, website];
+
+  if (page === 'home') {
+    graph.push({
+      '@type': 'SoftwareApplication',
+      '@id': `${rootUrl}#software`,
+      name: 'Mearl',
+      alternateName: ['Mearl CLI', 'Mearl MCP', 'Mearl Browser Extension'],
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'macOS, Windows, Linux',
+      ...(version ? { softwareVersion: version } : {}),
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      url: canonicalUrl,
+      ...(repositoryUrl ? { sameAs: repositoryUrl } : {}),
+      ...(downloadUrl ? { downloadUrl } : {}),
+      description,
+      ...(imageUrl ? { image: imageUrl } : {}),
+      inLanguage: locale,
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+      author: { '@id': orgId },
+      publisher: { '@id': orgId },
+    });
+  } else {
+    const isInstalled = page === 'installed';
+    graph.push({
+      '@type': isInstalled ? 'WebPage' : 'TechArticle',
+      ...(isInstalled ? { name: title } : { headline: title }),
+      description,
+      url: canonicalUrl,
+      inLanguage: locale,
+      ...(imageUrl ? { image: imageUrl } : {}),
+      isPartOf: { '@id': websiteId },
+      author: { '@id': orgId },
+      publisher: { '@id': orgId },
+    });
+    graph.push({
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          name: 'Mearl',
+          item: homeUrl ?? rootUrl,
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          name: title,
+          item: canonicalUrl,
+        },
+      ],
+    });
+  }
+
+  return {
+    '@context': 'https://schema.org',
+    '@graph': graph,
+  };
+}
+
+export function serializeJsonLd(data) {
+  return JSON.stringify(data)
+    .replaceAll('<', '\\u003c')
+    .replaceAll('\u2028', '\\u2028')
+    .replaceAll('\u2029', '\\u2029');
+}

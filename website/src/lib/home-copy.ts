@@ -140,7 +140,7 @@ export interface HomeCopy {
 
 export const homeCopy: Record<Locale, HomeCopy> = {
   'zh-CN': {
-    metaTitle: 'Mearl · 跨网页、桌面与手机，让 AI Agent 实景验证',
+    metaTitle: 'Mearl — AI Agent 浏览器、桌面与手机自动化（CLI / Skill / MCP）',
     metaDescription:
       '从已登录的 Chrome 与 CLI/Skill 起步，无需下载浏览器：让 AI Agent 操作页面、抓包、原地 Mock 接口并发送带 Cookie 请求，完成真实环境下的页面与接口验证；按需安装 Provider 可延伸至桌面原生 App 与手机真机。',
     eyebrowLicense: 'Apache-2.0 开源',
@@ -726,7 +726,7 @@ mearl browser_list`,
   },
 
   en: {
-    metaTitle: 'Mearl · Let AI agents verify web, desktop, and mobile',
+    metaTitle: 'Mearl — Browser, Desktop & Mobile Automation for AI Agents (CLI & MCP)',
     metaDescription:
       'Start in your signed-in Chrome with CLI, Skill, or optional MCP—no browser download. Operate pages, inspect traffic, mock live APIs, and send cookie-backed requests; add optional Providers for desktop apps and phones.',
     eyebrowLicense: 'Apache-2.0 licensed',
