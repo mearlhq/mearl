@@ -463,10 +463,75 @@
   transform: translateY(-1px);
 }
 .docs-skill-catalog > ul:first-of-type > li > p { margin: 0; }
-.docs-skill-catalog > ul:first-of-type > li > p:first-child { font-size: 16px; font-weight: 650; }
+.docs-skill-catalog > ul:first-of-type > li > p:first-child {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 650;
+}
+.docs-skill-catalog .skill-card-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border-radius: 7px;
+  border: 1px solid var(--line);
+  background: var(--docs-panel);
+  color: var(--muted);
+}
+.docs-skill-catalog .skill-card-icon svg {
+  width: 15px;
+  height: 15px;
+}
+.docs-skill-catalog > ul:first-of-type > li:is(:hover, :focus-within) .skill-card-icon {
+  color: var(--ink);
+  border-color: var(--accent-border);
+}
 .docs-skill-catalog > ul:first-of-type > li > p:nth-child(2) { color: var(--muted); font-size: 13.5px; line-height: 1.6; }
-.docs-skill-catalog > ul:first-of-type > li > p:last-child { margin-top: auto; padding-top: 6px; color: var(--muted); font-size: 12px; }
+.docs-skill-catalog > ul:first-of-type > li > p:last-child {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: auto;
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
 .docs-skill-catalog > ul:first-of-type > li > p > code { background: var(--docs-panel); }
+.docs-skill-catalog .skill-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease, background 150ms ease;
+}
+.docs-skill-catalog .skill-copy-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--docs-panel);
+  color: var(--ink);
+}
+.docs-skill-catalog .skill-copy-btn.copied {
+  border-color: rgba(16, 185, 129, 0.45);
+  color: #059669;
+}
+.docs-skill-catalog .skill-copy-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
 
 /* Structured Developer Footer */
 .site-footer-wrap {

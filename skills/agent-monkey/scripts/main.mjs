@@ -91,7 +91,7 @@ export const pageRuntime = {
 };
 
 const MONKEY_ICON =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4.5c0-1.2.9-2 2-2"/><path d="M5.2 10.5a2.3 2.3 0 1 0 0 4"/><path d="M18.8 10.5a2.3 2.3 0 1 1 0 4"/><path d="M12 4.5c-4 0-7 2.9-7 7 0 4.4 3.1 8 7 8s7-3.6 7-8c0-4.1-3-7-7-7Z"/><circle cx="9.25" cy="11.25" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.75" cy="11.25" r="1.15" fill="currentColor" stroke="none"/><path d="M9.2 15.2c.8.9 1.8 1.3 2.8 1.3s2-.4 2.8-1.3"/></svg>';
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="14.5" r="2"/><circle cx="15.5" cy="14.5" r="2"/></svg>';
 
 export const toolbox = {
   version: 1,

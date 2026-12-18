@@ -95,10 +95,13 @@ interface ToolRowProps {
     onUninstall: () => void;
   };
   title: string;
+  unread?: boolean;
 }
 
 interface ToolboxProps {
   chatAvailable?: boolean;
+  unreadToolIds?: string[];
+  onToolOpened?: (toolId: string) => void;
   onToolsChange?: (tools: ToolboxPluginTool[]) => void;
   onSelectionChange?: (toolId: string | null) => void;
   onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules') => void;
@@ -196,7 +199,7 @@ export function clearStoredToolboxSelection(): void {
   }
 }
 
-function ToolRow({ description, icon, onClick, pluginActions, title }: ToolRowProps) {
+function ToolRow({ description, icon, onClick, pluginActions, title, unread }: ToolRowProps) {
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
   const updateLabel =
@@ -253,6 +256,15 @@ function ToolRow({ description, icon, onClick, pluginActions, title }: ToolRowPr
           </span>
         )}
       </button>
+      {unread ? (
+        <span
+          data-testid="toolbox-item-unread-dot"
+          className={`pointer-events-none absolute top-2 right-2 rounded bg-blue-500/10 px-1.5 py-px text-3xs font-medium leading-3.5 text-blue-600 transition-opacity dark:bg-blue-400/15 dark:text-blue-300 ${pluginActions ? 'group-hover:opacity-0 group-focus-within:opacity-0' : ''}`}
+          aria-hidden="true"
+        >
+          New
+        </span>
+      ) : null}
       {pluginActions && (
         <div
           className={`absolute top-1.5 right-2 flex items-center gap-1 transition-opacity ${confirmingUninstall || pluginActions.uninstalling || pluginActions.updatePhase ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'}`}
@@ -477,6 +489,8 @@ function ToolOpening({
 
 export function Toolbox({
   chatAvailable = false,
+  unreadToolIds,
+  onToolOpened,
   onToolsChange,
   onSelectionChange,
   onSelectBuiltIn,
@@ -687,6 +701,7 @@ export function Toolbox({
 
   const openPluginTool = useCallback(
     async (tool: Pick<ToolboxPluginTool, 'id' | 'title'>, preserveQuery = false) => {
+      onToolOpened?.(tool.id);
       preloadToolboxUiRuntime();
       void loadSandboxToolPage().catch(() => {});
       const sequence = ++openSequenceRef.current;
@@ -752,7 +767,7 @@ export function Toolbox({
         showToast(openError instanceof Error ? openError.message : String(openError), 'error');
       }
     },
-    [initialSelection, surface],
+    [initialSelection, onToolOpened, surface],
   );
 
   const restoredSelectionRef = useRef(false);
@@ -1093,6 +1108,7 @@ export function Toolbox({
               title={row.title}
               description={row.description}
               icon={row.icon}
+              unread={Boolean(row.plugin && unreadToolIds?.includes(row.plugin.id))}
               onClick={row.onClick}
               pluginActions={
                 row.plugin

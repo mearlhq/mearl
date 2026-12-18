@@ -38,6 +38,11 @@ import { Toolbox, readStoredToolboxSelection } from './components/Toolbox';
 import { requestToolbox } from './toolboxRequest';
 import type { ToolboxPluginTool } from '@mearl/browser-core';
 import { cacheToolboxNavigation, readToolboxNavigationCache } from './toolboxNavigationCache';
+import {
+  markToolboxToolRead,
+  readToolboxUnreadState,
+  syncToolboxUnreadTools,
+} from './toolboxUnreadBadge';
 import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
 import { GlobeCheck, ToolboxIcon } from '../../shared/toolboxIcons';
 import { ToolSwitcher } from './components/ToolSwitcher';
@@ -189,6 +194,9 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const [config, configLoaded] = useExtensionConfig(bootstrapConfig);
   const agentEnabled = configLoaded && config.agentEnabled;
   const [pluginTools, setPluginTools] = useState(readToolboxNavigationCache);
+  const [unreadToolIds, setUnreadToolIds] = useState<string[]>(
+    () => readToolboxUnreadState()?.unreadIds ?? [],
+  );
   const [toolOrder, setToolOrder] = useState(readToolOrder);
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
   const [toolboxKey, setToolboxKey] = useState(0);
@@ -324,6 +332,11 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const handleToolboxToolsChange = useCallback((tools: ToolboxPluginTool[]) => {
     setPluginTools(tools);
     cacheToolboxNavigation(tools);
+    setUnreadToolIds(syncToolboxUnreadTools(tools.map(tool => tool.id)));
+  }, []);
+
+  const handleMarkToolboxToolRead = useCallback((toolId: string) => {
+    setUnreadToolIds(markToolboxToolRead(toolId));
   }, []);
 
   useEffect(() => {
@@ -784,13 +797,17 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
                       (tool.id === 'toolbox'
                         ? !selectedToolboxIsPinned
                         : selectedToolboxId === tool.id)));
+                const hasUnreadDot =
+                  tool.id === 'toolbox'
+                    ? unreadToolIds.some(id => !pinnedTools.some(pinned => pinned.id === id))
+                    : unreadToolIds.includes(tool.id);
                 return (
                   <button
                     key={tool.id}
                     type="button"
                     onClick={() => openNavigationTool(tool)}
                     className={clsx(
-                      'flex h-5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border transition-colors',
+                      'relative flex h-5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border transition-colors',
                       isActive
                         ? 'border-border bg-bg-primary text-text-primary'
                         : 'border-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary',
@@ -807,6 +824,13 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
                       icon={tool.icon}
                       className={tool.icon === Bot ? 'h-4 w-4' : 'h-3.5 w-3.5'}
                     />
+                    {hasUnreadDot ? (
+                      <span
+                        data-testid={tool.id === 'toolbox' ? 'toolbox-unread-dot' : undefined}
+                        className="pointer-events-none absolute right-[2px] bottom-[2px] h-1 w-1 rounded-full bg-blue-500 ring-1 ring-bg-primary"
+                        aria-hidden="true"
+                      />
+                    ) : null}
                   </button>
                 );
               })}
@@ -883,6 +907,8 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
           <Toolbox
             key={toolboxKey}
             chatAvailable={chatAvailable}
+            unreadToolIds={unreadToolIds}
+            onToolOpened={handleMarkToolboxToolRead}
             onToolsChange={handleToolboxToolsChange}
             onSelectionChange={handleToolboxSelectionChange}
             onSelectBuiltIn={handleViewChange}
