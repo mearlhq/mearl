@@ -15,13 +15,14 @@ import {
   readFileSync,
   readSync,
   readdirSync,
+  realpathSync,
   renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, extname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { COMMAND_MAP } from '../commands.js';
 import {
   buildPluginPageBundle,
@@ -216,8 +217,59 @@ export function assertPluginName(name: string): void {
   }
 }
 
+const TOOLBOX_ICON_FILE_MIME: Record<string, string> = {
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif',
+  '.webp': 'image/webp',
+  '.avif': 'image/avif',
+};
+
+function pluginSkillRoot(entry: string): string {
+  const entryDir = dirname(entry);
+  return basename(entryDir) === 'scripts' ? dirname(entryDir) : entryDir;
+}
+
+function resolveRelativeToolboxIcon(iconPath: string, pluginEntry: string): string | undefined {
+  if (isAbsolute(iconPath) || /^[a-z][a-z0-9+.-]*:/i.test(iconPath)) return undefined;
+  const ext = extname(iconPath).toLowerCase();
+  const mime = TOOLBOX_ICON_FILE_MIME[ext];
+  if (!mime) return undefined;
+
+  const root = realpathSync(pluginSkillRoot(pluginEntry));
+  const candidate = resolve(root, iconPath);
+  let resolved: string;
+  try {
+    resolved = realpathSync(candidate);
+  } catch {
+    throw new Error(`toolbox.icon file not found: ${iconPath}`);
+  }
+  const rel = relative(root, resolved);
+  if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+    throw new Error(`toolbox.icon file must stay inside the skill directory: ${iconPath}`);
+  }
+  if (!statSync(resolved).isFile()) {
+    throw new Error(`toolbox.icon path must be a file: ${iconPath}`);
+  }
+
+  const bytes = readFileSync(resolved);
+  const inlined =
+    ext === '.svg'
+      ? bytes.toString('utf8').trim()
+      : `data:${mime};base64,${bytes.toString('base64')}`;
+  if (!parseToolboxIcon(inlined)) {
+    throw new Error(
+      `toolbox.icon file "${iconPath}" must be a valid SVG or image up to 32768 characters after encoding`,
+    );
+  }
+  return inlined;
+}
+
 export function normalizePluginToolboxContribution(
   value: unknown,
+  options?: { pluginEntry?: string },
 ): PluginToolboxContribution | undefined {
   if (value === undefined) return undefined;
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -233,16 +285,23 @@ export function normalizePluginToolboxContribution(
   const title = typeof candidate.title === 'string' ? candidate.title.trim() : '';
   const description =
     typeof candidate.description === 'string' ? candidate.description.trim() : undefined;
-  const icon = typeof candidate.icon === 'string' ? candidate.icon.trim() : undefined;
+  let icon = typeof candidate.icon === 'string' ? candidate.icon.trim() : undefined;
   if (candidate.version !== 1) throw new Error('toolbox.version must be 1');
   if (!title || title.length > 80) throw new Error('toolbox.title must be 1-80 characters');
   if (description && description.length > 240) {
     throw new Error('toolbox.description must not exceed 240 characters');
   }
   if (icon && !parseToolboxIcon(icon)) {
-    throw new Error(
-      'toolbox.icon must be an icon name, SVG, image data URL, or HTTP(S) image URL, up to 32768 characters',
-    );
+    const resolvedIcon = options?.pluginEntry
+      ? resolveRelativeToolboxIcon(icon, options.pluginEntry)
+      : undefined;
+    if (resolvedIcon) {
+      icon = resolvedIcon;
+    } else {
+      throw new Error(
+        'toolbox.icon must be an icon name, SVG, image data URL, HTTP(S) image URL, or relative SVG/image file path, up to 32768 characters',
+      );
+    }
   }
   let locales: Record<string, PluginToolboxLocale> | undefined;
   if (candidate.locales !== undefined) {
@@ -441,7 +500,7 @@ export function registerPlugin(
   const managedBy = options.managedBy?.trim();
   let toolbox: PluginToolboxContribution | undefined;
   try {
-    toolbox = normalizePluginToolboxContribution(options.toolbox);
+    toolbox = normalizePluginToolboxContribution(options.toolbox, { pluginEntry: entry });
   } catch (error) {
     throw new PluginError(
       'PLUGIN_INVALID_TOOLBOX',

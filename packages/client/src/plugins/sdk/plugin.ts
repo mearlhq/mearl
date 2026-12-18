@@ -519,7 +519,7 @@ export async function loadPlugin(
       const descriptor = await describePythonPlugin(entry, app.options);
       name = descriptor.name;
       description = descriptor.description;
-      toolbox = normalizePluginToolboxContribution(descriptor.toolbox);
+      toolbox = normalizePluginToolboxContribution(descriptor.toolbox, { pluginEntry: entry });
       pageRuntime = normalizePluginPageRuntime(descriptor.pageRuntime);
       stateStorage = normalizePluginState(descriptor.stateStorage);
       taskRecovery = normalizePluginTaskRecovery(descriptor.taskRecovery);
@@ -591,7 +591,7 @@ export async function loadPlugin(
       if (module.defaultCommand !== undefined && typeof module.defaultCommand !== 'string')
         throw new Error('Entry defaultCommand export must be a string');
       defaultCommand = module.defaultCommand;
-      toolbox = normalizePluginToolboxContribution(module.toolbox);
+      toolbox = normalizePluginToolboxContribution(module.toolbox, { pluginEntry: entry });
       pageRuntime = normalizePluginPageRuntime(module.pageRuntime);
       stateStorage = normalizePluginState(module.stateStorage);
       taskRecovery = normalizePluginTaskRecovery(module.taskRecovery);
