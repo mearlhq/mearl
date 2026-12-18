@@ -34,10 +34,23 @@
       restore: '恢复',
       purge: '彻底删除',
       emptyTrashBtn: '清空回收站',
-      pendingPerm: '待审批',
-      approveAll: '批准所需权限',
+      pendingPerm: '待批准 · 暂未运行',
+      approveAll: '批准并启用',
       revokeAll: '撤销高危权限',
-      permissionsTitle: '权限审批（高危能力需人工确认）',
+      permissionsTitle: '权限审批（高危能力需人工确认，批准前不会运行）',
+      installTitle: '安装用户脚本',
+      installUpdateTitle: '更新已有用户脚本',
+      installLoading: '正在拉取并校验远程 .user.js 脚本…',
+      installConfirm: '确认安装',
+      installApproveConfirm: '批准权限并安装',
+      installInstalling: '安装中…',
+      installViewRaw: '查看原文件',
+      installCancel: '取消',
+      installSource: '来源地址',
+      installMatches: '生效站点',
+      installPermsWarn: '该脚本申请以下高危权限，确认安装将同时批准并启用：',
+      installViewCode: '展开查看源码',
+      installDone: '已安装并同步到浏览器',
       menuTitle: '已注册脚本菜单',
       validateErr: '校验未通过',
       savedMsg: '已保存并同步到浏览器',
@@ -79,10 +92,23 @@
       restore: 'Restore',
       purge: 'Delete Permanently',
       emptyTrashBtn: 'Empty Trash',
-      pendingPerm: 'Pending Approval',
-      approveAll: 'Approve Required Permissions',
+      pendingPerm: 'Pending · Paused',
+      approveAll: 'Approve & Enable',
       revokeAll: 'Revoke High-Risk Permissions',
-      permissionsTitle: 'Permission Approval (Human Confirmation Required)',
+      permissionsTitle: 'Permission Approval (Paused until approved)',
+      installTitle: 'Install Userscript',
+      installUpdateTitle: 'Update Existing Userscript',
+      installLoading: 'Fetching and validating remote .user.js…',
+      installConfirm: 'Install',
+      installApproveConfirm: 'Approve & Install',
+      installInstalling: 'Installing…',
+      installViewRaw: 'View Raw File',
+      installCancel: 'Cancel',
+      installSource: 'Source URL',
+      installMatches: 'Matched Sites',
+      installPermsWarn: 'This script requests high-risk permissions. Installing will approve and enable them:',
+      installViewCode: 'Preview source code',
+      installDone: 'Installed and synced to browser',
       menuTitle: 'Registered Menu Commands',
       validateErr: 'Validation failed',
       savedMsg: 'Saved and synced to browser',
@@ -144,6 +170,11 @@ console.log('Agentmonkey script loaded');
     const [loaded, setLoaded] = useState(false);
     const [refreshing, setRefreshing] = useState(false);
     const [moreOpen, setMoreOpen] = useState(false);
+    const [installUrl, setInstallUrl] = useState(() => context?.query?.['install-url'] || '');
+    const [installPreview, setInstallPreview] = useState(null);
+    const [installLoading, setInstallLoading] = useState(false);
+    const [installError, setInstallError] = useState('');
+    const [installingUrl, setInstallingUrl] = useState(false);
 
     const toast = (message, type = 'success') => {
       void bridge.invoke('host.toast', { message: String(message || ''), type }).catch(() => {});
@@ -191,6 +222,71 @@ console.log('Agentmonkey script loaded');
     useEffect(() => {
       void refreshAll();
     }, []);
+
+    useEffect(() => {
+      if (!installUrl) {
+        setInstallPreview(null);
+        setInstallError('');
+        return;
+      }
+      let cancelled = false;
+      setInstallLoading(true);
+      setInstallError('');
+      setInstallPreview(null);
+      bridge
+        .invoke('preview-url', { url: installUrl })
+        .then(res => {
+          if (!cancelled) setInstallPreview(res);
+        })
+        .catch(err => {
+          if (!cancelled) setInstallError(String(err?.message ?? err));
+        })
+        .finally(() => {
+          if (!cancelled) setInstallLoading(false);
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [installUrl]);
+
+    function dismissInstallUrl() {
+      setInstallUrl('');
+      setInstallPreview(null);
+      setInstallError('');
+      void bridge.invoke('host.setQuery', { name: 'install-url', value: null }).catch(() => {});
+    }
+
+    function openRawUserscriptUrl() {
+      if (!installUrl) return;
+      try {
+        const raw = new URL(installUrl);
+        raw.searchParams.set('mearl_raw', '1');
+        window.open(raw.toString(), '_blank', 'noopener');
+      } catch {
+        // ignore invalid URL
+      }
+    }
+
+    async function confirmInstallUrl() {
+      if (!installPreview || !installPreview.valid) return;
+      setInstallingUrl(true);
+      try {
+        await bridge.invoke('install-url', {
+          url: installPreview.url,
+          code: installPreview.code,
+          approvePermissions: true,
+          existingId: installPreview.existingScript?.id,
+          existingRevision: installPreview.existingScript?.revision,
+        });
+        toast(t('installDone'));
+        dismissInstallUrl();
+        await refreshAll();
+      } catch (error) {
+        if (!error?.handledByHost) toast(error?.message ?? error, 'error');
+      } finally {
+        setInstallingUrl(false);
+      }
+    }
 
     async function openScript(id) {
       setIsNewDraft(false);
@@ -516,6 +612,81 @@ console.log('Agentmonkey script loaded');
             </div>
           </div>
         </div>
+
+        ${installUrl && html`
+          <div class="section-box" style="margin-bottom: 12px; border-color: rgba(59, 130, 246, 0.35);">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+              <div class="section-title" style="margin:0;">
+                ${installPreview?.existingScript ? t('installUpdateTitle') : t('installTitle')}
+              </div>
+              <div class="toolbar-actions">
+                <button class="btn sm" onClick=${openRawUserscriptUrl}>${t('installViewRaw')}</button>
+                <button class="btn sm" onClick=${dismissInstallUrl}>${t('installCancel')}</button>
+              </div>
+            </div>
+            <div class="card-desc" style="word-break:break-all;margin-bottom:8px;">
+              ${t('installSource')}: ${installUrl}
+            </div>
+            ${installLoading && html`<div class="card-desc">${t('installLoading')}</div>`}
+            ${installError && html`<div class="badge warn" style="display:block;padding:8px;">${installError}</div>`}
+            ${installPreview && html`
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${installPreview.metadata?.name || 'Untitled'}</strong>
+                  <span class="badge">v${installPreview.metadata?.version || '0.1.0'}</span>
+                  ${installPreview.metadata?.author && html`<span class="card-desc">${installPreview.metadata.author}</span>`}
+                  ${installPreview.existingScript && html`
+                    <span class="badge">v${installPreview.existingScript.version} → v${installPreview.metadata?.version || '0.1.0'}</span>
+                  `}
+                </div>
+                ${installPreview.metadata?.description && html`
+                  <div class="card-desc">${installPreview.metadata.description}</div>
+                `}
+                ${(installPreview.metadata?.matches || []).length > 0 && html`
+                  <div class="card-desc">
+                    ${t('installMatches')}: ${(installPreview.metadata.matches || []).join(', ')}
+                  </div>
+                `}
+                ${(installPreview.requiredPermissions?.mainWorld ||
+                  (installPreview.requiredPermissions?.sensitiveGrants || []).length > 0 ||
+                  (installPreview.requiredPermissions?.connectHosts || []).length > 0) && html`
+                  <div style="display:flex;flex-direction:column;gap:6px;">
+                    <div class="card-desc" style="color:#f59e0b;">${t('installPermsWarn')}</div>
+                    <div class="toolbar-actions" style="flex-wrap:wrap;">
+                      ${installPreview.requiredPermissions.mainWorld && html`<span class="badge warn">mainWorld: MAIN</span>`}
+                      ${(installPreview.requiredPermissions.sensitiveGrants || []).map(g => html`<span class="badge warn">grant: ${g}</span>`)}
+                      ${(installPreview.requiredPermissions.connectHosts || []).map(h => html`<span class="badge warn">connect: ${h}</span>`)}
+                    </div>
+                  </div>
+                `}
+                ${!installPreview.valid && html`
+                  <div class="badge warn" style="display:block;padding:8px;">
+                    ${t('validateErr')}: ${(installPreview.syntaxErrors || []).map(e => e.message).join('; ')}
+                  </div>
+                `}
+                <details>
+                  <summary class="card-desc" style="cursor:pointer;">${t('installViewCode')}</summary>
+                  <textarea class="code-area" style="min-height:180px;margin-top:6px;" readonly value=${installPreview.code || ''}></textarea>
+                </details>
+                <div class="toolbar-actions">
+                  <button
+                    class="btn primary sm"
+                    disabled=${installingUrl || !installPreview.valid}
+                    onClick=${confirmInstallUrl}
+                  >
+                    ${installingUrl
+                      ? t('installInstalling')
+                      : (installPreview.requiredPermissions?.mainWorld ||
+                          (installPreview.requiredPermissions?.sensitiveGrants || []).length > 0 ||
+                          (installPreview.requiredPermissions?.connectHosts || []).length > 0)
+                        ? t('installApproveConfirm')
+                        : t('installConfirm')}
+                  </button>
+                </div>
+              </div>
+            `}
+          </div>
+        `}
 
         ${tab !== 'logs' && html`
           <div class="search-row">

@@ -135,6 +135,8 @@ export const toolbox = {
       'import-begin',
       'import-chunk',
       'import-cancel',
+      'preview-url',
+      'install-url',
     ],
   },
   order: 88,
@@ -763,4 +765,82 @@ export default function register(app) {
     '追加导入分块并在完成后导入脚本',
   );
   app.toolboxCommand('import-cancel', input => cancelImportBundle(dir(), input ?? {}), '取消导入');
+
+  app.toolboxCommand(
+    'preview-url',
+    async input => {
+      const url = typeof input?.url === 'string' ? input.url.trim() : '';
+      if (!/^https?:\/\//i.test(url)) {
+        throw new Error('INVALID_INPUT: url must be an HTTP(S) URL');
+      }
+      const resolved = await resolveCodeSource({ url });
+      const validation = validateUserScript(resolved.code);
+      const { scripts } = listScripts(dir(), { includeDeleted: false });
+      const metaName = validation.metadata?.name || '';
+      const metaNs = validation.metadata?.namespace || '';
+      const existing = scripts.find(
+        s => s.name === metaName && (s.namespace || '') === metaNs,
+      ) ?? null;
+      return {
+        url,
+        code: resolved.code,
+        valid: validation.valid,
+        metadata: validation.metadata,
+        world: validation.world,
+        syntaxErrors: validation.syntaxErrors,
+        metadataWarnings: validation.metadataWarnings,
+        requiredPermissions: validation.requiredPermissions,
+        existingScript: existing
+          ? { id: existing.id, name: existing.name, version: existing.version, revision: existing.revision }
+          : null,
+      };
+    },
+    '拉取并预览远程 .user.js 脚本元数据、权限与源码',
+  );
+
+  app.toolboxCommand(
+    'install-url',
+    async input => {
+      const url = typeof input?.url === 'string' ? input.url.trim() : '';
+      const code = typeof input?.code === 'string' ? input.code : undefined;
+      const approvePermissions = input?.approvePermissions === true;
+      const existingId = typeof input?.existingId === 'string' ? input.existingId : null;
+      const existingRevision = typeof input?.existingRevision === 'number' ? input.existingRevision : undefined;
+
+      let res;
+      if (existingId && existingRevision !== undefined) {
+        res = await updateScript(dir(), {
+          id: existingId,
+          revision: existingRevision,
+          ...(code !== undefined ? { code } : { url }),
+          enabled: true,
+          refreshDeps: true,
+        });
+      } else {
+        res = await createScript(dir(), {
+          ...(url ? { url } : { code }),
+          enabled: true,
+        });
+      }
+
+      let finalScript = res.script;
+      if (approvePermissions && finalScript.hasPendingPermissions) {
+        const permRes = updatePermissions(dir(), {
+          id: finalScript.id,
+          mainWorld: finalScript.requiredPermissions.mainWorld,
+          sensitiveGrants: finalScript.requiredPermissions.sensitiveGrants,
+          connectHosts: finalScript.requiredPermissions.connectHosts,
+        });
+        finalScript = permRes.script;
+      }
+
+      const sync = await syncBrowserUserScripts(app, dir());
+      return {
+        script: finalScript,
+        updated: Boolean(existingId && existingRevision !== undefined),
+        sync,
+      };
+    },
+    '在工具箱中确认并安装远程 .user.js 脚本（可一步批准所需权限）',
+  );
 }

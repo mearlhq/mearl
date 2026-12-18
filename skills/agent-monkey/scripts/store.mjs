@@ -857,7 +857,8 @@ export function getActiveScriptsForSync(dir) {
     .map(entry => ({
       ...buildRecordView(dir, entry, { includeCode: true, fullCode: true }),
       storage: readScriptStorageMap(dir, entry.id),
-    }));
+    }))
+    .filter(script => !script.hasPendingPermissions);
 }
 
 export async function checkScriptUpdate(dir, id) {

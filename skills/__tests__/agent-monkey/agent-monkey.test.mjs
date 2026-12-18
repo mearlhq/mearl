@@ -11,6 +11,7 @@ import {
   createScript,
   deleteScript,
   emptyTrash,
+  getActiveScriptsForSync,
   getScript,
   handleScriptStorage,
   importScriptsFromText,
@@ -170,6 +171,8 @@ describe('agent-monkey store, optimistic locking, permissions and compiler', () 
     const unapprovedCompiled = compileUserScript(dir, loaded);
     expect(unapprovedCompiled.requestedWorld).toBe('MAIN');
     expect(unapprovedCompiled.world).toBe('USER_SCRIPT');
+    // Pending-permission scripts must not be registered to run before human approval.
+    expect(getActiveScriptsForSync(dir)).toEqual([]);
 
     const approved = updatePermissions(dir, {
       id: created.script.id,
@@ -178,6 +181,7 @@ describe('agent-monkey store, optimistic locking, permissions and compiler', () 
       connectHosts: ['api.example.test'],
     });
     expect(approved.script.pendingPermissions).toEqual([]);
+    expect(getActiveScriptsForSync(dir).map(s => s.id)).toEqual([created.script.id]);
 
     const reloaded = getScript(dir, { id: created.script.id }, { fullCode: true }).script;
     const approvedCompiled = compileUserScript(dir, reloaded);
