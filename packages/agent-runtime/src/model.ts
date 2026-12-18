@@ -1,11 +1,13 @@
 import type {
+  PluginModelCapability,
   PluginModelDiagnostic,
   PluginModelRequest,
   PluginModelResult,
 } from '@mearl/browser-core/pluginModels';
 import { readFileSync } from 'node:fs';
+import { CODEX_MODEL_CAPABILITY } from './capabilities.js';
 import { CodexAgentProvider } from './codex-provider.js';
-import type { AgentProviderEvent } from './provider.js';
+import type { AgentProvider, AgentProviderEvent } from './provider.js';
 
 export { CODEX_MODEL_CAPABILITY } from './capabilities.js';
 export interface ModelExecutionContext {
@@ -16,26 +18,37 @@ export interface ModelExecutionContext {
   onDiagnostic?(metadata: PluginModelDiagnostic): void;
   onDelta(delta: string, index: number, metadata?: { itemId?: string; phase?: string }): void;
 }
-/** A supervised worker owns the provider; explicit conversations retain its in-memory thread. */
-export async function runCodexModel(
+
+function assertCapabilitySupported(
   request: PluginModelRequest,
-  context: ModelExecutionContext,
-  provider = new CodexAgentProvider(
-    () => {},
-    JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version,
-  ),
-): Promise<PluginModelResult> {
+  capability: PluginModelCapability,
+): void {
   if (
-    request.provider !== 'codex' ||
-    request.mode !== 'agent' ||
-    request.permissions !== 'read-only'
-  )
+    request.provider !== capability.provider ||
+    !capability.modes.includes(request.mode) ||
+    !request.permissions ||
+    !capability.permissions.includes(request.permissions) ||
+    (request.outputSchema !== undefined && !capability.structuredOutput)
+  ) {
     throw Object.assign(
       new Error(
-        'Codex supports explicit read-only agent execution; strict tool-free generation is unavailable',
+        `Provider "${request.provider}" does not support mode="${request.mode}" with permissions="${request.permissions}"`,
       ),
       { code: 'PLUGIN_MODEL_CAPABILITY_UNSUPPORTED' },
     );
+  }
+}
+
+/** Provider-agnostic execution of a PluginModelRequest over any AgentProvider. */
+export async function runProviderModel(
+  provider: AgentProvider,
+  request: PluginModelRequest,
+  context: ModelExecutionContext,
+  capability?: PluginModelCapability,
+): Promise<PluginModelResult> {
+  if (capability) {
+    assertCapabilitySupported(request, capability);
+  }
   context.signal.throwIfAborted();
   let session: string | undefined, turn: string | undefined, text: string | undefined;
   let bytes = 0,
@@ -182,7 +195,7 @@ export async function runCodexModel(
       }));
     if (context.conversation) context.conversation.threadId = session;
     context.onDiagnostic?.({
-      ...(provider.getSessionModel(session)?.id
+      ...(provider.getSessionModel?.(session)?.id
         ? { selectedModel: provider.getSessionModel(session)!.id }
         : {}),
     });
@@ -205,7 +218,7 @@ export async function runCodexModel(
       text: result,
       provider: request.provider,
       mode: request.mode,
-      ...(provider.getSessionModel(session)?.id
+      ...(provider.getSessionModel?.(session)?.id
         ? { model: provider.getSessionModel(session)!.id }
         : {}),
     };
@@ -221,4 +234,17 @@ export async function runCodexModel(
     unsubscribe();
     if (!context.conversation) provider.dispose();
   }
+}
+
+function packageVersion(): string {
+  return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+}
+
+/** A supervised worker owns the provider; explicit conversations retain its in-memory thread. */
+export async function runCodexModel(
+  request: PluginModelRequest,
+  context: ModelExecutionContext,
+  provider: AgentProvider = new CodexAgentProvider(() => {}, packageVersion()),
+): Promise<PluginModelResult> {
+  return runProviderModel(provider, request, context, CODEX_MODEL_CAPABILITY);
 }

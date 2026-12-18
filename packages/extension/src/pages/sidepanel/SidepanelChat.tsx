@@ -1110,13 +1110,21 @@ export function SidepanelChat({
       ((!error || error === t('agentChatSessionUnavailable')) &&
         lastChatMessage?.role === 'system' &&
         isAgentProviderAuthenticationError(lastChatMessage.message)));
+  const canBargeInSend =
+    active &&
+    canInterrupt &&
+    canSendToProvider &&
+    replyRequest === null &&
+    Boolean(input.trim()) &&
+    (pastedImages.length === 0 || selectedProvider?.capabilities.imageInput !== false) &&
+    (session?.status !== 'error' || qoderNeedsSignIn);
   const canSend =
     canSendToProvider &&
     (Boolean(input.trim()) ||
       (!replyRequest && (pastedImages.length > 0 || elementComments.length > 0))) &&
     (pastedImages.length === 0 || selectedProvider?.capabilities.imageInput !== false) &&
     (session?.status !== 'error' || qoderNeedsSignIn) &&
-    (replyRequest !== null || !active);
+    (replyRequest !== null || !active || canBargeInSend);
   const failedUserMessage = qoderNeedsSignIn
     ? (conversationEvents.findLast(event => event.method === 'chat/userMessage')?.params as
         { text?: unknown; imageCount?: number; hasAdditionalContext?: boolean } | undefined)
@@ -1436,6 +1444,23 @@ export function SidepanelChat({
     startElementPicker(elementCommentPickerOptions(true));
   };
 
+  const pendingBargeInRef = useRef<{
+    message: string;
+    options: Parameters<typeof send>[1];
+  } | null>(null);
+
+  useEffect(() => {
+    pendingBargeInRef.current = null;
+  }, [activeTabId, providerId]);
+
+  useEffect(() => {
+    if (active) return;
+    const pending = pendingBargeInRef.current;
+    if (!pending) return;
+    pendingBargeInRef.current = null;
+    void send(pending.message, pending.options);
+  }, [active, send]);
+
   const handleSubmit = async () => {
     const text = input.trim();
     if (!canSend) return;
@@ -1473,13 +1498,19 @@ export function SidepanelChat({
     pastedImagesRef.current = [];
     setPastedImages([]);
     setImageError(null);
-    await send(outgoingMessage, {
+    const sendOptions: Parameters<typeof send>[1] = {
       ...(providerId === 'codex' ? { ephemeral: false } : {}),
       ...(selectedElement || elementComments.length > 0 || images.length > 0
         ? { displayMessage }
         : {}),
       ...(images.length > 0 ? { images } : {}),
-    });
+    };
+    if (active && canInterrupt) {
+      pendingBargeInRef.current = { message: outgoingMessage, options: sendOptions };
+      void interrupt();
+      return;
+    }
+    await send(outgoingMessage, sendOptions);
   };
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -1565,7 +1596,7 @@ export function SidepanelChat({
                 <X className="h-4 w-4 stroke-[1.6]" aria-hidden="true" />
               </button>
             ) : null}
-            <div className="flex min-w-0 w-full max-w-44 flex-1 items-center gap-2">
+            <div className="flex min-w-0 w-full max-w-72 flex-1 items-center gap-2">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-border bg-transparent text-text-secondary">
                 <Bot className="h-4 w-4 stroke-[1.7]" aria-hidden="true" />
               </span>
@@ -1620,7 +1651,7 @@ export function SidepanelChat({
                       {currentModel && currentModelLabel ? (
                         <>
                           <span
-                            className="max-w-24 shrink truncate"
+                            className="max-w-40 shrink truncate"
                             title={t('agentChatCurrentModel', currentModel.id)}
                           >
                             {currentModelLabel}
@@ -1630,7 +1661,7 @@ export function SidepanelChat({
                           </span>
                         </>
                       ) : null}
-                      <span className="min-w-0 truncate">
+                      <span className="shrink-0 truncate">
                         {qoderNeedsSignIn ? t('agentChatQoderSignInRequired') : providerStatusLabel}
                       </span>
                     </span>
@@ -2054,7 +2085,8 @@ export function SidepanelChat({
             />
             <button
               onClick={() => {
-                if (canInterrupt) {
+                if (canInterrupt && !canBargeInSend) {
+                  pendingBargeInRef.current = null;
                   interrupt();
                   return;
                 }
@@ -2062,12 +2094,14 @@ export function SidepanelChat({
               }}
               disabled={!canInterrupt && !canSend}
               className={`h-6.5 mt-0.5 px-3 inline-flex shrink-0 items-center justify-center rounded text-xs font-medium text-white transition-colors disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer ${
-                canInterrupt ? 'bg-red-500 hover:bg-red-600' : 'bg-blue-600 hover:bg-blue-700'
+                canInterrupt && !canBargeInSend
+                  ? 'bg-red-500 hover:bg-red-600'
+                  : 'bg-blue-600 hover:bg-blue-700'
               }`}
-              title={canInterrupt ? t('agentChatStop') : t('agentChatSend')}
-              aria-label={canInterrupt ? t('agentChatStop') : t('agentChatSend')}
+              title={canInterrupt && !canBargeInSend ? t('agentChatStop') : t('agentChatSend')}
+              aria-label={canInterrupt && !canBargeInSend ? t('agentChatStop') : t('agentChatSend')}
             >
-              {canInterrupt ? t('agentChatStop') : t('agentChatSend')}
+              {canInterrupt && !canBargeInSend ? t('agentChatStop') : t('agentChatSend')}
             </button>
           </div>
           <div className="flex items-center justify-between gap-2 py-1.5 text-3xs text-text-secondary">

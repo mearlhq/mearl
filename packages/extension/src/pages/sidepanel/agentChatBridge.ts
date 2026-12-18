@@ -59,6 +59,7 @@ export function isUnsupportedAgentChatError(cause: unknown): boolean {
 
 export function agentProviderName(providerId: string): string {
   if (providerId === 'codex') return 'Codex';
+  if (providerId === 'antigravity') return 'Antigravity';
   return providerId;
 }
 

@@ -641,6 +641,13 @@ function getAgentChatManager(): AgentChatManager {
             return new CodexAgentProvider(log, NATIVE_HOST_VERSION, INSTANCE_SOCKET_PATH);
           },
         },
+        {
+          id: 'antigravity',
+          load: async () => {
+            const { AntigravityAgentProvider } = await import('@mearl/agent-runtime/antigravity');
+            return new AntigravityAgentProvider(log, NATIVE_HOST_VERSION);
+          },
+        },
       ],
       event => {
         try {
