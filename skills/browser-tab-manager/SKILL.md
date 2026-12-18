@@ -11,7 +11,7 @@ metadata:
 
 # 浏览器标签管理
 
-在 Mearl 插件工具箱打开「标签管理」，或通过 `mearl tabs` 使用命令。扩展模式提供分组能力；外部 CDP Provider 没有 Chrome 标签分组 API。
+通过 `mearl tabs` 管理标签页与分组。仅支持 Mearl 扩展连接的 Chrome 浏览器；外部 CDP Provider 没有 Chrome 标签分组 API。
 
 ## 命令
 

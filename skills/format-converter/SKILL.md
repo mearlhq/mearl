@@ -9,14 +9,14 @@ install:
 
 # 格式转换
 
-工具箱上方输入内容，下方自动展示转换结果，无需选择类型。普通文字同时展示 Base64 和 URL 编码；编辑或粘贴任意结果可反向转换。图片支持粘贴、选择和拖入。转换在本地运行，不联网或保存内容。
+使用 `mearl convert` 在本地双向转换 Unix 时间戳、日期、UTF-8 Base64、Base64 图片和 URL 编码，不联网也不保存内容。
 
 ```bash
 mearl convert --payload '{"command":"convert","input":{"value":"1700000000","zone":"utc"}}'
 mearl convert --payload '{"command":"convert","input":{"value":"5L2g5aW9"}}'
 ```
 
-返回 `kind` 和可编辑的 `fields`；图片返回一份预览 Data URL `image` 及类型、字节数，元数据不重复包含 Base64。MCP 使用 `plugin_invoke`：`plugin="convert"`、`command="convert"`，`input` 同上。未注册时从本 Skill 的实际目录执行 `npx @mearl/setup plugin "$SKILL_DIR"` 后重试。
+返回 `kind` 和转换字段 `fields`；图片返回预览 Data URL `image`（显式转换时在 `value` 中）与 `{mime, bytes}` 元数据，元数据不重复包含 Base64。MCP 使用 `plugin_invoke`：`plugin="convert"`、`command="convert"`，`input` 同上。未注册时从本 Skill 实际目录执行 `npx @mearl/setup plugin "$SKILL_DIR"` 后重试。
 
 - 自动识别是启发式判断。需要确定转换方向时可显式传 `format=timestamp/base64/image/url`、`direction=encode/decode`、字符串 `value`，返回 `{value}` 及适用的元数据。
 - 时间戳自动区分秒和毫秒；日期输入展示两种单位。`zone=local/utc`，默认 local；日期接受 `YYYY-MM-DD HH:mm:ss.SSS` 或 ISO 格式，带明确时区偏移时使用该偏移。显式转换可指定 `unit=seconds/milliseconds`。
