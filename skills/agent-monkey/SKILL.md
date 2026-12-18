@@ -3,11 +3,11 @@ name: agent-monkey
 description: 兼容 Tampermonkey 的 AI 油猴用户脚本管理器（mearl monkey）。用于编写、校验、安装、更新、试跑、诊断和调试网页 .user.js 用户脚本，以及在 Mearl 工具箱中管理脚本与审批高危权限。
 version: "3.11.0"
 install:
-  description: 安装并注册 AI 油猴（Agent Monkey）CLI 插件与工具箱页面
+  description: 安装并注册 AI 油猴（Agentmonkey）CLI 插件与工具箱页面
   command: npx @mearl/setup plugin "$SKILL_DIR"
 ---
 
-# AI 油猴（Agent Monkey）
+# AI 油猴（Agentmonkey）
 
 使用 `mearl monkey` 管理兼容 Tampermonkey `.user.js` 规范的网页用户脚本。脚本与隔离存储保存在执行机器的 `~/.mearl/agent-monkey/`（可用 `MEARL_AGENT_MONKEY_DIR` 指定）；同机 CLI、MCP 与 Mearl 工具箱共享同一份数据。
 

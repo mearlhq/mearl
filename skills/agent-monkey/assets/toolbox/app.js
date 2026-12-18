@@ -125,7 +125,7 @@
 // ==/UserScript==
 
 GM_addStyle('/* your css */');
-console.log('Agent Monkey script loaded');
+console.log('Agentmonkey script loaded');
 `;
 
   function App() {

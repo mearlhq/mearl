@@ -101,7 +101,7 @@ export const toolbox = {
   displayMode: 'both',
   locales: {
     en: {
-      title: 'Agent Monkey',
+      title: 'Agentmonkey',
       description: 'Tampermonkey-compatible userscript manager & debugger',
     },
   },

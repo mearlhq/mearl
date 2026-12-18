@@ -1190,7 +1190,7 @@ mearl browser_list`,
       },
       {
         id: 'agent-monkey',
-        name: 'Agent Monkey',
+        name: 'Agentmonkey',
         summary:
           'Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.',
       },
