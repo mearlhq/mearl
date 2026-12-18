@@ -13,6 +13,7 @@
   <a href="https://mearlhq.github.io/mearl/en.html">Website</a> ·
   <a href="https://mearlhq.github.io/mearl/en/installation.html">Installation</a> ·
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome Web Store</a> ·
+  <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe">Edge Add-ons</a> ·
   <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
   <a href="SECURITY.en.md">Security</a>
 </p>
@@ -32,96 +33,80 @@
 
 </div>
 
-Start right in the signed-in Chrome you already use—one `npx @mearl/setup` command sets up the CLI, Agent Skill, or optional MCP server with no extra browser download. Your agent reuses open tabs and cookies to interact with pages, inspect network traffic and console logs, mock API responses in place, or send cookie-backed HTTP requests without opening a tab, and saves recurring checks as Skills or a Toolbox. When you need native desktop apps or real phones, add official Providers on demand using the exact same commands.
+Start right in the signed-in Chrome or Edge you already use with no extra browser download. One CLI, Skill, or optional MCP workflow covers web automation, network debugging, live API mocks, native desktop apps, and real phones.
+
+Works with **Claude Code, Codex, Antigravity, WorkBuddy**, and any agent. Runs locally by default over local IPC and Native Messaging with no third-party relay, and supports instant human handoff at any step.
 
 https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
 ## What you can do
 
-- **Automate web pages.** Act on compact `@eN` snapshots with built-in main-document change feedback to click, fill forms, upload/download files, and take screenshots. Supports silent background interactions, human handoff, and site-native Chrome WebMCP tools.
-- **Debug and verify web pages.** Use checkpoints to capture only the new requests, responses, and console errors from a reproduction, and mock API responses in place to test empty or error states.
-- **Make authenticated requests.** Replay a captured request or call a known HTTP endpoint with matching browser cookies without opening or switching tabs.
-- **Emulate mobile devices.** Switch viewport, device shell, touch input, user agent, and time zone in one call, or use App Profiles to emulate App WebViews and JSBridge right in desktop Chrome.
-- **Control desktop apps and phones.** Install official Providers to automate native macOS, Windows, and Linux apps without extensions, or connect Android (no helper APK, zero-`adb` Wi-Fi TCP) and iOS devices/simulators over USB or Wi-Fi for web, WebView, native UI, and live screen mirroring.
-- **Keep agent context lean and reuse workflows.** Use the CLI, Skills, `mearl run` scripts, TypeScript SDK, or optional MCP server. Package recurring tasks as Skills with instructions, executable commands, or a Toolbox interface.
-
-## How Mearl compares
-
-See the [product website comparison](https://mearlhq.github.io/mearl/en.html#comparison) for the visual matrix:
-
-| Capability | Mearl | Playwright MCP | agent-browser | OpenCLI |
-| --- | --- | --- | --- | --- |
-| Signed-in browser reuse | Chrome extension on current profile or direct CDP | Companion extension or `--cdp-endpoint` | `--cdp` / `--auto-connect` to running Chrome | Browser Bridge extension on your Chrome profile |
-| Agent interfaces | CLI, Skill, `mearl run` scripts, TS SDK, optional MCP | MCP-first; Playwright CLI / SDK separate | Lean Rust CLI with `@eN` snapshots; optional MCP | CLI, Skills, and 170+ built-in site adapters |
-| Network debug & live mock | DevTools panel, checkpoint logs, in-place Fetch mocks | Logs & requests; mocking via route handlers | Lightweight traffic tracking; built for page actions | Built for site data & CLI actions, not DevTools debugging |
-| Cookie-backed HTTP (no tab) | `send_request` replays HTTP with browser cookies | Requires scripting a separate request context | Focused on browser session actions | Site adapters can wrap endpoints; no general capture/replay panel |
-| Desktop app control | macOS, Windows & Linux accessibility trees (background keys on macOS) | Browsers and Electron renderers only | Web browsers only | Browsers and Electron desktop apps |
-| Real phones, simulators & WebViews | Physical Android / iOS (USB & Wi-Fi; no APK, zero-`adb` Android Wi-Fi) web, WebViews, native UI, live mirroring & App Profiles | Viewport emulation; Android WebView experimental | Viewport emulation and iOS Simulator Safari | Desktop browser automation |
-| Human handoff & reusable Skills | Pause/handoff sessions; package as Skill, CLI & Toolbox | Focused on generating Playwright test code | Composable shell scripts | YAML / TypeScript site adapter ecosystem |
-
-Pick Playwright MCP for cross-browser E2E suites, agent-browser for an ultra-light Rust browser CLI, or OpenCLI for ready-made site CLI adapters (use Chrome DevTools MCP for deep Chrome performance/heap traces, or Browser Use for a standalone Python web-agent loop). Dedicated AI browsers like Ego Lite work alongside Mearl through `@mearl/provider-ego`. Choose Mearl when your agent needs one workflow across signed-in Chrome, live API mocks, native desktop apps, and phones.
+- **Automate web pages**: Act on compact `@eN` snapshots to click, fill forms, upload/download files, and capture screenshots, with silent background execution, human handoff, and Chrome WebMCP support.
+- **Debug and mock in place**: Use checkpoints to capture only new requests and console errors from a repro, and mock API responses live to test empty or error states.
+- **Send authenticated requests**: Replay captured requests or call HTTP endpoints with browser cookies without opening or switching tabs.
+- **Emulate mobile & WebViews**: Switch viewport, touch, user agent, and time zone in one call, or emulate App WebViews and JSBridge on desktop with App Profiles.
+- **Control desktop apps and phones**: Add official Providers to automate native macOS, Windows, and Linux apps plus real Android and iOS devices or simulators without extensions.
+- **Keep context lean and reuse workflows**: Use the CLI, Skills, and `mearl run` scripts (plus TypeScript SDK and optional MCP), and package recurring workflows as Skills with a Toolbox UI.
 
 ## Get started
 
-### 1. Install local components and configure your agent
+### 1. Connect your agent
 
-Run the installer with Node.js 20.18.0 or later and follow the prompts to select CLI / Skill agent integrations:
+- **WorkBuddy**: Search for `mearl` in SkillHub to install, then ask your agent to finish setting up Mearl—no manual terminal commands needed.
+- **Claude Code / Codex / Antigravity, etc.** (Node.js ≥ 20.18.0):
 
 ```bash
 npx @mearl/setup
 ```
 
-For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md) · [Glama MCP](https://glama.ai/mcp/servers/mearlhq/mearl)
+For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md)
 
-### 2. Choose how to connect (extension optional)
+### 2. Choose your target (extension optional)
 
-- **Reuse your signed-in Chrome profile:** Install the [Mearl extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) in the target Chrome profile (requires Chrome 120 or later).
-- **Connect without the extension:** Use direct CDP or an official Provider below to control standalone browsers, native desktop apps, or phones.
+- **Reuse your signed-in browser**: Install the [Chrome extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) (Chrome ≥ 120) or [Edge add-on](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe).
+- **Connect without an extension**: Use direct CDP or an official Provider below for standalone browsers, desktop apps, or phones.
 
-### 3. Verify the connection and run your first task
-
-Keep your target browser or Provider ready and check that it appears in the list:
+### 3. Verify and try a prompt
 
 ```bash
 mearl check
 mearl browser_list
 ```
 
-Try this prompt in an agent connected to Mearl. If multiple browsers are connected, give it the target `browserId`.
+Try asking your connected agent (include `browserId` when multiple targets are connected):
 
-> Use Mearl to open <https://example.com>, tell me the page title, and take a screenshot.
+- "Use Mearl to open the current dashboard tab, click Submit, and capture only the new failing requests."
+- "Mock the list API to return an empty array, reload the page, and screenshot the empty state."
+- "Use Mearl to open Settings on the connected phone and take a screenshot."
 
-### More targets: browsers, desktop apps, and phones
+## Targets and Providers
 
-All of the options below use the same Mearl actions without requiring the Chrome extension:
+Every target shares the same Mearl actions; all options below the extension work without a browser extension:
 
-- **CDP.** Connect to Chrome or Electron renderer pages with remote debugging enabled.
-- **[Desktop App Provider](https://github.com/mearlhq/provider-desktop).** Install with `npx @mearl/setup provider install @mearl/provider-desktop` to launch or attach to native macOS, Windows, and Linux apps, inspect window structure, and interact with native controls.
-- **[Mobile Provider](https://github.com/mearlhq/provider-mobile).** Install with `npx @mearl/setup provider install @mearl/provider-mobile` to debug Android Chrome, iOS Safari, and App WebViews over USB or Wi-Fi, control Android (no helper APK, zero-`adb` Wi-Fi) and iOS 27+ native interfaces plus simulators, and use live interactive screen mirroring (including Codex / Antigravity MCP App).
-- **[Firefox Provider](https://github.com/mearlhq/provider-firefox).** Install with `npx @mearl/setup provider install @mearl/provider-firefox` to connect to Firefox through WebDriver BiDi.
-- **[EgoLite Provider](https://github.com/mearlhq/provider-ego).** Install with `npx @mearl/setup provider install @mearl/provider-ego` to connect to Ego Lite or manage its Agent Spaces.
-- **[External Providers](packages/provider/README.en.md).** Connect other local or remote browsers and devices through the same protocol. Available actions depend on the Provider.
+| Target | Connection | Install / Entry |
+| --- | --- | --- |
+| Chrome / Edge (signed-in profile) | Browser extension | [Chrome Web Store](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe) |
+| Chrome / Electron renderers | CDP | Attach directly to a remote debugging port |
+| Native macOS, Windows & Linux apps | [Desktop App Provider](https://github.com/mearlhq/provider-desktop) | `npx @mearl/setup provider install @mearl/provider-desktop` |
+| Physical Android / iOS, simulators, WebViews & mirroring | [Mobile Provider](https://github.com/mearlhq/provider-mobile) | `npx @mearl/setup provider install @mearl/provider-mobile` (USB / Wi-Fi; no APK, zero-`adb` Android Wi-Fi) |
+| Firefox (WebDriver BiDi) | [Firefox Provider](https://github.com/mearlhq/provider-firefox) | `npx @mearl/setup provider install @mearl/provider-firefox` |
+| Ego Lite browser & Agent Spaces | [EgoLite Provider](https://github.com/mearlhq/provider-ego) | `npx @mearl/setup provider install @mearl/provider-ego` |
+| Other local or remote browsers / devices | [External Providers](packages/provider/README.en.md) | Connect via the shared Provider protocol |
 
-After installing a Provider, run `mearl <providerId> --help` for setup and connection options. See the [CLI / SDK documentation](packages/client/README.en.md) for more connection options and permissions.
+Run `mearl <providerId> --help` after installing a Provider for setup and connection flags. See the [CLI / SDK documentation](packages/client/README.en.md) for more options.
 
 ## CLI and SDK
 
-Once connected, you can also open a page from your terminal and print its snapshot:
+Run multi-step browser scripts in your terminal (pass `--browser <browserId>` when multiple targets are connected):
 
 ```bash
-mearl browser_list
 mearl run <<'JS'
-const tab = await mearl.tabOpen({
-  url: 'https://example.com',
-  reuse: 'prefer',
-});
+const tab = await mearl.tabOpen({ url: 'https://example.com', reuse: 'prefer' });
 console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
 JS
 ```
 
-If multiple browsers are connected, use a `browserId` returned by `mearl browser_list` with `mearl run --browser <browserId>`. Run `mearl guide` for the workflow, `mearl guide --list` for topics, and `mearl <action> --help` for arguments.
-
-To use the TypeScript SDK in your project:
+Run `mearl guide` for workflows and `mearl <action> --help` for arguments. Use the TypeScript SDK in your project:
 
 ```bash
 npm install @mearl/client
@@ -135,47 +120,66 @@ const page = await mearl.pageSnapshot({ tabId: tab.tabId });
 console.log(page.snapshot);
 ```
 
-See the [CLI / SDK documentation](packages/client/README.en.md) for actions, control sessions, scripts, and plugins.
+See the [CLI / SDK documentation](packages/client/README.en.md) for actions, control sessions, and scripts.
 
-## Extend Mearl
+## Built-in Toolbox and Extensions
+
+Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Toolbox apps](skills/README.en.md) (also installable directly from WorkBuddy SkillHub):
+
+- **[Agentmonkey (`agent-monkey`)](skills/agent-monkey/SKILL.md)**: Tampermonkey-compatible userscript manager with AI agent authoring, debugging, and a visual Toolbox UI.
+- **[Design Overlay (`design-overlay`)](skills/design-overlay/SKILL.md)**: Import a design mockup in the Toolbox, align it over the live page, and capture pixel diffs of the viewport.
+- **[Immersive Translation (`immersive-translate`)](skills/immersive-translate/SKILL.md)**: Translate pages with a local model or browser APIs for side-by-side bilingual reading.
+- **[Web Terminal (`web-terminal`)](skills/web-terminal/SKILL.md)**: Read browser-embedded terminals, send control keys, and retrieve script exit codes.
+- **More Toolbox apps**: [Notes](skills/notes-memory/SKILL.md) (cross-session memory with images), [Format Converter](skills/format-converter/SKILL.md), [Tab Manager](skills/browser-tab-manager/SKILL.md), and [Image Compression](skills/tinypng-compress/SKILL.md).
 
 | Extension | Purpose | Documentation |
 | --- | --- | --- |
-| Skill | Agent guidance, optionally with CLI commands and toolbox pages | [Skills](skills/README.en.md) · [Create a Skill](skills/mearl-skill-creator/SKILL.md) |
-| Provider | Connect browser platforms or devices and declare supported actions and lifecycle | [Provider](packages/provider/README.en.md) · [Create a Provider](skills/mearl-provider-creator/SKILL.md) |
-| Profile | Emulate an App WebView with its User-Agent, JSBridge, and container behavior | [App Profile](packages/app-profiles/README.en.md) |
-| Preset | Install Profiles, integrations, Skills, and Providers together with defaults and permission requirements | [Preset](packages/preset/README.en.md) · [Installation](docs/preset-installation.en.md) |
+| Skill | Agent guidance, optionally with CLI commands and Toolbox pages | [Skills](skills/README.en.md) · [Create a Skill](skills/mearl-skill-creator/SKILL.md) |
+| Provider | Connect browser platforms or devices and declare actions and lifecycle | [Provider](packages/provider/README.en.md) · [Create a Provider](skills/mearl-provider-creator/SKILL.md) |
+| Profile | Emulate an App WebView's User-Agent, JSBridge, and container behavior | [App Profile](packages/app-profiles/README.en.md) |
+| Preset | Bundle Profiles, integrations, Skills, and Providers with defaults and permissions | [Preset](packages/preset/README.en.md) · [Installation](docs/preset-installation.en.md) |
 
-The repository includes [installable Skills](skills/README.en.md) for web terminals, design overlays, bilingual reading, format conversion, notes, tab management, and image compression.
+## How Mearl compares
+
+Quick overview by core focus (see the [product website comparison](https://mearlhq.github.io/mearl/en.html#comparison) for the full matrix):
+
+| Capability | Mearl | Playwright MCP | agent-browser | OpenCLI |
+| --- | --- | --- | --- | --- |
+| Signed-in browser reuse | Extension on daily profile or direct CDP | Companion extension or `--cdp-endpoint` | `--cdp` / `--auto-connect` | Extension on current Chrome |
+| Agent interfaces | CLI, Skill, `mearl run`, TS SDK, optional MCP | MCP-first | Lean Rust CLI, optional MCP | CLI, Skills & built-in site adapters |
+| Network debug & mock | Checkpoints, live response mock, cookie-backed HTTP | Logs & route-based mocking | Lightweight traffic tracking | Site data scraping & CLI commands |
+| Desktop & real phones | Native desktop apps + physical Android/iOS, WebViews & mirroring | Browsers / Electron + viewport emulation | Browsers + viewport / iOS Simulator | Browsers & Electron |
+| Human handoff & reuse | Pause/handoff sessions; package as Skill & Toolbox | Focused on Playwright test generation | Composable shell scripts | Site adapter ecosystem |
 
 ## Develop from source
 
-Source builds require **Node.js ≥ 22.23.4** and **pnpm 10.34.5**.
+Source builds require **Node.js ≥ 22.23.4** and **pnpm 10.34.5**:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-Load `packages/extension/dist_chrome` as an unpacked extension. Use `pnpm dev:website` to develop the website.
+Load `packages/extension/dist_chrome` as an unpacked extension. Run `pnpm dev:website` for the website, or `pnpm dev:link` to symlink local builds globally. See [AGENTS.md](AGENTS.md) and the [release guide](docs/releases.en.md) for development and publishing conventions.
 
-Run `pnpm dev:link` (macOS/Linux; supports `--dry-run` and `--skip-build`) to symlink locally built CLI, Native Host, and MCP binaries into `npm prefix -g`. Rebuild after edits; load the extension and run `mearl-native-host --init` separately when registering a local browser.
-
-The pre-commit hook checks and formats staged source files. Run `pnpm lint` and `pnpm format:check` to check manually. [Development guidelines](AGENTS.md) · [Release guide](docs/releases.en.md)
+<details>
+<summary>Repository layout</summary>
 
 | Directory | Responsibility |
 | --- | --- |
 | `packages/extension` | Browser extension and UI |
-| `packages/client` · `packages/mcp-server` | CLI, SDK, and MCP integration |
-| `packages/native-host` · `packages/cloud` | Local and remote connections |
-| `packages/browser-core` · `packages/app-profiles` | Browser actions, shared protocols, and environment simulation |
+| `packages/client` · `packages/mcp-server` | CLI, SDK, and MCP integrations |
+| `packages/native-host` · `packages/cloud` | Local and remote connectivity |
+| `packages/browser-core` · `packages/app-profiles` | Browser actions, shared protocols, and emulation |
 | `packages/preset` · `packages/provider` | Presets, resource manifests, and Provider contracts |
-| `packages/agent-runtime` · `packages/daemon-core` | Models, tasks, and process runtime |
+| `packages/agent-runtime` · `packages/daemon-core` | Model, task, and process runtimes |
 | `packages/setup` | Installer |
 | `plugins/qoder` · `plugins/tracking` | Optional Qoder integration and tracking parsers |
 | `website` | Product website and installation guide |
-| `skills` | Independently installable Skills, scripts, and toolbox assets |
+| `skills` | Standalone installable Skills, scripts, and Toolbox assets |
+
+</details>
 
 ## License
 
-[Apache-2.0](LICENSE). Third-party dependencies and resources retain their own license notices.
+[Apache-2.0](LICENSE). Third-party dependencies and assets retain their respective licenses.

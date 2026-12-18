@@ -13,6 +13,7 @@
   <a href="https://mearlhq.github.io/mearl/">产品官网</a> ·
   <a href="https://mearlhq.github.io/mearl/installation.html">安装指南</a> ·
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome 应用商店</a> ·
+  <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe">Edge 加载项</a> ·
   <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
   <a href="SECURITY.md">安全策略</a>
 </p>
@@ -32,96 +33,80 @@
 
 </div>
 
-从你日常已登录的 Chrome 起步——运行 `npx @mearl/setup` 即可通过 CLI、Skill 或可选 MCP 接入，无需额外下载浏览器。Agent 可直接复用现有标签页与登录态，操作页面、查看网络请求与控制台日志、原地 Mock 接口以验证空态和异常分支，或免开标签页直接带 Cookie 发送 HTTP 请求；重复的检查流程还能沉淀为 Skill 或工具箱。需要跨端实景验证时，按需安装官方 Provider，即可用同一套命令延伸到 macOS / Windows / Linux 桌面原生 App 与 iOS / Android 真机。
+直接复用你日常已登录的 Chrome / Edge，无需另下浏览器；一套 CLI / Skill / MCP 即可覆盖网页操作、网络抓包与实时 Mock，并按需扩展到桌面原生 App 与手机真机。
+
+支持 **Claude Code、Codex、Antigravity、WorkBuddy** 等任意 Agent；默认全本地通信（本机 IPC + Native Messaging），数据不经第三方中转，随时可暂停由人工接管。
 
 https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 
 ## 可以做什么
 
-- **操作网页**。基于 `@eN` 交互快照点击、填表、上传下载文件与截图，动作自带主文档变化反馈；支持静默后台交互、人机接管，以及站点开放的 Chrome WebMCP 工具。
-- **调试和验证网页**。用检查点只抓本次复现的新增请求、响应与控制台报错，并用实时 Mock 原地验证空状态或异常分支。
-- **发送带登录态的请求**。无需打开或切换标签页，直接复用浏览器 Cookie 调用已知 HTTP 接口，或重放已捕获的请求。
-- **模拟移动设备**。一键切换视口、设备外壳、触摸输入、User-Agent 和时区，或用 App Profile 在桌面端模拟 App WebView 与 JSBridge。
-- **控制桌面 App 与手机**。按需安装官方 Provider，免扩展操作 macOS / Windows / Linux 原生 App，或通过 USB / Wi-Fi 无线连接 Android（免辅助 APK、支持零 `adb` Wi-Fi 直连）与 iOS 真机/模拟器，覆盖网页、WebView、原生界面与实时交互投屏。
-- **低上下文接入与流程复用**。默认支持 CLI、Skill 与 `mearl run` 批量脚本，也提供 TypeScript SDK 与可选 MCP Server；重复任务可封装为带命令或工具箱界面的 Skill。
-
-## 与常见工具的对比
-
-以下对比基于各工具的核心定位与公开能力（完整对比与选型说明见 [产品官网](https://mearlhq.github.io/mearl/#comparison)）：
-
-| 能力维度 | Mearl | Playwright MCP | agent-browser | OpenCLI |
-| --- | --- | --- | --- | --- |
-| 复用已登录浏览器 | Chrome 扩展直连当前配置，或直连 CDP | 配套扩展或 `--cdp-endpoint` | `--cdp` / `--auto-connect` 接现有浏览器 | Browser Bridge 扩展复用当前 Chrome |
-| Agent 接入方式 | CLI、Skill、`mearl run` 脚本、TS SDK、MCP 可选 | MCP 为主，CLI / SDK 需单独集成 | 轻量 Rust CLI 与 `@eN` 快照，可选 MCP | CLI、Skill 与 170+ 预置站点适配器 |
-| 网络诊断与实时 Mock | DevTools 面板、检查点抓包、实时响应 Mock | 可看日志与请求，Mock 需写路由脚本 | 轻量网络追踪，偏页面交互执行 | 偏站点数据抓取与命令化执行，非调试面板 |
-| 免标签页带 Cookie 请求 | `send_request` 复用浏览器 Cookie 直发 HTTP | 需在测试脚本中构造请求上下文 | 以页面会话操作为主 | 站点适配器可封装接口，无通用抓包重放 |
-| 桌面应用控制 | macOS / Windows / Linux 原生控件树（支持 macOS 后台按键） | 仅浏览器与 Electron 渲染页 | 仅浏览器 | 浏览器与 Electron 桌面应用 |
-| 手机真机、模拟器与 WebView | Android / iOS 真机（USB / Wi-Fi，免 APK、Android 零 `adb` 无线）网页、WebView、原生界面、实时投屏与 App Profile | 视口模拟为主，Android WebView 实验性 | 视口模拟与 iOS Simulator Safari | 以桌面端浏览器为主 |
-| 人工接管与流程沉淀 | 控制会话暂停交接；可封装 Skill、CLI 与工具箱 | 侧重生成 Playwright 测试代码 | 命令行脚本组合 | YAML / TypeScript 站点适配器生态 |
-
-按场景选择：跨浏览器 E2E 测试套件适合 Playwright MCP；极致轻量 Rust CLI 与无头浏览适合 agent-browser；现成热门站点命令适配器适合 OpenCLI（Chrome 性能火焰图与内存堆分析可选 Chrome DevTools MCP，Python 自主网页循环可选 Browser Use）。使用 Ego Lite 等 AI 浏览器时并非互斥，可通过 `@mearl/provider-ego` 直接接入 Mearl。需要一套工作流同时覆盖已登录 Chrome、实时 Mock、原生桌面 App 与手机真机/模拟器时，Mearl 会更契合。
+- **操作网页**：基于 `@eN` 交互快照点击、填表、上传下载文件与截图，支持静默后台交互、人工接管与 Chrome WebMCP 工具。
+- **调试与实时 Mock**：用检查点只抓本次复现的新增请求与控制台报错，原地 Mock 接口响应以验证空态和异常分支。
+- **带登录态发请求**：无需打开或切换标签页，直接复用浏览器 Cookie 发送 HTTP 请求或重放已捕获请求。
+- **移动端与端内模拟**：一键切换视口、触摸、User-Agent 与时区，或通过 App Profile 在桌面端模拟 App WebView 与 JSBridge。
+- **控制桌面 App 与手机**：按需安装官方 Provider，免扩展操作 macOS / Windows / Linux 原生应用，以及 Android / iOS 真机与模拟器。
+- **低上下文复用流程**：默认使用 CLI、Skill 与 `mearl run` 批量脚本（亦提供 TS SDK 与可选 MCP），可将重复流程沉淀为带工具箱界面的 Skill。
 
 ## 开始使用
 
-### 1. 安装本机组件并配置 Agent
+### 1. 接入你的 Agent
 
-使用 Node.js 20.18.0 或更高版本运行安装器，按提示选择 CLI / Skill 等 Agent 接入方式：
+- **WorkBuddy**：在技能市场（SkillHub）搜索 `mearl` 安装，直接让 Agent 帮你完成配置，无需手动敲命令。
+- **Claude Code / Codex / Antigravity 等**（需 Node.js ≥ 20.18.0）：
 
 ```bash
 npx @mearl/setup
 ```
 
-使用 MCP 客户端时，运行 `npx @mearl/setup --mcp`，然后重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md) · [Glama MCP](https://glama.ai/mcp/servers/mearlhq/mearl)
+使用 MCP 客户端时运行 `npx @mearl/setup --mcp` 并重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md)
 
-### 2. 选择接入目标（扩展可选）
+### 2. 选择连接目标（扩展可选）
 
-- **复用日常 Chrome 登录态**：在目标 Chrome 配置中安装 [Mearl 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（需要 Chrome 120 或更高版本）。
-- **免扩展接入**：如果不使用 Chrome 扩展，可直接通过下方的 CDP 或官方 Provider 接入独立浏览器、桌面原生 App 与手机。
+- **复用已登录浏览器**：安装 [Chrome 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（Chrome ≥ 120）或 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe)。
+- **免扩展接入**：直接通过下方的 CDP 或官方 Provider 连接独立浏览器、桌面原生 App 与手机。
 
-### 3. 确认连接并运行首个任务
-
-保持目标浏览器或 Provider 就绪，确认列表中出现目标实例：
+### 3. 验证连接并试一句
 
 ```bash
 mearl check
 mearl browser_list
 ```
 
-在已接入 Mearl 的 Agent 中试一句。连接多个浏览器时，附上目标 `browserId`。
+在已接入 Mearl 的 Agent 中直接提问（连接多个目标时附上 `browserId`）：
 
-> 用 Mearl 打开 <https://example.com>，告诉我页面标题，并截一张图。
+- 「用 Mearl 打开当前后台页面，点击提交按钮，只抓这次新增的报错请求。」
+- 「把列表接口临时 Mock 成空数组，刷新页面截一张空态图。」
+- 「用 Mearl 在连接的手机上打开设置页并截一张图。」
 
-### 更多接入方式：浏览器、桌面与手机
+## 支持的目标与 Provider
 
-以下方式均复用同一套 Mearl 命令，不依赖 Chrome 扩展：
+所有目标复用同一套 Mearl 命令，扩展之外的方式均不依赖浏览器扩展：
 
-- **CDP**。接入已开启远程调试的 Chrome 或 Electron 渲染页面。
-- **[Desktop App Provider](https://github.com/mearlhq/provider-desktop)**。用 `npx @mearl/setup provider install @mearl/provider-desktop` 安装，启动或接入 macOS、Windows 和 Linux 原生 App，读取窗口结构并操作原生控件。
-- **[Mobile Provider](https://github.com/mearlhq/provider-mobile)**。用 `npx @mearl/setup provider install @mearl/provider-mobile` 安装，支持 USB / Wi-Fi 无线调试 Android Chrome、iOS Safari 与 App WebView，控制 Android（免辅助 APK、支持零 `adb` Wi-Fi 直连）和 iOS 27+ 真机及模拟器原生界面，并提供实时交互投屏（含 Codex / Antigravity MCP App）。
-- **[Firefox Provider](https://github.com/mearlhq/provider-firefox)**。用 `npx @mearl/setup provider install @mearl/provider-firefox` 安装，通过 WebDriver BiDi 接入 Firefox。
-- **[EgoLite Provider](https://github.com/mearlhq/provider-ego)**。用 `npx @mearl/setup provider install @mearl/provider-ego` 安装，接入本机 Ego Lite 浏览器或管理其 Agent Space。
-- **[外部 Provider](packages/provider/README.md)**。按同一协议接入其他本地或远端浏览器和设备。可用动作取决于所选 Provider。
+| 目标 | 接入方式 | 安装 / 入口 |
+| --- | --- | --- |
+| Chrome / Edge（复用登录态） | 浏览器扩展 | [Chrome 应用商店](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe) |
+| Chrome / Electron 渲染页 | CDP | 开启远程调试端口直接连接 |
+| macOS / Windows / Linux 原生 App | [Desktop App Provider](https://github.com/mearlhq/provider-desktop) | `npx @mearl/setup provider install @mearl/provider-desktop` |
+| Android / iOS 真机、模拟器、WebView 与投屏 | [Mobile Provider](https://github.com/mearlhq/provider-mobile) | `npx @mearl/setup provider install @mearl/provider-mobile`（USB / Wi-Fi，免 APK、Android 支持零 `adb` 无线） |
+| Firefox（WebDriver BiDi） | [Firefox Provider](https://github.com/mearlhq/provider-firefox) | `npx @mearl/setup provider install @mearl/provider-firefox` |
+| Ego Lite 浏览器与 Agent Space | [EgoLite Provider](https://github.com/mearlhq/provider-ego) | `npx @mearl/setup provider install @mearl/provider-ego` |
+| 其他本地或远端浏览器 / 设备 | [外部 Provider](packages/provider/README.md) | 按统一协议接入 |
 
-安装外部 Provider 后，运行 `mearl <providerId> --help` 查看环境准备与接入参数。更多连接方式和权限说明见 [CLI / SDK 文档](packages/client/README.md)。
+安装 Provider 后可运行 `mearl <providerId> --help` 查看准备步骤与参数。更多连接方式见 [CLI / SDK 文档](packages/client/README.md)。
 
 ## CLI 与 SDK
 
-连接就绪后，也可以在终端打开页面并打印快照：
+在终端用 `mearl run` 组合多步操作（多目标时加 `--browser <browserId>`）：
 
 ```bash
-mearl browser_list
 mearl run <<'JS'
-const tab = await mearl.tabOpen({
-  url: 'https://example.com',
-  reuse: 'prefer',
-});
+const tab = await mearl.tabOpen({ url: 'https://example.com', reuse: 'prefer' });
 console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
 JS
 ```
 
-连接多个浏览器时，使用 `mearl browser_list` 返回的 `browserId`，通过 `mearl run --browser <browserId>` 选择目标。用 `mearl guide` 查看工作流，`mearl guide --list` 查看专题，`mearl <action> --help` 查看参数。
-
-在项目中使用 TypeScript SDK：
+用 `mearl guide` 查看工作流、`mearl <action> --help` 查看参数。在项目中使用 TypeScript SDK：
 
 ```bash
 npm install @mearl/client
@@ -135,33 +120,50 @@ const page = await mearl.pageSnapshot({ tabId: tab.tabId });
 console.log(page.snapshot);
 ```
 
-更多动作、控制会话、脚本和插件示例见 [CLI / SDK 文档](packages/client/README.md)。
+完整动作、控制会话与脚本示例见 [CLI / SDK 文档](packages/client/README.md)。
 
-## 扩展 Mearl
+## 内置工具箱与扩展
+
+除核心 `mearl` 能力外，仓库还提供多款即装即用的 [Skills 与扩展工具箱](skills/README.md)（支持在 WorkBuddy 技能市场直接安装）：
+
+- **[AI 油猴 (`agent-monkey`)](skills/agent-monkey/SKILL.md)**：兼容 Tampermonkey 的用户脚本管理器，支持让 Agent 编写、调试页面脚本，并在工具箱中统一管理。
+- **[设计稿对比 (`design-overlay`)](skills/design-overlay/SKILL.md)**：在工具箱导入设计稿并叠加到真实网页，对齐后截图对比视口像素差异。
+- **[沉浸式翻译 (`immersive-translate`)](skills/immersive-translate/SKILL.md)**：调用本机模型或浏览器翻译网页，边浏览边看双语对照。
+- **[Web 终端 (`web-terminal`)](skills/web-terminal/SKILL.md)**：读取浏览器内嵌终端、发送控制键并获取脚本退出码。
+- **更多工具箱**：[记事本](skills/notes-memory/SKILL.md)（跨会话图文记忆）、[格式转换](skills/format-converter/SKILL.md)、[标签管理](skills/browser-tab-manager/SKILL.md)、[图片压缩](skills/tinypng-compress/SKILL.md)。
 
 | 扩展方式 | 用途 | 文档 |
 | --- | --- | --- |
 | Skill | 为 Agent 提供操作指引，并可附带 CLI 命令和工具箱页面 | [Skills](skills/README.md) · [开发 Skill](skills/mearl-skill-creator/SKILL.md) |
 | Provider | 连接其他浏览器平台或设备，声明支持的动作与生命周期 | [Provider](packages/provider/README.md) · [开发 Provider](skills/mearl-provider-creator/SKILL.md) |
-| Profile | 定义 App WebView 的 User-Agent、JSBridge 和容器行为，用于端模拟 | [App Profile](packages/app-profiles/README.md) |
-| Preset | 整套安装 Profile、服务集成、Skills 和 Providers，并设置默认配置与权限需求 | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
+| Profile | 定义 App WebView 的 User-Agent、JSBridge 和容器行为 | [App Profile](packages/app-profiles/README.md) |
+| Preset | 整套安装 Profile、服务集成、Skills 与 Providers 并配置权限 | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
 
-仓库提供网页终端、设计稿叠加、双语阅读、格式转换、笔记、标签页管理和图片压缩等 [可安装 Skills](skills/README.md)。
+## 与常见工具的对比
+
+以下按核心定位速览（完整对比见 [产品官网](https://mearlhq.github.io/mearl/#comparison)）：
+
+| 能力维度 | Mearl | Playwright MCP | agent-browser | OpenCLI |
+| --- | --- | --- | --- | --- |
+| 复用已登录浏览器 | 扩展直连日常配置，或直连 CDP | 配套扩展或 `--cdp-endpoint` | `--cdp` / `--auto-connect` | 扩展复用当前 Chrome |
+| Agent 接入 | CLI、Skill、`mearl run`、TS SDK、可选 MCP | MCP 为主 | 轻量 Rust CLI，可选 MCP | CLI、Skill 与预置站点适配器 |
+| 网络调试与 Mock | 检查点抓包、实时响应 Mock、免标签页带 Cookie 发请求 | 日志抓包，Mock 需写路由脚本 | 轻量网络追踪 | 偏站点数据抓取与命令执行 |
+| 桌面与手机真机 | 原生桌面 App + Android/iOS 真机、WebView 与实时投屏 | 浏览器 / Electron + 视口模拟 | 浏览器 + 视口 / iOS 模拟器 | 浏览器与 Electron |
+| 人工接管与复用 | 会话暂停交接；可封装 Skill 与工具箱 | 偏生成 Playwright 测试代码 | 命令行脚本组合 | 站点适配器生态 |
 
 ## 源码开发
 
-源码构建要求 **Node.js ≥ 22.23.4** 和 **pnpm 10.34.5**。
+源码构建要求 **Node.js ≥ 22.23.4** 和 **pnpm 10.34.5**：
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-扩展输出位于 `packages/extension/dist_chrome`，可作为已解压扩展加载。开发官网使用 `pnpm dev:website`。
+扩展产物位于 `packages/extension/dist_chrome`，可作为已解压扩展加载；开发官网运行 `pnpm dev:website`，本地全局软链运行 `pnpm dev:link`。更多规范见 [开发规范](AGENTS.md) · [发布流程](docs/releases.md)。
 
-运行 `pnpm dev:link`（macOS/Linux，支持 `--dry-run` / `--skip-build`）可将本地构建的 CLI、Native Host 与 MCP 软链到全局 `npm prefix -g` 的 `bin` 目录；源码修改后重新构建即可，首次接入浏览器需另行加载扩展并运行 `mearl-native-host --init`。
-
-提交钩子会检查并格式化暂存的源码。可运行 `pnpm lint` 和 `pnpm format:check` 手动检查。[开发规范](AGENTS.md) · [发布流程](docs/releases.md)
+<details>
+<summary>仓库目录一览</summary>
 
 | 目录 | 职责 |
 | --- | --- |
@@ -175,6 +177,8 @@ pnpm build
 | `plugins/qoder` · `plugins/tracking` | 可选的 Qoder 集成与埋点解析插件 |
 | `website` | 产品官网和安装指南 |
 | `skills` | 可独立安装的 Skills、脚本与工具箱资源 |
+
+</details>
 
 ## 许可证
 
