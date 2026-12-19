@@ -64,6 +64,12 @@ GitHub 扩展附件的下载权限由仓库可见性决定。开发验证可加�
 
 `stable` 和 `patch` 完成 npm 与 GitHub Release 发布后，自动提交该标签下 `skills/<name>/SKILL.md` 对应的全部 Skill。工作流保留各 Skill 的资源，在临时副本中加入 SkillHub 字段并统一为发行版本。提交后在 SkillHub「我的 Skill」查看审核状态。失败可重跑该 job，或手动用同一标签补发。平台确认同账号的同版本已在审核或已通过时，工作流会跳过该项。
 
+### ClawHub
+
+通过 `clawhub login`（或在 [ClawHub](https://clawhub.ai) 账号设置中）获取发布账号的 API Token（本地登录后可用 `clawhub token` 查看），保存为仓库 Actions secret `CLAWHUB_TOKEN`；如需发布到指定组织或发布者 handle，可将 Actions 变量 `CLAWHUB_OWNER` 设为对应 handle。首次同步或补发时，在 GitHub Actions 打开 **Publish Skills to ClawHub → Run workflow**，选择 `main` 并填写已发布的正式标签，例如 `v3.11.1`。
+
+`stable` 和 `patch` 完成 npm 与 GitHub Release 发布后，自动将标签下 `skills/<name>/SKILL.md` 对应的全部 Skill 提交到 ClawHub（slug 沿用 `mearl` 与 `mearl-<name>`，并附上仓库、标签、提交 SHA 与路径来源信息）。若目标版本已发布，工作流会自动跳过该项。
+
 ## 自动化验收与跨平台验证
 
 - **PR 与分支 CI（`.github/workflows/ci.yml`）**：Linux 侧覆盖构建、Lint、类型检查、Node 20.18 运行时兼容、Native Messaging 协调校验、单元测试，以及真实 Chrome 上的 `verify-page-runtime`、`verify-ui`（含明暗主题与视口截图产物）、`verify-browser-e2e`（Extension 与 CDP 双通道交互对拍、SDK、MCP stdio、Cloud 回环）和 `verify-website`；Windows 侧覆盖运行时 CLI 与批处理命令校验；合入 `main` 时另跑 Linux 候选 tarball 安装与旧版升级。

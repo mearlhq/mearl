@@ -282,6 +282,16 @@ jobs:
     secrets:
       SKILLHUB_TOKEN: ${{ secrets.SKILLHUB_TOKEN }}
 
+  clawhub:
+    name: Submit Skills to ClawHub
+    needs: [build, publish]
+    if: github.repository == 'mearlhq/mearl' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.channel == 'stable' || inputs.channel == 'patch')
+    uses: ./.github/workflows/clawhub.yml
+    with:
+      tag: v${{ needs.build.outputs.version }}
+    secrets:
+      CLAWHUB_TOKEN: ${{ secrets.CLAWHUB_TOKEN }}
+
   mcp-registry:
     name: Publish to Official MCP Registry
     needs: [build, publish]

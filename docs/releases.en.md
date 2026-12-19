@@ -64,6 +64,12 @@ Create a personal API key in [SkillHub API Keys](https://skillhub.cn/dashboard/k
 
 After npm publishing and GitHub Release creation, `stable` and `patch` automatically submit every Skill with a `skills/<name>/SKILL.md` in that tag. The workflow preserves each Skill's resources and adds SkillHub metadata and the release version in temporary copies. Check review status under **My Skills** on SkillHub. If submission fails, rerun the job or manually submit the same tag. The workflow skips a version when SkillHub confirms it is already under review or approved for the same account.
 
+### ClawHub
+
+Obtain an API token for the publishing account via `clawhub login` (run `clawhub token` after signing in, or generate one in [ClawHub](https://clawhub.ai) account settings) and save it as the repository Actions secret `CLAWHUB_TOKEN`. To publish under a specific organization or publisher handle, set the Actions variable `CLAWHUB_OWNER`. For the first sync or a backfill, open **Publish Skills to ClawHub → Run workflow** in GitHub Actions, select `main`, and enter an existing stable release tag such as `v3.11.1`.
+
+After npm publishing and GitHub Release creation, `stable` and `patch` automatically submit every Skill with a `skills/<name>/SKILL.md` in that tag to ClawHub (using the same `mearl` and `mearl-<name>` slugs with source repo, tag, commit SHA, and path metadata). The workflow skips a Skill when that version is already published.
+
 ## Automated acceptance & cross-platform verification
 
 - **PR and branch CI (`.github/workflows/ci.yml`)**: On Linux, runs build, lint, typecheck, Node 20.18 runtime checks, Native Messaging coordination checks, unit tests, and real-Chrome `verify-page-runtime`, `verify-ui` (with light/dark viewport screenshot artifacts), `verify-browser-e2e` (Extension & CDP interaction parity, SDK worker, MCP stdio, and Cloud loopback), and `verify-website`. On Windows, runs runtime CLI and batch command checks. Pushes to `main` also run Linux candidate tarball installation and legacy upgrade verification.
