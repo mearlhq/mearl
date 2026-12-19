@@ -58,6 +58,9 @@ it.each([
   const release = await packRelease(workspace, output, channel, env);
   expect(release.packages.map(value => value.name).sort()).toEqual(['@mearl/client', '@mearl/extension', '@mearl/mcp-server', '@mearl/native-host', '@mearl/plugin-tracking']);
   expect(release.assets.map(value => value.file).sort()).toEqual(['LICENSE', `mearl-chrome-v${version}.zip`]);
+  for (const pkg of release.packages) {
+    expect(execFileSync('tar', ['-xOf', resolve(output, pkg.file), 'package/LICENSE'], { encoding: 'utf8' })).toBe('Fixture license\n');
+  }
   const checked = await verifyRelease(source, output, channel, env);
   expect(checked.args).toContain(`--publish-branch=${branch}`);
   expect(checked.args).toContain(channel === 'patch' ? 'latest' : 'beta');
@@ -77,6 +80,18 @@ it('rejects a Native Host artifact that would run a script during npm installati
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ version_name: version }));
   await packRelease(workspace, output, 'beta', env);
   await expect(verifyRelease(source, output, 'beta', env)).rejects.toThrow('without npm installation hooks');
+});
+
+it('rejects a packed package whose LICENSE differs from root LICENSE', async () => {
+  const { source, workspace, output, env } = await fixture();
+  const version = '3.0.0-beta.2';
+  await prepareRelease(source, workspace, version, 'beta', env);
+  await writeFile(resolve(workspace, 'LICENSE'), 'Different license\n');
+  const extension = resolve(workspace, 'packages/extension/dist_chrome');
+  await mkdir(extension);
+  await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ version_name: version }));
+  await packRelease(workspace, output, 'beta', env);
+  await expect(verifyRelease(source, output, 'beta', env)).rejects.toThrow('LICENSE differs from source');
 });
 
 it('rejects an Extension artifact with runtime dependencies or missing dist_chrome manifest', async () => {

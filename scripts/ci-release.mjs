@@ -135,7 +135,9 @@ export async function packRelease(workspace, output, channel, env = process.env)
   await mkdir(resolve(output, 'npm'));
   const packed = [];
   for (const { path, value } of packages.filter(({ value }) => !value.private)) {
-    run('pnpm', ['pack', '--pack-destination', resolve(output, 'npm')], dirname(path));
+    const packageDir = dirname(path);
+    await cp(resolve(workspace, 'LICENSE'), resolve(packageDir, 'LICENSE'));
+    run('pnpm', ['pack', '--pack-destination', resolve(output, 'npm')], packageDir);
     const file = `npm/${value.name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`;
     packed.push({ name: value.name, file, integrity: hash(await readFile(resolve(output, file))) });
   }
@@ -162,9 +164,17 @@ export async function verifyRelease(directory, output, channel, env = process.en
     if (item.file !== basename(item.file) && !(item.file.startsWith('npm/') && item.file.slice(4) === basename(item.file))) throw new Error('Invalid release artifact path');
     if (hash(await readFile(resolve(output, item.file))) !== item.integrity) throw new Error(`Artifact integrity mismatch: ${item.file}`);
   }
+  const expectedLicense = await readFile(resolve(directory, 'LICENSE'), 'utf8');
   for (const item of release.packages) {
     const manifest = JSON.parse(run('tar', ['-xOf', resolve(output, item.file), 'package/package.json'], directory).toString());
     if (manifest.name !== item.name || manifest.version !== release.version || manifest.private) throw new Error('Packed package metadata differs from release');
+    let packageLicense;
+    try {
+      packageLicense = run('tar', ['-xOf', resolve(output, item.file), 'package/LICENSE'], directory).toString();
+    } catch (error) {
+      throw new Error(`Packed package is missing LICENSE: ${item.name}`, { cause: error });
+    }
+    if (packageLicense !== expectedLicense) throw new Error(`Packed package LICENSE differs from source: ${item.name}`);
     if (manifest.name === '@mearl/native-host' &&
         ['preinstall', 'install', 'postinstall'].some(name => Object.hasOwn(manifest.scripts ?? {}, name))) {
       throw new Error('The Native Host tarball must install without npm installation hooks');
