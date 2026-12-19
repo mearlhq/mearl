@@ -688,23 +688,6 @@ console.log('Agentmonkey script loaded');
           </div>
         `}
 
-        ${tab !== 'logs' && html`
-          <div class="search-row">
-            <div class="search-box">
-              <${Icon} name="search" cls="icon-sm" />
-              <input
-                class="search-input"
-                value=${query}
-                onInput=${e => setQuery(e.target.value)}
-                placeholder=${t('searchPlaceholder')}
-              />
-            </div>
-            <button class="icon-btn" title=${t('refreshTitle')} onClick=${refreshAll} disabled=${refreshing}>
-              <${Icon} name="refresh" cls=${`icon ${refreshing ? 'spin' : ''}`} />
-            </button>
-          </div>
-        `}
-
         ${tab === 'logs'
           ? html`
               <div class="list-pane">
@@ -723,7 +706,22 @@ console.log('Agentmonkey script loaded');
             `
           : html`
               <div class=${`workspace ${selectedId ? 'has-editor' : ''}`}>
-                <div class="list-pane">
+                <div class="list-col">
+                  <div class="search-row">
+                    <div class="search-box">
+                      <${Icon} name="search" cls="icon-sm" />
+                      <input
+                        class="search-input"
+                        value=${query}
+                        onInput=${e => setQuery(e.target.value)}
+                        placeholder=${t('searchPlaceholder')}
+                      />
+                    </div>
+                    <button class="icon-btn" title=${t('refreshTitle')} onClick=${refreshAll} disabled=${refreshing}>
+                      <${Icon} name="refresh" cls=${`icon ${refreshing ? 'spin' : ''}`} />
+                    </button>
+                  </div>
+                  <div class="list-pane">
                   ${tab === 'current' && pageStatus?.menuCommands?.length > 0 && html`
                     <div class="section-box">
                       <div class="section-title">${t('menuTitle')}</div>
@@ -793,6 +791,7 @@ console.log('Agentmonkey script loaded');
                           </div>
                         `,
                       )}
+                  </div>
                 </div>
 
                 ${selectedId && html`
@@ -827,34 +826,44 @@ console.log('Agentmonkey script loaded');
                       spellcheck="false"
                     ></textarea>
 
-                    ${selectedScript && html`
-                      <div class="section-box">
-                        <div class="section-title">${t('permissionsTitle')}</div>
-                        ${selectedScript.pendingPermissions.length === 0
-                          ? html`<div class="card-desc">${t('noPending')}</div>`
-                          : html`
-                              <div class="toolbar-actions" style="flex-wrap:wrap">
-                                ${selectedScript.pendingPermissions.map(
-                                  p => html`<span class="badge warn">${p.type}: ${p.value}</span>`,
-                                )}
-                              </div>
-                            `}
-                        <div class="toolbar-actions">
-                          ${selectedScript.pendingPermissions.length > 0 && html`
-                            <button class="btn primary sm" onClick=${() => approvePermissions(selectedScript, true)}>
-                              ${t('approveAll')}
-                            </button>
-                          `}
-                          ${(selectedScript.approvedPermissions?.mainWorld ||
-                            selectedScript.approvedPermissions?.sensitiveGrants?.length > 0 ||
-                            selectedScript.approvedPermissions?.connectHosts?.length > 0) && html`
-                            <button class="btn danger sm" onClick=${() => approvePermissions(selectedScript, false)}>
-                              ${t('revokeAll')}
-                            </button>
+                    ${selectedScript && (() => {
+                      const hasPending = selectedScript.pendingPermissions.length > 0;
+                      const hasApproved = Boolean(
+                        selectedScript.approvedPermissions?.mainWorld ||
+                        selectedScript.approvedPermissions?.sensitiveGrants?.length > 0 ||
+                        selectedScript.approvedPermissions?.connectHosts?.length > 0,
+                      );
+                      return html`
+                        <div class="section-box perm-box">
+                          <div class="section-body">
+                            <div class="section-title">${t('permissionsTitle')}</div>
+                            ${!hasPending
+                              ? html`<div class="card-desc">${t('noPending')}</div>`
+                              : html`
+                                  <div class="toolbar-actions" style="flex-wrap:wrap">
+                                    ${selectedScript.pendingPermissions.map(
+                                      p => html`<span class="badge warn">${p.type}: ${p.value}</span>`,
+                                    )}
+                                  </div>
+                                `}
+                          </div>
+                          ${(hasPending || hasApproved) && html`
+                            <div class="toolbar-actions" style="flex-wrap:wrap">
+                              ${hasPending && html`
+                                <button class="btn primary sm" onClick=${() => approvePermissions(selectedScript, true)}>
+                                  ${t('approveAll')}
+                                </button>
+                              `}
+                              ${hasApproved && html`
+                                <button class="btn danger sm" onClick=${() => approvePermissions(selectedScript, false)}>
+                                  ${t('revokeAll')}
+                                </button>
+                              `}
+                            </div>
                           `}
                         </div>
-                      </div>
-                    `}
+                      `;
+                    })()}
                   </div>
                 `}
               </div>

@@ -169,6 +169,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   display: flex;
   align-items: center;
   gap: 6px;
+  flex: none;
 }
 
 .search-box {
@@ -207,6 +208,15 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   overflow: hidden;
 }
 
+.list-col {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  gap: 8px;
+}
+
 .list-pane {
   display: flex;
   flex-direction: column;
@@ -232,7 +242,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 @media (max-width: 720px) {
-  .workspace.has-editor .list-pane { display: none; }
+  .workspace.has-editor .list-col { display: none; }
   .editor-pane { flex: 1; }
 }
 
@@ -316,6 +326,27 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   border-radius: 5px;
   border: 1px solid var(--border);
   background: var(--surface);
+}
+
+.section-box.perm-box {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+
+.section-box.perm-box > .toolbar-actions {
+  flex: 0 1 auto;
+  max-width: 100%;
+}
+
+.section-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .section-title {
