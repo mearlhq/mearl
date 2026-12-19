@@ -12,8 +12,6 @@
 <p>
   <a href="https://mearlhq.github.io/mearl/">产品官网</a> ·
   <a href="https://mearlhq.github.io/mearl/installation.html">安装指南</a> ·
-  <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome 应用商店</a> ·
-  <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe">Edge 加载项</a> ·
   <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
   <a href="SECURITY.md">安全策略</a>
 </p>
@@ -21,7 +19,8 @@
 <p>
   <a href="https://www.npmjs.com/package/@mearl/client"><img src="https://img.shields.io/npm/v/@mearl/client?label=npm&color=2563eb" alt="npm version" /></a>
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm"><img src="https://img.shields.io/chrome-web-store/v/aoehhjnofngknnjefamjbplchbolghkm?label=Chrome%20Web%20Store&color=2563eb" alt="Chrome Web Store" /></a>
-  <a href="skills/README.md#在-workbuddy-中安装"><img src="https://img.shields.io/badge/WorkBuddy-Install%20Skills-2563eb" alt="Install Skills in WorkBuddy" /></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fcdobjbmmjoldanaaiakhoploddppmcoe&query=%24.version&prefix=v&label=Edge%20Web%20Store&color=2563eb" alt="Edge Web Store" /></a>
+  <a href="https://skillhub.cn/skills?keyword=mearl&sortBy=stars"><img src="https://img.shields.io/badge/WorkBuddy-Install%20Skills-2563eb" alt="Install Skills in WorkBuddy" /></a>
   <a href="https://glama.ai/mcp/servers/mearlhq/mearl"><img src="https://glama.ai/mcp/servers/mearlhq/mearl/badges/score.svg" alt="Glama MCP Score" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mearlhq/mearl?color=64748b" alt="Apache-2.0 License" /></a>
 </p>
@@ -52,7 +51,7 @@ https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 
 ### 1. 接入你的 Agent
 
-- **WorkBuddy**：在技能市场（SkillHub）搜索 `mearl` 安装，直接让 Agent 帮你完成配置，无需手动敲命令。
+- **WorkBuddy**：在技能市场（[SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)）搜索 `mearl` 安装，直接让 Agent 帮你完成配置，无需手动敲命令。
 - **Claude Code / Codex / Antigravity 等**（需 Node.js ≥ 20.18.0）：
 
 ```bash
@@ -63,7 +62,7 @@ npx @mearl/setup
 
 ### 2. 选择连接目标（扩展可选）
 
-- **复用已登录浏览器**：安装 [Chrome 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（Chrome ≥ 120）或 [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe)。
+- **复用已登录浏览器**：安装 [Chrome 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（Chrome ≥ 120）或 [Edge 扩展](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe)。
 - **免扩展接入**：直接通过下方的 CDP 或官方 Provider 连接独立浏览器、桌面原生 App 与手机。
 
 ### 3. 验证连接并试一句
@@ -85,7 +84,7 @@ mearl browser_list
 
 | 目标 | 接入方式 | 安装 / 入口 |
 | --- | --- | --- |
-| Chrome / Edge（复用登录态） | 浏览器扩展 | [Chrome 应用商店](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [Edge 加载项](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe) |
+| Chrome / Edge（复用登录态） | 浏览器扩展 | [Chrome 应用商店](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [Edge 扩展商店](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe) |
 | Chrome / Electron 渲染页 | CDP | 开启远程调试端口直接连接 |
 | macOS / Windows / Linux 原生 App | [Desktop App Provider](https://github.com/mearlhq/provider-desktop) | `npx @mearl/setup provider install @mearl/provider-desktop` |
 | Android / iOS 真机、模拟器、WebView 与投屏 | [Mobile Provider](https://github.com/mearlhq/provider-mobile) | `npx @mearl/setup provider install @mearl/provider-mobile`（USB / Wi-Fi，免 APK、Android 支持零 `adb` 无线） |
@@ -124,7 +123,7 @@ console.log(page.snapshot);
 
 ## 内置工具箱与扩展
 
-除核心 `mearl` 能力外，仓库还提供多款即装即用的 [Skills 与扩展工具箱](skills/README.md)（支持在 WorkBuddy 技能市场直接安装）：
+除核心 `mearl` 能力外，仓库还提供多款即装即用的 [Skills 与扩展工具箱](skills/README.md)（支持在 WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) 直接安装）：
 
 - **[AI 油猴 (`agent-monkey`)](skills/agent-monkey/SKILL.md)**：兼容 Tampermonkey 的用户脚本管理器，支持让 Agent 编写、调试页面脚本，并在工具箱中统一管理。
 - **[设计稿对比 (`design-overlay`)](skills/design-overlay/SKILL.md)**：在工具箱导入设计稿并叠加到真实网页，对齐后截图对比视口像素差异。

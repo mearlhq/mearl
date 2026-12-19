@@ -62,7 +62,15 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
 ### Install in WorkBuddy
 
-Search for `mearl` in WorkBuddy's SkillHub marketplace to install the core Mearl Skill and any standalone Skills directly. Once installed, ask your agent to finish setting up Mearl—no manual terminal commands needed.
+Search for `mearl` in WorkBuddy's [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) marketplace to install the core Mearl Skill and any standalone Skills directly. Once installed, ask your agent to finish setting up Mearl—no manual terminal commands needed.
+
+### Install via ClawHub
+
+Search for `mearl` on [ClawHub](https://clawhub.ai), or install the core Skill via CLI (standalone Skills use the slug `mearl-<Skill ID>`):
+
+```bash
+npx clawhub install mearl
+```
 
 ### Install via CLI
 

@@ -12,8 +12,6 @@
 <p>
   <a href="https://mearlhq.github.io/mearl/en.html">Website</a> ·
   <a href="https://mearlhq.github.io/mearl/en/installation.html">Installation</a> ·
-  <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm">Chrome Web Store</a> ·
-  <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe">Edge Add-ons</a> ·
   <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
   <a href="SECURITY.en.md">Security</a>
 </p>
@@ -21,7 +19,8 @@
 <p>
   <a href="https://www.npmjs.com/package/@mearl/client"><img src="https://img.shields.io/npm/v/@mearl/client?label=npm&color=2563eb" alt="npm version" /></a>
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm"><img src="https://img.shields.io/chrome-web-store/v/aoehhjnofngknnjefamjbplchbolghkm?label=Chrome%20Web%20Store&color=2563eb" alt="Chrome Web Store" /></a>
-  <a href="skills/README.en.md#install-in-workbuddy"><img src="https://img.shields.io/badge/WorkBuddy-Install%20Skills-2563eb" alt="Install Skills in WorkBuddy" /></a>
+  <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fcdobjbmmjoldanaaiakhoploddppmcoe&query=%24.version&prefix=v&label=Edge%20Web%20Store&color=2563eb" alt="Edge Web Store" /></a>
+  <a href="https://skillhub.cn/skills?keyword=mearl&sortBy=stars"><img src="https://img.shields.io/badge/WorkBuddy-Install%20Skills-2563eb" alt="Install Skills in WorkBuddy" /></a>
   <a href="https://glama.ai/mcp/servers/mearlhq/mearl"><img src="https://glama.ai/mcp/servers/mearlhq/mearl/badges/score.svg" alt="Glama MCP Score" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mearlhq/mearl?color=64748b" alt="Apache-2.0 License" /></a>
 </p>
@@ -52,7 +51,7 @@ https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
 ### 1. Connect your agent
 
-- **WorkBuddy**: Search for `mearl` in SkillHub to install, then ask your agent to finish setting up Mearl—no manual terminal commands needed.
+- **WorkBuddy**: Search for `mearl` in [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) to install, then ask your agent to finish setting up Mearl—no manual terminal commands needed.
 - **Claude Code / Codex / Antigravity, etc.** (Node.js ≥ 20.18.0):
 
 ```bash
@@ -63,7 +62,7 @@ For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installat
 
 ### 2. Choose your target (extension optional)
 
-- **Reuse your signed-in browser**: Install the [Chrome extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) (Chrome ≥ 120) or [Edge add-on](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe).
+- **Reuse your signed-in browser**: Install the [Chrome extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) (Chrome ≥ 120) or [Edge extension](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe).
 - **Connect without an extension**: Use direct CDP or an official Provider below for standalone browsers, desktop apps, or phones.
 
 ### 3. Verify and try a prompt
@@ -124,7 +123,7 @@ See the [CLI / SDK documentation](packages/client/README.en.md) for actions, con
 
 ## Built-in Toolbox and Extensions
 
-Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Toolbox apps](skills/README.en.md) (also installable directly from WorkBuddy SkillHub):
+Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Toolbox apps](skills/README.en.md) (also installable directly from WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)):
 
 - **[Agentmonkey (`agent-monkey`)](skills/agent-monkey/SKILL.md)**: Tampermonkey-compatible userscript manager with AI agent authoring, debugging, and a visual Toolbox UI.
 - **[Design Overlay (`design-overlay`)](skills/design-overlay/SKILL.md)**: Import a design mockup in the Toolbox, align it over the live page, and capture pixel diffs of the viewport.

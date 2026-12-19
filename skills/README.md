@@ -62,7 +62,15 @@
 
 ### 在 WorkBuddy 中安装
 
-在 WorkBuddy 的技能市场（SkillHub）搜索 `mearl` 即可直接安装 Mearl 主 Skill 与各独立 Skill。安装完成后，直接让 Agent 帮你完成 Mearl 配置即可开始使用，无需手动执行命令。
+在 WorkBuddy 的技能市场（[SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)）搜索 `mearl` 即可直接安装 Mearl 主 Skill 与各独立 Skill。安装完成后，直接让 Agent 帮你完成 Mearl 配置即可开始使用，无需手动执行命令。
+
+### 通过 ClawHub 安装
+
+在 [ClawHub](https://clawhub.ai) 中搜索 `mearl`，或直接通过 CLI 安装主 Skill（独立 Skill 的 slug 为 `mearl-<Skill ID>`）：
+
+```bash
+npx clawhub install mearl
+```
 
 ### 通过 CLI 安装
 
