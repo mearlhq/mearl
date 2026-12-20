@@ -53,15 +53,16 @@ https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
 ### 1. Connect your agent
 
-- **Claude Code / Codex / Antigravity, etc.** (Node.js ≥ 20.18.0):
+For Claude Code, Codex, Antigravity, etc. (Node.js ≥ 20.18.0):
 
 ```bash
 npx @mearl/setup
 ```
 
+- **MCP clients**: Run `npx @mearl/setup --mcp` and restart the client; see [MCP documentation](packages/mcp-server/README.en.md).
 - **WorkBuddy**: Search for `mearl` in [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) to install, then ask your agent to finish setting up Mearl—no manual terminal commands needed.
 
-For MCP clients, run `npx @mearl/setup --mcp` and restart the client. [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) · [MCP documentation](packages/mcp-server/README.en.md)
+See the [Installation guide](https://mearlhq.github.io/mearl/en/installation.html) for more setup options.
 
 ### 2. Choose your target (extension optional)
 
@@ -104,7 +105,7 @@ mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/star","me
 mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/unstar","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
 ```
 
-Run `mearl guide` for workflows and `mearl <action> --help` for arguments. Use the TypeScript SDK in your project:
+Use the TypeScript SDK in your project:
 
 ```bash
 npm install @mearl/client
@@ -118,7 +119,7 @@ const page = await mearl.pageSnapshot({ tabId: tab.tabId });
 console.log(page.snapshot);
 ```
 
-See the [CLI / SDK documentation](packages/client/README.en.md) for actions, control sessions, and scripts.
+Run `mearl guide` for workflows and `mearl <action> --help` for arguments; see the [CLI / SDK documentation](packages/client/README.en.md) for actions, control sessions, and scripts.
 
 ## Built-in Toolbox and Extensions
 
@@ -129,6 +130,8 @@ Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Too
 - **[Immersive Translation (`immersive-translate`)](skills/immersive-translate/SKILL.md)**: Translate pages with a local model or browser APIs for side-by-side bilingual reading.
 - **[Web Terminal (`web-terminal`)](skills/web-terminal/SKILL.md)**: Read browser-embedded terminals, send control keys, and retrieve script exit codes.
 - **More Toolbox apps**: [Notes](skills/notes-memory/SKILL.md) (cross-session memory with images), [Format Converter](skills/format-converter/SKILL.md), [Tab Manager](skills/browser-tab-manager/SKILL.md), and [Image Compression](skills/tinypng-compress/SKILL.md).
+
+Extend Mearl as needed:
 
 | Extension | Purpose | Documentation |
 | --- | --- | --- |
@@ -151,7 +154,7 @@ Quick overview by core focus (see the [product website comparison](https://mearl
 
 ## Targets and Providers
 
-Every target shares the same Mearl actions; all other targets work without a browser extension:
+Every target shares the same Mearl actions; only the first row requires a browser extension:
 
 | Target | Connection | Install / Entry |
 | --- | --- | --- |

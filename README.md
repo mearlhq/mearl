@@ -53,20 +53,21 @@ https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 
 ### 1. 接入你的 Agent
 
-- **Claude Code / Codex / Antigravity 等**（需 Node.js ≥ 20.18.0）：
+Claude Code / Codex / Antigravity 等（需 Node.js ≥ 20.18.0）：
 
 ```bash
 npx @mearl/setup
 ```
 
+- **MCP 客户端**：运行 `npx @mearl/setup --mcp` 并重启客户端，见 [MCP 文档](packages/mcp-server/README.md)。
 - **WorkBuddy**：在技能市场（[SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)）搜索 `mearl` 安装，直接让 Agent 帮你完成配置，无需手动敲命令。
 
-使用 MCP 客户端时运行 `npx @mearl/setup --mcp` 并重启客户端。[安装指南](https://mearlhq.github.io/mearl/installation.html) · [MCP 文档](packages/mcp-server/README.md)
+更多接入方式见 [安装指南](https://mearlhq.github.io/mearl/installation.html)。
 
 ### 2. 选择连接目标（扩展可选）
 
 - **复用已登录浏览器**：安装 [Chrome 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（Chrome ≥ 120）或 [Edge 扩展](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe)。
-- **免扩展接入**：直接通过下方的 CDP 或官方 Provider 连接独立浏览器、桌面原生 App 与手机，见 [支持的目标与 Provider](#支持的目标与-provider)。
+- **免扩展接入**：直接通过 CDP 或官方 Provider 连接独立浏览器、桌面原生 App 与手机，见 [支持的目标与 Provider](#支持的目标与-provider)。
 
 ### 3. 验证连接并试一句
 
@@ -104,7 +105,7 @@ mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/star","me
 mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/unstar","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
 ```
 
-用 `mearl guide` 查看工作流、`mearl <action> --help` 查看参数。在项目中使用 TypeScript SDK：
+在项目中使用 TypeScript SDK：
 
 ```bash
 npm install @mearl/client
@@ -118,7 +119,7 @@ const page = await mearl.pageSnapshot({ tabId: tab.tabId });
 console.log(page.snapshot);
 ```
 
-完整动作、控制会话与脚本示例见 [CLI / SDK 文档](packages/client/README.md)。
+用 `mearl guide` 查看工作流、`mearl <action> --help` 查看参数；完整动作、控制会话与脚本示例见 [CLI / SDK 文档](packages/client/README.md)。
 
 ## 内置工具箱与扩展
 
@@ -129,6 +130,8 @@ console.log(page.snapshot);
 - **[沉浸式翻译 (`immersive-translate`)](skills/immersive-translate/SKILL.md)**：调用本机模型或浏览器翻译网页，边浏览边看双语对照。
 - **[Web 终端 (`web-terminal`)](skills/web-terminal/SKILL.md)**：读取浏览器内嵌终端、发送控制键并获取脚本退出码。
 - **更多工具箱**：[记事本](skills/notes-memory/SKILL.md)（跨会话图文记忆）、[格式转换](skills/format-converter/SKILL.md)、[标签管理](skills/browser-tab-manager/SKILL.md)、[图片压缩](skills/tinypng-compress/SKILL.md)。
+
+按需扩展 Mearl 能力：
 
 | 扩展方式 | 用途 | 文档 |
 | --- | --- | --- |
