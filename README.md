@@ -92,12 +92,14 @@ console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
 JS
 ```
 
-也可以复用浏览器登录态直接发 HTTP 请求，无需打开标签页（以给本仓库点 Star / 取消为例，前提是浏览器已登录 GitHub）：
+也可以复用浏览器登录态直接发 HTTP 请求，无需打开标签页（以给本仓库点 Star / 取消为例）：
 
 ```bash
 # 点 Star
 mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/star","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
+```
 
+```bash
 # 取消 Star
 mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/unstar","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
 ```

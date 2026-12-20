@@ -92,12 +92,14 @@ console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
 JS
 ```
 
-Or send authenticated HTTP requests with your browser's cookies without opening a tab (for example, starring or unstarring this repo while signed in to GitHub):
+Or send authenticated HTTP requests with your browser's cookies without opening a tab (for example, starring or unstarring this repo):
 
 ```bash
 # Star
 mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/star","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
+```
 
+```bash
 # Unstar
 mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/unstar","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
 ```
