@@ -180,3 +180,49 @@ it('reports a native-host initialization failure', async () => {
   });
   await expect(ensurePluginRuntime(runner)).rejects.toThrow('failed to initialize');
 });
+
+it('falls back to the package manager global bin directory when it is not on PATH', async () => {
+  installed.clear();
+  const localBin = join(directory, 'local-bin');
+  vi.mocked(detectCliPackage).mockImplementation((name, _bins, options) => {
+    if (!options?.env?.PATH?.includes(localBin)) return null;
+    return installed.get(name) ?? null;
+  });
+  vi.mocked(resolveInvokingPackageManager).mockReturnValue({ manager: 'pnpm', command: 'pnpm' });
+  const runner = vi.fn<CommandRunner>(async (_command, args) => {
+    if (args[0] === 'add') {
+      putPackage(args[2].startsWith('@mearl/client@') ? 'client' : 'native-host');
+      return { code: 0, stdout: '', stderr: '' };
+    }
+    if (args[0] === 'bin' && args[1] === '-g') {
+      return { code: 0, stdout: `${localBin}\n`, stderr: '' };
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  });
+
+  await ensurePluginRuntime(runner);
+  expect(console.error).toHaveBeenCalledWith(
+    expect.stringContaining(`Note: ${localBin} is not in your PATH.`),
+  );
+  expect(runner).toHaveBeenCalledWith(
+    join(directory, 'mearl-native-host'),
+    ['--init', '--mode', 'skills'],
+    expect.any(Object),
+  );
+});
+
+it('includes the missing global bin directory in the error when runtime stays unavailable', async () => {
+  installed.clear();
+  const localBin = join(directory, 'missing-bin');
+  vi.mocked(resolveInvokingPackageManager).mockReturnValue({ manager: 'pnpm', command: 'pnpm' });
+  const runner = vi.fn<CommandRunner>(async (_command, args) => {
+    if (args[0] === 'bin' && args[1] === '-g') {
+      return { code: 0, stdout: `${localBin}\n`, stderr: '' };
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  });
+
+  await expect(ensurePluginRuntime(runner)).rejects.toThrow(
+    `global binaries are in "${localBin}", which is not in your PATH`,
+  );
+});

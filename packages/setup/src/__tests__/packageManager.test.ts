@@ -1,11 +1,14 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   buildGlobalPackageCommand,
   detectCliPackage,
   detectGlobalPackage,
+  formatMissingPathGuidance,
+  isDirectoryOnPath,
+  resolveGlobalBinDirectory,
   resolveInvokingPackageManager,
   resolvePackageManagerInstallation,
   type GlobalPackageManager,
@@ -417,5 +420,65 @@ describe('global package detection', () => {
       command: pnpmCommand,
       binDirectory,
     });
+  });
+
+  it('resolves global bin directories for supported package managers', async () => {
+    const runner = vi.fn(async (_command: string, args: string[]) => {
+      if (args[0] === 'prefix') return { code: 0, stdout: '/Users/alice/.local\n', stderr: '' };
+      if (args[0] === 'bin') return { code: 0, stdout: '/Users/alice/.local/pnpm\n', stderr: '' };
+      if (args[0] === 'global') return { code: 0, stdout: '/Users/alice/.yarn/bin\n', stderr: '' };
+      if (args[0] === 'pm') return { code: 0, stdout: '/Users/alice/.bun/bin\n', stderr: '' };
+      return { code: 1, stdout: '', stderr: 'failed' };
+    });
+
+    await expect(
+      resolveGlobalBinDirectory({ manager: 'npm', command: 'npm' }, runner, { platform: 'darwin' }),
+    ).resolves.toBe('/Users/alice/.local/bin');
+    await expect(
+      resolveGlobalBinDirectory({ manager: 'npm', command: 'npm.cmd' }, runner, {
+        platform: 'win32',
+      }),
+    ).resolves.toBe('/Users/alice/.local');
+    await expect(
+      resolveGlobalBinDirectory({ manager: 'pnpm', command: 'pnpm' }, runner),
+    ).resolves.toBe('/Users/alice/.local/pnpm');
+    await expect(
+      resolveGlobalBinDirectory({ manager: 'yarn', command: 'yarn' }, runner),
+    ).resolves.toBe('/Users/alice/.yarn/bin');
+    await expect(
+      resolveGlobalBinDirectory({ manager: 'bun', command: 'bun' }, runner),
+    ).resolves.toBe('/Users/alice/.bun/bin');
+    await expect(
+      resolveGlobalBinDirectory({ manager: 'volta', command: 'volta' }, runner, {
+        env: { VOLTA_HOME: '/Users/alice/.volta' },
+        platform: 'darwin',
+      }),
+    ).resolves.toBe('/Users/alice/.volta/bin');
+  });
+
+  it('checks PATH membership and formats platform-specific guidance', () => {
+    expect(
+      isDirectoryOnPath(
+        '/Users/alice/.local/bin/',
+        { PATH: '/usr/bin:/Users/alice/.local/bin' },
+        'darwin',
+      ),
+    ).toBe(true);
+    expect(
+      isDirectoryOnPath('/Users/alice/.local/bin', { PATH: '/usr/bin:/opt/bin' }, 'darwin'),
+    ).toBe(false);
+    expect(
+      isDirectoryOnPath(
+        'C:\\Users\\alice\\My Bin',
+        { Path: '"C:\\Users\\alice\\My Bin";C:\\Windows' },
+        'win32',
+      ),
+    ).toBe(true);
+    expect(formatMissingPathGuidance('/Users/alice/.local/bin', 'darwin')).toContain(
+      'export PATH="/Users/alice/.local/bin:$PATH"',
+    );
+    expect(formatMissingPathGuidance('C:\\Users\\alice\\npm', 'win32')).toContain(
+      'Add "C:\\Users\\alice\\npm" to your user PATH',
+    );
   });
 });

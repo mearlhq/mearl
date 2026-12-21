@@ -1,11 +1,14 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import {
   defaultPackageManagerExecutable,
   executableNames,
   findExecutable,
   isExecutable,
+  prependCommandPath,
   resolvePackageManagerInstallation,
+  type CommandRunner,
   type GlobalPackageManager,
   type PackageManagerDetectionOptions,
   type PackageManagerInstallation,
@@ -235,4 +238,87 @@ export function detectGlobalPackage(
     };
   }
   return null;
+}
+
+function lastNonEmptyLine(output: string): string | null {
+  const lines = output
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  return lines.at(-1) ?? null;
+}
+
+export async function resolveGlobalBinDirectory(
+  installation: PackageManagerInstallation,
+  runner: CommandRunner,
+  options: { env?: NodeJS.ProcessEnv; platform?: NodeJS.Platform } = {},
+): Promise<string | null> {
+  const env = options.env ?? process.env;
+  const platform = options.platform ?? process.platform;
+  const pathApi = platform === 'win32' ? path.win32 : path.posix;
+  if (installation.manager === 'volta') {
+    const home = env.VOLTA_HOME?.trim() || pathApi.join(os.homedir(), '.volta');
+    return pathApi.join(home, 'bin');
+  }
+  let args: string[];
+  switch (installation.manager) {
+    case 'npm':
+      args = ['prefix', '-g'];
+      break;
+    case 'pnpm':
+      args = ['bin', '-g'];
+      break;
+    case 'yarn':
+      args = ['global', 'bin'];
+      break;
+    case 'bun':
+      args = ['pm', 'bin', '-g'];
+      break;
+  }
+  try {
+    const result = await runner(installation.command, args, {
+      capture: true,
+      env: prependCommandPath(installation.command, env),
+    });
+    if (result.code !== 0) return null;
+    const output = lastNonEmptyLine(result.stdout ?? '');
+    if (!output) return null;
+    if (installation.manager === 'npm') {
+      return platform === 'win32' ? output : pathApi.join(output, 'bin');
+    }
+    return output;
+  } catch {
+    return null;
+  }
+}
+
+function normalizePathEntry(directory: string, platform: NodeJS.Platform): string {
+  const normalized =
+    platform === 'win32' ? path.win32.resolve(directory) : path.posix.resolve(directory);
+  return platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+export function isDirectoryOnPath(
+  directory: string,
+  env: NodeJS.ProcessEnv = process.env,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  const delimiter = platform === 'win32' ? ';' : ':';
+  const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') || 'PATH';
+  const target = normalizePathEntry(directory, platform);
+  return (env[pathKey] ?? '')
+    .split(delimiter)
+    .map(entry => (platform === 'win32' ? entry.trim().replace(/^"+|"+$/g, '') : entry))
+    .filter(Boolean)
+    .some(entry => normalizePathEntry(entry, platform) === target);
+}
+
+export function formatMissingPathGuidance(
+  directory: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === 'win32') {
+    return `Add "${directory}" to your user PATH and open a new terminal.`;
+  }
+  return `Add "${directory}" to your PATH (for example: export PATH="${directory}:$PATH") and reload your shell.`;
 }

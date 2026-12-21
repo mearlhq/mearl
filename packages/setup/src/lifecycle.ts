@@ -16,6 +16,9 @@ import {
 import {
   buildGlobalPackageCommand,
   detectGlobalPackage,
+  formatMissingPathGuidance,
+  isDirectoryOnPath,
+  resolveGlobalBinDirectory,
   resolveInvokingPackageManager,
   resolvePackageManagerInstallation,
   type DetectedGlobalPackage,
@@ -39,6 +42,7 @@ import {
 import {
   executableNames,
   prependCommandPath,
+  prependPathDirectory,
   runCommand,
   withOwnedCommands,
   type CommandResult,
@@ -708,6 +712,12 @@ async function executeLifecycle(
   }
 
   let updatedLocalVersion: string | undefined;
+  const warnedMissingPathDirs = new Set<string>();
+  const warnMissingPathDirectory = (directory: string) => {
+    if (warnedMissingPathDirs.has(directory) || isDirectoryOnPath(directory, env)) return;
+    warnedMissingPathDirs.add(directory);
+    writeLine(`Note: ${directory} is not in your PATH. ${formatMissingPathGuidance(directory)}`);
+  };
   for (const profile of lifecycleSelected) {
     const config = MEARL_PROFILES[profile];
     const current = detected.get(profile);
@@ -776,10 +786,24 @@ async function executeLifecycle(
       options.operation !== 'uninstall' &&
       (profile === 'local' || profile === 'cloud' || profile === 'mcp')
     ) {
-      const refreshed =
+      const searchEnv = prependCommandPath(packageResult.command.command, env);
+      let refreshed =
         detectPackage(config.anchorPackage, config.anchorBins, {
-          env: prependCommandPath(packageResult.command.command, env),
+          env: searchEnv,
         }) ?? current;
+      let globalBinDir: string | null = null;
+      if (!refreshed) {
+        globalBinDir = await resolveGlobalBinDirectory(installation, runner, { env });
+        if (globalBinDir) {
+          refreshed =
+            detectPackage(config.anchorPackage, config.anchorBins, {
+              env: prependPathDirectory(globalBinDir, searchEnv),
+            }) ?? undefined;
+        }
+      }
+      if (refreshed && globalBinDir) {
+        warnMissingPathDirectory(refreshed.binDirectory ?? globalBinDir);
+      }
       const refreshedVersion = installedVersion(refreshed);
       if (profile === 'local') updatedLocalVersion = refreshedVersion;
       if (previous) {
@@ -788,9 +812,15 @@ async function executeLifecycle(
           writeLine(`${label}: ${previous} → ${refreshedVersion}.`);
       }
       if (!refreshed) {
-        writeLine(
-          `Could not find ${config.anchorBins[0]} after installation. Check your PATH and retry.`,
-        );
+        if (globalBinDir && !isDirectoryOnPath(globalBinDir, env)) {
+          writeLine(
+            `Could not find ${config.anchorBins[0]} after installation. ${installation.manager} global binaries are in "${globalBinDir}", which is not in your PATH. ${formatMissingPathGuidance(globalBinDir)}`,
+          );
+        } else {
+          writeLine(
+            `Could not find ${config.anchorBins[0]} after installation. Check your PATH and retry.`,
+          );
+        }
         packagesOk = false;
       } else if (
         !(await runHook(
@@ -1038,11 +1068,7 @@ async function executeLifecycle(
     }
   }
 
-  if (
-    packagesOk &&
-    options.operation === 'update' &&
-    lifecycleSelected.includes('local')
-  ) {
+  if (packagesOk && options.operation === 'update' && lifecycleSelected.includes('local')) {
     const skipHostPid = Number(env.MEARL_SETUP_SKIP_HOST_PID);
     try {
       const restarted = await (
@@ -1058,9 +1084,7 @@ async function executeLifecycle(
         writeLine(`Native Host: ${parts.join(', ')}.`);
       }
     } catch (error) {
-      writeLine(
-        `Native Host restart: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      writeLine(`Native Host restart: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

@@ -1868,3 +1868,70 @@ it('keeps local update successful when restarting Native Hosts fails', async () 
   expect(await runMearlLifecycle({ operation: 'update', skipSkill: true }, deps)).toBe(true);
   expect(deps.writeLine).toHaveBeenCalledWith('Native Host restart: socket busy');
 });
+
+it('finds mearl-native-host in the package manager global bin directory when it is not on PATH', async () => {
+  const localBin = '/Users/tester/.local/bin';
+  const deps = dependencies(new Map());
+  deps.resolveInvokingManager = vi.fn(() => ({
+    manager: 'npm',
+    command: '/tools/npm/bin/npm',
+  }));
+  deps.runCommand = vi.fn(async (_command, args) => {
+    if (args[0] === 'prefix' && args[1] === '-g') {
+      return { code: 0, stdout: '/Users/tester/.local\n', stderr: '' };
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  });
+  deps.detectPackage = vi.fn((packageName, _bins, options) => {
+    if (packageName !== '@mearl/native-host') return null;
+    if (options?.env?.PATH?.includes(localBin)) {
+      return {
+        ...detectedPackage('local', 'npm'),
+        executable: `${localBin}/mearl-native-host`,
+        binDirectory: localBin,
+      };
+    }
+    return null;
+  });
+
+  await expect(
+    runMearlLifecycle(
+      { operation: 'install', skipSkill: true, env: { PATH: '/usr/bin:/bin' } },
+      deps,
+    ),
+  ).resolves.toBe(true);
+  expect(deps.runCommand).toHaveBeenCalledWith(
+    `${localBin}/mearl-native-host`,
+    ['--init', '--mode', 'skills'],
+    expect.any(Object),
+  );
+  expect(deps.writeLine).toHaveBeenCalledWith(
+    expect.stringContaining(`Note: ${localBin} is not in your PATH.`),
+  );
+});
+
+it('mentions the missing global bin directory when mearl-native-host still cannot be found', async () => {
+  const localBin = '/Users/tester/.local/bin';
+  const deps = dependencies(new Map());
+  deps.resolveInvokingManager = vi.fn(() => ({
+    manager: 'npm',
+    command: '/tools/npm/bin/npm',
+  }));
+  deps.runCommand = vi.fn(async (_command, args) => {
+    if (args[0] === 'prefix' && args[1] === '-g') {
+      return { code: 0, stdout: '/Users/tester/.local\n', stderr: '' };
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  });
+  deps.detectPackage = vi.fn(() => null);
+
+  await expect(
+    runMearlLifecycle(
+      { operation: 'install', skipSkill: true, env: { PATH: '/usr/bin:/bin' } },
+      deps,
+    ),
+  ).resolves.toBe(false);
+  expect(deps.writeLine).toHaveBeenCalledWith(
+    expect.stringContaining(`global binaries are in "${localBin}", which is not in your PATH`),
+  );
+});
