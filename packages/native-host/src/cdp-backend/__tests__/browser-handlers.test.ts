@@ -42,6 +42,7 @@ function createSession(
               w: visibility === 'visible' ? (options.visibleViewportWidth ?? 393) : 393,
               h: 852,
               dpr: 3,
+              ...(visibility === 'unknown' ? {} : { visibilityState: visibility }),
             }),
           },
         };
@@ -167,13 +168,27 @@ describe('CDP browser handlers', () => {
   });
 
   it('suggests visible capture when the default CDP screenshot command times out', async () => {
-    const { activate, session } = createSession({
+    const { activate, sendCommand, session } = createSession({
       captureError: new Error('CDP command timeout: Page.captureScreenshot'),
     });
 
     await expect(cdpPageScreenshot(session, { tabId: 1000 })).rejects.toThrow(
       'retry with captureMode: "visible"',
     );
+    expect(sendCommand).toHaveBeenCalledWith('Page.captureScreenshot', { format: 'png' });
+    expect(activate).not.toHaveBeenCalled();
+  });
+
+  it('uses a shorter timeout and direct guidance when a background tab screenshot times out', async () => {
+    const { activate, sendCommand, session } = createSession({
+      visibility: 'hidden',
+      captureError: new Error('CDP command timeout: Page.captureScreenshot'),
+    });
+
+    await expect(cdpPageScreenshot(session, { tabId: 1000 })).rejects.toThrow(
+      'The target tab is in the background; retry with captureMode: "visible"',
+    );
+    expect(sendCommand).toHaveBeenCalledWith('Page.captureScreenshot', { format: 'png' }, 8000);
     expect(activate).not.toHaveBeenCalled();
   });
 

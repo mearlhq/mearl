@@ -14,6 +14,7 @@ const SCREENSHOT_HIDDEN_DISPLAY_PROPERTIES = [
   '--mearl-device-cutout-display',
 ] as const;
 const SCREENSHOT_STYLE_TIMEOUT_MS = 5000;
+const HIDDEN_SCREENSHOT_TIMEOUT_MS = 8000;
 const VISIBILITY_CHECKS = 5;
 const VISIBILITY_CHECK_INTERVAL_MS = 50;
 const screenshotQueueTails = new WeakMap<PageSession, Promise<void>>();
@@ -140,20 +141,30 @@ async function captureScreenshot(
   session: PageSession,
   params: Record<string, unknown>,
   captureMode?: PageScreenshotParams['captureMode'],
+  visibilityState?: string,
 ): Promise<string> {
   if (captureMode === 'visible') session.assertRequestDeadline();
+  const timeoutMs =
+    captureMode !== 'visible' && visibilityState === 'hidden'
+      ? HIDDEN_SCREENSHOT_TIMEOUT_MS
+      : undefined;
   try {
-    return (await session.client.sendCommand('Page.captureScreenshot', params)).data;
+    return (
+      await (timeoutMs !== undefined
+        ? session.client.sendCommand('Page.captureScreenshot', params, timeoutMs)
+        : session.client.sendCommand('Page.captureScreenshot', params))
+    ).data;
   } catch (error) {
     if (
       captureMode !== 'visible' &&
       error instanceof Error &&
       error.message === 'CDP command timeout: Page.captureScreenshot'
     ) {
-      throw new Error(
-        `${error.message}. If the target tab is in the background, retry with captureMode: "visible" to activate it before capture.`,
-        { cause: error },
-      );
+      const guidance =
+        visibilityState === 'hidden'
+          ? 'The target tab is in the background; retry with captureMode: "visible" to activate it before capture.'
+          : 'If the target tab is in the background, retry with captureMode: "visible" to activate it before capture.';
+      throw new Error(`${error.message}. ${guidance}`, { cause: error });
     }
     throw error;
   }
@@ -170,10 +181,12 @@ async function capturePageScreenshot(
   if (format === 'jpeg') params.quality = quality;
 
   const pageInfo = await sendCdpDeviceShellPageCommand(session, 'Runtime.evaluate', {
-    expression: `JSON.stringify({ url: location.href, title: document.title, w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1 })`,
+    expression: `JSON.stringify({ url: location.href, title: document.title, w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio || 1, visibilityState: document.visibilityState })`,
     returnByValue: true,
   });
   const info = JSON.parse(pageInfo.result?.value ?? '{}');
+  const visibilityState =
+    typeof info.visibilityState === 'string' ? info.visibilityState : undefined;
 
   if (data.selector) {
     if (data.captureMode === 'visible') session.assertRequestDeadline();
@@ -213,7 +226,7 @@ async function capturePageScreenshot(
       scale: rect.devicePixelRatio,
     };
 
-    const base64Data = await captureScreenshot(session, params, data.captureMode);
+    const base64Data = await captureScreenshot(session, params, data.captureMode, visibilityState);
     const width = Math.round(rect.width * rect.devicePixelRatio);
     const height = Math.round(rect.height * rect.devicePixelRatio);
     return {
@@ -229,7 +242,7 @@ async function capturePageScreenshot(
     };
   }
 
-  const base64Data = await captureScreenshot(session, params, data.captureMode);
+  const base64Data = await captureScreenshot(session, params, data.captureMode, visibilityState);
   const width = Math.round((info.w ?? 1920) * (info.dpr ?? 1));
   const height = Math.round((info.h ?? 1080) * (info.dpr ?? 1));
 
