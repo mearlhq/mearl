@@ -23,6 +23,11 @@ on:
       - 'tsconfig.base.json'
       - 'vitest.shared.ts'
   workflow_dispatch:
+    inputs:
+      release-version:
+        type: string
+        required: false
+        default: ''
   workflow_call:
     inputs:
       release-version:
