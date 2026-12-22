@@ -26,9 +26,7 @@ import { clonePresetDefaults } from './manifest.js';
 import type { PreparePresetOptions } from './prepare.js';
 import {
   resolvePresetV2,
-  resolveStoredPresetV2,
   validatePresetV2,
-  validateStoredPresetV2,
   type PresetManifestV2,
   type ResolvedPresetV2,
 } from './presetV2.js';
@@ -410,29 +408,33 @@ export async function verifyPresetSnapshotV2<Scope extends PresetSnapshotScope>(
     throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored package revisions');
   }
 
-  const validated: Record<string, PresetManifestV2> = {};
-  for (const [url, manifest] of Object.entries(manifests)) {
+  for (const url of Object.keys(manifests)) {
     if (url !== bundleSourceUrl(url))
       throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset source');
-    validated[url] = validateStoredPresetV2(manifest);
   }
 
   const packageTargets = clonePresetDefaults(json.packageTargets) as Record<
     string,
     PresetRuntime[]
   >;
-  const data: Omit<PresetSnapshotV2<Scope>, 'revision'> = {
+  // Verify the revision against the raw safe-cloned manifests before schema projection.
+  const rawData: Omit<PresetSnapshotV2<Scope>, 'revision'> = {
     schemaVersion: 2,
     scope,
     source,
-    manifests: validated,
+    manifests: manifests as unknown as Record<string, PresetManifestV2>,
     bundleRevisions,
     packageTargets,
   };
-  if ((await snapshotRevisionV2(data)) !== json.revision)
+  if ((await snapshotRevisionV2(rawData)) !== json.revision)
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset v2 revision does not match');
 
-  let preset = await resolveStoredPresetV2(source, {
+  const validated: Record<string, PresetManifestV2> = {};
+  for (const [url, manifest] of Object.entries(manifests)) {
+    validated[url] = validatePresetV2(manifest);
+  }
+
+  let preset = await resolvePresetV2(source, {
     mearlApiVersion,
     load: async url => {
       if (!Object.hasOwn(validated, url))
@@ -450,7 +452,7 @@ export async function verifyPresetSnapshotV2<Scope extends PresetSnapshotScope>(
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset package graph does not match');
   }
   return {
-    snapshot: { ...data, revision: json.revision as PresetSnapshotV2<Scope>['revision'] },
+    snapshot: { ...rawData, revision: json.revision as PresetSnapshotV2<Scope>['revision'] },
     preset,
   };
 }

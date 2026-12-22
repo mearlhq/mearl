@@ -33,14 +33,22 @@ function object(value: unknown, path: string): asserts value is Record<string, u
   for (const key of Object.keys(value)) if (unsafeKeys.has(key)) invalid(path, `unsafe key ${key}`);
 }
 
-function fields(
+export interface ValidatePresetOptions {
+  /** Optional hook notified with the dotted path of any unknown field ignored during validation. */
+  onUnknownField?: (path: string) => void;
+}
+
+function checkFields(
   value: unknown,
   path: string,
   names: string[],
+  onUnknownField?: (path: string) => void,
 ): asserts value is Record<string, unknown> {
   object(value, path);
-  for (const key of Object.keys(value)) {
-    if (!names.includes(key)) invalid(`${path}.${key}`, 'unknown field');
+  if (onUnknownField) {
+    for (const key of Object.keys(value)) {
+      if (!names.includes(key)) onUnknownField(`${path}.${key}`);
+    }
   }
 }
 
@@ -86,20 +94,37 @@ export function clonePresetDefaults(value: unknown): JsonObject {
 function component(
   value: unknown,
   path: string,
-  kind: string,
-  allowLegacySkillDependsOn = false,
+  kind: 'packages' | 'skills' | 'providers',
+  onUnknownField?: (path: string) => void,
 ): PresetComponent {
-  fields(value, path, ['source', 'version', 'enabled', 'targets', 'dependsOn', 'migrateFrom']);
-  if ('source' in value) text(value.source, `${path}.source`);
-  if ('version' in value) range(value.version, `${path}.version`);
-  if ('migrateFrom' in value) {
-    if (kind !== 'skills') invalid(`${path}.migrateFrom`, 'only Skills support source migration');
+  const allowed = [
+    'source',
+    'version',
+    'enabled',
+    ...(kind === 'packages' ? ['targets', 'dependsOn'] : []),
+    ...(kind === 'providers' ? ['dependsOn'] : []),
+    ...(kind === 'skills' ? ['migrateFrom'] : []),
+  ];
+  checkFields(value, path, allowed, onUnknownField);
+  const result: PresetComponent = {};
+  if ('source' in value) {
+    text(value.source, `${path}.source`);
+    result.source = value.source;
+  }
+  if ('version' in value) {
+    range(value.version, `${path}.version`);
+    result.version = value.version;
+  }
+  if ('enabled' in value) {
+    if (typeof value.enabled !== 'boolean') invalid(`${path}.enabled`, 'expected a boolean');
+    result.enabled = value.enabled;
+  }
+  if (kind === 'skills' && 'migrateFrom' in value) {
     stringArray(value.migrateFrom, `${path}.migrateFrom`);
     if (value.migrateFrom.length > 16) invalid(`${path}.migrateFrom`, 'exceeds 16 sources');
+    result.migrateFrom = [...value.migrateFrom];
   }
-  if ('enabled' in value && typeof value.enabled !== 'boolean')
-    invalid(`${path}.enabled`, 'expected a boolean');
-  if ('targets' in value) {
+  if (kind === 'packages' && 'targets' in value) {
     stringArray(value.targets, `${path}.targets`);
     if (
       value.targets.length === 0 ||
@@ -107,33 +132,39 @@ function component(
     ) {
       invalid(`${path}.targets`, 'expected browser and/or node');
     }
+    result.targets = [...(value.targets as Array<'browser' | 'node'>)];
   }
-  if ('dependsOn' in value) {
-    if (kind === 'skills' && !allowLegacySkillDependsOn)
-      invalid(
-        `${path}.dependsOn`,
-        'Skills declare runtime plugin dependencies in the plugin entry',
-      );
+  if ((kind === 'packages' || kind === 'providers') && 'dependsOn' in value) {
     stringArray(value.dependsOn, `${path}.dependsOn`);
     for (const item of value.dependsOn) id(item, `${path}.dependsOn`);
+    result.dependsOn = [...value.dependsOn];
   }
-  return json(value, path) as PresetComponent;
+  return result;
 }
 
-function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = false): PresetManifest {
-  fields(value, 'preset', [
-    'schemaVersion',
-    'id',
-    'version',
-    'extends',
-    'requires',
-    'packages',
-    'skills',
-    'providers',
-    'appProfiles',
-    'defaults',
-    'permissions',
-  ]);
+export function validatePreset(
+  value: unknown,
+  options: ValidatePresetOptions = {},
+): PresetManifest {
+  const { onUnknownField } = options;
+  checkFields(
+    value,
+    'preset',
+    [
+      'schemaVersion',
+      'id',
+      'version',
+      'extends',
+      'requires',
+      'packages',
+      'skills',
+      'providers',
+      'appProfiles',
+      'defaults',
+      'permissions',
+    ],
+    onUnknownField,
+  );
   if (value.schemaVersion !== 1) invalid('schemaVersion', 'only version 1 is supported');
   id(value.id, 'id');
   text(value.version, 'version');
@@ -141,7 +172,7 @@ function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = fals
     invalid('version', 'expected an exact semantic version');
   const result: PresetManifest = { schemaVersion: 1, id: value.id, version: value.version };
   if ('extends' in value) {
-    fields(value.extends, 'extends', ['source', 'version']);
+    checkFields(value.extends, 'extends', ['source', 'version'], onUnknownField);
     text(value.extends.source, 'extends.source');
     if ('version' in value.extends) range(value.extends.version, 'extends.version');
     result.extends = {
@@ -150,7 +181,7 @@ function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = fals
     };
   }
   if ('requires' in value) {
-    fields(value.requires, 'requires', ['mearlApi']);
+    checkFields(value.requires, 'requires', ['mearlApi'], onUnknownField);
     if ('mearlApi' in value.requires) range(value.requires.mearlApi, 'requires.mearlApi');
     result.requires = {
       ...(value.requires.mearlApi === undefined
@@ -165,7 +196,7 @@ function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = fals
     result[kind] = Object.fromEntries(
       Object.entries(declarations).map(([key, item]) => {
         id(key, `${kind}.${key}`);
-        return [key, component(item, `${kind}.${key}`, kind, allowLegacySkillDependsOn)];
+        return [key, component(item, `${kind}.${key}`, kind, onUnknownField)];
       }),
     );
   }
@@ -181,7 +212,7 @@ function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = fals
   }
   if ('defaults' in value) result.defaults = clonePresetDefaults(value.defaults);
   if ('permissions' in value) {
-    fields(value.permissions, 'permissions', ['origins']);
+    checkFields(value.permissions, 'permissions', ['origins'], onUnknownField);
     if ('origins' in value.permissions)
       stringArray(value.permissions.origins, 'permissions.origins');
     const origins = (value.permissions.origins as string[] | undefined) ?? [];
@@ -206,13 +237,4 @@ function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = fals
   if (JSON.stringify(result).length > 262_144)
     invalid('preset', 'manifest exceeds 256 Ki UTF-16 code units');
   return result;
-}
-
-export function validatePreset(value: unknown): PresetManifest {
-  return validatePresetManifest(value, false);
-}
-
-/** Validates a stored preset snapshot manifest while preserving legacy skill dependsOn for revision hashing. */
-export function validateStoredPreset(value: unknown): PresetManifest {
-  return validatePresetManifest(value, true);
 }

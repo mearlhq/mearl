@@ -358,7 +358,7 @@ describe('whole preset preparation', () => {
     expect(hash).not.toHaveBeenCalled();
   });
 
-  it('verifies legacy stored snapshots containing skill dependsOn while rejecting fresh presets with it', async () => {
+  it('verifies stored snapshots and prepares presets with unknown or deprecated fields without leaking them', async () => {
     const { options, patch } = await fixture();
     patch(base, {
       skills: {
@@ -368,6 +368,7 @@ describe('whole preset preparation', () => {
     });
     const prepared = await preparePreset(source, options);
     const legacySnapshot = structuredClone(prepared.snapshot);
+    (legacySnapshot.manifests[base] as Record<string, unknown>).futureFlag = 'v2';
     (legacySnapshot.manifests[base].skills!.account as Record<string, unknown>).dependsOn = [
       'identity',
     ];
@@ -377,6 +378,7 @@ describe('whole preset preparation', () => {
     const verified = await verifyPreset(legacySnapshot, '1.0.0');
     expect(verified.snapshot).toEqual(legacySnapshot);
     expect(verified.preset.skills.account.source).toBe('example/skills');
+    expect('dependsOn' in verified.preset.skills.account).toBe(false);
 
     const verifiedPrepared = await verifyPreparedPreset(
       { snapshot: legacySnapshot, bundles: prepared.bundles },
@@ -388,7 +390,9 @@ describe('whole preset preparation', () => {
     ).toBe(verifiedPrepared.browser.snapshot.revision);
 
     const tampered = structuredClone(legacySnapshot);
-    (tampered.manifests[base].skills!.account as Record<string, unknown>).dependsOn = ['missing'];
+    (tampered.manifests[base].packages!.identity as Record<string, unknown>).dependsOn = [
+      'missing',
+    ];
     await expect(verifyPreset(tampered, '1.0.0')).rejects.toMatchObject({
       code: 'BUNDLE_INTEGRITY',
     });
@@ -398,12 +402,16 @@ describe('whole preset preparation', () => {
       code: 'PRESET_DEPENDENCY',
     });
 
+    // Forward-compat: fresh remote manifests with unknown fields prepare cleanly with those fields stripped.
     patch(base, {
+      futureFlag: 'v2',
       skills: {
         identity: { source: 'example/skills' },
         account: { source: 'example/skills', dependsOn: ['identity'] },
       },
     });
-    await expect(preparePreset(source, options)).rejects.toMatchObject({ code: 'BUNDLE_INVALID' });
+    const forward = await preparePreset(source, options);
+    expect('dependsOn' in forward.preset.skills.account).toBe(false);
+    expect('futureFlag' in forward.snapshot.manifests[base]).toBe(false);
   });
 });

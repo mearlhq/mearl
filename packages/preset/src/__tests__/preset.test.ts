@@ -75,8 +75,6 @@ describe('preset resolution', () => {
   });
 
   it.each([
-    { packages: { sample: { source: './bundle.json', migrateFrom: [] } } },
-    { providers: { sample: { source: 'npm:sample', migrateFrom: [] } } },
     { skills: { sample: { source: 'example/skills', migrateFrom: 'example/legacy' } } },
     {
       skills: {
@@ -100,7 +98,7 @@ describe('preset resolution', () => {
         },
       },
     },
-  ])('rejects invalid or non-Skill migration declarations', async patch => {
+  ])('rejects invalid Skill migration declarations', async patch => {
     await expect(resolve({ [teamUrl]: manifest('team', patch) }).result).rejects.toMatchObject({
       code: 'PRESET_INVALID',
     });
@@ -321,14 +319,10 @@ describe('manifest validation', () => {
   it.each([
     manifest('base', { schemaVersion: 2 }),
     manifest('base', { version: 'latest' }),
-    manifest('base', { unexpected: true }),
     manifest('base', { extends: { source: '../base.json', version: 'not-a-version' } }),
     manifest('base', { packages: { transport: { enabled: 'false' } } }),
     manifest('base', { packages: { transport: { targets: ['unknown'] } } }),
     manifest('base', { packages: { transport: { dependsOn: ['one', 'one'] } } }),
-    manifest('base', {
-      skills: { account: { source: 'example/skills', dependsOn: ['identity'] } },
-    }),
     manifest('base', { defaults: { value: Infinity } }),
     manifest('base', { defaults: { value: undefined } }),
     manifest('base', { defaults: { value: new Date() } }),
@@ -338,6 +332,30 @@ describe('manifest validation', () => {
     manifest('base', { defaults: { oversized: 'x'.repeat(262_144) } }),
   ])('rejects malformed manifests', value => {
     expect(() => validatePreset(value)).toThrow(PresetError);
+  });
+
+  it('ignores and strips unknown or deprecated fields while optionally reporting them', () => {
+    const unknown: string[] = [];
+    const validated = validatePreset(
+      manifest('base', {
+        futureField: true,
+        packages: { transport: { source: './t.json', migrateFrom: ['old'] } },
+        skills: { account: { source: 'example/skills', dependsOn: ['identity'] } },
+      }),
+      { onUnknownField: path => unknown.push(path) },
+    );
+    expect(validated).toEqual({
+      schemaVersion: 1,
+      id: 'base',
+      version: '1.0.0',
+      packages: { transport: { source: './t.json' } },
+      skills: { account: { source: 'example/skills' } },
+    });
+    expect(unknown).toEqual([
+      'preset.futureField',
+      'packages.transport.migrateFrom',
+      'skills.account.dependsOn',
+    ]);
   });
 
   it('rejects prototype pollution keys at any nesting depth', () => {

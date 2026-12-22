@@ -1090,7 +1090,7 @@ describe('preset installation and live selection', () => {
 
     // Upgrade via `preset update` to a new remote preset without dependsOn.
     await setVersion(1);
-    const updated = await installer.update();
+    const updated = await installer.update({ skipUnchanged: true });
     expect(updated.ready).toBe(true);
     expect(updated.version).toBe('1.0.1');
     expect(updated.revision).not.toBe(legacyRevision);
@@ -1107,6 +1107,52 @@ describe('preset installation and live selection', () => {
     // Removing a legacy snapshot via store uninstall also succeeds.
     await writeFile(activeNodePath, JSON.stringify(activeNode));
     await installer.store.uninstall(legacyRevision);
+    expect((await installer.status()).revision).toBeNull();
+  });
+
+  it('recovers via update, apply and uninstall when an older stored snapshot fails full schema checks', async () => {
+    const { installer, sources, setVersion } = await fixture();
+    const first = await installer.apply(source);
+    const receiptPath = join(directory, 'installations', `${first.revision}.json`);
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
+
+    // Simulate a stored snapshot whose manifest no longer passes full validation (incompatible API range).
+    receipt.snapshot.manifests[source].requires = { mearlApi: '>=99.0.0' };
+    const { revision: _snapRev, ...snapshotData } = receipt.snapshot;
+    receipt.snapshot.revision = createHash('sha256')
+      .update(JSON.stringify(snapshotData))
+      .digest('hex');
+    const { revision: _receiptRev, ...receiptData } = receipt;
+    const incompatibleRevision = createHash('sha256')
+      .update(JSON.stringify(receiptData))
+      .digest('hex');
+    receipt.revision = incompatibleRevision;
+    await writeFile(
+      join(directory, 'installations', `${incompatibleRevision}.json`),
+      JSON.stringify(receipt),
+    );
+    const activeNodePath = join(directory, 'active-node.json');
+    const activeNode = JSON.parse(await readFile(activeNodePath, 'utf8'));
+    activeNode.installationRevision = incompatibleRevision;
+    await writeFile(activeNodePath, JSON.stringify(activeNode));
+
+    await expect(installer.status()).rejects.toMatchObject({ code: 'PRESET_INCOMPATIBLE' });
+
+    await setVersion(1);
+    const updated = await installer.update({ skipUnchanged: true });
+    expect(updated.ready).toBe(true);
+    expect(updated.version).toBe('1.0.1');
+
+    await writeFile(activeNodePath, JSON.stringify(activeNode));
+    const nextManifest = JSON.parse(new TextDecoder().decode(sources.get(source)!));
+    nextManifest.version = '1.0.2';
+    sources.set(source, encode(nextManifest));
+    const applied = await installer.apply(source);
+    expect(applied.ready).toBe(true);
+    expect(applied.version).toBe('1.0.2');
+
+    await writeFile(activeNodePath, JSON.stringify(activeNode));
+    await installer.store.uninstall(incompatibleRevision);
     expect((await installer.status()).revision).toBeNull();
   });
 });

@@ -11,8 +11,8 @@ import {
   type PreparedBundle,
 } from './bundle.js';
 import { satisfies } from './semverLite.js';
-import { clonePresetDefaults, validatePreset, validateStoredPreset } from './manifest.js';
-import { resolvePreset, resolveStoredPreset } from './resolve.js';
+import { clonePresetDefaults, validatePreset } from './manifest.js';
+import { resolvePreset } from './resolve.js';
 import type { PresetManifest, PresetRuntime, ResolvedComponent, ResolvedPreset } from './types.js';
 
 export interface PreparePresetOptions {
@@ -281,26 +281,29 @@ export async function verifyPresetGraph(
   ) {
     throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored package revisions');
   }
-  const validated: Record<string, PresetManifest> = {};
-  for (const [url, manifest] of Object.entries(manifests)) {
+  for (const url of Object.keys(manifests)) {
     if (url !== bundleSourceUrl(url))
       throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset source');
-    validated[url] = validateStoredPreset(manifest);
   }
   const packageTargets = clonePresetDefaults(json.packageTargets) as Record<
     string,
     PresetRuntime[]
   >;
-  const data = {
+  // Verify the revision against the raw safe-cloned manifests before schema projection.
+  const rawData = {
     ...(full ? { schemaVersion: 1 as const } : {}),
     source,
-    manifests: validated,
+    manifests: manifests as unknown as Record<string, PresetManifest>,
     bundleRevisions,
     packageTargets,
   };
-  if ((await presetSnapshotRevision(data)) !== json.revision)
+  if ((await presetSnapshotRevision(rawData)) !== json.revision)
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset revision does not match');
-  let preset = await resolveStoredPreset(source, {
+  const validated: Record<string, PresetManifest> = {};
+  for (const [url, manifest] of Object.entries(manifests)) {
+    validated[url] = validatePreset(manifest);
+  }
+  let preset = await resolvePreset(source, {
     mearlApiVersion,
     load: async url => {
       if (!Object.hasOwn(validated, url))
@@ -317,5 +320,5 @@ export async function verifyPresetGraph(
   ) {
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset package graph does not match');
   }
-  return { snapshot: { ...data, revision: json.revision }, preset };
+  return { snapshot: { ...rawData, revision: json.revision }, preset };
 }

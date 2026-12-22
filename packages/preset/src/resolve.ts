@@ -1,17 +1,10 @@
 import { parseToolboxCatalogs } from './toolboxCatalogs.js';
 import { parseSetupManagement } from './management.js';
 import { satisfies, valid } from './semverLite.js';
-import {
-  clonePresetDefaults,
-  isJsonObject,
-  PresetError,
-  validatePreset,
-  validateStoredPreset,
-} from './manifest.js';
+import { clonePresetDefaults, isJsonObject, PresetError, validatePreset } from './manifest.js';
 import type {
   JsonObject,
   PresetComponentKind,
-  PresetManifest,
   ResolvePresetOptions,
   ResolvedComponent,
   ResolvedPreset,
@@ -95,10 +88,10 @@ export function validateDependencies(
   for (const [id, entry] of Object.entries(entries)) if (entry.enabled !== false) visit(id);
 }
 
-async function resolvePresetWith(
+/** Pure resolution: transport and installation are supplied by the browser or Node host. */
+export async function resolvePreset(
   source: string,
   options: ResolvePresetOptions,
-  validate: (value: unknown) => PresetManifest,
 ): Promise<ResolvedPreset> {
   if (valid(options.mearlApiVersion) !== options.mearlApiVersion) {
     throw new PresetError('PRESET_INVALID', 'mearlApiVersion requires an exact semantic version');
@@ -110,7 +103,7 @@ async function resolvePresetWith(
     if (active.size >= 32)
       throw new PresetError('PRESET_INVALID', 'Inheritance exceeds 32 presets');
     active.add(url);
-    const manifest = validate(await options.load(url));
+    const manifest = validatePreset(await options.load(url));
     options.signal?.throwIfAborted();
     if (
       manifest.requires?.mearlApi &&
@@ -182,20 +175,4 @@ async function resolvePresetWith(
   for (const kind of kinds) validateDependencies(kind, result[kind]);
   options.signal?.throwIfAborted();
   return result;
-}
-
-/** Pure resolution: transport and installation are supplied by the browser or Node host. */
-export async function resolvePreset(
-  source: string,
-  options: ResolvePresetOptions,
-): Promise<ResolvedPreset> {
-  return resolvePresetWith(source, options, validatePreset);
-}
-
-/** Resolves an already-stored preset snapshot while allowing legacy skill dependsOn entries. */
-export async function resolveStoredPreset(
-  source: string,
-  options: ResolvePresetOptions,
-): Promise<ResolvedPreset> {
-  return resolvePresetWith(source, options, validateStoredPreset);
 }

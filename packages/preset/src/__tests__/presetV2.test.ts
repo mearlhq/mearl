@@ -27,33 +27,35 @@ import {
 const encoder = new TextEncoder();
 
 describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
-  it('enforces strict component field boundaries and partitioned defaults', () => {
-    expect(() =>
-      validatePresetV2({
+  it('strips unknown or misplaced component and defaults fields while reporting them via hook', () => {
+    const unknown: string[] = [];
+    const validated = validatePresetV2(
+      {
         schemaVersion: 2,
-        id: 'bad-skill',
+        id: 'tolerant',
         version: '2.0.0',
-        skills: { s: { source: 'org/repo', targets: ['node'] } },
-      }),
-    ).toThrow(/unknown field/);
-
-    expect(() =>
-      validatePresetV2({
-        schemaVersion: 2,
-        id: 'bad-pkg',
-        version: '2.0.0',
+        futureTopLevel: true,
         packages: { p: { source: 'https://example.com/b.json', migrateFrom: ['old'] } },
-      }),
-    ).toThrow(/unknown field/);
+        skills: { s: { source: 'org/repo', targets: ['node'], dependsOn: ['identity'] } },
+        defaults: {
+          management: { setup: { package: '@example/setup', version: 'latest' } },
+          host: { futureHostFlag: true, services: { agent: true } },
+        },
+      },
+      { onUnknownField: path => unknown.push(path) },
+    );
 
-    expect(() =>
-      validatePresetV2({
-        schemaVersion: 2,
-        id: 'bad-defaults',
-        version: '2.0.0',
-        defaults: { management: { setup: { package: '@example/setup', version: 'latest' } } },
-      }),
-    ).toThrow(/unknown field/);
+    expect(validated.packages?.p).toEqual({ source: 'https://example.com/b.json' });
+    expect(validated.skills?.s).toEqual({ source: 'org/repo' });
+    expect(validated.defaults).toEqual({ host: { services: { agent: true } } });
+    expect(unknown).toEqual([
+      'preset.futureTopLevel',
+      'packages.p.migrateFrom',
+      'skills.s.targets',
+      'skills.s.dependsOn',
+      'defaults.management',
+      'defaults.host.futureHostFlag',
+    ]);
   });
 
   it('resolves parent-child inheritance cleanly with top-level management, bindings, and partitioned defaults', async () => {
@@ -423,15 +425,6 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
       }),
     ).rejects.toThrow(/PRESET_DEPENDENCY/);
 
-    expect(() =>
-      validatePresetV2({
-        schemaVersion: 2,
-        id: 'p',
-        version: '2.0.0',
-        skills: { account: { source: 'example/skills', dependsOn: ['identity'] } },
-      }),
-    ).toThrow(/PRESET_INVALID/);
-
     // Child preset can patch only `label` on an inherited toolCatalog entry without repeating `url`.
     const catalogDocs: Record<string, unknown> = {
       'https://cdn.example.com/base.json': {
@@ -466,12 +459,13 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
     });
   });
 
-  it('verifies legacy stored v2 snapshots containing skill dependsOn', async () => {
+  it('verifies stored v2 snapshots and fresh v2 presets with unknown or deprecated fields', async () => {
     const presetUrl = 'https://cdn.example.com/v2/preset.json';
     const legacyManifest = {
       schemaVersion: 2 as const,
       id: 'team',
       version: '2.0.0',
+      futureFlag: true,
       skills: {
         identity: { source: 'example/skills' },
         account: { source: 'example/skills', dependsOn: ['identity'] },
@@ -491,12 +485,13 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
     const verified = await verifyPresetSnapshotV2(legacySnapshot, '2.0.0');
     expect(verified.snapshot).toEqual(legacySnapshot);
     expect(verified.preset.skills.account.source).toBe('example/skills');
+    expect('dependsOn' in verified.preset.skills.account).toBe(false);
 
-    await expect(
-      preparePresetV2(presetUrl, {
-        mearlApiVersion: '2.0.0',
-        load: async () => encoder.encode(JSON.stringify(legacyManifest)),
-      }),
-    ).rejects.toMatchObject({ code: 'BUNDLE_INVALID' });
+    const prepared = await preparePresetV2(presetUrl, {
+      mearlApiVersion: '2.0.0',
+      load: async () => encoder.encode(JSON.stringify(legacyManifest)),
+    });
+    expect('dependsOn' in prepared.preset.skills.account).toBe(false);
+    expect('futureFlag' in prepared.snapshot.manifests[presetUrl]).toBe(false);
   });
 });

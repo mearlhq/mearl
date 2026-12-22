@@ -1,7 +1,12 @@
 import { validateCapabilityConfig } from './capabilitySnapshot.js';
 import { validateInstallationOrigin } from './installation.js';
 import { parseSetupManagement, type SetupManagement } from './management.js';
-import { clonePresetDefaults, isJsonObject, PresetError } from './manifest.js';
+import {
+  clonePresetDefaults,
+  isJsonObject,
+  PresetError,
+  type ValidatePresetOptions,
+} from './manifest.js';
 import { browserUiHttpUrl, validateBrowserUiText, type BrowserUiText } from './requestUi.js';
 import {
   componentSource,
@@ -105,14 +110,17 @@ function assertObject(value: unknown, path: string): asserts value is Record<str
   for (const key of Object.keys(value)) if (unsafeKeys.has(key)) invalid(path, `unsafe key ${key}`);
 }
 
-function assertFields(
+function checkFields(
   value: unknown,
   path: string,
   names: string[],
+  onUnknownField?: (path: string) => void,
 ): asserts value is Record<string, unknown> {
   assertObject(value, path);
-  for (const key of Object.keys(value)) {
-    if (!names.includes(key)) invalid(`${path}.${key}`, 'unknown field');
+  if (onUnknownField) {
+    for (const key of Object.keys(value)) {
+      if (!names.includes(key)) onUnknownField(`${path}.${key}`);
+    }
   }
 }
 
@@ -141,38 +149,50 @@ function validateComponentV2(
   value: unknown,
   path: string,
   kind: PresetComponentKind,
-  allowLegacySkillDependsOn = false,
+  onUnknownField?: (path: string) => void,
 ): PackageComponent | SkillComponent | ProviderComponent {
   const allowed = [
     'source',
     'version',
     'enabled',
-    ...(kind !== 'skills' || allowLegacySkillDependsOn ? ['dependsOn'] : []),
+    ...(kind !== 'skills' ? ['dependsOn'] : []),
     ...(kind === 'packages' ? ['targets'] : []),
     ...(kind === 'skills' ? ['migrateFrom'] : []),
   ];
-  assertFields(value, path, allowed);
-  if ('source' in value) assertText(value.source, `${path}.source`);
-  if ('version' in value) assertRange(value.version, `${path}.version`);
-  if ('enabled' in value && typeof value.enabled !== 'boolean')
-    invalid(`${path}.enabled`, 'expected a boolean');
-  if ('targets' in value) {
+  checkFields(value, path, allowed, onUnknownField);
+  const result: Record<string, unknown> = {};
+  if ('source' in value) {
+    assertText(value.source, `${path}.source`);
+    result.source = value.source;
+  }
+  if ('version' in value) {
+    assertRange(value.version, `${path}.version`);
+    result.version = value.version;
+  }
+  if ('enabled' in value) {
+    if (typeof value.enabled !== 'boolean') invalid(`${path}.enabled`, 'expected a boolean');
+    result.enabled = value.enabled;
+  }
+  if (kind === 'packages' && 'targets' in value) {
     assertStringArray(value.targets, `${path}.targets`);
     if (
       value.targets.length === 0 ||
       value.targets.some(item => item !== 'browser' && item !== 'node')
     )
       invalid(`${path}.targets`, 'expected browser and/or node');
+    result.targets = [...value.targets];
   }
-  if ('migrateFrom' in value) {
+  if (kind === 'skills' && 'migrateFrom' in value) {
     assertStringArray(value.migrateFrom, `${path}.migrateFrom`);
     if (value.migrateFrom.length > 16) invalid(`${path}.migrateFrom`, 'exceeds 16 sources');
+    result.migrateFrom = [...value.migrateFrom];
   }
-  if ('dependsOn' in value) {
+  if (kind !== 'skills' && 'dependsOn' in value) {
     assertStringArray(value.dependsOn, `${path}.dependsOn`);
     for (const item of value.dependsOn) assertId(item, `${path}.dependsOn`);
+    result.dependsOn = [...value.dependsOn];
   }
-  return clonePresetDefaults(value) as PackageComponent | SkillComponent | ProviderComponent;
+  return result as PackageComponent | SkillComponent | ProviderComponent;
 }
 
 function validatePackageDefaults(value: unknown, path: string): Record<string, JsonObject> {
@@ -183,41 +203,59 @@ function validatePackageDefaults(value: unknown, path: string): Record<string, J
   }
 }
 
-function validateHostDefaultsV2(value: unknown): PresetHostDefaultsV2 {
-  assertFields(value, 'defaults.host', hostDefaultKeys);
+function validateHostDefaultsV2(
+  value: unknown,
+  onUnknownField?: (path: string) => void,
+): PresetHostDefaultsV2 {
+  checkFields(value, 'defaults.host', hostDefaultKeys, onUnknownField);
   const host = value;
-  if ('simulation' in host) assertObject(host.simulation, 'defaults.host.simulation');
-  if ('skillCatalog' in host) assertObject(host.skillCatalog, 'defaults.host.skillCatalog');
-  if ('toolCatalogs' in host) assertObject(host.toolCatalogs, 'defaults.host.toolCatalogs');
+  const result: PresetHostDefaultsV2 = {};
+  if ('simulation' in host) {
+    assertObject(host.simulation, 'defaults.host.simulation');
+    result.simulation = host.simulation as JsonObject;
+  }
+  if ('skillCatalog' in host) {
+    assertObject(host.skillCatalog, 'defaults.host.skillCatalog');
+    result.skillCatalog = host.skillCatalog as JsonObject;
+  }
+  if ('toolCatalogs' in host) {
+    assertObject(host.toolCatalogs, 'defaults.host.toolCatalogs');
+    result.toolCatalogs = host.toolCatalogs as PresetHostDefaultsV2['toolCatalogs'];
+  }
   if ('services' in host) {
     assertObject(host.services, 'defaults.host.services');
     for (const [k, v] of Object.entries(host.services)) {
       if (typeof v !== 'boolean') invalid(`defaults.host.services.${k}`, 'expected a boolean');
     }
+    result.services = host.services as Record<string, boolean>;
   }
   if ('appVersions' in host) {
     assertObject(host.appVersions, 'defaults.host.appVersions');
     for (const [k, v] of Object.entries(host.appVersions)) {
       assertText(v, `defaults.host.appVersions.${k}`);
     }
+    result.appVersions = host.appVersions as Record<string, string>;
   }
   if ('links' in host) {
     assertObject(host.links, 'defaults.host.links');
     if (Object.keys(host.links).length > 32) invalid('defaults.host.links', 'exceeds 32 entries');
+    const links: Record<string, string> = {};
     for (const [k, v] of Object.entries(host.links)) {
       try {
-        host.links[k] = browserUiHttpUrl(v, { allowFragment: true });
+        links[k] = browserUiHttpUrl(v, { allowFragment: true });
       } catch {
         invalid(`defaults.host.links.${k}`, 'expected an HTTPS or loopback URL');
       }
     }
+    result.links = links;
   }
   if ('linkTemplates' in host) {
     assertObject(host.linkTemplates, 'defaults.host.linkTemplates');
     if (Object.keys(host.linkTemplates).length > 32)
       invalid('defaults.host.linkTemplates', 'exceeds 32 entries');
+    const linkTemplates: Record<string, { template: string; title: BrowserUiText }> = {};
     for (const [k, entry] of Object.entries(host.linkTemplates)) {
-      assertFields(entry, `defaults.host.linkTemplates.${k}`, ['template', 'title']);
+      checkFields(entry, `defaults.host.linkTemplates.${k}`, ['template', 'title'], onUnknownField);
       if (typeof entry.template !== 'string' || !entry.template.trim())
         invalid(`defaults.host.linkTemplates.${k}.template`, 'expected a URL template');
       try {
@@ -235,7 +273,12 @@ function validateHostDefaultsV2(value: unknown): PresetHostDefaultsV2 {
           'expected a valid HTTPS URL template and title',
         );
       }
+      linkTemplates[k] = {
+        template: entry.template,
+        title: entry.title as BrowserUiText,
+      };
     }
+    result.linkTemplates = linkTemplates;
   }
   if ('messages' in host) {
     assertObject(host.messages, 'defaults.host.messages');
@@ -251,42 +294,54 @@ function validateHostDefaultsV2(value: unknown): PresetHostDefaultsV2 {
         );
       }
     }
+    result.messages = host.messages as Record<string, BrowserUiText>;
   }
-  if ('skillCatalogSource' in host)
+  if ('skillCatalogSource' in host) {
     assertText(host.skillCatalogSource, 'defaults.host.skillCatalogSource');
-  return host as unknown as PresetHostDefaultsV2;
+    result.skillCatalogSource = host.skillCatalogSource;
+  }
+  return result;
 }
 
-function validateDefaultsV2(value: unknown): PresetDefaultsV2 {
+function validateDefaultsV2(
+  value: unknown,
+  onUnknownField?: (path: string) => void,
+): PresetDefaultsV2 {
   const cloned = clonePresetDefaults(value);
-  assertFields(cloned, 'defaults', ['host', 'packages']);
+  checkFields(cloned, 'defaults', ['host', 'packages'], onUnknownField);
   const result: PresetDefaultsV2 = {};
-  if ('host' in cloned) result.host = validateHostDefaultsV2(cloned.host);
+  if ('host' in cloned) result.host = validateHostDefaultsV2(cloned.host, onUnknownField);
   if ('packages' in cloned) {
     result.packages = validatePackageDefaults(cloned.packages, 'defaults.packages');
   }
   return result;
 }
 
-function validatePresetManifestV2(
+export function validatePresetV2(
   value: unknown,
-  allowLegacySkillDependsOn = false,
+  options: ValidatePresetOptions = {},
 ): PresetManifestV2 {
-  assertFields(value, 'preset', [
-    'schemaVersion',
-    'id',
-    'version',
-    'description',
-    'extends',
-    'requires',
-    'management',
-    'packages',
-    'skills',
-    'providers',
-    'bindings',
-    'defaults',
-    'permissions',
-  ]);
+  const { onUnknownField } = options;
+  checkFields(
+    value,
+    'preset',
+    [
+      'schemaVersion',
+      'id',
+      'version',
+      'description',
+      'extends',
+      'requires',
+      'management',
+      'packages',
+      'skills',
+      'providers',
+      'bindings',
+      'defaults',
+      'permissions',
+    ],
+    onUnknownField,
+  );
   if (value.schemaVersion !== 2) invalid('schemaVersion', 'expected version 2');
   assertId(value.id, 'id');
   assertText(value.version, 'version');
@@ -305,7 +360,7 @@ function validatePresetManifestV2(
   }
 
   if ('extends' in value) {
-    assertFields(value.extends, 'extends', ['source', 'version']);
+    checkFields(value.extends, 'extends', ['source', 'version'], onUnknownField);
     assertText(value.extends.source, 'extends.source');
     if ('version' in value.extends) assertRange(value.extends.version, 'extends.version');
     result.extends = {
@@ -315,7 +370,7 @@ function validatePresetManifestV2(
   }
 
   if ('requires' in value) {
-    assertFields(value.requires, 'requires', ['mearlApi']);
+    checkFields(value.requires, 'requires', ['mearlApi'], onUnknownField);
     if ('mearlApi' in value.requires) assertRange(value.requires.mearlApi, 'requires.mearlApi');
     result.requires = {
       ...(value.requires.mearlApi === undefined
@@ -336,13 +391,13 @@ function validatePresetManifestV2(
     result[kind] = Object.fromEntries(
       Object.entries(declarations).map(([key, item]) => {
         assertId(key, `${kind}.${key}`);
-        return [key, validateComponentV2(item, `${kind}.${key}`, kind, allowLegacySkillDependsOn)];
+        return [key, validateComponentV2(item, `${kind}.${key}`, kind, onUnknownField)];
       }),
     ) as never;
   }
 
   if ('bindings' in value) {
-    assertFields(value.bindings, 'bindings', ['appProfiles']);
+    checkFields(value.bindings, 'bindings', ['appProfiles'], onUnknownField);
     const bindings: PresetBindingsV2 = {};
     if ('appProfiles' in value.bindings) {
       assertObject(value.bindings.appProfiles, 'bindings.appProfiles');
@@ -357,10 +412,10 @@ function validatePresetManifestV2(
     result.bindings = bindings;
   }
 
-  if ('defaults' in value) result.defaults = validateDefaultsV2(value.defaults);
+  if ('defaults' in value) result.defaults = validateDefaultsV2(value.defaults, onUnknownField);
 
   if ('permissions' in value) {
-    assertFields(value.permissions, 'permissions', ['origins']);
+    checkFields(value.permissions, 'permissions', ['origins'], onUnknownField);
     if ('origins' in value.permissions)
       assertStringArray(value.permissions.origins, 'permissions.origins');
     const origins = (value.permissions.origins as string[] | undefined) ?? [];
@@ -388,19 +443,10 @@ function validatePresetManifestV2(
   return result;
 }
 
-export function validatePresetV2(value: unknown): PresetManifestV2 {
-  return validatePresetManifestV2(value, false);
-}
-
-/** Validates a stored v2 preset snapshot manifest while preserving legacy skill dependsOn for revision hashing. */
-export function validateStoredPresetV2(value: unknown): PresetManifestV2 {
-  return validatePresetManifestV2(value, true);
-}
-
-async function resolvePresetV2With(
+/** Resolves a v2 preset inheritance chain into a normalized, dependency-checked graph. */
+export async function resolvePresetV2(
   source: string,
   options: ResolvePresetOptions,
-  validate: (value: unknown) => PresetManifestV2,
 ): Promise<ResolvedPresetV2> {
   if (valid(options.mearlApiVersion) !== options.mearlApiVersion)
     throw new PresetError('PRESET_INVALID', 'mearlApiVersion requires an exact semantic version');
@@ -412,7 +458,7 @@ async function resolvePresetV2With(
     if (active.size >= 32)
       throw new PresetError('PRESET_INVALID', 'Inheritance exceeds 32 presets');
     active.add(url);
-    const manifest = validate(await options.load(url));
+    const manifest = validatePresetV2(await options.load(url));
     options.signal?.throwIfAborted();
     if (
       manifest.requires?.mearlApi &&
@@ -535,22 +581,6 @@ async function resolvePresetV2With(
   validateDependencies('providers', resolved.providers);
   options.signal?.throwIfAborted();
   return resolved;
-}
-
-/** Resolves a v2 preset inheritance chain into a normalized, dependency-checked graph. */
-export async function resolvePresetV2(
-  source: string,
-  options: ResolvePresetOptions,
-): Promise<ResolvedPresetV2> {
-  return resolvePresetV2With(source, options, validatePresetV2);
-}
-
-/** Resolves an already-stored v2 preset snapshot while allowing legacy skill dependsOn entries. */
-export async function resolveStoredPresetV2(
-  source: string,
-  options: ResolvePresetOptions,
-): Promise<ResolvedPresetV2> {
-  return resolvePresetV2With(source, options, validateStoredPresetV2);
 }
 
 /**

@@ -206,7 +206,11 @@ export class PresetInstallationStore {
       throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed during preparation');
   }
 
-  async current(options: { verifyResources?: boolean } = {}): Promise<SelectionState> {
+  async current(
+    options: { verifyResources?: boolean; verifyPreset?: boolean } = {},
+  ): Promise<SelectionState> {
+    const verifyPresetGraph = options.verifyPreset !== false;
+    const verifyResources = verifyPresetGraph && options.verifyResources !== false;
     const raw = optionalFile(this.pointer, POINTER_BYTES);
     if (!raw) return { rawHash: null };
     const rawHash = digest(raw);
@@ -255,6 +259,9 @@ export class PresetInstallationStore {
         );
       }
       const acceptedOverrides = overrides(data.overrides);
+      if (!verifyPresetGraph) {
+        return { receipt: { ...receipt, overrides: acceptedOverrides }, bundles: [] };
+      }
       let total = 0;
       const metadata = data.bundles.map(bundle => {
         if (Object.keys(bundle).some(key => !['source', 'manifest', 'revision'].includes(key)))
@@ -268,24 +275,18 @@ export class PresetInstallationStore {
       });
       if (total > MAX_BROWSER_STORAGE_BYTES)
         throw new BundleError('BUNDLE_QUOTA', 'Installed preset resources exceed 64 MiB');
-      const bundles =
-        options.verifyResources === false
-          ? []
-          : metadata.map(bundle => ({
-              ...bundle,
-              resources: Object.fromEntries(
-                Object.entries(bundle.manifest.resources).map(([name, entry]) => [
-                  name,
-                  readBounded(
-                    join(this.directory, 'blobs', `${entry.sha256}.bin`),
-                    entry.byteLength,
-                  ),
-                ]),
-              ),
-            }));
-      for (const entry of options.verifyResources === false
+      const bundles = !verifyResources
         ? []
-        : Object.values(activation.modules)) {
+        : metadata.map(bundle => ({
+            ...bundle,
+            resources: Object.fromEntries(
+              Object.entries(bundle.manifest.resources).map(([name, entry]) => [
+                name,
+                readBounded(join(this.directory, 'blobs', `${entry.sha256}.bin`), entry.byteLength),
+              ]),
+            ),
+          }));
+      for (const entry of !verifyResources ? [] : Object.values(activation.modules)) {
         const bytes = readBounded(
           join(this.directory, 'objects', `${entry.sha256}.cjs`),
           entry.byteLength,
@@ -295,7 +296,10 @@ export class PresetInstallationStore {
       }
       return { receipt: { ...receipt, overrides: acceptedOverrides }, bundles };
     });
-    if (options.verifyResources === false) {
+    if (!verifyPresetGraph) {
+      return { rawHash, activation, receipt: captured.receipt };
+    }
+    if (!verifyResources) {
       const graph = await verifyPreset(captured.receipt.snapshot, this.mearlApiVersion);
       await verifyBrowserPreset(
         {
@@ -374,7 +378,7 @@ export class PresetInstallationStore {
     const acceptedOverrides =
       options.overrides === undefined ? undefined : overrides(options.overrides);
     const [current, prepared] = await Promise.all([
-      this.current({ verifyResources: false }),
+      this.current({ verifyResources: false, verifyPreset: false }),
       verifyPreparedPreset(input, this.mearlApiVersion),
     ]);
     if (revision(current) !== options.expectedRevision)
@@ -508,7 +512,11 @@ export class PresetInstallationStore {
    * Reads a v2 preset installation, or returns a lightweight `legacyV1` summary when a v1 receipt
    * is still active on disk so callers can migrate overrides and sync onto the v2 track.
    */
-  async currentV2(options: { verifyResources?: boolean } = {}): Promise<SelectionStateV2> {
+  async currentV2(
+    options: { verifyResources?: boolean; verifyPreset?: boolean } = {},
+  ): Promise<SelectionStateV2> {
+    const verifyPresetGraph = options.verifyPreset !== false;
+    const verifyResources = verifyPresetGraph && options.verifyResources !== false;
     const raw = optionalFile(this.pointer, POINTER_BYTES);
     if (!raw) return { rawHash: null };
     const rawHash = digest(raw);
@@ -523,19 +531,35 @@ export class PresetInstallationStore {
       const parsed = JSON.parse(receiptBytes.toString('utf8')) as
         PresetInstallReceipt | PresetInstallReceiptV2;
       if (parsed.schemaVersion === 1) {
+        const { revision: v1Revision, ...v1Data } = parsed;
+        if (
+          v1Revision !== activation.installationRevision ||
+          digest(JSON.stringify(v1Data)) !== v1Revision ||
+          v1Data.nodeRevision !== activation.revision ||
+          !Array.isArray(v1Data.managedModules) ||
+          new Set(v1Data.managedModules).size !== v1Data.managedModules.length ||
+          v1Data.managedModules.some(
+            id => typeof id !== 'string' || !Object.hasOwn(activation.modules, id),
+          )
+        ) {
+          throw new BundleError(
+            'BUNDLE_INTEGRITY',
+            'Installed legacy preset receipt does not match its selection',
+          );
+        }
         const legacyOverrides =
-          parsed.overrides &&
-          typeof parsed.overrides === 'object' &&
-          !Array.isArray(parsed.overrides)
-            ? parsed.overrides
+          v1Data.overrides &&
+          typeof v1Data.overrides === 'object' &&
+          !Array.isArray(v1Data.overrides)
+            ? overrides(v1Data.overrides)
             : {};
         return {
           legacyV1: {
-            revision: parsed.revision,
-            source: parsed.snapshot?.source,
-            managedModules: Array.isArray(parsed.managedModules) ? parsed.managedModules : [],
-            nodeSyncRequired: Boolean(parsed.nodeSyncRequired),
-            browserSyncRequired: parsed.browserSyncRequired,
+            revision: v1Revision,
+            source: v1Data.snapshot?.source,
+            managedModules: v1Data.managedModules,
+            nodeSyncRequired: Boolean(v1Data.nodeSyncRequired),
+            browserSyncRequired: v1Data.browserSyncRequired,
             overrides: legacyOverrides,
           } satisfies LegacyV1ReceiptSummary,
         };
@@ -580,6 +604,9 @@ export class PresetInstallationStore {
         );
       }
       const acceptedOverrides = overridesV2(data.overrides);
+      if (!verifyPresetGraph) {
+        return { receipt: { ...receipt, overrides: acceptedOverrides }, bundles: [] };
+      }
       let total = 0;
       const metadata = data.bundles.map(bundle => {
         if (Object.keys(bundle).some(key => !['source', 'manifest', 'revision'].includes(key)))
@@ -593,24 +620,18 @@ export class PresetInstallationStore {
       });
       if (total > MAX_BROWSER_STORAGE_BYTES)
         throw new BundleError('BUNDLE_QUOTA', 'Installed preset resources exceed 64 MiB');
-      const bundles =
-        options.verifyResources === false
-          ? []
-          : metadata.map(bundle => ({
-              ...bundle,
-              resources: Object.fromEntries(
-                Object.entries(bundle.manifest.resources).map(([name, entry]) => [
-                  name,
-                  readBounded(
-                    join(this.directory, 'blobs', `${entry.sha256}.bin`),
-                    entry.byteLength,
-                  ),
-                ]),
-              ),
-            }));
-      for (const entry of options.verifyResources === false
+      const bundles = !verifyResources
         ? []
-        : Object.values(activation.modules)) {
+        : metadata.map(bundle => ({
+            ...bundle,
+            resources: Object.fromEntries(
+              Object.entries(bundle.manifest.resources).map(([name, entry]) => [
+                name,
+                readBounded(join(this.directory, 'blobs', `${entry.sha256}.bin`), entry.byteLength),
+              ]),
+            ),
+          }));
+      for (const entry of !verifyResources ? [] : Object.values(activation.modules)) {
         const bytes = readBounded(
           join(this.directory, 'objects', `${entry.sha256}.cjs`),
           entry.byteLength,
@@ -623,7 +644,10 @@ export class PresetInstallationStore {
     if ('legacyV1' in captured) {
       return { rawHash, activation, legacyV1: captured.legacyV1 };
     }
-    if (options.verifyResources === false) {
+    if (!verifyPresetGraph) {
+      return { rawHash, activation, receipt: captured.receipt };
+    }
+    if (!verifyResources) {
       const graph = await verifyPresetSnapshotV2(captured.receipt.snapshot, this.mearlApiVersion);
       await verifyPresetSnapshotV2(
         {
@@ -705,7 +729,7 @@ export class PresetInstallationStore {
     const acceptedOverrides =
       options.overrides === undefined ? undefined : overridesV2(options.overrides);
     const [current, prepared] = await Promise.all([
-      this.currentV2({ verifyResources: false }),
+      this.currentV2({ verifyResources: false, verifyPreset: false }),
       verifyPreparedPresetV2(input, this.mearlApiVersion),
     ]);
     if (revision(current) !== options.expectedRevision)
@@ -851,7 +875,7 @@ export class PresetInstallationStore {
     expectedRevision: string,
     beforeRemove?: (selection: { path: string; sha256: string }) => void,
   ): Promise<CapabilityActivation | undefined> {
-    const current = await this.current({ verifyResources: false });
+    const current = await this.current({ verifyResources: false, verifyPreset: false });
     if (current.receipt?.revision !== expectedRevision || !current.activation || !current.rawHash) {
       throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed before removal');
     }
@@ -890,7 +914,7 @@ export class PresetInstallationStore {
   }
 
   async rollback(expectedRevision: string): Promise<void> {
-    const current = await this.current({ verifyResources: false });
+    const current = await this.current({ verifyResources: false, verifyPreset: false });
     if (current.activation?.installationRevision !== expectedRevision)
       throw new BundleError('BUNDLE_CONFLICT', 'A newer preset installation cannot be rolled back');
     const record = JSON.parse(
@@ -910,7 +934,7 @@ export class PresetInstallationStore {
   }
 
   async collectGarbage(): Promise<void> {
-    const current = await this.currentV2({ verifyResources: false });
+    const current = await this.currentV2({ verifyResources: false, verifyPreset: false });
     const raw = optionalFile(join(this.directory, 'rollback.json'), POINTER_BYTES + 256);
     const record = raw && JSON.parse(raw.toString('utf8'));
     const previous =

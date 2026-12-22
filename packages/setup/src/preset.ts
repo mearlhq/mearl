@@ -544,7 +544,7 @@ export class PresetInstaller {
           `Node activation rejected; installed selection retained: ${rejection.error}`,
         );
       await this.store.rollback(receipt.revision);
-      const previous = await this.store.current({ verifyResources: false });
+      const previous = await this.store.current({ verifyResources: false, verifyPreset: false });
       await this.hostStatus(
         true,
         previous.activation?.revision ?? '',
@@ -615,23 +615,31 @@ export class PresetInstaller {
       );
     await options.validatePrepared?.(prepared);
     if (options.skipUnchanged) {
-      const current = await this.store.current();
-      if (presetSelectionRevision(current) !== expectedRevision)
+      const envelope = await this.store.current({ verifyResources: false, verifyPreset: false });
+      if (presetSelectionRevision(envelope) !== expectedRevision)
         throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed during update');
-      if (current.receipt && current.prepared?.snapshot.revision === prepared.snapshot.revision) {
-        return {
-          id: prepared.preset.id,
-          revision: current.receipt.revision,
-          activate: async () => {
-            const status = await this.status();
-            if (status.revision !== expectedRevision)
-              throw new BundleError(
-                'BUNDLE_CONFLICT',
-                'The installed preset changed during update',
-              );
-            return status.ready ? status : this.resume(current.receipt!.revision);
-          },
-        };
+      if (envelope.receipt && envelope.receipt.snapshot.revision === prepared.snapshot.revision) {
+        const verified = await this.store.current().catch(() => undefined);
+        if (
+          verified &&
+          presetSelectionRevision(verified) === expectedRevision &&
+          verified.receipt &&
+          verified.prepared?.snapshot.revision === prepared.snapshot.revision
+        ) {
+          return {
+            id: prepared.preset.id,
+            revision: verified.receipt.revision,
+            activate: async () => {
+              const status = await this.status();
+              if (status.revision !== expectedRevision)
+                throw new BundleError(
+                  'BUNDLE_CONFLICT',
+                  'The installed preset changed during update',
+                );
+              return status.ready ? status : this.resume(verified.receipt!.revision);
+            },
+          };
+        }
       }
     }
     const receipt = await this.store.apply(prepared, { ...options, expectedRevision });
@@ -664,7 +672,7 @@ export class PresetInstaller {
         ? {}
         : { overrides: mergePresetDefaults({}, options.overrides) }),
     };
-    const current = await this.store.current({ verifyResources: false });
+    const current = await this.store.current({ verifyResources: false, verifyPreset: false });
     const revision = presetSelectionRevision(current);
     if (accepted.expectedRevision !== undefined && accepted.expectedRevision !== revision)
       throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed before preparation');
@@ -684,7 +692,7 @@ export class PresetInstaller {
   async update(
     options: Pick<PresetApplyOptions, 'validatePrepared' | 'skipUnchanged' | 'signal'> = {},
   ): Promise<PresetInstallStatus> {
-    const current = await this.store.current({ verifyResources: false });
+    const current = await this.store.current({ verifyResources: false, verifyPreset: false });
     if (!current.receipt) throw new Error('No preset is installed');
     return this.apply(current.receipt.snapshot.source, {
       ...options,
@@ -733,10 +741,15 @@ export class PresetInstaller {
   }
 
   async uninstall(expectedRevision?: string): Promise<PresetInstallStatus> {
-    const current = await this.store.current({ verifyResources: false });
+    const current = await this.store.current({ verifyResources: false, verifyPreset: false });
     if (expectedRevision !== undefined && current.receipt?.revision !== expectedRevision)
       throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed before removal');
     const { receipt, preset } = current;
+    const installedPresetId =
+      preset?.id ??
+      (receipt && typeof receipt.snapshot?.manifests?.[receipt.snapshot.source]?.id === 'string'
+        ? receipt.snapshot.manifests[receipt.snapshot.source].id
+        : undefined);
     const configured = process.env.MEARL_SOCKET_PATH?.trim();
     const live = this.options.hosts
       ? []
@@ -770,7 +783,8 @@ export class PresetInstaller {
           if (
             receipt &&
             status.installationRevision !== receipt.revision &&
-            (status.presetId !== preset?.id || status.presetSource !== receipt.snapshot.source)
+            (status.presetId !== installedPresetId ||
+              status.presetSource !== receipt.snapshot.source)
           )
             return;
           if (!receipt && !configured)
