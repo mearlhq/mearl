@@ -50,6 +50,7 @@ export function processIdentity(pid: number): string | undefined {
         : spawnSync('ps', ['-p', String(pid), '-o', 'lstart='], {
             encoding: 'utf8',
             timeout: 2000,
+            env: { ...process.env, LC_ALL: 'C', LANG: 'C' },
           });
     return result.status === 0 ? result.stdout.trim() || undefined : undefined;
   } catch {

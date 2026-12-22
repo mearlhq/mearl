@@ -5,6 +5,7 @@ import type { Socket } from 'node:net';
 import { resolvePluginTaskHostPath } from '../../runtimePaths.js';
 import {
   claimRecord,
+  isLiveUnixSocket,
   isProcessOwnerAlive,
   processIdentity,
   readRecord,
@@ -92,8 +93,11 @@ async function ensureHost(runtimePath: string): Promise<void> {
             rotateLogIfNeeded(paths.log);
             log = openSync(paths.log, 'a', 0o600);
           }
+          // The shared user-wide plugin host serves all browsers and must not inherit a caller's pinned socket.
+          const { MEARL_SOCKET_PATH: _ignoredSocketPath, ...hostEnv } = process.env;
           const child = spawn(process.execPath, [runtimePath], {
             detached: true,
+            env: hostEnv,
             stdio: ['ignore', log ?? 'ignore', log ?? 'ignore'],
             windowsHide: true,
           });
@@ -130,6 +134,22 @@ async function ensureHost(runtimePath: string): Promise<void> {
   await work;
 }
 
+function resolveHostSocketPath(explicitSocketPath?: string): string {
+  if (explicitSocketPath) return explicitSocketPath;
+  const paths = pluginHostPaths();
+  const lease = readRecord(paths.lease);
+  if (
+    lease &&
+    isProcessOwnerAlive(lease) &&
+    typeof lease.socketPath === 'string' &&
+    lease.socketPath &&
+    isLiveUnixSocket(lease.socketPath)
+  ) {
+    return lease.socketPath;
+  }
+  return paths.socket;
+}
+
 /** One connection owns caller scope, discovery and bridge lifetime. */
 export class PluginHostConnection {
   get hasInvocationBridge(): boolean {
@@ -150,7 +170,7 @@ export class PluginHostConnection {
     };
     const connectOnce = () => {
       check();
-      return this.open(this.configuration.socketPath ?? pluginHostPaths().socket, generation);
+      return this.open(resolveHostSocketPath(this.configuration.socketPath), generation);
     };
     try {
       return await connectOnce();

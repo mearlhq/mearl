@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runtimeSocketDir } from '@mearl/daemon-core';
 import { pluginDirectory } from '../pluginRegistry.js';
 
 export function pluginHostPaths(registry = pluginDirectory()) {
@@ -18,6 +18,6 @@ export function pluginHostPaths(registry = pluginDirectory()) {
     socket:
       process.platform === 'win32'
         ? `\\\\.\\pipe\\mearl-plugin-${key}`
-        : join(tmpdir(), `mp-${key}.sock`),
+        : join(runtimeSocketDir(), `mp-${key}.sock`),
   };
 }

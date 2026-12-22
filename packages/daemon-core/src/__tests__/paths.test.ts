@@ -105,6 +105,19 @@ describe('runtimeSocketDir', () => {
       expect([`/run/user/${process.getuid?.()}`, '/tmp']).toContain(resolved);
     }
   });
+
+  it('ignores an ephemeral TMPDIR on non-Windows Unix platforms', () => {
+    if (process.platform === 'win32') return;
+    const ephemeralTmp = mkdtempSync('/tmp/mr-task-');
+    temporaryDirectories.push(ephemeralTmp);
+    vi.stubEnv('TMPDIR', ephemeralTmp);
+
+    const resolved = runtimeSocketDir();
+    expect(resolved).not.toBe(ephemeralTmp);
+    if (process.platform !== 'linux') {
+      expect(resolved).toBe('/tmp');
+    }
+  });
 });
 
 describe('isLiveUnixSocket', () => {

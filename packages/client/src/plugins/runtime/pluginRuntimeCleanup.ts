@@ -2,6 +2,7 @@ import { existsSync, realpathSync, rmSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import {
   claimRecord,
+  isLiveUnixSocket,
   isProcessOwnerAlive,
   processIdentity,
   readRecord,
@@ -79,7 +80,15 @@ export async function cleanupPluginRuntime({
     if ((replacement && isProcessOwnerAlive(replacement)) || listPluginNames().length)
       throw new Error('Plugin execution service restarted during cleanup; caches were retained');
     if (current) removeRecordIfPid(paths.lease, current.pid);
-    if (process.platform !== 'win32') rmSync(paths.socket, { force: true });
+    if (process.platform !== 'win32') {
+      rmSync(paths.socket, { force: true });
+      if (
+        typeof current?.socketPath === 'string' &&
+        current.socketPath !== paths.socket &&
+        isLiveUnixSocket(current.socketPath)
+      )
+        rmSync(current.socketPath, { force: true });
+    }
     if (removeData) removeData();
     else
       for (const file of [paths.tasks, paths.revisions, paths.log, `${paths.log}.1`])

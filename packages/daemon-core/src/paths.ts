@@ -34,11 +34,11 @@ function isWritableDirectory(directory: string): boolean {
 /**
  * Stable base directory for long-lived Unix domain sockets.
  *
- * On Linux, task runners often point TMPDIR at an ephemeral per-task directory
- * that is removed on exit while user-scoped daemons stay alive. Prefer the
- * user's private XDG runtime directory (or /run/user/<uid>), then /tmp, before
- * falling back to os.tmpdir(). Cap directory byte length so sun_path stays
- * safely below the kernel 108-byte limit.
+ * Task runners on Linux and macOS often point TMPDIR at an ephemeral per-task
+ * directory that is removed on exit while user-scoped daemons stay alive. On
+ * Linux, prefer the user's private XDG runtime directory (or /run/user/<uid>);
+ * on all Unix systems, prefer /tmp over os.tmpdir(). Cap directory byte length
+ * so sun_path stays safely below the kernel 104/108-byte limit.
  */
 export function runtimeSocketDir(): string {
   if (process.platform === 'linux') {
@@ -58,7 +58,9 @@ export function runtimeSocketDir(): string {
         return userRuntimeDir;
       }
     }
-    if (isWritableDirectory('/tmp')) return '/tmp';
+  }
+  if (process.platform !== 'win32' && isWritableDirectory('/tmp')) {
+    return '/tmp';
   }
   return tmpdir();
 }

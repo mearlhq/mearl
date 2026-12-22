@@ -264,3 +264,46 @@ it('does not expose malformed JSON content in registry diagnostics', () => {
     expect((error as Error).message).not.toContain('private-value');
   }
 });
+
+it('reuses a live host socket recorded in the lease even when TMPDIR differs', async () => {
+  const leasePath = join(directory, 'registry', '.host', 'service.json');
+  const alternateTmp = mkdtempSync(join(tmpdir(), 'mearl-alt-tmp-'));
+  const customSocket = join(alternateTmp, 'legacy-host.sock');
+  let handledByCustomSocket = false;
+  const server = createServer(socket => {
+    readPluginTaskMessages(socket, message => {
+      if (message.type !== 'request') return;
+      handledByCustomSocket = true;
+      void writePluginTaskMessage(socket, {
+        type: 'response',
+        id: message.id,
+        result: {
+          protocolVersion: PLUGIN_TASK_PROTOCOL_VERSION,
+          version: 'legacy-host-sentinel',
+          host: service.host.tasks.host,
+          pid: process.pid,
+        },
+      });
+    });
+  });
+  await new Promise<void>(resolve => server.listen(customSocket, resolve));
+  const originalLease = readFileSync(leasePath, 'utf8');
+  const lease = JSON.parse(originalLease);
+  writeFileSync(leasePath, JSON.stringify({ ...lease, socketPath: customSocket }));
+  vi.stubEnv('TMPDIR', alternateTmp);
+  const connection = new PluginHostConnection({ autoStart: false });
+  connections.push(connection);
+  try {
+    const status = await connection.request('status');
+    expect(handledByCustomSocket).toBe(true);
+    expect(status.version).toBe('legacy-host-sentinel');
+    expect(status.pid).toBe(process.pid);
+  } finally {
+    connection.disconnect();
+    writeFileSync(leasePath, originalLease);
+    await new Promise<void>((resolve, reject) =>
+      server.close(error => (error ? reject(error) : resolve())),
+    );
+    rmSync(alternateTmp, { recursive: true, force: true });
+  }
+});

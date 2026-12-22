@@ -50,6 +50,21 @@ describe('process ownership', () => {
     expect(isProcessOwnerAlive({ pid: -1 })).toBe(false);
   });
 
+  it.skipIf(process.platform === 'win32')(
+    'produces a locale-invariant identity across LC_ALL and LANG settings',
+    () => {
+      vi.stubEnv('LC_ALL', 'C');
+      vi.stubEnv('LANG', 'C');
+      const posix = processIdentity(process.pid);
+      vi.stubEnv('LC_ALL', 'zh_CN.UTF-8');
+      vi.stubEnv('LANG', 'zh_CN.UTF-8');
+      const zh = processIdentity(process.pid);
+      vi.unstubAllEnvs();
+      expect(posix).toBeTruthy();
+      expect(zh).toBe(posix);
+    },
+  );
+
   it.skipIf(process.platform !== 'linux')(
     'recognizes an actual unreaped Linux zombie and its group',
     async () => {
