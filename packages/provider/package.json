@@ -1,6 +1,6 @@
 {
   "name": "@mearl/provider",
-  "version": "3.12.0",
+  "version": "3.13.0",
   "description": "Unified contracts and runtime utilities for built-in and external Mearl browser and device providers",
   "type": "module",
   "main": "dist/index.js",
