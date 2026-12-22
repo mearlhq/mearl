@@ -635,7 +635,7 @@ describe('Mearl control over ordinary Provider actions', () => {
       id,
     );
     const closed = request.mock.calls.filter(call => call[1] === 'tab_close');
-    expect(closed.map(call => call[2].tabId)).toEqual([8]);
+    expect(closed.map(call => call[2])).toEqual([{ tabId: 8 }]);
     expect(request.mock.calls.filter(call => call[1] === 'set_mock').map(call => call[2])).toEqual([
       { tabId: 7, apiName: 'api.example', enabled: false },
       { tabId: 8, apiName: 'api.example', enabled: false },

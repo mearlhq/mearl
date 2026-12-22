@@ -289,6 +289,7 @@ export class ProviderTaskSessions {
           const {
             __mearlControlSource: _origin,
             __mearlBlockedTabIds: _blocked,
+            __mearlKeepBrowserOpen: _keepBrowserOpen,
             ...data
           } = payload;
           if (action === 'tab_open') {

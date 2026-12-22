@@ -69,11 +69,7 @@ interface Dependencies {
     ) => Promise<any>;
     get: (sessionId: string, origin: string, deadline?: number) => Promise<RulesResult>;
     sync: (sessionId: string, tabIds: number[], deadline?: number) => Promise<unknown>;
-    cleanup: (
-      sessionId: string,
-      preserveTabIds?: number[],
-      deadline?: number,
-    ) => Promise<unknown>;
+    cleanup: (sessionId: string, preserveTabIds?: number[], deadline?: number) => Promise<unknown>;
   };
   forwardUploadArtifacts?: boolean;
   finishTask?: (closeTabIds: number[]) => Promise<void>;
@@ -94,9 +90,9 @@ export class ControlSessionManager {
     options?: { swallowErrors?: boolean },
   ): Promise<void> {
     if (!this.sessionsWithRules.has(sessionId) || !this.dependencies.sessionRules) return;
-    const tabs = [...new Set((this.registry.find(sessionId)?.tabs ?? []).map(tab => tab.tabId))].sort(
-      (a, b) => a - b,
-    );
+    const tabs = [
+      ...new Set((this.registry.find(sessionId)?.tabs ?? []).map(tab => tab.tabId)),
+    ].sort((a, b) => a - b);
     const previous = this.syncedRuleTabs.get(sessionId);
     if (
       previous &&
@@ -227,13 +223,19 @@ export class ControlSessionManager {
     tabs: number[],
     transport: ControlSessionInfo['transport'],
     sessionId: string,
+    options?: { keepBrowserOpen?: boolean },
   ): Promise<void> {
+    const keepBrowserOpen = options?.keepBrowserOpen === true;
     for (const tabId of tabs) {
       const key = this.closingTabKey(transport, tabId);
       const tracker = { removed: false };
       this.closingTabs.set(key, tracker);
       try {
-        const result = await this.dependencies.invoke('tab_close', { tabId }, transport);
+        const result = await this.dependencies.invoke(
+          'tab_close',
+          keepBrowserOpen ? { tabId, __mearlKeepBrowserOpen: true } : { tabId },
+          transport,
+        );
         this.registry.recordResult(sessionId, 'tab_close', result, { tabId });
       } catch (error) {
         if (tracker.removed) {
@@ -395,7 +397,7 @@ export class ControlSessionManager {
         this.syncedRuleTabs.delete(id);
       }
       if (this.dependencies.finishTask) await this.dependencies.finishTask(close);
-      else await this.closeTabs(close, transport, id);
+      else await this.closeTabs(close, transport, id, { keepBrowserOpen: true });
       await this.artifacts.release(id, params.keepArtifactIds);
     });
     this.dependencies.notify();
@@ -487,9 +489,9 @@ export class ControlSessionManager {
     ): Promise<any> => {
       assertBrowserRequestDeadline(deadline);
       if (useIsolatedSessionRules && (name === 'set_rule' || name === 'get_rules')) {
-        const currentTabIds = [...new Set(this.registry.info(sessionId!).tabs.map(tab => tab.tabId))].sort(
-          (a, b) => a - b,
-        );
+        const currentTabIds = [
+          ...new Set(this.registry.info(sessionId!).tabs.map(tab => tab.tabId)),
+        ].sort((a, b) => a - b);
         const ruleResult =
           name === 'set_rule'
             ? await this.dependencies.sessionRules!.set(

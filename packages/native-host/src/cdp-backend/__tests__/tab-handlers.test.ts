@@ -9,7 +9,7 @@ vi.mock('../../app-profile-catalog.js', async original => ({
 }));
 import { describe, expect, it, vi } from 'vitest';
 import { decodeCaptureCursor } from '@mearl/browser-core';
-import { cdpTabList, cdpTabOpen } from '../tab-handlers';
+import { cdpTabClose, cdpTabList, cdpTabOpen } from '../tab-handlers';
 import { createBuffers } from '../buffers';
 
 describe('native CDP tab handlers', () => {
@@ -371,5 +371,50 @@ describe('native CDP tab handlers', () => {
     const opened = await cdpTabOpen(session, { url: 'https://android.test/' });
     expect(session.registerTarget).toHaveBeenCalledWith('FRAME-NEW');
     expect(opened).toMatchObject({ tabId: 1001, url: 'https://android.test/', title: 'Android' });
+  });
+
+  it('opens a standalone blank target before closing the last tab when __mearlKeepBrowserOpen is set', async () => {
+    const calls: Array<{ method: string; params?: Record<string, unknown> }> = [];
+    let targets = [{ targetId: 't-only', type: 'page', url: 'https://example.test/' }];
+    const browserClient = {
+      sendCommand: vi.fn(async (method: string, params?: Record<string, unknown>) => {
+        calls.push({ method, params });
+        if (method === 'Target.getTargets') return { targetInfos: targets };
+        if (method === 'Target.createTarget') return { targetId: 't-replacement' };
+        return {};
+      }),
+    };
+    const session = {
+      getBrowserClient: vi.fn().mockResolvedValue(browserClient),
+      getPageSession: vi.fn().mockResolvedValue({ tabId: 1001, targetId: 't-only' }),
+      publicPageTargets: vi.fn(async (infos: any[]) => infos.filter(t => t.type === 'page')),
+    } as any;
+
+    await expect(
+      cdpTabClose(session, { tabId: 1001, __mearlKeepBrowserOpen: true } as any),
+    ).resolves.toEqual({ success: true });
+    expect(calls).toEqual([
+      { method: 'Target.getTargets', params: undefined },
+      { method: 'Target.createTarget', params: { url: 'about:blank' } },
+      { method: 'Target.closeTarget', params: { targetId: 't-only' } },
+    ]);
+
+    calls.length = 0;
+    targets = [
+      { targetId: 't-only', type: 'page', url: 'https://example.test/' },
+      { targetId: 't-other', type: 'page', url: 'chrome://newtab/' },
+    ];
+    await expect(
+      cdpTabClose(session, { tabId: 1001, __mearlKeepBrowserOpen: true } as any),
+    ).resolves.toEqual({ success: true });
+    expect(calls).toEqual([
+      { method: 'Target.getTargets', params: undefined },
+      { method: 'Target.closeTarget', params: { targetId: 't-only' } },
+    ]);
+
+    calls.length = 0;
+    targets = [{ targetId: 't-only', type: 'page', url: 'https://example.test/' }];
+    await expect(cdpTabClose(session, { tabId: 1001 })).resolves.toEqual({ success: true });
+    expect(calls).toEqual([{ method: 'Target.closeTarget', params: { targetId: 't-only' } }]);
   });
 });
