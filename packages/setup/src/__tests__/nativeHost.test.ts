@@ -1,6 +1,11 @@
 import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
-import { resolveNativeHostDirectory, uninstallNativeHostArtifacts } from '../nativeHost.js';
+import {
+  nativeHostRegistrationCommands,
+  ownedNativeHostExtensionIds,
+  resolveNativeHostDirectory,
+  uninstallNativeHostArtifacts,
+} from '../nativeHost.js';
 
 describe('resolveNativeHostDirectory', () => {
   it('resolves supported per-platform locations', () => {
@@ -62,5 +67,52 @@ describe('uninstallNativeHostArtifacts', () => {
     ).toBe(true);
 
     expect(unregisterWindowsNativeHost).toHaveBeenCalledWith('ai.mearl.mcp');
+  });
+});
+
+describe('nativeHostRegistrationCommands & ownedNativeHostExtensionIds', () => {
+  it('round-trips existing custom extra extension IDs and appends distribution extra IDs without duplicating store IDs', () => {
+    const existingExtra = 'a'.repeat(32);
+    const distExtra = 'b'.repeat(32);
+    const owned = ownedNativeHostExtensionIds('/pkg/native-host', {}, mode =>
+      mode === 'skills'
+        ? {
+            hostPath: '/pkg/native-host/dist/index.js',
+            extensionId: 'aoehhjnofngknnjefamjbplchbolghkm',
+            extensionIds: [
+              'aoehhjnofngknnjefamjbplchbolghkm',
+              'cdobjbmmjoldanaaiakhoploddppmcoe',
+              existingExtra,
+            ],
+          }
+        : undefined,
+    );
+
+    expect(nativeHostRegistrationCommands(owned, [distExtra, existingExtra])).toEqual([
+      {
+        mode: 'skills',
+        args: [
+          '--init',
+          '--mode',
+          'skills',
+          '--extension-id',
+          'aoehhjnofngknnjefamjbplchbolghkm',
+          '--extra-extension-id',
+          existingExtra,
+          '--extra-extension-id',
+          distExtra,
+        ],
+      },
+    ]);
+  });
+
+  it('passes only --extra-extension-id for fresh default installations with distribution extras', () => {
+    const distExtra = 'c'.repeat(32);
+    expect(nativeHostRegistrationCommands({}, [distExtra])).toEqual([
+      {
+        mode: 'skills',
+        args: ['--init', '--mode', 'skills', '--extra-extension-id', distExtra],
+      },
+    ]);
   });
 });

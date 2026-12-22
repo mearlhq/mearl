@@ -179,6 +179,7 @@ describe('readNativeHostRegistration', () => {
       readNativeHostRegistration('skills', { homedir: () => home, platform: 'darwin' }),
     ).toEqual({
       extensionId: 'aoehhjnofngknnjefamjbplchbolghkm',
+      extensionIds: ['aoehhjnofngknnjefamjbplchbolghkm', 'cdobjbmmjoldanaaiakhoploddppmcoe'],
       hostPath,
     });
   });

@@ -123,6 +123,7 @@ export interface MearlLifecycleOptions {
   targetLine?: string;
   targetVersion?: string;
   skipSkill?: boolean;
+  extraExtensionIds?: readonly string[];
   env?: NodeJS.ProcessEnv;
 }
 
@@ -265,6 +266,7 @@ async function runHook(
   yes: boolean,
   cloudMode?: MearlLifecycleOptions['cloudMode'],
   localExtensionIds: NativeHostExtensionIds = {},
+  extraExtensionIds: readonly string[] = [],
 ): Promise<boolean> {
   let executable: string | null;
   let args: string[];
@@ -274,7 +276,10 @@ async function runHook(
   ];
 
   if (profile === 'local' && operation !== 'uninstall') {
-    for (const { mode, args } of nativeHostRegistrationCommands(localExtensionIds)) {
+    for (const { mode, args } of nativeHostRegistrationCommands(
+      localExtensionIds,
+      extraExtensionIds,
+    )) {
       const result = await runLifecycleCommand(
         runner,
         detected.executable,
@@ -296,10 +301,18 @@ async function runHook(
     args = ['--managed-by-setup', ...(yes ? ['--yes'] : [])];
   } else if (profile === 'mcp' && operation === 'install') {
     executable = siblingExecutable(detected.executable, 'mearl-mcp-configure', existsSync);
-    args = ['--global-install', ...(yes ? ['--yes'] : [])];
+    args = [
+      '--global-install',
+      ...(yes ? ['--yes'] : []),
+      ...extraExtensionIds.flatMap(id => ['--extra-extension-id', id]),
+    ];
   } else if (profile === 'mcp' && operation === 'update') {
     executable = siblingExecutable(detected.executable, 'mearl-mcp-configure', existsSync);
-    args = ['--skip-mcp', '--global-install'];
+    args = [
+      '--skip-mcp',
+      '--global-install',
+      ...extraExtensionIds.flatMap(id => ['--extra-extension-id', id]),
+    ];
   } else if (profile === 'cloud') {
     executable = siblingExecutable(detected.executable, 'mearl-cloud-server', existsSync);
     if (!executable) {
@@ -834,6 +847,7 @@ async function executeLifecycle(
           options.yes === true,
           options.cloudMode,
           localExtensionIds,
+          options.extraExtensionIds,
         ))
       ) {
         packagesOk = false;

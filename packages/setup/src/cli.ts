@@ -63,6 +63,7 @@ export interface SetupCliDependencies {
     env: NodeJS.ProcessEnv;
     defaultPresetSource?: string;
     defaultPresetSetup?: SetupManagement;
+    extraExtensionIds?: readonly string[];
     registryOverride?: string;
   };
   installProfile?: typeof installProfile;
@@ -463,6 +464,9 @@ async function runSetupLifecycle(
     ...(defaultPresetSource ? { defaultPresetSource } : {}),
     ...(distribution?.defaultPresetSetup
       ? { defaultPresetSetup: distribution.defaultPresetSetup }
+      : {}),
+    ...(distribution?.extraExtensionIds?.length
+      ? { extraExtensionIds: distribution.extraExtensionIds }
       : {}),
     ...(registry ? { registry } : {}),
     ...(distribution

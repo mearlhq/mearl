@@ -31,6 +31,7 @@ const log = (...args: any[]) => {
 
 export interface ConfigureArgs {
   extensionId?: string;
+  extraExtensionIds?: string[];
   get: boolean;
   globalInstall: boolean;
   help: boolean;
@@ -50,6 +51,10 @@ export function parseConfigureArgs(args: string[] = process.argv.slice(2)): Conf
     .exitOverride()
     .configureOutput({ writeErr: () => {}, writeOut: () => {} })
     .option('--extension-id <id>')
+    .option('--extra-extension-id <id>', '', (value: string, prev: string[] = []) => [
+      ...prev,
+      value,
+    ])
     .option('--id <id>')
     .option('--skip-mcp')
     .option('--get')
@@ -67,6 +72,7 @@ export function parseConfigureArgs(args: string[] = process.argv.slice(2)): Conf
   }
   const options = program.opts<{
     extensionId?: string;
+    extraExtensionIds?: string[];
     get?: boolean;
     globalInstall?: boolean;
     help?: boolean;
@@ -80,6 +86,7 @@ export function parseConfigureArgs(args: string[] = process.argv.slice(2)): Conf
   }
   return {
     extensionId: options.extensionId ?? options.id,
+    ...(options.extraExtensionIds?.length ? { extraExtensionIds: options.extraExtensionIds } : {}),
     get: options.get === true,
     globalInstall: options.globalInstall === true,
     help: options.help === true,
@@ -304,7 +311,8 @@ export function shouldUseNpx(
 }
 
 export async function runConfigure(argv: string[] = process.argv.slice(2)): Promise<void> {
-  const { extensionId, get, globalInstall, help, skipMcp, yes } = parseConfigureArgs(argv);
+  const { extensionId, extraExtensionIds, get, globalInstall, help, skipMcp, yes } =
+    parseConfigureArgs(argv);
   if (help) {
     printConfigureHelp();
     return;
@@ -334,6 +342,7 @@ export async function runConfigure(argv: string[] = process.argv.slice(2)): Prom
   const nativeHostInstalled = await installNativeHost({
     mode: 'both',
     extensionId: extensionId || process.env.MEARL_EXTENSION_ID || DEFAULT_EXTENSION_ID,
+    extraExtensionIds,
     silent: true,
   });
   if (!nativeHostInstalled) {

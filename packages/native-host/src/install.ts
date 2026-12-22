@@ -33,11 +33,40 @@ import {
 const installationSite = createRequire(import.meta.url)('@mearl/preset/installation-site.json') as {
   extensionId: string;
   edgeExtensionId: string;
+  crxExtensionId: string;
 };
 const DEFAULT_EXTENSION_ID = installationSite.extensionId;
 const EDGE_EXTENSION_ID = installationSite.edgeExtensionId;
-// Keep Chrome's ID first so readNativeHostRegistration's primary extensionId round-trips both store IDs on upgrade.
-const DEFAULT_EXTENSION_IDS = [DEFAULT_EXTENSION_ID, EDGE_EXTENSION_ID] as const;
+const CRX_EXTENSION_ID = installationSite.crxExtensionId;
+// Keep Chrome's ID first so readNativeHostRegistration's primary extensionId round-trips all official IDs on upgrade.
+const DEFAULT_EXTENSION_IDS = [DEFAULT_EXTENSION_ID, EDGE_EXTENSION_ID, CRX_EXTENSION_ID] as const;
+const EXTENSION_ID_PATTERN = /^[a-p]{32}$/;
+const MAX_ALLOWED_EXTENSION_IDS = 8;
+
+export function isValidExtensionId(value: string): boolean {
+  return EXTENSION_ID_PATTERN.test(value);
+}
+
+function resolveAllowedExtensionIds(
+  extensionId: string,
+  extraExtensionIds: readonly string[],
+): string[] {
+  const baseExtensionIds =
+    extensionId === DEFAULT_EXTENSION_ID ? [...DEFAULT_EXTENSION_IDS] : [extensionId];
+  const allowedExtensionIds = [...new Set([...baseExtensionIds, ...extraExtensionIds])];
+  const invalidExtensionId = allowedExtensionIds.find(id => !isValidExtensionId(id));
+  if (invalidExtensionId !== undefined) {
+    throw new Error(
+      `Invalid extension ID: ${invalidExtensionId || '(empty)'}. Expected 32 lowercase characters in a-p.`,
+    );
+  }
+  if (allowedExtensionIds.length > MAX_ALLOWED_EXTENSION_IDS) {
+    throw new Error(
+      `Too many allowed extension IDs (${allowedExtensionIds.length}); maximum is ${MAX_ALLOWED_EXTENSION_IDS}.`,
+    );
+  }
+  return allowedExtensionIds;
+}
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -60,6 +89,8 @@ export interface InstallOptions {
   mode?: IntegrationMode | 'both';
   /** Chrome extension ID. Defaults to the published store ID. */
   extensionId?: string;
+  /** Additional trusted extension IDs allowed to connect alongside the base ID(s). */
+  extraExtensionIds?: readonly string[];
   /** Suppress console output when `true`. Uses stderr to avoid interfering with stdio transport. */
   silent?: boolean;
   /** Skip installation if the manifest file already exists. Defaults to `false`. */
@@ -144,6 +175,7 @@ export async function installNativeHost(options: InstallOptions = {}): Promise<b
   const {
     mode = 'both',
     extensionId = DEFAULT_EXTENSION_ID,
+    extraExtensionIds = [],
     silent = false,
     skipIfExists = false,
   } = options;
@@ -166,6 +198,7 @@ export async function installNativeHost(options: InstallOptions = {}): Promise<b
   };
 
   try {
+    const allowedExtensionIds = resolveAllowedExtensionIds(extensionId, extraExtensionIds);
     const hostDir = resolveHostDir();
 
     // An explicit request can preserve an existing registration.
@@ -187,9 +220,6 @@ export async function installNativeHost(options: InstallOptions = {}): Promise<b
 
     const launcherPath = createLauncherScript(hostDir, resolvedHostPath, hostName);
     log(`✅ Launcher script: ${launcherPath}`);
-
-    const allowedExtensionIds =
-      extensionId === DEFAULT_EXTENSION_ID ? [...DEFAULT_EXTENSION_IDS] : [extensionId];
 
     const manifest = {
       name: hostName,
@@ -239,6 +269,7 @@ export interface ParsedNativeHostInstallArgs {
   uninstall: boolean;
   mode: IntegrationMode | 'both';
   extensionId?: string;
+  extraExtensionIds?: string[];
   skipIfExists: boolean;
 }
 
@@ -254,6 +285,7 @@ export async function parseNativeHostInstallArgs(
   let operation: 'init' | 'uninstall' = 'init';
   let mode: IntegrationMode | 'both' = 'both';
   let extensionId: string | undefined;
+  const extraExtensionIds: string[] = [];
   let showHelp = false;
   let skipIfExists = false;
   let index = 0;
@@ -275,7 +307,13 @@ export async function parseNativeHostInstallArgs(
       index += 1;
       return value;
     }
-    if (argument?.startsWith(`${name}=`)) return argument.slice(name.length + 1);
+    if (argument?.startsWith(`${name}=`)) {
+      const value = argument.slice(name.length + 1);
+      if (!value) {
+        throw new Error(`argument missing for option '${name}'`);
+      }
+      return value;
+    }
     return null;
   };
 
@@ -302,6 +340,11 @@ export async function parseNativeHostInstallArgs(
       extensionId = parsedExtensionId;
       continue;
     }
+    const parsedExtraExtensionId = readValue('--extra-extension-id');
+    if (parsedExtraExtensionId !== null) {
+      extraExtensionIds.push(parsedExtraExtensionId);
+      continue;
+    }
     throw new Error(
       argument?.startsWith('-')
         ? `unknown option '${argument}'`
@@ -312,6 +355,9 @@ export async function parseNativeHostInstallArgs(
   if (operation === 'uninstall' && extensionId) {
     throw new Error('--extension-id is only available for init');
   }
+  if (operation === 'uninstall' && extraExtensionIds.length > 0) {
+    throw new Error('--extra-extension-id is only available for init');
+  }
   if (operation === 'uninstall' && skipIfExists) {
     throw new Error('--skip-if-exists is only available for init');
   }
@@ -320,6 +366,7 @@ export async function parseNativeHostInstallArgs(
     uninstall: operation === 'uninstall',
     mode,
     ...(extensionId ? { extensionId } : {}),
+    ...(extraExtensionIds.length > 0 ? { extraExtensionIds } : {}),
     skipIfExists,
   };
 }
@@ -330,19 +377,21 @@ function printHelp(): void {
   mearl-native-host uninstall [options]
 
 Options:
-  --mode <skills|mcp|both> Integration mode (default: both — installs both hosts)
-  --extension-id <id>      Chrome extension ID (default: ${DEFAULT_EXTENSION_ID})
-  --skip-if-exists         Keep existing Native Messaging manifests unchanged
-  -h, --help               Show this help message
+  --mode <skills|mcp|both>      Integration mode (default: both — installs both hosts)
+  --extension-id <id>           Primary Chrome extension ID (default: ${DEFAULT_EXTENSION_ID})
+  --extra-extension-id <id>     Additional allowed extension ID (repeatable, max ${MAX_ALLOWED_EXTENSION_IDS} total)
+  --skip-if-exists              Keep existing Native Messaging manifests unchanged
+  -h, --help                    Show this help message
 
 Compatibility aliases:
-  --init, --uninstall      Established flag forms for init and uninstall
+  --init, --uninstall           Established flag forms for init and uninstall
 
 Examples:
   mearl-native-host init
   mearl-native-host init --mode mcp
   mearl-native-host uninstall --mode skills
-  mearl-native-host init --extension-id abcdefghijklmnopqrstuvwxyzabcdef`);
+  mearl-native-host init --extension-id abcdefghijklmnopabcdefghijklmnop
+  mearl-native-host init --extra-extension-id abcdefghijklmnopabcdefghijklmnop`);
 }
 
 export async function runCli(argv: string[]): Promise<number> {
@@ -360,21 +409,26 @@ export async function runCli(argv: string[]): Promise<number> {
     return 0;
   }
 
-  if (parsed.extensionId && !/^[a-z]{32}$/.test(parsed.extensionId)) {
-    console.error(`❌ Invalid extension ID: ${parsed.extensionId}`);
-    console.error('   Must be a 32-character lowercase string (see chrome://extensions/)');
-    return 2;
-  }
-
   if (parsed.uninstall) {
     const success = await uninstallNativeHost({ mode: parsed.mode });
     if (success) console.error('\n✅ Uninstall complete!\n');
     return success ? 0 : 1;
   }
 
+  try {
+    resolveAllowedExtensionIds(
+      parsed.extensionId ?? DEFAULT_EXTENSION_ID,
+      parsed.extraExtensionIds ?? [],
+    );
+  } catch (error) {
+    console.error(`❌ ${error instanceof Error ? error.message : String(error)}`);
+    return 2;
+  }
+
   const success = await installNativeHost({
     mode: parsed.mode,
     extensionId: parsed.extensionId,
+    extraExtensionIds: parsed.extraExtensionIds,
     skipIfExists: parsed.skipIfExists,
   });
 

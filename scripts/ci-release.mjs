@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, relative, resolve, sep } from 'node:path
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { bumpVersion, workspaceManifests } from './bump-version.mjs';
+import { packCrx3, prepareSelfHostedZip, verifyCrx3 } from './crx3.mjs';
 import { publishArgs } from './publish.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -145,10 +146,27 @@ export async function packRelease(workspace, output, channel, env = process.env)
   const manifest = await json(resolve(extension, 'manifest.json'));
   if ((manifest.version_name || manifest.version) !== version) throw new Error('Extension version differs from npm packages');
   const extensionFile = `mearl-chrome-v${version}.zip`;
-  execFileSync('zip', ['-Xq', resolve(output, extensionFile), ...await zipFiles(extension)], { cwd: extension, env: { ...process.env, TZ: 'UTC' } });
+  const extensionZipPath = resolve(output, extensionFile);
+  execFileSync('zip', ['-Xq', extensionZipPath, ...await zipFiles(extension)], { cwd: extension, env: { ...process.env, TZ: 'UTC' } });
+  const assetFiles = [extensionFile];
+  const crxPrivateKey = String(env.CHROME_CRX_PRIVATE_KEY ?? '').trim();
+  if (crxPrivateKey) {
+    const installationSite = await json(resolve(workspace, 'packages/preset/installation-site.json'));
+    const expectedCrxId = installationSite.crxExtensionId;
+    const { zipBytes } = prepareSelfHostedZip(extensionZipPath);
+    const { crxBytes, extensionId } = packCrx3(zipBytes, crxPrivateKey);
+    if (expectedCrxId && extensionId !== expectedCrxId) {
+      throw new Error(`CHROME_CRX_PRIVATE_KEY derives extension ID ${extensionId}, expected ${expectedCrxId}`);
+    }
+    verifyCrx3(crxBytes, expectedCrxId || extensionId);
+    const crxFile = `mearl-chrome-v${version}.crx`;
+    await writeFile(resolve(output, crxFile), crxBytes);
+    assetFiles.push(crxFile);
+  }
   await cp(resolve(workspace, 'LICENSE'), resolve(output, 'LICENSE'));
+  assetFiles.push('LICENSE');
   const assets = [];
-  for (const file of [extensionFile, 'LICENSE']) assets.push({ file, integrity: hash(await readFile(resolve(output, file))) });
+  for (const file of assetFiles) assets.push({ file, integrity: hash(await readFile(resolve(output, file))) });
   const release = { version, channel, sourceCommit: env.GITHUB_SHA, packages: packed, assets };
   await writeFile(resolve(output, 'release.json'), JSON.stringify(release, null, 2) + '\n');
   return release;

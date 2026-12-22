@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import {
   MEARL_NATIVE_HOST_NAMES,
   readNativeHostRegistration,
@@ -10,7 +11,20 @@ import {
 
 export { MEARL_NATIVE_HOST_NAMES, resolveNativeHostDirectory, type NativeHostIntegrationMode };
 
-export type NativeHostExtensionIds = Partial<Record<NativeHostIntegrationMode, string>>;
+const installationSite = createRequire(import.meta.url)('@mearl/preset/installation-site.json') as {
+  extensionId: string;
+  edgeExtensionId: string;
+  crxExtensionId: string;
+};
+const DEFAULT_STORE_EXTENSION_IDS = new Set([
+  installationSite.extensionId,
+  installationSite.edgeExtensionId,
+  installationSite.crxExtensionId,
+]);
+
+export type NativeHostExtensionIds = Partial<
+  Record<NativeHostIntegrationMode, string | readonly string[]>
+>;
 
 function registrationPath(filePath: string): string {
   try {
@@ -32,18 +46,41 @@ export function ownedNativeHostExtensionIds(
   for (const mode of ['skills', 'mcp'] as const) {
     const registration = readRegistration(mode, { env });
     if (registration && registrationPath(registration.hostPath) === entry) {
-      extensionIds[mode] = registration.extensionId;
+      const ids =
+        Array.isArray(registration.extensionIds) && registration.extensionIds.length > 0
+          ? registration.extensionIds
+          : [registration.extensionId];
+      extensionIds[mode] = ids.length === 1 ? ids[0] : [...ids];
     }
   }
   return extensionIds;
 }
 
-export function nativeHostRegistrationCommands(extensionIds: NativeHostExtensionIds) {
+export function nativeHostRegistrationCommands(
+  extensionIds: NativeHostExtensionIds,
+  extraExtensionIds: readonly string[] = [],
+) {
   const modes = extensionIds.mcp ? (['skills', 'mcp'] as const) : (['skills'] as const);
   return modes.map(mode => {
     const args = ['--init', '--mode', mode];
-    const extensionId = extensionIds[mode];
-    if (extensionId) args.push('--extension-id', extensionId);
+    const existing = extensionIds[mode];
+    const existingList =
+      existing === undefined ? [] : Array.isArray(existing) ? [...existing] : [existing];
+    const primary = existingList[0];
+    if (primary) {
+      args.push('--extension-id', primary);
+    }
+    const baseCovered = new Set(
+      !primary || primary === installationSite.extensionId
+        ? [...DEFAULT_STORE_EXTENSION_IDS]
+        : [primary],
+    );
+    const mergedExtras = [...new Set([...existingList.slice(1), ...extraExtensionIds])].filter(
+      id => !baseCovered.has(id),
+    );
+    for (const extraId of mergedExtras) {
+      args.push('--extra-extension-id', extraId);
+    }
     return { mode, args };
   });
 }

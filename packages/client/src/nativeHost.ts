@@ -74,11 +74,11 @@ function readLauncherMetadata(content: string): NativeHostLauncherMetadata | nul
   return { version: 1, nodePaths: [nodePath], hostPath };
 }
 
-/** Read the primary (first) extension ID and runtime owner of a registration created by Mearl. */
+/** Read the registered extension IDs and runtime owner of a registration created by Mearl. */
 export function readNativeHostRegistration(
   mode: NativeHostIntegrationMode,
   options: NativeHostDirectoryOptions = {},
-): { extensionId: string; hostPath: string } | undefined {
+): { extensionId: string; extensionIds?: string[]; hostPath: string } | undefined {
   try {
     const hostDir = resolveNativeHostDirectory(options);
     const hostName = MEARL_NATIVE_HOST_NAMES[mode];
@@ -95,13 +95,15 @@ export function readNativeHostRegistration(
       return undefined;
     const extensionIds = manifest.allowed_origins.map((origin: unknown) =>
       typeof origin === 'string'
-        ? /^chrome-extension:\/\/([a-z]{32})\/$/.exec(origin)?.[1]
+        ? /^chrome-extension:\/\/([a-p]{32})\/$/.exec(origin)?.[1]
         : undefined,
     );
     if (extensionIds.some((id: string | undefined) => !id)) return undefined;
-    const extensionId = extensionIds[0]!;
+    const uniqueExtensionIds = [...new Set(extensionIds as string[])];
+    const extensionId = uniqueExtensionIds[0]!;
     const metadata = readLauncherMetadata(fs.readFileSync(launcher, 'utf8'));
-    if (metadata) return { extensionId, hostPath: metadata.hostPath };
+    if (metadata)
+      return { extensionId, extensionIds: uniqueExtensionIds, hostPath: metadata.hostPath };
   } catch {
     // Missing or unrecognized registrations cannot establish ownership.
   }

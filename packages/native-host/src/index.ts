@@ -155,7 +155,7 @@ Usage:
   mearl-native-host <init|uninstall> [options]
 
 Lifecycle commands:
-  init [--mode <skills|mcp|both>] [--extension-id <id>]
+  init [--mode <skills|mcp|both>] [--extension-id <id>] [--extra-extension-id <id>]
                              Initialize Native Messaging Host
                              (default: both — installs the Skills and MCP hosts)
   uninstall [--mode <skills|mcp|both>]
@@ -188,7 +188,8 @@ Examples:
   mearl-native-host init
   mearl-native-host init --mode skills
   mearl-native-host uninstall --mode skills
-  mearl-native-host init --extension-id abcdefghijklmnopqrstuvwxyzabcdef
+  mearl-native-host init --extension-id abcdefghijklmnopabcdefghijklmnop
+  mearl-native-host init --extra-extension-id abcdefghijklmnopabcdefghijklmnop
   mearl-native-host --daemon
   mearl-native-host --version`);
 }

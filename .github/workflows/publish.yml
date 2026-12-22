@@ -10,6 +10,7 @@ on:
       - .github/workflows/mcp-registry.yml
       - .github/actions/setup-chrome-for-testing/**
       - scripts/ci-release.mjs
+      - scripts/crx3.mjs
       - scripts/chrome-webstore.mjs
       - scripts/edge-addons.mjs
       - scripts/publish-skillhub.mjs
@@ -22,6 +23,7 @@ on:
       - scripts/verify-page-runtime.mjs
       - scripts/harness/**
       - scripts/__tests__/ci-release.test.mjs
+      - scripts/__tests__/crx3.test.mjs
       - scripts/__tests__/chrome-webstore.test.mjs
       - scripts/__tests__/edge-addons.test.mjs
       - scripts/__tests__/publish-skillhub.test.mjs
@@ -137,6 +139,8 @@ jobs:
       - run: pnpm test --maxWorkers=2
         working-directory: ${{ runner.temp }}/mearl-release
       - name: Pack npm packages and extension attachments
+        env:
+          CHROME_CRX_PRIVATE_KEY: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && (inputs.channel == 'stable' || inputs.channel == 'patch') && secrets.CHROME_CRX_PRIVATE_KEY || '' }}
         run: node scripts/ci-release.mjs pack --channel "$RELEASE_CHANNEL" --artifacts "$RUNNER_TEMP/mearl-release-artifacts"
         working-directory: ${{ runner.temp }}/mearl-release
       - name: Verify tarballs against the original source commit

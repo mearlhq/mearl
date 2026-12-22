@@ -101,6 +101,18 @@ describe('parseNativeHostInstallArgs', () => {
       mode: 'skills',
       uninstall: false,
     });
+    await expect(
+      parseNativeHostInstallArgs([
+        'init',
+        '--extra-extension-id',
+        'a'.repeat(32),
+        '--extra-extension-id=' + 'b'.repeat(32),
+      ]),
+    ).resolves.toMatchObject({
+      mode: 'both',
+      uninstall: false,
+      extraExtensionIds: ['a'.repeat(32), 'b'.repeat(32)],
+    });
     await expect(parseNativeHostInstallArgs(['uninstall', '--mode', 'mcp'])).resolves.toMatchObject(
       {
         mode: 'mcp',
@@ -118,6 +130,9 @@ describe('parseNativeHostInstallArgs', () => {
     );
     await expect(
       parseNativeHostInstallArgs(['uninstall', '--extension-id', 'a'.repeat(32)]),
+    ).rejects.toThrow('only available for init');
+    await expect(
+      parseNativeHostInstallArgs(['uninstall', '--extra-extension-id', 'a'.repeat(32)]),
     ).rejects.toThrow('only available for init');
   });
 });
