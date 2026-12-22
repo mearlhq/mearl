@@ -144,7 +144,6 @@ export class ProviderControlService {
           const {
             __mearlControlSource: origin = 'local',
             __mearlBlockedTabIds: blocked,
-            __mearlKeepBrowserOpen: _keepBrowserOpen,
             ...data
           } = payload;
           if (action === 'tab_open' && blocked?.length && data.reuse !== 'never') {

@@ -986,10 +986,11 @@ export async function handleTabOpen(
 // ─── tab_close ────────────────────────────────────────────────────────────────
 
 async function ensureBrowserRemainsOpenBeforeClosingTab(tabId: number): Promise<void> {
-  const tabs = await chrome.tabs.query({});
+  const tabs = await chrome.tabs.query({ windowType: 'normal' });
+  if (!Array.isArray(tabs)) return;
   const target = tabs.find(tab => tab.id === tabId);
   if (!target || tabs.some(tab => tab.id !== undefined && tab.id !== tabId)) return;
-  // Open a standalone tab outside any group so removing the last session tab does not close the browser.
+  // Open a standalone tab outside any group so removing the last normal browser tab does not close the browser.
   await chrome.tabs
     .create({ windowId: target.windowId, active: true })
     .catch(() => chrome.tabs.create({ active: true }))
@@ -1005,9 +1006,7 @@ export async function handleTabClose(data: TabCloseParams): Promise<{
   }
   const restoreTarget = await takeRestoreTarget(data.tabId);
   await ungroupManagedAgentTabs([data.tabId]);
-  if ((data as { __mearlKeepBrowserOpen?: boolean }).__mearlKeepBrowserOpen) {
-    await ensureBrowserRemainsOpenBeforeClosingTab(data.tabId);
-  }
+  await ensureBrowserRemainsOpenBeforeClosingTab(data.tabId);
   // Close first so Chrome invalidates stalled Input/Network commands on the debugger target.
   await chrome.tabs.remove(data.tabId);
   cleanupControlledTab(data.tabId);

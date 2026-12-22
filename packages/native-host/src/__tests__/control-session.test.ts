@@ -336,11 +336,7 @@ describe('control sessions', () => {
       );
       await manager.manageSession({ operation: 'end' }, opened.session.sessionId);
       expect(cleanup).toHaveBeenCalledWith([1, 2], 'extension', true);
-      expect(invoke).toHaveBeenCalledWith(
-        'tab_close',
-        { tabId: 2, __mearlKeepBrowserOpen: true },
-        'extension',
-      );
+      expect(invoke).toHaveBeenCalledWith('tab_close', { tabId: 2 }, 'extension');
     } finally {
       await manager.artifacts.dispose();
       await rm(directory, { recursive: true, force: true });
@@ -914,7 +910,7 @@ describe('control sessions', () => {
     await manager.manageSession({ operation: 'end', ...options }, opened.session.sessionId);
     expect(cleanup).toHaveBeenCalledWith([1, 2, 3], 'extension', true);
     expect(invoke.mock.calls.slice(1)).toEqual(
-      closed.map(tabId => ['tab_close', { tabId, __mearlKeepBrowserOpen: true }, 'extension']),
+      closed.map(tabId => ['tab_close', { tabId }, 'extension']),
     );
     await manager.artifacts.dispose();
   });

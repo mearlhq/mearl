@@ -311,16 +311,15 @@ export async function cdpTabClose(session: CdpSession, data: TabCloseParams): Pr
 
   const browserClient = await session.getBrowserClient();
   const pageSession = await session.getPageSession(tabId);
-  if ((data as { __mearlKeepBrowserOpen?: boolean }).__mearlKeepBrowserOpen) {
-    const targets = await browserClient.sendCommand('Target.getTargets');
-    const pages = await session.publicPageTargets<CdpPageTarget>(targets.targetInfos ?? []);
-    if (
-      pages.some(page => page.targetId === pageSession.targetId) &&
-      !pages.some(page => page.targetId !== pageSession.targetId)
-    ) {
-      // Open a standalone blank tab so closing the last session tab does not exit the browser.
-      await browserClient.sendCommand('Target.createTarget', { url: 'about:blank' });
-    }
+  const targets = await browserClient.sendCommand('Target.getTargets');
+  const pages = await session.publicPageTargets<CdpPageTarget>(targets.targetInfos ?? []);
+  const hasTarget = pages.some(page => page.targetId === pageSession.targetId);
+  const hasOtherBrowserTab = pages.some(
+    page => page.targetId !== pageSession.targetId && !page.url?.startsWith('chrome-extension://'),
+  );
+  if (hasTarget && !hasOtherBrowserTab) {
+    // Open a standalone blank tab so closing the last browser tab does not exit the browser.
+    await browserClient.sendCommand('Target.createTarget', { url: 'about:blank' });
   }
   await browserClient.sendCommand('Target.closeTarget', { targetId: pageSession.targetId });
 

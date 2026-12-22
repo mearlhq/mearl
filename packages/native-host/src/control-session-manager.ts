@@ -223,19 +223,13 @@ export class ControlSessionManager {
     tabs: number[],
     transport: ControlSessionInfo['transport'],
     sessionId: string,
-    options?: { keepBrowserOpen?: boolean },
   ): Promise<void> {
-    const keepBrowserOpen = options?.keepBrowserOpen === true;
     for (const tabId of tabs) {
       const key = this.closingTabKey(transport, tabId);
       const tracker = { removed: false };
       this.closingTabs.set(key, tracker);
       try {
-        const result = await this.dependencies.invoke(
-          'tab_close',
-          keepBrowserOpen ? { tabId, __mearlKeepBrowserOpen: true } : { tabId },
-          transport,
-        );
+        const result = await this.dependencies.invoke('tab_close', { tabId }, transport);
         this.registry.recordResult(sessionId, 'tab_close', result, { tabId });
       } catch (error) {
         if (tracker.removed) {
@@ -397,7 +391,7 @@ export class ControlSessionManager {
         this.syncedRuleTabs.delete(id);
       }
       if (this.dependencies.finishTask) await this.dependencies.finishTask(close);
-      else await this.closeTabs(close, transport, id, { keepBrowserOpen: true });
+      else await this.closeTabs(close, transport, id);
       await this.artifacts.release(id, params.keepArtifactIds);
     });
     this.dependencies.notify();

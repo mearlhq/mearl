@@ -939,14 +939,13 @@ describe('extension tab lifecycle', () => {
     },
   );
 
-  it('opens a standalone tab before removing the last tab when __mearlKeepBrowserOpen is set', async () => {
+  it('opens a standalone tab before removing the last normal browser tab', async () => {
     chrome.tabs.create = vi.fn().mockResolvedValue({ id: 100, windowId: 3 } as chrome.tabs.Tab);
     vi.mocked(chrome.tabs.query).mockResolvedValueOnce([{ id: 9, windowId: 3 } as chrome.tabs.Tab]);
 
-    await expect(
-      handleTabClose({ tabId: 9, __mearlKeepBrowserOpen: true } as any),
-    ).resolves.toEqual({ success: true });
+    await expect(handleTabClose({ tabId: 9 })).resolves.toEqual({ success: true });
 
+    expect(chrome.tabs.query).toHaveBeenCalledWith({ windowType: 'normal' });
     expect(chrome.tabs.create).toHaveBeenCalledWith({ windowId: 3, active: true });
     expect(chrome.tabs.create).toHaveBeenCalledBefore(vi.mocked(chrome.tabs.remove));
     expect(chrome.tabs.remove).toHaveBeenCalledWith(9);
@@ -957,9 +956,7 @@ describe('extension tab lifecycle', () => {
       { id: 10, windowId: 3 } as chrome.tabs.Tab,
     ]);
 
-    await expect(
-      handleTabClose({ tabId: 9, __mearlKeepBrowserOpen: true } as any),
-    ).resolves.toEqual({ success: true });
+    await expect(handleTabClose({ tabId: 9 })).resolves.toEqual({ success: true });
 
     expect(chrome.tabs.create).not.toHaveBeenCalled();
     expect(chrome.tabs.remove).toHaveBeenCalledWith(9);

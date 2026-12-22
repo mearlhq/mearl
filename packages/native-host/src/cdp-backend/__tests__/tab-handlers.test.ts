@@ -373,9 +373,12 @@ describe('native CDP tab handlers', () => {
     expect(opened).toMatchObject({ tabId: 1001, url: 'https://android.test/', title: 'Android' });
   });
 
-  it('opens a standalone blank target before closing the last tab when __mearlKeepBrowserOpen is set', async () => {
+  it('opens a standalone blank target before closing the last browser tab', async () => {
     const calls: Array<{ method: string; params?: Record<string, unknown> }> = [];
-    let targets = [{ targetId: 't-only', type: 'page', url: 'https://example.test/' }];
+    let targets = [
+      { targetId: 't-only', type: 'page', url: 'https://example.test/' },
+      { targetId: 't-sidepanel', type: 'page', url: 'chrome-extension://ext/sidepanel.html' },
+    ];
     const browserClient = {
       sendCommand: vi.fn(async (method: string, params?: Record<string, unknown>) => {
         calls.push({ method, params });
@@ -390,9 +393,7 @@ describe('native CDP tab handlers', () => {
       publicPageTargets: vi.fn(async (infos: any[]) => infos.filter(t => t.type === 'page')),
     } as any;
 
-    await expect(
-      cdpTabClose(session, { tabId: 1001, __mearlKeepBrowserOpen: true } as any),
-    ).resolves.toEqual({ success: true });
+    await expect(cdpTabClose(session, { tabId: 1001 })).resolves.toEqual({ success: true });
     expect(calls).toEqual([
       { method: 'Target.getTargets', params: undefined },
       { method: 'Target.createTarget', params: { url: 'about:blank' } },
@@ -404,17 +405,10 @@ describe('native CDP tab handlers', () => {
       { targetId: 't-only', type: 'page', url: 'https://example.test/' },
       { targetId: 't-other', type: 'page', url: 'chrome://newtab/' },
     ];
-    await expect(
-      cdpTabClose(session, { tabId: 1001, __mearlKeepBrowserOpen: true } as any),
-    ).resolves.toEqual({ success: true });
+    await expect(cdpTabClose(session, { tabId: 1001 })).resolves.toEqual({ success: true });
     expect(calls).toEqual([
       { method: 'Target.getTargets', params: undefined },
       { method: 'Target.closeTarget', params: { targetId: 't-only' } },
     ]);
-
-    calls.length = 0;
-    targets = [{ targetId: 't-only', type: 'page', url: 'https://example.test/' }];
-    await expect(cdpTabClose(session, { tabId: 1001 })).resolves.toEqual({ success: true });
-    expect(calls).toEqual([{ method: 'Target.closeTarget', params: { targetId: 't-only' } }]);
   });
 });
