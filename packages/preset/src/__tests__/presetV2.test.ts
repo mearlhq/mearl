@@ -465,4 +465,38 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
       label: 'Team Override',
     });
   });
+
+  it('verifies legacy stored v2 snapshots containing skill dependsOn', async () => {
+    const presetUrl = 'https://cdn.example.com/v2/preset.json';
+    const legacyManifest = {
+      schemaVersion: 2 as const,
+      id: 'team',
+      version: '2.0.0',
+      skills: {
+        identity: { source: 'example/skills' },
+        account: { source: 'example/skills', dependsOn: ['identity'] },
+      },
+    };
+    const snapshotData = {
+      schemaVersion: 2 as const,
+      scope: 'all' as const,
+      source: presetUrl,
+      manifests: { [presetUrl]: legacyManifest as unknown as PresetManifestV2 },
+      bundleRevisions: {},
+      packageTargets: {},
+    };
+    const revision = (await bundleDigest(encoder.encode(JSON.stringify(snapshotData)))) as never;
+    const legacySnapshot = { ...snapshotData, revision };
+
+    const verified = await verifyPresetSnapshotV2(legacySnapshot, '2.0.0');
+    expect(verified.snapshot).toEqual(legacySnapshot);
+    expect(verified.preset.skills.account.source).toBe('example/skills');
+
+    await expect(
+      preparePresetV2(presetUrl, {
+        mearlApiVersion: '2.0.0',
+        load: async () => encoder.encode(JSON.stringify(legacyManifest)),
+      }),
+    ).rejects.toMatchObject({ code: 'BUNDLE_INVALID' });
+  });
 });

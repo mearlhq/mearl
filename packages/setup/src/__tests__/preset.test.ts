@@ -1042,6 +1042,73 @@ describe('preset installation and live selection', () => {
     await writeFile(file, JSON.stringify(receipt));
     await expect(installer.status()).rejects.toMatchObject({ code: 'BUNDLE_INTEGRITY' });
   });
+
+  it('reads and upgrades a legacy stored preset snapshot containing skill dependsOn', async () => {
+    const { installer, sources, setVersion } = await fixture();
+    const initialManifest = JSON.parse(new TextDecoder().decode(sources.get(source)!));
+    initialManifest.skills = {
+      identity: { source: 'example/skills' },
+      account: { source: 'example/skills' },
+    };
+    sources.set(source, encode(initialManifest));
+    const first = await installer.apply(source);
+    const receiptPath = join(directory, 'installations', `${first.revision}.json`);
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
+
+    // Rewrite the stored snapshot and its hashes to mirror a legacy stored installation with skill dependsOn.
+    receipt.snapshot.manifests[source].skills.account.dependsOn = ['identity'];
+    const { revision: _snapRev, ...snapshotData } = receipt.snapshot;
+    receipt.snapshot.revision = createHash('sha256')
+      .update(JSON.stringify(snapshotData))
+      .digest('hex');
+    const browserData = {
+      source: receipt.snapshot.source,
+      manifests: receipt.snapshot.manifests,
+      bundleRevisions: Object.fromEntries(
+        Object.entries(receipt.snapshot.bundleRevisions).filter(([id]) =>
+          receipt.snapshot.packageTargets[id]?.includes('browser'),
+        ),
+      ),
+      packageTargets: receipt.snapshot.packageTargets,
+    };
+    receipt.browserRevision = createHash('sha256')
+      .update(JSON.stringify(browserData))
+      .digest('hex');
+    const { revision: _receiptRev, ...receiptData } = receipt;
+    const legacyRevision = createHash('sha256').update(JSON.stringify(receiptData)).digest('hex');
+    receipt.revision = legacyRevision;
+    await writeFile(
+      join(directory, 'installations', `${legacyRevision}.json`),
+      JSON.stringify(receipt),
+    );
+    const activeNodePath = join(directory, 'active-node.json');
+    const activeNode = JSON.parse(await readFile(activeNodePath, 'utf8'));
+    activeNode.installationRevision = legacyRevision;
+    await writeFile(activeNodePath, JSON.stringify(activeNode));
+
+    expect((await installer.status()).revision).toBe(legacyRevision);
+
+    // Upgrade via `preset update` to a new remote preset without dependsOn.
+    await setVersion(1);
+    const updated = await installer.update();
+    expect(updated.ready).toBe(true);
+    expect(updated.version).toBe('1.0.1');
+    expect(updated.revision).not.toBe(legacyRevision);
+
+    // Explicit `preset apply <source>` also succeeds when starting from a legacy snapshot.
+    await writeFile(activeNodePath, JSON.stringify(activeNode));
+    const currentManifest = JSON.parse(new TextDecoder().decode(sources.get(source)!));
+    currentManifest.version = '1.0.2';
+    sources.set(source, encode(currentManifest));
+    const applied = await installer.apply(source);
+    expect(applied.ready).toBe(true);
+    expect(applied.version).toBe('1.0.2');
+
+    // Removing a legacy snapshot via store uninstall also succeeds.
+    await writeFile(activeNodePath, JSON.stringify(activeNode));
+    await installer.store.uninstall(legacyRevision);
+    expect((await installer.status()).revision).toBeNull();
+  });
 });
 
 describe('Node preset file loader', () => {

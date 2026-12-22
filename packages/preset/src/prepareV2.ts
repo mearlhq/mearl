@@ -26,7 +26,9 @@ import { clonePresetDefaults } from './manifest.js';
 import type { PreparePresetOptions } from './prepare.js';
 import {
   resolvePresetV2,
+  resolveStoredPresetV2,
   validatePresetV2,
+  validateStoredPresetV2,
   type PresetManifestV2,
   type ResolvedPresetV2,
 } from './presetV2.js';
@@ -412,7 +414,7 @@ export async function verifyPresetSnapshotV2<Scope extends PresetSnapshotScope>(
   for (const [url, manifest] of Object.entries(manifests)) {
     if (url !== bundleSourceUrl(url))
       throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset source');
-    validated[url] = validatePresetV2(manifest);
+    validated[url] = validateStoredPresetV2(manifest);
   }
 
   const packageTargets = clonePresetDefaults(json.packageTargets) as Record<
@@ -430,7 +432,7 @@ export async function verifyPresetSnapshotV2<Scope extends PresetSnapshotScope>(
   if ((await snapshotRevisionV2(data)) !== json.revision)
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset v2 revision does not match');
 
-  let preset = await resolvePresetV2(source, {
+  let preset = await resolveStoredPresetV2(source, {
     mearlApiVersion,
     load: async url => {
       if (!Object.hasOwn(validated, url))

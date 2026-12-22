@@ -11,8 +11,8 @@ import {
   type PreparedBundle,
 } from './bundle.js';
 import { satisfies } from './semverLite.js';
-import { clonePresetDefaults, validatePreset } from './manifest.js';
-import { resolvePreset } from './resolve.js';
+import { clonePresetDefaults, validatePreset, validateStoredPreset } from './manifest.js';
+import { resolvePreset, resolveStoredPreset } from './resolve.js';
 import type { PresetManifest, PresetRuntime, ResolvedComponent, ResolvedPreset } from './types.js';
 
 export interface PreparePresetOptions {
@@ -285,7 +285,7 @@ export async function verifyPresetGraph(
   for (const [url, manifest] of Object.entries(manifests)) {
     if (url !== bundleSourceUrl(url))
       throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset source');
-    validated[url] = validatePreset(manifest);
+    validated[url] = validateStoredPreset(manifest);
   }
   const packageTargets = clonePresetDefaults(json.packageTargets) as Record<
     string,
@@ -300,7 +300,7 @@ export async function verifyPresetGraph(
   };
   if ((await presetSnapshotRevision(data)) !== json.revision)
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset revision does not match');
-  let preset = await resolvePreset(source, {
+  let preset = await resolveStoredPreset(source, {
     mearlApiVersion,
     load: async url => {
       if (!Object.hasOwn(validated, url))

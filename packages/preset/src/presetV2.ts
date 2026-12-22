@@ -141,12 +141,13 @@ function validateComponentV2(
   value: unknown,
   path: string,
   kind: PresetComponentKind,
+  allowLegacySkillDependsOn = false,
 ): PackageComponent | SkillComponent | ProviderComponent {
   const allowed = [
     'source',
     'version',
     'enabled',
-    ...(kind !== 'skills' ? ['dependsOn'] : []),
+    ...(kind !== 'skills' || allowLegacySkillDependsOn ? ['dependsOn'] : []),
     ...(kind === 'packages' ? ['targets'] : []),
     ...(kind === 'skills' ? ['migrateFrom'] : []),
   ];
@@ -267,7 +268,10 @@ function validateDefaultsV2(value: unknown): PresetDefaultsV2 {
   return result;
 }
 
-export function validatePresetV2(value: unknown): PresetManifestV2 {
+function validatePresetManifestV2(
+  value: unknown,
+  allowLegacySkillDependsOn = false,
+): PresetManifestV2 {
   assertFields(value, 'preset', [
     'schemaVersion',
     'id',
@@ -332,7 +336,7 @@ export function validatePresetV2(value: unknown): PresetManifestV2 {
     result[kind] = Object.fromEntries(
       Object.entries(declarations).map(([key, item]) => {
         assertId(key, `${kind}.${key}`);
-        return [key, validateComponentV2(item, `${kind}.${key}`, kind)];
+        return [key, validateComponentV2(item, `${kind}.${key}`, kind, allowLegacySkillDependsOn)];
       }),
     ) as never;
   }
@@ -384,10 +388,19 @@ export function validatePresetV2(value: unknown): PresetManifestV2 {
   return result;
 }
 
-/** Resolves a v2 preset inheritance chain into a normalized, dependency-checked graph. */
-export async function resolvePresetV2(
+export function validatePresetV2(value: unknown): PresetManifestV2 {
+  return validatePresetManifestV2(value, false);
+}
+
+/** Validates a stored v2 preset snapshot manifest while preserving legacy skill dependsOn for revision hashing. */
+export function validateStoredPresetV2(value: unknown): PresetManifestV2 {
+  return validatePresetManifestV2(value, true);
+}
+
+async function resolvePresetV2With(
   source: string,
   options: ResolvePresetOptions,
+  validate: (value: unknown) => PresetManifestV2,
 ): Promise<ResolvedPresetV2> {
   if (valid(options.mearlApiVersion) !== options.mearlApiVersion)
     throw new PresetError('PRESET_INVALID', 'mearlApiVersion requires an exact semantic version');
@@ -399,7 +412,7 @@ export async function resolvePresetV2(
     if (active.size >= 32)
       throw new PresetError('PRESET_INVALID', 'Inheritance exceeds 32 presets');
     active.add(url);
-    const manifest = validatePresetV2(await options.load(url));
+    const manifest = validate(await options.load(url));
     options.signal?.throwIfAborted();
     if (
       manifest.requires?.mearlApi &&
@@ -522,6 +535,22 @@ export async function resolvePresetV2(
   validateDependencies('providers', resolved.providers);
   options.signal?.throwIfAborted();
   return resolved;
+}
+
+/** Resolves a v2 preset inheritance chain into a normalized, dependency-checked graph. */
+export async function resolvePresetV2(
+  source: string,
+  options: ResolvePresetOptions,
+): Promise<ResolvedPresetV2> {
+  return resolvePresetV2With(source, options, validatePresetV2);
+}
+
+/** Resolves an already-stored v2 preset snapshot while allowing legacy skill dependsOn entries. */
+export async function resolveStoredPresetV2(
+  source: string,
+  options: ResolvePresetOptions,
+): Promise<ResolvedPresetV2> {
+  return resolvePresetV2With(source, options, validateStoredPresetV2);
 }
 
 /**

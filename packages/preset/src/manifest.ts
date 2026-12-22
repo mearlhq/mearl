@@ -83,7 +83,12 @@ export function clonePresetDefaults(value: unknown): JsonObject {
   return json(value, 'defaults') as JsonObject;
 }
 
-function component(value: unknown, path: string, kind: string): PresetComponent {
+function component(
+  value: unknown,
+  path: string,
+  kind: string,
+  allowLegacySkillDependsOn = false,
+): PresetComponent {
   fields(value, path, ['source', 'version', 'enabled', 'targets', 'dependsOn', 'migrateFrom']);
   if ('source' in value) text(value.source, `${path}.source`);
   if ('version' in value) range(value.version, `${path}.version`);
@@ -104,7 +109,7 @@ function component(value: unknown, path: string, kind: string): PresetComponent 
     }
   }
   if ('dependsOn' in value) {
-    if (kind === 'skills')
+    if (kind === 'skills' && !allowLegacySkillDependsOn)
       invalid(
         `${path}.dependsOn`,
         'Skills declare runtime plugin dependencies in the plugin entry',
@@ -115,7 +120,7 @@ function component(value: unknown, path: string, kind: string): PresetComponent 
   return json(value, path) as PresetComponent;
 }
 
-export function validatePreset(value: unknown): PresetManifest {
+function validatePresetManifest(value: unknown, allowLegacySkillDependsOn = false): PresetManifest {
   fields(value, 'preset', [
     'schemaVersion',
     'id',
@@ -160,7 +165,7 @@ export function validatePreset(value: unknown): PresetManifest {
     result[kind] = Object.fromEntries(
       Object.entries(declarations).map(([key, item]) => {
         id(key, `${kind}.${key}`);
-        return [key, component(item, `${kind}.${key}`, kind)];
+        return [key, component(item, `${kind}.${key}`, kind, allowLegacySkillDependsOn)];
       }),
     );
   }
@@ -201,4 +206,13 @@ export function validatePreset(value: unknown): PresetManifest {
   if (JSON.stringify(result).length > 262_144)
     invalid('preset', 'manifest exceeds 256 Ki UTF-16 code units');
   return result;
+}
+
+export function validatePreset(value: unknown): PresetManifest {
+  return validatePresetManifest(value, false);
+}
+
+/** Validates a stored preset snapshot manifest while preserving legacy skill dependsOn for revision hashing. */
+export function validateStoredPreset(value: unknown): PresetManifest {
+  return validatePresetManifest(value, true);
 }
