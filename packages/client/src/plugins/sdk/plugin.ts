@@ -24,8 +24,14 @@ import { Command } from 'commander';
 import { COMMAND_MAP } from '../../commands.js';
 import { findOfficialPlugin } from '../officialPluginCatalog.js';
 import {
+  normalizePluginDependencies,
+  type PluginDependenciesDeclaration,
+} from './pluginDependencyDefinition.js';
+import {
   ensureOfficialPluginRegistered,
+  ensurePluginDependencyRegistered,
   type OfficialPluginInstaller,
+  type PluginDependencyInstaller,
 } from '../officialPluginInstaller.js';
 import {
   findPluginRegistration,
@@ -98,6 +104,13 @@ export {
   type OfficialPluginDefinition,
   type OfficialPluginName,
 } from '../officialPluginCatalog.js';
+export {
+  DEPENDENCY_PLUGIN_MANAGER,
+  normalizePluginDependencies,
+  type PluginDependenciesDeclaration,
+  type PluginDependencyDeclaration,
+} from './pluginDependencyDefinition.js';
+export type { PluginDependencyInstaller } from '../officialPluginInstaller.js';
 
 export type PluginOptions = UnifiedInvokeOptions;
 
@@ -127,6 +140,7 @@ export interface PluginExecutionContext {
     options: Pick<PluginInvokeOptions, 'signal' | 'onProgress'>,
   ): Promise<PluginModelResult>;
   ensurePlugin?: OfficialPluginInstaller;
+  ensureDependency?: PluginDependencyInstaller;
   source?: PluginInvocationSource;
   parentInvocation?: PluginInvocationIdentity;
   invocation?: PluginInvocationIdentity;
@@ -357,6 +371,7 @@ export async function loadPlugin(
   let taskRecovery: PluginTaskRecoveryDeclaration | undefined;
   let appProfiles: AppProfileContribution | undefined;
   let profileSources: Record<string, string> | undefined;
+  let dependencies: PluginDependenciesDeclaration | undefined;
   let setup: ((context: { runCommand: CommandRunner }) => unknown | Promise<unknown>) | undefined;
   const registerCommand = (
     signature: string,
@@ -523,6 +538,7 @@ export async function loadPlugin(
       pageRuntime = normalizePluginPageRuntime(descriptor.pageRuntime);
       stateStorage = normalizePluginState(descriptor.stateStorage);
       taskRecovery = normalizePluginTaskRecovery(descriptor.taskRecovery);
+      dependencies = normalizePluginDependencies(descriptor.dependencies);
       ({ appProfiles, profileSources } = loadPluginAppProfiles(entry, descriptor.appProfiles));
       for (const command of descriptor.commands) {
         const commandName = command.signature.trim().split(/\s+/)[0];
@@ -595,6 +611,7 @@ export async function loadPlugin(
       pageRuntime = normalizePluginPageRuntime(module.pageRuntime);
       stateStorage = normalizePluginState(module.stateStorage);
       taskRecovery = normalizePluginTaskRecovery(module.taskRecovery);
+      dependencies = normalizePluginDependencies(module.dependencies);
       ({ appProfiles, profileSources } = loadPluginAppProfiles(entry, module.appProfiles));
       if (module.default !== undefined && typeof module.default !== 'function')
         throw new Error('Entry must default-export a register(app) function');
@@ -883,6 +900,7 @@ export async function loadPlugin(
     pageRuntime,
     stateStorage,
     taskRecovery,
+    dependencies,
     appProfiles,
     profileSources,
     version: readPluginVersion(entry),
@@ -966,7 +984,8 @@ async function loadRegisteredPluginWithState(
   const { onProgress, signal, source, ...invokeOptions } = options;
   const childState = { stack: [...state.stack, name] };
   let activeInvocation: PluginInvocationIdentity | undefined;
-  return loadPlugin(
+  const dependencyRef: { current?: PluginDependenciesDeclaration } = {};
+  const loaded = await loadPlugin(
     registration.entry,
     {
       options: invokeOptions,
@@ -992,22 +1011,49 @@ async function loadRegisteredPluginWithState(
           return result;
         }
         const pluginInvocation = isPluginInvocation(payload);
-        if (findPluginRegistration(action) || findOfficialPlugin(action) || pluginInvocation) {
+        const pluginDependencies = dependencyRef.current;
+        const dependency =
+          pluginDependencies && Object.hasOwn(pluginDependencies, action)
+            ? pluginDependencies[action]
+            : undefined;
+        if (
+          findPluginRegistration(action) ||
+          dependency ||
+          findOfficialPlugin(action) ||
+          pluginInvocation
+        ) {
           if (!pluginInvocation) {
             throw new PluginError(
               'PLUGIN_INVALID_INPUT',
               `Calling plugin ${action} requires {"command":"...","input":{...}}`,
             );
           }
+          const ensureActionPlugin = async () => {
+            if (findPluginRegistration(action)) return;
+            if (dependency) {
+              await (context.ensureDependency ?? ensurePluginDependencyRegistered)(
+                action,
+                dependency,
+                onProgress ? message => onProgress(message) : undefined,
+              );
+              return;
+            }
+            if (findOfficialPlugin(action)) {
+              await (context.ensurePlugin ?? ensureOfficialPluginRegistered)(
+                action,
+                onProgress ? message => onProgress(message) : undefined,
+              );
+            }
+          };
           if (activeInvocation?.taskId) {
-            if (!findPluginRegistration(action) && findOfficialPlugin(action))
-              await (context.ensurePlugin ?? ensureOfficialPluginRegistered)(action);
+            await ensureActionPlugin();
             return context.invoke(
               'plugin_invoke_child',
               { plugin: action, invocation: payload },
               nestedOptions,
             );
           }
+          await ensureActionPlugin();
           return invokeRegisteredPluginWithState(
             action,
             payload,
@@ -1032,6 +1078,8 @@ async function loadRegisteredPluginWithState(
     },
     name,
   );
+  dependencyRef.current = loaded.dependencies;
+  return loaded;
 }
 
 export function loadRegisteredPlugin(

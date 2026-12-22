@@ -25,10 +25,10 @@ export interface BasePresetComponent {
   source?: string;
   version?: string;
   enabled?: boolean;
-  dependsOn?: string[];
 }
 
 export interface PackageComponent extends BasePresetComponent {
+  dependsOn?: string[];
   /** Optional activation subset; supported locations are defined by the package. */
   targets?: PresetRuntime[];
 }
@@ -38,10 +38,13 @@ export interface SkillComponent extends BasePresetComponent {
   migrateFrom?: string[];
 }
 
-export type ProviderComponent = BasePresetComponent;
+export interface ProviderComponent extends BasePresetComponent {
+  dependsOn?: string[];
+}
 
 /** Broad component shape accepted by generic helpers across packages, skills and providers. */
 export interface PresetComponent extends BasePresetComponent {
+  dependsOn?: string[];
   /** Previous Skill sources eligible for migration only when setup owns the installation. */
   migrateFrom?: string[];
   /** Optional activation subset; supported locations are defined by the package. */

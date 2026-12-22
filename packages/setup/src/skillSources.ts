@@ -7,6 +7,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { runCommand, type CommandRunner } from '@mearl/daemon-core';
 import { satisfies, valid } from 'semver';
 import {
+  DEPENDENCY_PLUGIN_MANAGER,
   DISABLED_SKILL_MANIFEST,
   getSkillEnabled,
   findPluginDirectoryEntry,
@@ -16,6 +17,9 @@ import {
   pluginRegistrationNeedsRefresh,
   readInstalledSkillMetadata,
 } from '@mearl/client/plugin';
+
+const isSetupManagedPlugin = (managedBy?: string): boolean =>
+  managedBy === OFFICIAL_PLUGIN_MANAGER || managedBy === DEPENDENCY_PLUGIN_MANAGER;
 import { existsSync } from 'node:fs';
 
 import {
@@ -272,7 +276,7 @@ function hasOnlySetupRegistrations(directory: string, allowUnregistered = false)
     );
   return (
     (allowUnregistered || registrations.length > 0) &&
-    registrations.every(registration => registration.managedBy === OFFICIAL_PLUGIN_MANAGER)
+    registrations.every(registration => isSetupManagedPlugin(registration.managedBy))
   );
 }
 
@@ -344,8 +348,8 @@ export function inspectGlobalSkill(
     const registered = findPluginRegistration(name)?.entry;
     return registered !== undefined && resolve(dirname(dirname(registered))) === resolve(directory);
   });
-  const managedNames = names.filter(
-    name => findPluginRegistration(name)?.managedBy === OFFICIAL_PLUGIN_MANAGER,
+  const managedNames = names.filter(name =>
+    isSetupManagedPlugin(findPluginRegistration(name)?.managedBy),
   );
   // User aliases may share a managed Skill without participating in its readiness or cleanup.
   const requiredNames = managedNames.length ? managedNames : names;

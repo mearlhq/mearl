@@ -150,7 +150,7 @@ SDK 使用 `PluginPageClient`。工具箱调用 `host.page.*`，或 `window.mear
 
 ## 跨插件调用
 
-受管理任务的跨插件 `app.invoke(name, { command, input })` 建立独立子任务，固定子插件自己的 installation/revision 及 state/model/page/checkpoint 归属。子调用只可执行公开命令，不继承工具箱或 runtime 隐藏命令权限；循环调用和超过 16 层的调用明确失败。父任务取消、到期或结束时取消并等待整个子执行树。子插件不能换浏览器路由，也不能借用父插件页面实例。等待子任务的父命令让出调度名额并在继续前重新获取（最多 32 个等待中的父执行器）。
+受管理任务的跨插件 `app.invoke(name, { command, input })` 建立独立子任务，固定子插件自己的 installation/revision 及 state/model/page/checkpoint 归属。子调用只可执行公开命令，不继承工具箱或 runtime 隐藏命令权限；循环调用和超过 16 层的调用明确失败。父任务取消、到期或结束时取消并等待整个子执行树。子插件不能换浏览器路由，也不能借用父插件页面实例。等待子任务的父命令让出调度名额并在继续前重新获取（最多 32 个等待中的父执行器）。插件可在入口导出 `dependencies`（按目标插件名声明 `{ source, skill, version? }`）；首次调用未注册的依赖插件时按需自动安装并标记 `managedBy: "@mearl/setup:dependency"`，未调用时不安装。
 
 ## 统一诊断
 

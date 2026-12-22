@@ -50,7 +50,7 @@ const effectiveSettings = mergePresetDefaults(preset.defaults, userSettings);
 
 - 单继承，最多 32 层；拒绝循环和不满足的父版本/API 要求。`version` 是确切 semver，组件 `version` 是版本要求，具体安装版本留给安装器解析。
 - packages、skills、providers 按 ID 合并，子级字段覆盖同 ID 声明；数组整体替换。启用项最终必须存在 source，`enabled:false` 保留停用声明。
-- 组件 `dependsOn` 引用同类组件 ID；检查最终继承图中的缺失、停用和循环依赖。它不表示 runtime 兼容或安装已完成。
+- `packages` 和 `providers` 的 `dependsOn` 引用同类组件 ID；检查最终继承图中的缺失、停用和循环依赖。它不表示 runtime 兼容或安装已完成。Skills 不在 preset 中声明 `dependsOn`，而是在插件入口中声明运行时依赖并在首次调用时按需安装。
 - source 相对声明它的清单解析；子级只修改版本时不会改变继承 source 的基准 URL。
 - Skill 可声明 `migrateFrom` 旧来源列表（最多 16 项），相对地址按声明清单解析；子级整体覆盖，空数组清除。安装器仅在来源收据匹配旧来源、Skill 身份有效且所有关联插件均由 setup 托管时迁移。手动注册、共享的手动别名或其他来源保留并报告冲突；来源匹配仍严格检查 ref。
 - defaults 递归合并对象，数组、标量和 null 替换；用户覆盖单独保存，在解析结果上应用。

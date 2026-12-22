@@ -150,7 +150,7 @@ User-initiated toolbox page attaches request missing site permissions through th
 
 ## Cross-plugin calls
 
-Cross-plugin `app.invoke(name, { command, input })` inside a managed task creates an independent child task pinned to the target plugin's installation/revision and its own state/model/page/checkpoint ownership. Child calls may invoke public commands only (never toolbox or runtime-only commands); cycles and call depths beyond 16 fail explicitly. Parent cancellation, deadline, or completion cancels and awaits the full child tree. Child plugins cannot change browser routing or borrow parent page instances. Parents awaiting children yield their scheduler slot and reacquire it before resuming (up to 32 waiting parents).
+Cross-plugin `app.invoke(name, { command, input })` inside a managed task creates an independent child task pinned to the target plugin's installation/revision and its own state/model/page/checkpoint ownership. Child calls may invoke public commands only (never toolbox or runtime-only commands); cycles and call depths beyond 16 fail explicitly. Parent cancellation, deadline, or completion cancels and awaits the full child tree. Child plugins cannot change browser routing or borrow parent page instances. Parents awaiting children yield their scheduler slot and reacquire it before resuming (up to 32 waiting parents). Plugins may export `dependencies` (mapping target plugin names to `{ source, skill, version? }`); missing declared dependencies are installed on demand on first invocation with `managedBy: "@mearl/setup:dependency"` and remain uninstalled when unused.
 
 ## Unified diagnostics
 

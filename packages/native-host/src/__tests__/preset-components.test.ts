@@ -188,7 +188,7 @@ describe('accepted preset external component installation', () => {
     const f = await fixture(
       {
         alpha: { source: 'example/skills' },
-        beta: { source: 'example/skills', dependsOn: ['alpha'] },
+        beta: { source: 'example/skills' },
       },
       '',
       {},
@@ -533,21 +533,10 @@ describe('accepted preset external component installation', () => {
     expect(existsSync(join(directory, '.owner.json'))).toBe(false);
   });
 
-  it('does not group across dependencies or move a later source before its prerequisite', async () => {
-    const { installer, receipt, calls } = await fixture({
-      last: { source: 'example/first', dependsOn: ['middle'] },
-      middle: { source: 'example/second', dependsOn: ['first'] },
-      first: { source: 'example/first' },
-      dependent: { source: 'example/first', dependsOn: ['last'] },
-    });
-    await installer.install(receipt.revision);
-    expect(calls).toEqual([['first'], ['middle'], ['last'], ['dependent']]);
-  });
-
   it('keeps completed side effects after failure and retries only the remaining component', async () => {
     const { installer, receipt, calls, run } = await fixture({
       alpha: { source: 'example/one' },
-      beta: { source: 'example/two', dependsOn: ['alpha'] },
+      beta: { source: 'example/two' },
     });
     const original = run.getMockImplementation()!;
     let fail = true;

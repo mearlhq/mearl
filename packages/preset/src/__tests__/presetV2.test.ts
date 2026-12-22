@@ -423,6 +423,15 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
       }),
     ).rejects.toThrow(/PRESET_DEPENDENCY/);
 
+    expect(() =>
+      validatePresetV2({
+        schemaVersion: 2,
+        id: 'p',
+        version: '2.0.0',
+        skills: { account: { source: 'example/skills', dependsOn: ['identity'] } },
+      }),
+    ).toThrow(/PRESET_INVALID/);
+
     // Child preset can patch only `label` on an inherited toolCatalog entry without repeating `url`.
     const catalogDocs: Record<string, unknown> = {
       'https://cdn.example.com/base.json': {

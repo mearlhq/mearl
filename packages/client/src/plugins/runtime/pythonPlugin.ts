@@ -25,6 +25,7 @@ export interface PythonPluginDescriptor {
   appProfiles?: unknown;
   stateStorage?: unknown;
   taskRecovery?: unknown;
+  dependencies?: unknown;
 }
 
 export interface PythonPluginApp {
@@ -326,6 +327,8 @@ try:
         descriptor["taskRecovery"] = module.taskRecovery
     if plugin_app_profiles is not None:
         descriptor["appProfiles"] = plugin_app_profiles
+    if getattr(module, "dependencies", None) is not None:
+        descriptor["dependencies"] = module.dependencies
     _send(descriptor)
 
     acknowledgement = _receive()

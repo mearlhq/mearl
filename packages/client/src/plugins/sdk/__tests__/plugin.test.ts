@@ -1938,4 +1938,65 @@ describe('plugin CLI', () => {
     // A broken plugin does not block built-in command help.
     expect(await runMearlCli(['tab_list', '--help'])).toBe(0);
   });
+
+  it('installs declared plugin dependencies lazily on first invoke and validates declarations', async () => {
+    const depDir = join(directory, 'dep');
+    const depEntry = join(depDir, 'scripts', 'main.mjs');
+    mkdirSync(dirname(depEntry), { recursive: true });
+    writeFileSync(
+      depEntry,
+      `export const name = 'helper';
+      export default app => app.command('echo [value]', ({ value }) => ({ fromHelper: value }));`,
+    );
+    writeFileSync(
+      entry,
+      `export const name = 'caller';
+      export const dependencies = {
+        helper: { source: 'https://example.com/skills#main', skill: 'helper-skill', version: '^1.0.0' },
+      };
+      export default app => {
+        app.command('local', () => ({ ok: true }));
+        app.command('call [value]', input => app.invoke('helper', { command: 'echo', input }));
+      };`,
+    );
+    registerPlugin('caller', entry);
+    const ensureDependency = vi.fn(async (name: string) => {
+      registerPlugin(name, depEntry);
+    });
+    const context = { invoke: vi.fn(), ensureDependency };
+    expect(
+      await invokeRegisteredPlugin('caller', { command: 'local', input: {} }, context),
+    ).toEqual({ ok: true });
+    expect(ensureDependency).not.toHaveBeenCalled();
+
+    expect(
+      await invokeRegisteredPlugin('caller', { command: 'call', input: { value: 'hi' } }, context),
+    ).toEqual({ fromHelper: 'hi' });
+    expect(ensureDependency).toHaveBeenCalledTimes(1);
+    expect(ensureDependency).toHaveBeenCalledWith(
+      'helper',
+      { source: 'https://example.com/skills#main', skill: 'helper-skill', version: '^1.0.0' },
+      undefined,
+    );
+
+    // Subsequent calls reuse the registered plugin without reinstalling.
+    expect(
+      await invokeRegisteredPlugin(
+        'caller',
+        { command: 'call', input: { value: 'again' } },
+        context,
+      ),
+    ).toEqual({ fromHelper: 'again' });
+    expect(ensureDependency).toHaveBeenCalledTimes(1);
+
+    // Invalid dependency declarations are rejected at load time.
+    writeFileSync(
+      entry,
+      `export const dependencies = { helper: { source: '--bad', skill: 'helper-skill' } };
+      export default app => app.command('local', () => ({ ok: true }));`,
+    );
+    await expect(
+      loadPlugin(entry, { options: {}, invoke: vi.fn(), progress: () => {} }),
+    ).rejects.toThrow('PLUGIN_LOAD_FAILED');
+  });
 });

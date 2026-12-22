@@ -16,7 +16,14 @@ import {
 } from './lifecycle.js';
 import type { MearlProfile } from './profiles.js';
 import { isMearlReleaseLine, isMearlReleaseVersion } from './version.js';
-import { ensureOfficialPlugin, installPlugins, setupPlugin, uninstallPlugin } from './plugin.js';
+import {
+  ensureOfficialPlugin,
+  ensurePluginDependency,
+  installPlugins,
+  setupPlugin,
+  uninstallPlugin,
+} from './plugin.js';
+import type { PluginDependencyDeclaration } from '@mearl/client/plugin';
 import {
   installProviderPackage,
   uninstallProviderPackage,
@@ -47,6 +54,7 @@ interface ParsedArgs {
   pluginPath?: string;
   pluginInstallArgs?: string[];
   pluginEnsureName?: string;
+  pluginEnsureDependency?: { name: string; dependency: PluginDependencyDeclaration };
   pluginUninstallName?: string;
   providerCommand?: 'install' | 'uninstall' | 'update';
   providerTarget?: string;
@@ -71,6 +79,7 @@ export interface SetupCliDependencies {
   runPreset?: typeof runPresetCommand;
   registerPlugin?: typeof setupPlugin;
   ensureOfficialPlugin?: typeof ensureOfficialPlugin;
+  ensurePluginDependency?: typeof ensurePluginDependency;
   installPlugins?: typeof installPlugins;
   uninstallPlugin?: typeof uninstallPlugin;
   downloadBrowserExtension?: typeof downloadMearlBrowserExtension;
@@ -231,6 +240,28 @@ export function parseSetupArgs(argv: string[]): ParsedArgs {
       throw new Error('plugin ensure requires exactly one official plugin name');
     }
     return { ...baseParsedArgs(), operation: 'plugin', pluginEnsureName: argv[2] };
+  }
+  if (argv[0] === 'plugin' && argv[1] === 'ensure-dependency') {
+    const [, , name, source, skill, ...rest] = argv;
+    if (!name || !source || !skill) {
+      throw new Error(
+        'plugin ensure-dependency requires <name> <source> <skill> [--version <range>]',
+      );
+    }
+    let version: string | undefined;
+    if (rest.length === 2 && rest[0] === '--version' && rest[1]) {
+      version = rest[1];
+    } else if (rest.length > 0) {
+      throw new Error('plugin ensure-dependency accepts only an optional --version <range>');
+    }
+    return {
+      ...baseParsedArgs(),
+      operation: 'plugin',
+      pluginEnsureDependency: {
+        name,
+        dependency: { source, skill, ...(version ? { version } : {}) },
+      },
+    };
   }
   if (argv[0] === 'plugin' && argv[1] === 'uninstall') {
     if (argv.length !== 3 || !argv[2]) {
@@ -586,6 +617,19 @@ export async function main(
           result === 'installed'
             ? `Official plugin ${parsed.pluginEnsureName} installed.`
             : `Official plugin ${parsed.pluginEnsureName} is already registered.`,
+        );
+        return 0;
+      }
+      if (parsed.pluginEnsureDependency) {
+        const { name, dependency } = parsed.pluginEnsureDependency;
+        const result = await (dependencies.ensurePluginDependency ?? ensurePluginDependency)(
+          name,
+          dependency,
+        );
+        console.error(
+          result === 'installed'
+            ? `Plugin dependency ${name} installed.`
+            : `Plugin dependency ${name} is already registered.`,
         );
         return 0;
       }

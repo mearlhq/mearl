@@ -418,6 +418,39 @@ describe('parseSetupArgs', () => {
     });
   });
 
+  it('parses plugin ensure-dependency with optional --version and rejects invalid forms', () => {
+    expect(
+      parseSetupArgs([
+        'plugin',
+        'ensure-dependency',
+        'buc',
+        'git@example.com:team/skills.git#main',
+        'buc-request',
+        '--version',
+        '^3.0.0',
+      ]),
+    ).toEqual({
+      help: false,
+      operation: 'plugin',
+      pluginEnsureDependency: {
+        name: 'buc',
+        dependency: {
+          source: 'git@example.com:team/skills.git#main',
+          skill: 'buc-request',
+          version: '^3.0.0',
+        },
+      },
+      skipSkill: false,
+      yes: false,
+    });
+    expect(() => parseSetupArgs(['plugin', 'ensure-dependency', 'buc'])).toThrow(
+      'plugin ensure-dependency requires',
+    );
+    expect(() =>
+      parseSetupArgs(['plugin', 'ensure-dependency', 'buc', 'src', 'skill', '--bad']),
+    ).toThrow('optional --version');
+  });
+
   it('parses browser extension installation as an independent command', () => {
     expect(parseSetupArgs(['extension'])).toEqual({
       help: false,

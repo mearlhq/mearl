@@ -14,6 +14,7 @@ import { PresetInstallationStore, claimPresetInstallation } from '../preset.js';
 import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import {
+  DEPENDENCY_PLUGIN_MANAGER,
   findPluginEntry,
   findPluginRegistration,
   OFFICIAL_PLUGIN_MANAGER,
@@ -22,6 +23,7 @@ import {
 } from '@mearl/client/plugin';
 import {
   ensureOfficialPlugin,
+  ensurePluginDependency,
   installPlugins,
   parseInstalledPluginPaths,
   setupPlugin,
@@ -1056,4 +1058,68 @@ it('rechecks migration ownership after confirmation before invoking an external 
   ).rejects.toThrow('SKILL_SOURCE_CONFLICT');
   expect(runner).not.toHaveBeenCalled();
   expect(findPluginRegistration('identity')?.managedBy).toBeUndefined();
+});
+
+it('installs and uninstalls a plugin dependency with the dependency manager marker', async () => {
+  const source = 'https://github.com/example/skills';
+  const runner = vi.fn(async (_command, args: string[]) => {
+    if (args.includes('add')) {
+      installSkill(
+        'helper-skill',
+        'export const name="helper"; export default app=>app.command("ping",()=>({ ok: true }));',
+      );
+      writeFileSync(
+        join(directory, '.agents', 'skills', 'helper-skill', 'SKILL.md'),
+        '---\nname: helper-skill\ndescription: test\nversion: "1.2.0"\n---\n',
+      );
+      mkdirSync(join(directory, '.agents'), { recursive: true });
+      writeFileSync(
+        join(directory, '.agents/.skill-lock.json'),
+        JSON.stringify({
+          skills: {
+            'helper-skill': {
+              sourceUrl: source,
+              sourceType: 'github',
+            },
+          },
+        }),
+      );
+      return { code: 0, stdout: report('helper-skill'), stderr: '' };
+    }
+    if (args.includes('remove')) {
+      rmSync(join(directory, '.agents', 'skills', 'helper-skill'), {
+        recursive: true,
+        force: true,
+      });
+    }
+    return { code: 0, stdout: '', stderr: '' };
+  });
+
+  await expect(
+    ensurePluginDependency('helper', { source, skill: 'helper-skill', version: '^1.0.0' }, runner),
+  ).resolves.toBe('installed');
+  expect(findPluginRegistration('helper')?.managedBy).toBe(DEPENDENCY_PLUGIN_MANAGER);
+
+  // Already registered dependency is reused without calling the installer again.
+  await expect(
+    ensurePluginDependency('helper', { source, skill: 'helper-skill', version: '^1.0.0' }, runner),
+  ).resolves.toBe('existing');
+  expect(runner).toHaveBeenCalledTimes(1);
+
+  // Uninstalling a dependency-managed plugin succeeds cleanly.
+  await expect(uninstallPlugin('helper', runner)).resolves.toMatchObject({
+    removed: true,
+    skillName: 'helper-skill',
+    unregisteredNames: ['helper'],
+  });
+  expect(findPluginRegistration('helper')).toBeUndefined();
+
+  // Alias mismatch rejects registration with PLUGIN_DEPENDENCY_ALIAS_MISMATCH.
+  await expect(
+    ensurePluginDependency(
+      'wrong-name',
+      { source, skill: 'helper-skill', version: '^1.0.0' },
+      runner,
+    ),
+  ).rejects.toThrow('PLUGIN_DEPENDENCY_ALIAS_MISMATCH');
 });

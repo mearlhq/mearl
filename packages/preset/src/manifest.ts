@@ -104,6 +104,11 @@ function component(value: unknown, path: string, kind: string): PresetComponent 
     }
   }
   if ('dependsOn' in value) {
+    if (kind === 'skills')
+      invalid(
+        `${path}.dependsOn`,
+        'Skills declare runtime plugin dependencies in the plugin entry',
+      );
     stringArray(value.dependsOn, `${path}.dependsOn`);
     for (const item of value.dependsOn) id(item, `${path}.dependsOn`);
   }

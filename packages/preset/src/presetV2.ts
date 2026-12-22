@@ -146,7 +146,7 @@ function validateComponentV2(
     'source',
     'version',
     'enabled',
-    'dependsOn',
+    ...(kind !== 'skills' ? ['dependsOn'] : []),
     ...(kind === 'packages' ? ['targets'] : []),
     ...(kind === 'skills' ? ['migrateFrom'] : []),
   ];

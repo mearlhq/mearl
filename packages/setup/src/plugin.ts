@@ -12,10 +12,13 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { parseArgs } from 'node:util';
 import {
   assertPluginName,
+  DEPENDENCY_PLUGIN_MANAGER,
   findPluginDirectoryEntry,
+  normalizePluginDependencies,
   skillManifestPath,
   readOfficialPluginCatalog,
   type PluginCatalogSelection,
+  type PluginDependencyDeclaration,
   findPluginEntry,
   findPluginRegistration,
   listPluginNames,
@@ -88,6 +91,43 @@ export async function setupPlugin(
     }),
     name,
   };
+}
+
+const isSetupManagedPlugin = (managedBy?: string): boolean =>
+  managedBy === OFFICIAL_PLUGIN_MANAGER || managedBy === DEPENDENCY_PLUGIN_MANAGER;
+
+export async function ensurePluginDependency(
+  name: string,
+  dependency: PluginDependencyDeclaration,
+  runner: CommandRunner = runCommand,
+): Promise<'existing' | 'installed'> {
+  assertPluginName(name);
+  const normalized = normalizePluginDependencies({ [name]: dependency })?.[name];
+  if (!normalized) throw new Error(`Invalid dependency declaration for ${name}`);
+  if (findPluginRegistration(name)) return 'existing';
+  const lease = claimPresetInstallation();
+  try {
+    return await withOwnedCommands(lease.lifecycle, async () => {
+      if (findPluginRegistration(name)) return 'existing' as const;
+      const code = await installPlugins(
+        [normalized.source, '--skill', normalized.skill, '--yes'],
+        runner,
+        {
+          registrationManagedBy: DEPENDENCY_PLUGIN_MANAGER,
+          usePresetManager: true,
+          expectedPluginName: name,
+          expectedDependency: normalized,
+        },
+      );
+      if (code !== 0) throw new Error(`Plugin dependency ${name} failed to install (exit ${code})`);
+      if (!findPluginRegistration(name)) {
+        throw new Error(`Plugin dependency ${name} is still not registered after installation`);
+      }
+      return 'installed' as const;
+    });
+  } finally {
+    lease.release();
+  }
 }
 
 export async function ensureOfficialPlugin(
@@ -258,18 +298,17 @@ export async function uninstallPlugin(
     return { removed: true, unregisteredNames: [name] };
   }
   const cliOptions = { env: options.env, runCommand: runner };
-  const entryCli =
-    managedBy === OFFICIAL_PLUGIN_MANAGER
-      ? undefined
-      : await captureSkillsCli({
-          ...cliOptions,
-          selection: 'entry',
-          ...(managedBy ? { skillBackend: options.skillBackend } : {}),
-        });
+  const entryCli = isSetupManagedPlugin(managedBy)
+    ? undefined
+    : await captureSkillsCli({
+        ...cliOptions,
+        selection: 'entry',
+        ...(managedBy ? { skillBackend: options.skillBackend } : {}),
+      });
   const cli =
     !managedBy || entryCli?.id === managedBy ? entryCli : await captureSkillsCli(cliOptions);
   if (!cli) throw new Error('skills or npx not found; the plugin registration is kept.');
-  if (managedBy && managedBy !== OFFICIAL_PLUGIN_MANAGER && cli.id !== managedBy)
+  if (managedBy && !isSetupManagedPlugin(managedBy) && cli.id !== managedBy)
     throw new Error(
       `This plugin was installed by ${managedBy}; uninstall it with the matching setup entry or Preset. The plugin registration is kept.`,
     );
@@ -383,6 +422,7 @@ export async function installPlugins(
     env?: NodeJS.ProcessEnv;
     selection?: PluginCatalogSelection;
     expectedSkill?: string;
+    expectedDependency?: PluginDependencyDeclaration;
     expectedPluginName?: string;
     confirm?: () => void | Promise<void>;
     skillBackend?: SetupSkillPolicy['skillBackend'];
@@ -414,30 +454,28 @@ export async function installPlugins(
   const declaration = options.expectedSkill ? cli.managedSkills[options.expectedSkill] : undefined;
   if (options.expectedSkill && (!declaration?.source || declaration.source !== args[0]))
     throw new Error('PLUGIN_CATALOG_SKILL_UNDECLARED');
+  const expectedSkillName = options.expectedSkill ?? options.expectedDependency?.skill;
+  const expectedSkillSource = options.expectedSkill
+    ? declaration?.source
+    : options.expectedDependency?.source;
+  const expectedSkillVersion = options.expectedSkill
+    ? declaration?.version
+    : options.expectedDependency?.version;
   const verifySkill = (registered = false) => {
-    if (!options.expectedSkill || !declaration) return;
-    const status = cli.inspectGlobal(
-      declaration.source!,
-      options.expectedSkill,
-      declaration.version,
-    );
+    if (!expectedSkillName || !expectedSkillSource) return;
+    const status = cli.inspectGlobal(expectedSkillSource, expectedSkillName, expectedSkillVersion);
     if (status.state !== 'ready' && (registered || status.state !== 'registration'))
-      throw new Error(`${status.reason}: ${options.expectedSkill}`);
+      throw new Error(`${status.reason}: ${expectedSkillName}`);
   };
   const assertSource = () => {
-    if (!options.expectedSkill || !declaration) return;
-    const status = cli.inspectGlobal(
-      declaration.source!,
-      options.expectedSkill,
-      declaration.version,
-      {
-        migrateFrom:
-          options.registrationManagedBy === OFFICIAL_PLUGIN_MANAGER
-            ? declaration.migrateFrom
-            : undefined,
-      },
-    );
-    if (status.state === 'conflict') throw new Error(`${status.reason}: ${options.expectedSkill}`);
+    if (!expectedSkillName || !expectedSkillSource) return;
+    const status = cli.inspectGlobal(expectedSkillSource, expectedSkillName, expectedSkillVersion, {
+      migrateFrom:
+        options.expectedSkill && options.registrationManagedBy === OFFICIAL_PLUGIN_MANAGER
+          ? declaration?.migrateFrom
+          : undefined,
+    });
+    if (status.state === 'conflict') throw new Error(`${status.reason}: ${expectedSkillName}`);
   };
   assertSource();
   await options.confirm?.();
@@ -465,8 +503,8 @@ export async function installPlugins(
     installArgs.push('--yes');
   }
   const runInstall = () => cli.run(installArgs, { tee: true });
-  const installed = await (options.expectedSkill
-    ? preserveSkillDisabled(join(homedir(), '.agents', 'skills', options.expectedSkill), runInstall)
+  const installed = await (expectedSkillName
+    ? preserveSkillDisabled(join(homedir(), '.agents', 'skills', expectedSkillName), runInstall)
     : runInstall());
   if (installed.code !== 0) return installed.code;
   await options.confirm?.();
@@ -479,12 +517,13 @@ export async function installPlugins(
     listed = parseInstalledSkills(result.stdout);
   }
   const paths = parseInstalledPluginPaths(output, listed);
-  if (options.expectedSkill) {
-    if (
-      paths.length !== 1 ||
-      paths[0] !== join(homedir(), '.agents', 'skills', options.expectedSkill)
-    )
-      throw new Error('PLUGIN_CATALOG_SKILL_RESULT_MISMATCH');
+  if (expectedSkillName) {
+    if (paths.length !== 1 || paths[0] !== join(homedir(), '.agents', 'skills', expectedSkillName))
+      throw new Error(
+        options.expectedSkill
+          ? 'PLUGIN_CATALOG_SKILL_RESULT_MISMATCH'
+          : 'PLUGIN_DEPENDENCY_SKILL_RESULT_MISMATCH',
+      );
     verifySkill();
   }
   if (paths.length === 0) {
@@ -516,7 +555,11 @@ export async function installPlugins(
     const name = plugin.name || basename(skillPath);
     assertPluginName(name);
     if (options.expectedPluginName && name !== options.expectedPluginName)
-      throw new Error('PLUGIN_CATALOG_ALIAS_MISMATCH');
+      throw new Error(
+        options.expectedSkill
+          ? 'PLUGIN_CATALOG_ALIAS_MISMATCH'
+          : 'PLUGIN_DEPENDENCY_ALIAS_MISMATCH',
+      );
     if (plugins.has(name))
       throw new Error(
         `Multiple skills use the plugin name ${name}; adjust the entry's name metadata.`,

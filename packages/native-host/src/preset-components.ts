@@ -36,6 +36,12 @@ export const runPresetProviderCommand: CommandRunner = (command, args, options) 
     timeoutMs: Math.min(options?.timeoutMs ?? 120_000, 120_000),
   });
 
+function enabledEntries(
+  entries: Record<string, ResolvedComponent>,
+): Array<[string, ResolvedComponent]> {
+  return Object.entries(entries).filter(([, entry]) => entry.enabled !== false);
+}
+
 function ordered(entries: Record<string, ResolvedComponent>): Array<[string, ResolvedComponent]> {
   const result: Array<[string, ResolvedComponent]> = [];
   const done = new Set<string>();
@@ -255,7 +261,9 @@ export class PresetComponentInstaller {
     const manager = this.skills.capture();
     const components = [
       ...ordered(preset.providers).map(([id, entry]) => this.providerStatus(id, entry)),
-      ...ordered(preset.skills).map(([id, entry]) => this.skillStatus(manager, id, entry, catalog)),
+      ...enabledEntries(preset.skills).map(([id, entry]) =>
+        this.skillStatus(manager, id, entry, catalog),
+      ),
     ];
     await this.accepted(revision);
     return {
@@ -278,7 +286,7 @@ export class PresetComponentInstaller {
         const catalog = this.catalog(current);
         const manager = this.skills.capture();
         const providers = ordered(preset.providers);
-        const skills = ordered(preset.skills);
+        const skills = enabledEntries(preset.skills);
         const expectedPluginNames: Record<string, readonly string[]> = Object.create(null);
         for (const [id] of skills) {
           const names = pluginNames(catalog, id);
@@ -352,10 +360,6 @@ export class PresetComponentInstaller {
             skills[index][1].source === source
           ) {
             const [nextId, next] = skills[index];
-            if (
-              next.dependsOn?.some(dependency => group.some(([groupId]) => dependency === groupId))
-            )
-              break;
             const status = manager.inspectGlobal(source, nextId, next.version, next.migrateFrom);
             if (
               status.state !== 'missing' &&
