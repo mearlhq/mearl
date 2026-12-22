@@ -1,14 +1,20 @@
-import { extensionManifestVersion } from '@mearl/browser-core';
 import site from '@mearl/preset/installation-site.json';
 import { latestExtensionDownload } from '../lib/extension-download';
 import { repositoryUrl } from '../lib/reference-docs.mjs';
+
+function toChromeManifestVersion(releaseVersion: string): string {
+  const match = /^(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$/.exec(releaseVersion);
+  if (!match) throw new Error(`Invalid extension release version: ${releaseVersion}`);
+  const build = match[4] === undefined ? '65535' : match[4];
+  return `${match[1]}.${match[2]}.${match[3]}.${build}`;
+}
 
 export async function GET(): Promise<Response> {
   const release = await latestExtensionDownload();
   if (!release) throw new Error('Cannot publish Chrome update.xml without a release');
   const crxExtensionId = site.crxExtensionId;
   if (!crxExtensionId) throw new Error('Missing crxExtensionId in installation-site.json');
-  const manifestVersion = extensionManifestVersion(release.version).version;
+  const manifestVersion = toChromeManifestVersion(release.version);
   const codebaseUrl = `${repositoryUrl}/releases/download/v${release.version}/mearl-chrome-v${release.version}.crx`;
   const xml = [
     '<?xml version="1.0" encoding="UTF-8"?>',
