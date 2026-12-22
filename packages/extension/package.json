@@ -10,6 +10,7 @@
   },
   "files": [
     "dist_chrome",
+    "dist_crx",
     "!dist_chrome/**/*.zip",
     "!dist_chrome/**/.DS_Store",
     "README.md",

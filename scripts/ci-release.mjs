@@ -134,14 +134,7 @@ export async function packRelease(workspace, output, channel, env = process.env)
   publishArgs(packages.map(({ value }) => value), { channel, env });
   await mkdir(output);
   await mkdir(resolve(output, 'npm'));
-  const packed = [];
-  for (const { path, value } of packages.filter(({ value }) => !value.private)) {
-    const packageDir = dirname(path);
-    await cp(resolve(workspace, 'LICENSE'), resolve(packageDir, 'LICENSE'));
-    run('pnpm', ['pack', '--pack-destination', resolve(output, 'npm')], packageDir);
-    const file = `npm/${value.name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`;
-    packed.push({ name: value.name, file, integrity: hash(await readFile(resolve(output, file))) });
-  }
+
   const extension = resolve(workspace, 'packages/extension/dist_chrome');
   const manifest = await json(resolve(extension, 'manifest.json'));
   if ((manifest.version_name || manifest.version) !== version) throw new Error('Extension version differs from npm packages');
@@ -162,7 +155,21 @@ export async function packRelease(workspace, output, channel, env = process.env)
     const crxFile = `mearl-chrome-v${version}.crx`;
     await writeFile(resolve(output, crxFile), crxBytes);
     assetFiles.push(crxFile);
+    // Bundle the signed CRX3 inside @mearl/extension so npm-registry mirrors can extract it without GitHub access.
+    const bundledCrxDir = resolve(workspace, 'packages/extension/dist_crx');
+    await mkdir(bundledCrxDir, { recursive: true });
+    await writeFile(resolve(bundledCrxDir, 'mearl-chrome.crx'), crxBytes);
   }
+
+  const packed = [];
+  for (const { path, value } of packages.filter(({ value }) => !value.private)) {
+    const packageDir = dirname(path);
+    await cp(resolve(workspace, 'LICENSE'), resolve(packageDir, 'LICENSE'));
+    run('pnpm', ['pack', '--pack-destination', resolve(output, 'npm')], packageDir);
+    const file = `npm/${value.name.replace(/^@/, '').replace('/', '-')}-${version}.tgz`;
+    packed.push({ name: value.name, file, integrity: hash(await readFile(resolve(output, file))) });
+  }
+
   await cp(resolve(workspace, 'LICENSE'), resolve(output, 'LICENSE'));
   assetFiles.push('LICENSE');
   const assets = [];
