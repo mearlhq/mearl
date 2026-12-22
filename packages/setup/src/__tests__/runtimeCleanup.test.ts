@@ -272,6 +272,7 @@ it('gracefully restarts outdated extension-mode Native Hosts and skips daemons a
       skipPids: [explicitlySkipped.child.pid!],
       invokeHost: invokeHost as never,
       stopHost,
+      reconnectTimeoutMs: 0,
     });
 
     expect(result).toEqual({ restarted: 2, deferred: 1, skipped: 3, failed: 1 });
@@ -292,6 +293,57 @@ it('gracefully restarts outdated extension-mode Native Hosts and skips daemons a
       lockOwner,
       explicitlySkipped,
     ]) {
+      child.kill();
+      await exited;
+    }
+  }
+});
+
+it('waits for restarted extension Native Hosts to reconnect before returning', async () => {
+  const spawnSleeper = async () => {
+    const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
+      stdio: 'ignore',
+    });
+    const exited = once(child, 'exit');
+    await once(child, 'spawn');
+    return { child, exited };
+  };
+  const oldHost = await spawnSleeper();
+  const newHost = await spawnSleeper();
+  try {
+    writeRecord(file('browsers/old.json'), {
+      pid: oldHost.child.pid!,
+      transport: 'extension',
+      nativeHostVersion: '3.11.0',
+      socketPath: join(home, `mearl-agent-${oldHost.child.pid}.sock`),
+    });
+
+    let polls = 0;
+    const sleep = vi.fn(async () => {
+      polls += 1;
+      if (polls === 2) {
+        writeRecord(file('browsers/new.json'), {
+          pid: newHost.child.pid!,
+          transport: 'extension',
+          nativeHostVersion: '3.12.0',
+          socketPath: join(home, `mearl-agent-${newHost.child.pid}.sock`),
+        });
+      }
+    });
+
+    const result = await restartOutdatedExtensionNativeHosts({
+      targetVersion: '3.12.0',
+      dataDir: join(home, '.mearl'),
+      invokeHost: vi.fn(async () => ({ status: 'restarting' })) as never,
+      reconnectTimeoutMs: 2_000,
+      reconnectPollMs: 10,
+      sleep,
+    });
+
+    expect(result).toEqual({ restarted: 1, deferred: 0, skipped: 0, failed: 0 });
+    expect(sleep).toHaveBeenCalledTimes(2);
+  } finally {
+    for (const { child, exited } of [oldHost, newHost]) {
       child.kill();
       await exited;
     }

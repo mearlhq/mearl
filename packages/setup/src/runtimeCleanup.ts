@@ -128,6 +128,10 @@ export interface RestartExtensionNativeHostsOptions {
   skipPids?: Iterable<number>;
   invokeHost?: typeof invokeLocalHost;
   stopHost?: (record: DaemonRecord) => Promise<void>;
+  /** Maximum time to wait for restarted extension Native Hosts to reconnect (default 4000ms; 0 disables waiting). */
+  reconnectTimeoutMs?: number;
+  reconnectPollMs?: number;
+  sleep?: (ms: number) => Promise<void>;
 }
 
 export interface RestartExtensionNativeHostsResult {
@@ -143,7 +147,11 @@ function readUpdateLockOwnerPid(root: string): number | null {
     const stat = lstatSync(lockPath);
     if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4_096) return null;
     const payload = JSON.parse(readFileSync(lockPath, 'utf8')) as { pid?: unknown };
-    if (Number.isInteger(payload.pid) && (payload.pid as number) > 0 && isAlive(payload.pid as number)) {
+    if (
+      Number.isInteger(payload.pid) &&
+      (payload.pid as number) > 0 &&
+      isAlive(payload.pid as number)
+    ) {
       return payload.pid as number;
     }
     return null;
@@ -180,13 +188,16 @@ export async function restartOutdatedExtensionNativeHosts(
 
   const invokeHost = options.invokeHost ?? invokeLocalHost;
   const stopHost = options.stopHost ?? stopNativeHost;
+  const browsersDir = join(root, 'browsers');
   const records = [
     ...new Map(
-      liveRecords(join(root, 'browsers'))
+      liveRecords(browsersDir)
         .filter(record => record.transport === 'extension')
         .map(record => [record.pid, record]),
     ).values(),
   ];
+  const initialPids = new Set(records.map(record => record.pid));
+  const restartedPids = new Set<number>();
 
   for (const record of records) {
     if (skipPids.has(record.pid)) {
@@ -212,8 +223,10 @@ export async function restartOutdatedExtensionNativeHosts(
         options.targetVersion ? { targetVersion: options.targetVersion } : {},
         { socketPath, timeoutSec: 3 },
       )) as { status?: unknown } | null;
-      if (response?.status === 'restarting') result.restarted += 1;
-      else if (response?.status === 'deferred') result.deferred += 1;
+      if (response?.status === 'restarting') {
+        result.restarted += 1;
+        restartedPids.add(record.pid);
+      } else if (response?.status === 'deferred') result.deferred += 1;
       else result.skipped += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
@@ -221,12 +234,41 @@ export async function restartOutdatedExtensionNativeHosts(
         try {
           await stopHost(record);
           result.restarted += 1;
+          restartedPids.add(record.pid);
         } catch {
           result.failed += 1;
         }
       } else {
         result.failed += 1;
       }
+    }
+  }
+
+  // Wait briefly for browser extensions to reconnect to the updated Native Host before
+  // follow-up setup commands (such as preset status) probe the browser registry.
+  const reconnectTimeoutMs = options.reconnectTimeoutMs ?? 4_000;
+  if (restartedPids.size > 0 && reconnectTimeoutMs > 0) {
+    const pollMs = Math.max(10, options.reconnectPollMs ?? 150);
+    const wait =
+      options.sleep ??
+      (async (ms: number) => {
+        await setTimeout(ms);
+      });
+    const deadline = Date.now() + reconnectTimeoutMs;
+    while (Date.now() < deadline) {
+      const reconnectedPids = new Set(
+        liveRecords(browsersDir)
+          .filter(
+            record =>
+              record.transport === 'extension' &&
+              !initialPids.has(record.pid) &&
+              typeof record.socketPath === 'string' &&
+              isAbsolute(record.socketPath),
+          )
+          .map(record => record.pid),
+      );
+      if (reconnectedPids.size >= restartedPids.size) break;
+      await wait(Math.min(pollMs, Math.max(1, deadline - Date.now())));
     }
   }
 
