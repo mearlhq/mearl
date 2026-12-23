@@ -488,9 +488,12 @@ export function invoke(
         : undefined);
     return Promise.resolve(browser ? { browser } : null);
   }
-  if (action === 'browser_select_browser') {
+  if (action === 'browser_manage' && data?.operation === 'select') {
     try {
-      return Promise.resolve(selectBrowserResult(data));
+      parseBrowserManageParams(data);
+      if (options.controlSessionId)
+        throw new Error('browser_manage does not accept a control session');
+      return Promise.resolve(selectBrowserResult({ browser: options.browser ?? data.browser }));
     } catch (error) {
       return Promise.reject(error);
     }
@@ -1192,7 +1195,7 @@ function formatNoMatchError(
       'Connected browsers:',
       available,
       '',
-      'Start it, pass --browser <id|name>, or run `mearl browser_select_browser --payload \'{"browser":"<id|name>"}\'` to change the default.',
+      'Start it, pass --browser <id|name>, or run `mearl browser_manage --browser <id|name> --payload \'{"operation":"select"}\'` to change the default.',
     ].join('\n');
   }
   return [

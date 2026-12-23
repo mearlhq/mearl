@@ -485,9 +485,7 @@ export class AgentBridge {
     // 跨窗口切换时 onActivated 不会触发，需要额外监听窗口焦点变化
     chrome.windows.onFocusChanged.addListener(windowId => {
       if (windowId === chrome.windows.WINDOW_ID_NONE) return;
-      if (!this.reconnectIfWaiting()) {
-        this.notifyFocus();
-      }
+      this.reconnectIfWaiting();
       chrome.tabs
         .query({ active: true, windowId })
         .then(tabs => {
@@ -549,16 +547,6 @@ export class AgentBridge {
     }
     this.browserIdentity = { browserId, browserName: this.deriveBrowserName() };
     return this.browserIdentity;
-  }
-
-  /** Tell the native host this browser just gained focus, so it becomes the default target. */
-  private notifyFocus(): void {
-    if (!this.nativePort) return;
-    try {
-      this.nativePort.postMessage({ type: 'browser_focus' });
-    } catch {
-      // ignore — port may be mid-teardown
-    }
   }
 
   /** Retry immediately when a window gains focus while waiting in reconnect backoff. */

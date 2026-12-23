@@ -7,7 +7,6 @@ export const SDK_METHOD_ACTIONS = new Map(
     action,
   ]),
 );
-SDK_METHOD_ACTIONS.set('selectBrowser', 'browser_select_browser');
 SDK_METHOD_ACTIONS.set('captureCheckpoint', 'tab_checkpoint');
 
 /** Canonical action-to-SDK-method map, preserving the first (non-alias) registration per action. */

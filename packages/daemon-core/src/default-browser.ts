@@ -15,7 +15,6 @@ export interface BrowserPriorityCandidate {
   ownership?: string;
   provider?: unknown;
   startedAt?: string;
-  lastFocusedAt?: number;
 }
 
 /** Path to the persisted default browser preference (~/.mearl/default-browser.json). */
@@ -69,10 +68,7 @@ export function clearDefaultBrowser(): void {
 }
 
 function browserPriorityTier(candidate: BrowserPriorityCandidate): number {
-  if (
-    candidate.transport === 'cdp' &&
-    (candidate.ownership === 'attached' || candidate.lastFocusedAt === -1)
-  ) {
+  if (candidate.transport === 'cdp' && candidate.ownership === 'attached') {
     return 3;
   }
   if (candidate.transport === 'provider') {

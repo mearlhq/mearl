@@ -150,8 +150,6 @@ export type {
   RulesResult,
   RunActionName,
   RunActionsParams,
-  SelectBrowserParams,
-  SelectBrowserResult,
   SendRequestFile,
   SendRequestBinaryBody,
   SendRequestFormValue,
@@ -245,13 +243,6 @@ export function browserList(
   return 'provider' in paramsOrOptions || 'launchForm' in paramsOrOptions
     ? invoke('browser_list', paramsOrOptions, options)
     : invoke('browser_list', {}, paramsOrOptions);
-}
-
-export function selectBrowser(
-  params: Protocol.SelectBrowserParams = {},
-  options?: UnifiedInvokeOptions,
-): Promise<Protocol.BrowserActionResponse<'browser_select_browser'>> {
-  return invoke('browser_select_browser', params, options);
 }
 
 export function browserManage(

@@ -222,7 +222,7 @@ describe('agent script execution', () => {
       await mearl.getRules({ browser: 'other' });
       await mearl.getCapabilities({}, { browser: 'capability-target' });
       await mearl.getCapabilities({ app: 'example/app' });
-      await mearl.selectBrowser({ browser: 'selected' });
+      await mearl.browserManage({ operation: 'select', browser: 'selected' });
       await mearl.captureCheckpoint({ tabId: 7 });
       await mearl.sessionManage({ operation: 'end' }, { session: 's_other' });
       await mearl.sessionManage({ operation: 'end', closeCreatedTabs: true }, { session: 's_existing' });
@@ -237,8 +237,8 @@ describe('agent script execution', () => {
       ['get_capabilities', {}, { browser: 'capability-target', session: undefined }],
       ['get_capabilities', { app: 'example/app' }, { browser: 'default', session: undefined }],
       [
-        'browser_select_browser',
-        { browser: 'selected' },
+        'browser_manage',
+        { operation: 'select', browser: 'selected' },
         { browser: 'default', session: undefined },
       ],
       ['tab_checkpoint', { tabId: 7 }, { browser: 'default', session: undefined }],

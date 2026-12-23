@@ -45,7 +45,6 @@ export interface LiveBrowser {
   references?: BrowserReference[];
   details?: BrowserDetails;
   startedAt?: string;
-  lastFocusedAt?: number;
   updatedAt?: number;
 }
 

@@ -20,7 +20,7 @@ import {
   createExtensionBrowserNameResolver,
   detectNativeBrowserBundleId,
 } from '../browser-identity.js';
-import { registerBrowser, touchFocus, unregisterBrowser } from '../browser-registry.js';
+import { registerBrowser, unregisterBrowser } from '../browser-registry.js';
 import { watchExtensionDiscovery } from '../extension-discovery.js';
 import { startExtensionNativeMessaging } from '../extension-native-messaging.js';
 import {
@@ -485,10 +485,6 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
     }
     if (message?.type === 'ping') {
       this.handlePing(message);
-      return;
-    }
-    if (message?.type === 'browser_focus') {
-      if (this.agentAllowed && this.discoveryAllowed) touchFocus();
       return;
     }
     if (message?.type === 'tab_removed') {

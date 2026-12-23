@@ -275,15 +275,6 @@ export interface BrowserListResult {
   };
 }
 
-export interface SelectBrowserParams {
-  browser?: string;
-}
-
-export interface SelectBrowserResult {
-  selected: { browserId: string; name: string } | null;
-  note?: string;
-}
-
 export interface BrowserReleaseFailure {
   tabId: number;
   stage: string;
@@ -427,7 +418,8 @@ export type BrowserManageParams =
   | { operation: 'attach'; provider: string; providerOptions?: Record<string, BrowserJsonValue> }
   | { operation: 'close'; deleteProfile?: boolean }
   | { operation: 'detach' }
-  | { operation: 'release' };
+  | { operation: 'release' }
+  | { operation: 'select'; browser?: string };
 
 export type SessionManageParams =
   | { operation: 'new'; providerOptions?: Record<string, BrowserJsonValue> }
@@ -1074,11 +1066,14 @@ export interface BrowserActionMap {
   get_rules: { request: undefined; response: RulesResult };
   send_request: { request: SendRequestParams; response: unknown };
   browser_list: { request: BrowserListParams | undefined; response: BrowserListResult };
-  browser_select_browser: { request: SelectBrowserParams; response: SelectBrowserResult };
   browser_manage: {
     request: BrowserManageParams;
     response:
-      ManagedBrowserInfo | BrowserReleaseResult | { closed: boolean } | { detached: boolean };
+      | ManagedBrowserInfo
+      | BrowserReleaseResult
+      | { closed: boolean }
+      | { detached: boolean }
+      | { selected: { browserId: string; name: string } | null; note?: string };
   };
   session_list: {
     request: undefined;
@@ -1129,7 +1124,7 @@ export type BrowserActionResponse<A extends BrowserAction> = BrowserActionMap[A]
   /** Routing and execution state; session_manage returns the full tab inventory. */
   session?: Omit<ControlSessionInfo, 'tabs'>;
 };
-export type BrowserCommandAction = Exclude<BrowserAction, 'browser_select_browser'>;
+export type BrowserCommandAction = BrowserAction;
 export type ExtensionBrowserAction = Exclude<
   BrowserCommandAction,
   | 'browser_list'
@@ -1237,7 +1232,6 @@ export const BROWSER_ACTIONS = {
   get_capabilities: true,
   send_request: true,
   browser_list: true,
-  browser_select_browser: true,
   browser_manage: true,
   session_list: true,
   session_manage: true,

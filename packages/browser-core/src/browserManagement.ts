@@ -41,8 +41,13 @@ export function parseBrowserManageParams(value: unknown): BrowserManageParams {
     case 'release':
       allow(data, []);
       break;
+    case 'select':
+      allow(data, ['browser']);
+      if (data.browser !== undefined && typeof data.browser !== 'string')
+        throw new Error('browser must be a string');
+      break;
     default:
-      throw new Error('browser_manage requires launch, attach, detach, close or release');
+      throw new Error('browser_manage requires launch, attach, detach, close, release or select');
   }
   if (data.provider !== undefined && (typeof data.provider !== 'string' || !data.provider.trim()))
     throw new Error('provider must be a nonempty string');

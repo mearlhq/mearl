@@ -34,7 +34,7 @@ describe('protocol action guards', () => {
   it('recognizes declared actions', () => {
     expect(isAgentServiceAction('agent_chat_status')).toBe(true);
     expect(isAgentServiceAction('agent_chat_prepare')).toBe(true);
-    expect(isBrowserAction('browser_select_browser')).toBe(true);
+    expect(isBrowserAction('browser_manage')).toBe(true);
     expect(isBrowserCommandAction('browser_list')).toBe(true);
     expect(isBrowserCapabilityAction('page_click')).toBe(true);
     expect(isBrowserCapabilityAction('page_download')).toBe(true);

@@ -1,6 +1,11 @@
 import { EventEmitter } from 'node:events';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@mearl/daemon-core', async importOriginal => ({
+  ...(await importOriginal<typeof import('@mearl/daemon-core')>()),
+  readDefaultBrowser: () => undefined,
+}));
+
 const { createConnectionMock, ensureProvidersMock, installedProviderIds, liveBrowsers, spawnMock } =
   vi.hoisted(() => ({
     createConnectionMock: vi.fn(),

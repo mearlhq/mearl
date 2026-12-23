@@ -51,31 +51,26 @@ describe('compareBrowserPriority', () => {
         transport: 'cdp',
         ownership: 'attached',
         startedAt: '2026-01-01T00:00:01.000Z',
-        lastFocusedAt: -1,
       },
       {
         browserId: 'provider:ego:space-1',
         transport: 'provider',
         startedAt: '2026-01-01T00:00:02.000Z',
-        lastFocusedAt: 999999,
       },
       {
         browserId: 'managed:local-1',
         transport: 'cdp',
         startedAt: '2026-01-01T00:00:03.000Z',
-        lastFocusedAt: 888888,
       },
       {
         browserId: 'chrome-b',
         transport: 'extension',
         startedAt: '2026-01-01T00:00:05.000Z',
-        lastFocusedAt: 9999999,
       },
       {
         browserId: 'chrome-a',
         transport: 'extension',
         startedAt: '2026-01-01T00:00:04.000Z',
-        lastFocusedAt: 1,
       },
     ];
 

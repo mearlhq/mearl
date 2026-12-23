@@ -45,8 +45,8 @@ beforeEach(() => {
   initBrowserRegistry({ log: vi.fn() });
 });
 
-describe('browser discovery focus rank', () => {
-  it('puts an auto-discovered CDP browser behind an existing browser on reconnect', () => {
+describe('browser discovery priority order', () => {
+  it('puts an auto-discovered attached CDP browser behind an existing extension browser', () => {
     records.set('extension-a', {
       pid: process.pid,
       browserId: 'extension-a',
@@ -54,7 +54,7 @@ describe('browser discovery focus rank', () => {
       browserName: 'Chrome',
       nativeHostVersion: '2.19.0',
       transport: 'extension',
-      lastFocusedAt: 0,
+      startedAt: '2026-01-01T00:00:02.000Z',
       updatedAt: 1,
     });
     records.set('cdp', {
@@ -64,7 +64,8 @@ describe('browser discovery focus rank', () => {
       browserName: 'CDP',
       nativeHostVersion: '2.19.0',
       transport: 'cdp',
-      lastFocusedAt: 100,
+      ownership: 'attached',
+      startedAt: '2026-01-01T00:00:01.000Z',
       updatedAt: 1,
     });
 
@@ -74,11 +75,16 @@ describe('browser discovery focus rank', () => {
       browserName: 'CDP',
       nativeHostVersion: '2.19.0',
       transport: 'cdp',
-      lastFocusedAt: -1,
-      preserveFocus: false,
+      provider: {
+        id: 'cdp',
+        name: 'CDP',
+        builtin: true,
+        version: '1.0.0',
+        protocolVersion: 3,
+      },
+      ownership: 'attached',
     });
 
-    expect(records.get('cdp')?.lastFocusedAt).toBe(-1);
     expect(records.get('cdp')?.processIdentity).toBe('fixture-identity');
     expect(listRegisteredBrowsers().map(browser => browser.browserId)).toEqual([
       'extension-a',
@@ -86,7 +92,7 @@ describe('browser discovery focus rank', () => {
     ]);
   });
 
-  it('keeps stable connection order even when another browser has a newer lastFocusedAt', () => {
+  it('orders same-tier browsers stably by startedAt', () => {
     records.set('chrome-first', {
       pid: process.pid,
       browserId: 'chrome-first',
@@ -95,7 +101,6 @@ describe('browser discovery focus rank', () => {
       nativeHostVersion: '2.19.0',
       transport: 'extension',
       startedAt: '2026-01-01T00:00:01.000Z',
-      lastFocusedAt: 10,
       updatedAt: 1,
     });
     records.set('edge-second', {
@@ -106,7 +111,6 @@ describe('browser discovery focus rank', () => {
       nativeHostVersion: '2.19.0',
       transport: 'extension',
       startedAt: '2026-01-01T00:00:02.000Z',
-      lastFocusedAt: 99999,
       updatedAt: 2,
     });
 
@@ -133,8 +137,6 @@ describe('CDP discovery record ownership', () => {
         browserName: 'CDP',
         nativeHostVersion: '2.19.0',
         transport: 'cdp',
-        lastFocusedAt: -1,
-        preserveFocus: false,
       }),
     ).toBe(false);
     expect(records.get('cdp')?.socketPath).toBe('/tmp/other-cdp.sock');

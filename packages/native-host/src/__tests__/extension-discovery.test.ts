@@ -7,7 +7,6 @@ const state = vi.hoisted(() => ({
   reads: vi.fn(),
   registerBrowser: vi.fn(),
   unregisterBrowser: vi.fn(),
-  touchFocus: vi.fn(),
 }));
 vi.mock('node:fs', () => ({
   watch: (_path: string, callback: () => void) => {
@@ -40,7 +39,6 @@ vi.mock('../browser-identity.js', async importOriginal => ({
 vi.mock('../browser-registry.js', () => ({
   registerBrowser: state.registerBrowser,
   unregisterBrowser: state.unregisterBrowser,
-  touchFocus: state.touchFocus,
 }));
 
 import { ExtensionBrowserProvider } from '../builtin-providers/extension.js';
@@ -139,10 +137,8 @@ it('keeps toolbox browser calls available as Ego enters and leaves discovery', a
       ),
     );
     setAgentAccess(true);
-    receive({ type: 'browser_focus' });
     expect(provider.discoveryAllowed).toBe(false);
     expect(state.registerBrowser).not.toHaveBeenCalled();
-    expect(state.touchFocus).not.toHaveBeenCalled();
     await runToolbox();
 
     state.providers = [];

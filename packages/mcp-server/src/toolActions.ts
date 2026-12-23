@@ -24,7 +24,7 @@ export const MCP_BROWSER_LIFECYCLE_OPERATIONS = [
 
 export const MCP_BROWSER_MANAGE_OPERATIONS = {
   list: 'browser_list',
-  select: 'browser_select_browser',
+  select: 'browser_manage',
   capabilities: 'get_capabilities',
   request_permission: 'request_permission',
   launch: 'browser_manage',

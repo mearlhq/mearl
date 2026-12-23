@@ -109,8 +109,8 @@ function resolveCompoundToolInvocation(
           throw new Error('browser_manage select requires a browser string (use "" to clear)');
         }
         return {
-          action: 'browser_select_browser',
-          payload: { browser: rest.browser },
+          action: 'browser_manage',
+          payload: { operation: 'select', browser: rest.browser },
           options: {},
         };
       }

@@ -223,6 +223,15 @@ export class UnifiedClient {
       const command = parseBrowserManageParams(data);
       if (options.session || options.controlSessionId)
         throw new Error('browser_manage does not accept a control session');
+      if (command.operation === 'select') {
+        const timeoutSec =
+          options.timeoutSec ?? resolveActionTimeoutSec(action, data, this.requestTimeoutSec);
+        return this.selectDefaultBrowser(
+          { browser: options.browser ?? command.browser ?? '' },
+          options,
+          timeoutSec,
+        );
+      }
       if ((command.operation === 'close' || command.operation === 'detach') && !options.browser)
         throw new Error('Specify the browser with --browser <id|name>');
       const opensBrowser = command.operation === 'launch' || command.operation === 'attach';
@@ -264,7 +273,7 @@ export class UnifiedClient {
         }
       }
     }
-    if (!['browser_list', 'connector_list', 'browser_select_browser'].includes(action)) {
+    if (!['browser_list', 'connector_list'].includes(action)) {
       validateRequiredActionTabId(action, data);
       const defaultBrowser =
         !options.session || options.session === 'new'
@@ -564,9 +573,6 @@ export class UnifiedClient {
         ? this.listConnectorBrowsers(connector, timeoutSec)
         : this.listAllBrowsers(timeoutSec);
     }
-    if (action === 'browser_select_browser') {
-      return this.selectDefaultBrowser(data, options, timeoutSec);
-    }
 
     if (options.local) {
       return this.invokeExplicitLocal(action, data, options, timeoutSec);
@@ -762,7 +768,7 @@ export class UnifiedClient {
       if (matches.length === 0) {
         if (isPersistedDefault) {
           throw new Error(
-            `Default browser "${selector}" is not connected. Start it, pass --browser <global-id>, or run \`mearl browser_select_browser --payload '{"browser":"<id|name>"}'\` to change the default.`,
+            `Default browser "${selector}" is not connected. Start it, pass --browser <global-id>, or run \`mearl browser_manage --browser <global-id> --payload '{"operation":"select"}'\` to change the default.`,
           );
         }
         throw new Error(`No browser matches "${selector}". Run \`mearl browser_list\`.`);
@@ -1147,7 +1153,7 @@ export async function invoke(
   });
   try {
     const result = await client.invoke(action, data, options);
-    if (action === 'browser_select_browser') {
+    if (action === 'browser_manage' && data?.operation === 'select') {
       defaultBrowser = undefined;
       defaultConnector = undefined;
     }

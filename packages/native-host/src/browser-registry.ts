@@ -50,13 +50,9 @@ const BROWSERS_SUBDIR = 'browsers';
 
 /**
  * How long a dead-pid record is kept before it counts as abandoned crash
- * residue. Within this window the same browser reconnecting can inherit its own
- * last-focus time; past it the record is reaped at the next native-host startup.
+ * residue and is reaped at the next native-host startup.
  */
 const STALE_RECORD_TTL_MS = 5 * 60_000;
-
-/** Coalesce bursts of window-focus changes into at most one disk write per interval. */
-const FOCUS_WRITE_THROTTLE_MS = 1000;
 
 export interface BrowserRecord extends DaemonRecord {
   /** native-host pid — used for liveness pruning. */
@@ -80,8 +76,6 @@ export interface BrowserRecord extends DaemonRecord {
   references?: BrowserReference[];
   details?: BrowserDetails;
   pairing?: BrowserPairingInfo;
-  /** Epoch ms when this browser window last gained focus; drives default target selection. */
-  lastFocusedAt?: number;
   startedAt: string;
   /** Epoch ms of the last record write; latest-wins tiebreak. */
   updatedAt: number;
@@ -131,7 +125,6 @@ function persist(patch: Partial<BrowserRecord>): boolean {
     transport: identity.transport,
     startedAt: identity.startedAt,
     details: identity.details,
-    lastFocusedAt: previous?.lastFocusedAt,
     extensionVersion: previous?.extensionVersion,
     ...patch,
     updatedAt: Date.now(),
@@ -175,10 +168,6 @@ export function registerBrowser(info: {
   operations?: BrowserProviderOperation[];
   details?: BrowserDetails;
   extensionVersion?: string;
-  /** Initial focus rank. Managed headless browsers use 0 so they do not steal the default target. */
-  lastFocusedAt?: number;
-  /** Keep a previous focus rank when this browser reconnects. */
-  preserveFocus?: boolean;
 }): boolean {
   const startedAt = identity?.startedAt ?? new Date().toISOString();
   identity = {
@@ -191,14 +180,7 @@ export function registerBrowser(info: {
     startedAt,
     processIdentity: identity?.processIdentity ?? processIdentity(process.pid),
   };
-  const previous = readRecord<BrowserRecord>(recordFileFor(info.browserId));
   const registered = persist({
-    // Browsers with focus events retain their rank across reconnects. Discovery
-    // runtimes provide a fixed low rank because they cannot observe window focus.
-    lastFocusedAt:
-      info.preserveFocus === false
-        ? (info.lastFocusedAt ?? 0)
-        : (previous?.lastFocusedAt ?? info.lastFocusedAt ?? Date.now()),
     extensionVersion: info.extensionVersion,
     ...(info.provider
       ? {
@@ -215,42 +197,8 @@ export function registerBrowser(info: {
   return registered;
 }
 
-let lastFocusWriteAt = 0;
-let focusFlushTimer: ReturnType<typeof setTimeout> | null = null;
-
-function writeFocusNow(): void {
-  lastFocusWriteAt = Date.now();
-  persist({ lastFocusedAt: lastFocusWriteAt });
-}
-
-/**
- * Record window focus timestamp. Focus can change in rapid bursts (fast window
- * switching), so writes are throttled: the first change in an interval writes
- * immediately, further changes schedule a single trailing write.
- */
-export function touchFocus(): void {
-  if (!identity) return;
-  const elapsed = Date.now() - lastFocusWriteAt;
-  if (elapsed >= FOCUS_WRITE_THROTTLE_MS) {
-    writeFocusNow();
-    return;
-  }
-  if (focusFlushTimer) return;
-  focusFlushTimer = setTimeout(() => {
-    focusFlushTimer = null;
-    writeFocusNow();
-  }, FOCUS_WRITE_THROTTLE_MS - elapsed);
-  focusFlushTimer.unref();
-}
-
 /** Remove our record on shutdown — but only if it is still ours. */
 export function unregisterBrowser(): void {
-  if (focusFlushTimer) {
-    // Cancel any pending trailing write so it can't resurrect the record we
-    // are about to delete.
-    clearTimeout(focusFlushTimer);
-    focusFlushTimer = null;
-  }
   if (!identity) return;
   const file = recordFileFor(identity.browserId);
   removeRecordIfPid(file, process.pid);

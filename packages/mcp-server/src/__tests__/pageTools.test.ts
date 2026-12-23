@@ -131,7 +131,11 @@ describe('MCP consolidated tool contracts', () => {
     await call({
       params: { name: 'browser_manage', arguments: { operation: 'select', browser: '' } },
     });
-    expect(state.invoke).toHaveBeenLastCalledWith('browser_select_browser', { browser: '' }, {});
+    expect(state.invoke).toHaveBeenLastCalledWith(
+      'browser_manage',
+      { operation: 'select', browser: '' },
+      {},
+    );
 
     await call({
       params: {

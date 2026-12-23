@@ -1,8 +1,4 @@
-import {
-  BROWSER_DEVICE_PRESET_NAMES,
-  type BrowserAction,
-  type BrowserCommandAction,
-} from '@mearl/browser-core';
+import { BROWSER_DEVICE_PRESET_NAMES, type BrowserCommandAction } from '@mearl/browser-core';
 
 const DEVICE_PRESET_TYPE = BROWSER_DEVICE_PRESET_NAMES.map(name => JSON.stringify(name)).join(
   ' | ',
@@ -18,7 +14,7 @@ export interface ParamDef {
 }
 
 export interface CommandDef {
-  name: BrowserAction;
+  name: BrowserCommandAction;
   description: string;
   /** Short description for the top-level command list; the full text stays in action help. */
   summary?: string;
@@ -539,31 +535,21 @@ export const COMMANDS = [
     ],
   },
   {
-    name: 'browser_select_browser',
-    description: 'Set or clear the persisted default target browser',
-    summary: 'Set or clear the default browser',
-    params: [
-      {
-        name: 'browser',
-        type: 'string',
-        description: 'Browser ID or name from browser_list; omit or pass empty string to clear',
-      },
-    ],
-    examples: [
-      `browser_select_browser --payload '{"browser":"<id-or-name>"}'`,
-      'browser_select_browser',
-    ],
-  },
-  {
     name: 'browser_manage',
-    description: 'Manage browser instances and browser-level control',
+    description: 'Manage browser instances, default selection, and browser-level control',
     params: [
       {
         name: 'operation',
-        type: '"launch" | "attach" | "detach" | "close" | "release"',
+        type: '"launch" | "attach" | "detach" | "close" | "release" | "select"',
         required: true,
         description:
-          'launch starts, attach connects, detach disconnects, close closes, release releases control',
+          'launch starts, attach connects, detach disconnects, close closes, release releases control, select sets or clears the default browser',
+      },
+      {
+        name: 'browser',
+        type: 'string',
+        description:
+          'select only; browser ID or name from browser_list (or pass --browser); omit or pass empty string to clear the default',
       },
       { name: 'deleteProfile', type: 'boolean', description: 'close only; delete persistent data' },
       {

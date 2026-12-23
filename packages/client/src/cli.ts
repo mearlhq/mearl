@@ -78,7 +78,7 @@ const CATEGORIES: { title: string; names: string[] }[] = [
   },
   {
     title: 'Browsers',
-    names: ['browser_list', 'browser_manage', 'browser_select_browser'],
+    names: ['browser_list', 'browser_manage'],
   },
   {
     title: 'Control sessions',

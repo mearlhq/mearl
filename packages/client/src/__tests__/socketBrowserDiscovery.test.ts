@@ -3,6 +3,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+vi.mock('@mearl/daemon-core', async importOriginal => ({
+  ...(await importOriginal<typeof import('@mearl/daemon-core')>()),
+  readDefaultBrowser: () => undefined,
+}));
+
 const { createConnectionMock, ensureProvidersMock, liveBrowsers, spawnMock } = vi.hoisted(() => ({
   createConnectionMock: vi.fn(),
   ensureProvidersMock: vi.fn(async () => []),

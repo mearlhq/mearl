@@ -4,7 +4,7 @@ Read this file when you need to manage control sessions, pick a remote connector
 
 ## Browser Instances
 
-Omit `--browser` to use the default browser directly. Without a configured default, local routing picks the first connected browser in stable priority order (regular browsers ahead of managed or Provider instances, earliest connected first). Run `browser_list` to inspect `browsers`, `defaultBrowserId`, and `warnings` (`name` is the instance name and `source` identifies the local or remote origin), and pass `--browser <browserId>` when targeting a non-default instance. Run `mearl browser_select_browser --payload '{"browser":"<id|name>"}'` to persist a default across calls, or omit `browser` to clear it; if a configured default is offline, commands fail instead of silently switching browsers.
+Omit `--browser` to use the default browser directly. Without a configured default, local routing picks the first connected browser in stable priority order (regular browsers ahead of managed or Provider instances, earliest connected first). Run `browser_list` to inspect `browsers`, `defaultBrowserId`, and `warnings` (`name` is the instance name and `source` identifies the local or remote origin), and pass `--browser <browserId>` when targeting a non-default instance. Run `mearl browser_manage --browser '<id|name>' --payload '{"operation":"select"}'` to persist a default across calls, or omit `--browser` to clear it; if a configured default is offline, commands fail instead of silently switching browsers.
 
 - `type` is `regular` or `managed`.
 - `status` is `connected`, `pairing`, `running_disconnected`, or `stopped`. Only `connected` instances can be targeted by page operations.

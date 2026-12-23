@@ -58,7 +58,6 @@ describe('extension RPC contracts', () => {
     expect(isBrowserInstanceInvokeAction('page_upload')).toBe(false);
     expect(isBrowserInstanceInvokeAction('page_download')).toBe(false);
     expect(isBrowserInstanceInvokeAction('browser_list')).toBe(false);
-    expect(isBrowserInstanceInvokeAction('browser_select_browser')).toBe(false);
     expect(isBrowserInstanceInvokeAction('toString')).toBe(false);
     expect(isBrowserInstanceInvokeAction('__export_cookies')).toBe(false);
   });

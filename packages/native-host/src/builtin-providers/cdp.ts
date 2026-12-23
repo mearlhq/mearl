@@ -368,9 +368,6 @@ export class CdpBrowserProvider implements HostBrowserProvider {
             },
           }
         : {}),
-      // An attached browser has no focus signal.
-      lastFocusedAt: attachCdp ? -1 : this.browserId.startsWith('managed:') ? 0 : undefined,
-      preserveFocus: !attachCdp,
     });
     return this.published;
   }

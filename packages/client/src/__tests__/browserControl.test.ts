@@ -12,7 +12,7 @@ const { browsers } = vi.hoisted(() => ({
       socketPath: '/tmp/chrome-a.sock',
       browserName: 'Chrome',
       transport: 'extension' as const,
-      lastFocusedAt: 2,
+      startedAt: '2026-01-01T00:00:01.000Z',
     },
     {
       pid: 2,
@@ -20,7 +20,7 @@ const { browsers } = vi.hoisted(() => ({
       socketPath: '/tmp/edge-b.sock',
       browserName: 'Edge',
       transport: 'cdp' as const,
-      lastFocusedAt: 1,
+      startedAt: '2026-01-01T00:00:02.000Z',
     },
   ],
 }));
@@ -51,7 +51,7 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  await invoke('browser_select_browser', {});
+  await invoke('browser_manage', { operation: 'select' });
   vi.unstubAllEnvs();
   rmSync(homeDir, { recursive: true, force: true });
 });
@@ -71,7 +71,9 @@ describe('browser routing actions', () => {
       browsers: inventory.browsers,
     });
 
-    await expect(invoke('browser_select_browser', { browser: 'Edge' })).resolves.toEqual({
+    await expect(
+      invoke('browser_manage', { operation: 'select', browser: 'Edge' }),
+    ).resolves.toEqual({
       selected: { browserId: 'edge-b', name: 'Edge' },
     });
     expect(readDefaultBrowser()).toBe('edge-b');
@@ -91,7 +93,7 @@ describe('browser routing actions', () => {
       defaultBrowserId: 'chrome-a',
     });
 
-    await expect(invoke('browser_select_browser', {})).resolves.toMatchObject({
+    await expect(invoke('browser_manage', { operation: 'select' })).resolves.toMatchObject({
       selected: null,
     });
     expect(readDefaultBrowser()).toBeUndefined();

@@ -292,7 +292,7 @@ describe('AgentBridge native handshake', () => {
     expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
     expect(bridge.getStatus().attempts).toBe(1);
 
-    // Successful handshake resets attempts; subsequent focus events notify focus instead of reconnecting.
+    // Successful handshake resets attempts; subsequent focus events do not reconnect or post focus messages.
     addMessageListener.mock.calls[1]![0]({
       type: 'pong',
       version: '2.0.0',
@@ -302,7 +302,7 @@ describe('AgentBridge native handshake', () => {
     postMessage.mockClear();
     onFocusChanged(43);
     expect(chrome.runtime.connectNative).toHaveBeenCalledTimes(2);
-    expect(postMessage).toHaveBeenCalledWith({ type: 'browser_focus' });
+    expect(postMessage).not.toHaveBeenCalled();
 
     // Destroyed bridge ignores window focus events.
     bridge.destroy();

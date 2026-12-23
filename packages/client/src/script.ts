@@ -297,7 +297,7 @@ export async function executeScript(
               return getCommandHelp(target);
             }
             if (method === 'invoke') {
-              if (!isBrowserCommandAction(args[0]) && args[0] !== 'browser_select_browser')
+              if (!isBrowserCommandAction(args[0]))
                 throw new Error(
                   `Unsupported browser action: ${args[0]}; use invokePlugin for registered Skill commands`,
                 );

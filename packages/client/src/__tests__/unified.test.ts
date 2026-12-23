@@ -111,7 +111,7 @@ it('keeps persisted default across fresh UnifiedClient instances and scopes host
   });
 
   const first = new UnifiedClient();
-  await first.invoke('browser_select_browser', { browser: 'Chrome B' });
+  await first.invoke('browser_manage', { operation: 'select' }, { browser: 'Chrome B' });
   expect(persistedDefaultBrowser).toBe('mearl:local:chrome-b');
 
   // Fresh client instance sees the persisted default without passing defaultBrowser.
@@ -395,7 +395,8 @@ describe('UnifiedClient browser routing', () => {
     const client = new UnifiedClient();
 
     await expect(
-      client.invoke('browser_select_browser', {
+      client.invoke('browser_manage', {
+        operation: 'select',
         browser,
       }),
     ).resolves.toEqual({
@@ -415,12 +416,15 @@ describe('UnifiedClient browser routing', () => {
     });
     const client = new UnifiedClient();
     await expect(
-      client.invoke('browser_select_browser', { browser: 'Chrome' }),
+      client.invoke('browser_manage', { operation: 'select', browser: 'Chrome' }),
     ).resolves.toMatchObject({
       selected: { name: 'Chrome' },
     });
     await expect(
-      client.invoke('browser_select_browser', { browser: '[this machine] [this machine] Chrome' }),
+      client.invoke('browser_manage', {
+        operation: 'select',
+        browser: '[this machine] [this machine] Chrome',
+      }),
     ).resolves.toMatchObject({
       selected: { name: '[this machine] Chrome' },
     });
@@ -476,9 +480,9 @@ describe('UnifiedClient browser routing', () => {
       browsers: [{ browserId: 'other', name: `Browser ${browser}`, status: 'connected' }],
       defaultBrowserId: 'other',
     });
-    await expect(new UnifiedClient().invoke('browser_select_browser', { browser })).rejects.toThrow(
-      'No connected browser matches',
-    );
+    await expect(
+      new UnifiedClient().invoke('browser_manage', { operation: 'select', browser }),
+    ).rejects.toThrow('No connected browser matches');
   });
 
   it('keeps the originating browser pinned after staging a file with a short ID', async () => {
@@ -760,7 +764,7 @@ describe('UnifiedClient browser routing', () => {
     const { client, send } = createConnectedClient();
 
     await expect(
-      client.invoke('browser_select_browser', { browser: 'Chrome' }, { local: true }),
+      client.invoke('browser_manage', { operation: 'select', browser: 'Chrome' }, { local: true }),
     ).resolves.toMatchObject({
       selected: { browserId: shortBrowserId },
     });
