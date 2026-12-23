@@ -69,6 +69,10 @@ export type BrowserProviderSummary = BrowserProviderDefinition;
 
 interface BrowserManagerRequestMap {
   list: BrowserManagementActionMap['browser_list'];
+  'select-default': {
+    request: { browser?: string };
+    response: { defaultBrowserId: string | null };
+  };
   launch: {
     request: BrowserLaunchParams & { operation: 'launch' | 'attach' };
     response: ManagedBrowserInfo;

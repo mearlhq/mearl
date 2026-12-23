@@ -86,6 +86,7 @@ export function BrowserManager({
 }: BrowserManagerProps) {
   const controlSessions = useControlSessions();
   const [browsers, setBrowsers] = useState<BrowserInfo[]>([]);
+  const [defaultBrowserId, setDefaultBrowserId] = useState<string | null>(null);
   const [currentBrowserId, setCurrentBrowserId] = useState<string>();
   const [providers, setProviders] = useState<BrowserProviderSummary[]>(() => readCachedProviders());
   const providersRequest = useRef<Promise<BrowserProviderSummary[]> | null>(null);
@@ -117,6 +118,7 @@ export function BrowserManager({
       const result = await requestBrowserManager('list', {});
       const ctx = await getBrowserManagerContext().catch(() => null);
       setBrowsers(result.browsers);
+      setDefaultBrowserId(result.defaultBrowserId ?? null);
       setCurrentBrowserId(ctx?.currentBrowserId);
       setWarnings(result.warnings ?? []);
     } catch (cause) {
@@ -277,6 +279,12 @@ export function BrowserManager({
 
     setBusyAction({ browserId: browser.browserId, action });
     try {
+      if (action === 'setDefault') {
+        await requestBrowserManager('select-default', { browser: browser.browserId });
+        showToast(t('browserManagerSetDefaultDone'), 'success');
+        await refresh();
+        return;
+      }
       if (browser.type !== 'managed') {
         return;
       } else if (action === 'close') {
@@ -392,6 +400,7 @@ export function BrowserManager({
                 key={browser.browserId}
                 browser={browser}
                 isCurrent={browser.browserId === currentBrowserId}
+                isDefault={browser.browserId === defaultBrowserId}
                 controlSessions={controlSessions}
                 busyAction={
                   busyAction?.browserId === browser.browserId

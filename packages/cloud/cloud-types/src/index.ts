@@ -7,7 +7,7 @@ export interface CloudMessage {
   connector?: { id: string } | string;
   /**
    * Target a specific browser on the connector's machine by id / name. Omitted →
-   * the connector's default (most-recently-focused) browser.
+   * the connector's default browser.
    */
   browser?: string;
   /** Action execution timeout forwarded to the local socket client. */

@@ -26,10 +26,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  clearDefaultBrowser,
   keyedDir,
   pruneOrphanLogs,
+  readDefaultBrowser,
   readOwnedSocketIdentity,
   removeStaleSocket,
+  writeDefaultBrowser,
 } from '@mearl/daemon-core';
 import { ensureInstalledProvidersRunning } from '@mearl/provider/runtime';
 import { createHostIpc, isSocketConnectionRefused, type HostDispatchResult } from './host-ipc.js';
@@ -838,7 +841,44 @@ async function invokeBuiltinBrowserManagerCommand(
       const inventory = await listBrowserInventory(
         getBrowserProviderCoordinator().providerRuntimes,
       );
-      return appendWarnings(inventory, providerWarnings);
+      const configured = readDefaultBrowser();
+      const configuredTarget = configured ? decodeBrowserTarget(configured) : null;
+      const configuredLocalId = configured
+        ? configuredTarget?.connector
+          ? null
+          : (configuredTarget?.browser ?? configured)
+        : undefined;
+      const connected = inventory.browsers.filter(browser => browser.status === 'connected');
+      const selected =
+        configuredLocalId === undefined
+          ? (connected[0] ?? null)
+          : configuredLocalId === null
+            ? null
+            : (connected.find(
+                browser => browser.browserId.toLowerCase() === configuredLocalId.toLowerCase(),
+              ) ?? null);
+      return {
+        ...appendWarnings(inventory, providerWarnings),
+        defaultBrowserId: selected?.browserId ?? null,
+      };
+    }
+    case 'select-default': {
+      const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
+      if (!browser) {
+        clearDefaultBrowser();
+        return { defaultBrowserId: null };
+      }
+      const inventory = await listBrowserInventory(
+        getBrowserProviderCoordinator().providerRuntimes,
+      );
+      const match = inventory.browsers.find(
+        item => item.status === 'connected' && item.browserId === browser,
+      );
+      if (!match) {
+        throw new Error(`No connected browser matches "${browser}"`);
+      }
+      writeDefaultBrowser(match.browserId);
+      return { defaultBrowserId: match.browserId };
     }
     case 'providers':
       return getBrowserProviderCoordinator().definitions();

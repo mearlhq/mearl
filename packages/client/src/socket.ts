@@ -13,9 +13,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  clearDefaultBrowser,
+  readDefaultBrowser,
   readOwnedSocketIdentity,
   removeStaleSocket,
   resolveExecutableSpawn,
+  writeDefaultBrowser,
 } from '@mearl/daemon-core';
 import { CLIENT_VERSION } from './runtimePaths.js';
 import { StringDecoder } from 'node:string_decoder';
@@ -109,14 +112,34 @@ export function getDefaultBrowser(): string | undefined {
   return defaultBrowser;
 }
 
+function readLocalDefaultBrowser(): string | undefined {
+  const persisted = readDefaultBrowser();
+  if (!persisted) return undefined;
+  const target = decodeBrowserTarget(persisted);
+  if (target?.connector) return undefined;
+  return target ? target.browser : persisted;
+}
+
+function effectiveDefaultBrowser(): { selector: string | undefined; fromPersisted: boolean } {
+  if (defaultBrowser) return { selector: defaultBrowser, fromPersisted: false };
+  const envBrowser = process.env.MEARL_BROWSER?.trim();
+  if (envBrowser) return { selector: envBrowser, fromPersisted: false };
+  const persisted = readLocalDefaultBrowser();
+  if (persisted) return { selector: persisted, fromPersisted: true };
+  return { selector: undefined, fromPersisted: false };
+}
+
 function findConnectedBrowser(
   items: Record<string, any>[],
   selector: string,
 ): Record<string, any> | null {
-  const normalized = selector.trim().toLowerCase();
+  const target = decodeBrowserTarget(selector);
+  if (target?.connector) return null;
+  const normalized = (target ? target.browser : selector).trim().toLowerCase();
   const connected = items.filter(item => item.status === 'connected');
   const byId = connected.find(item => String(item.browserId).toLowerCase() === normalized);
   if (byId) return byId;
+  if (target) return null;
   const exactNameMatches = connected.filter(item => String(item.name).toLowerCase() === normalized);
   if (exactNameMatches.length > 1) {
     throw new Error(
@@ -141,7 +164,7 @@ export function decorateBrowserListResult(result: Record<string, any>): Record<s
   const browsers: Record<string, any>[] = Array.isArray(inventory.browsers)
     ? inventory.browsers
     : [];
-  const selector = getDefaultBrowser() ?? process.env.MEARL_BROWSER;
+  const { selector } = effectiveDefaultBrowser();
   const selected = selector
     ? findConnectedBrowser(browsers, selector)
     : (browsers.find(browser => browser.status === 'connected') ?? null);
@@ -268,7 +291,7 @@ export function resolveLocalActionTarget(
   data: Record<string, any>,
   options: InvokeOptions = {},
 ): { browser?: string; socketPath?: string } | undefined {
-  const selector = options.browser ?? defaultBrowser ?? process.env.MEARL_BROWSER ?? undefined;
+  const selector = options.browser ?? effectiveDefaultBrowser().selector ?? undefined;
   const socketPath = options.socketPath ?? process.env.MEARL_SOCKET_PATH?.trim();
   if (socketPath && (options.socketPath || !selector)) return { socketPath };
   const browsers = listLiveBrowsers();
@@ -282,9 +305,10 @@ function selectBrowserResult(data: Record<string, any>): Record<string, any> {
   const selector = typeof data.browser === 'string' ? data.browser.trim() : '';
   if (!selector) {
     setDefaultBrowser(undefined);
+    clearDefaultBrowser();
     return {
       selected: null,
-      note: 'Cleared: default target is now the most-recently focused browser.',
+      note: 'Cleared: default target is now the first connected browser.',
     };
   }
 
@@ -292,7 +316,8 @@ function selectBrowserResult(data: Record<string, any>): Record<string, any> {
   const controllableBrowsers = browsers.filter(isConnectedBrowser);
   const match = findBrowser(controllableBrowsers, selector);
   if (!match) throw new Error(formatNoMatchError(selector, browsers));
-  setDefaultBrowser(match.browserId);
+  setDefaultBrowser(undefined);
+  writeDefaultBrowser(match.browserId);
   return { selected: { browserId: match.browserId, name: match.browserName } };
 }
 
@@ -432,8 +457,9 @@ async function loadLocalBrowserList(
 /**
  * Send an action request to the native host and wait for the response.
  *
- * Target resolution order: explicit options.browser → setDefaultBrowser → env var
- * MEARL_BROWSER → auto (most recently focused browser in the registry). If the registry is empty,
+ * Target resolution order: explicit options.browser → active session → setDefaultBrowser →
+ * env var MEARL_BROWSER → persisted default (~/.mearl/default-browser.json) → first connected
+ * browser in stable priority order. If the registry is empty,
  * falls back to the legacy well-known socket and starts the native host when the socket is missing or stale.
  */
 export function invoke(
@@ -609,11 +635,9 @@ export function invoke(
   const opensBrowser =
     action === 'browser_manage' &&
     (resolvedData.operation === 'launch' || resolvedData.operation === 'attach');
-  const selector =
-    browser ?? (opensBrowser ? undefined : (defaultBrowser ?? process.env.MEARL_BROWSER));
   const sessionId = options.controlSessionId;
   if (
-    !selector &&
+    !browser &&
     !options.socketPath &&
     !process.env.MEARL_SOCKET_PATH?.trim() &&
     sessionId &&
@@ -634,6 +658,10 @@ export function invoke(
       },
     );
   }
+  const resolvedDefault = opensBrowser
+    ? { selector: undefined, fromPersisted: false }
+    : effectiveDefaultBrowser();
+  const selector = browser ?? resolvedDefault.selector;
   return dispatchInvoke(
     action,
     resolvedData,
@@ -642,6 +670,7 @@ export function invoke(
     controlSource,
     options.socketPath,
     options.deadline,
+    !browser && resolvedDefault.fromPersisted,
   );
 }
 
@@ -789,6 +818,7 @@ async function dispatchInvoke(
   controlSource: CompatibleControlSource,
   socketPath?: string,
   deadline?: number,
+  selectorIsPersistedDefault = false,
 ): Promise<any> {
   const pinnedTarget = decodeBrowserTarget(selector);
   if (pinnedTarget?.connector) throw new Error('An IPC browser target must be local to this host');
@@ -840,7 +870,7 @@ async function dispatchInvoke(
           true,
           deadline,
         );
-      throw new Error(formatNoMatchError(selector, browsers));
+      throw new Error(formatNoMatchError(selector, browsers, selectorIsPersistedDefault));
     }
     if (opensBrowser && match.transport === 'provider')
       return invokeViaLegacy(action, data, timeoutSec, controlSource, false, true, deadline);
@@ -862,7 +892,7 @@ async function dispatchInvoke(
     }
   }
 
-  // No explicit target: prefer the most-recently-focused live browser; on a
+  // No explicit target: prefer the first live browser in stable priority order; on a
   // stale socket, fall through to the legacy path + auto-spawn.
   const candidates = routableBrowsers(browsers, action, data);
   if (candidates.length > 0) {
@@ -1147,14 +1177,24 @@ function formatConnectError(error: NodeJS.ErrnoException, socketPath: string): s
   ].join('\n');
 }
 
-/** Error message when an explicit --browser selector matches no live browser. */
+/** Error message when a browser selector or persisted default matches no live browser. */
 function formatNoMatchError(
   selector: string,
   browsers: ReturnType<typeof listLiveBrowsers>,
+  isPersistedDefault = false,
 ): string {
   const available = browsers.length
     ? browsers.map(b => `  - ${describeBrowser(b)}`).join('\n')
     : '  (no browsers connected)';
+  if (isPersistedDefault) {
+    return [
+      `Default browser "${selector}" is not connected.`,
+      'Connected browsers:',
+      available,
+      '',
+      'Start it, pass --browser <id|name>, or run `mearl browser_select_browser --payload \'{"browser":"<id|name>"}\'` to change the default.',
+    ].join('\n');
+  }
   return [
     `No browser matches "${selector}".`,
     'Connected browsers:',

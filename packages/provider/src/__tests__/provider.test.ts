@@ -1051,7 +1051,7 @@ describe('@mearl/provider', () => {
       listProviderBrowserRecords().find(
         record => record.browserId === `provider:${providerId}:device-1`,
       )?.lastFocusedAt,
-    ).toBeGreaterThan(1);
+    ).toBe(1);
 
     await expect(request(socketPath, { id: 'request-2', action: 'browser_list' })).resolves.toEqual(
       {

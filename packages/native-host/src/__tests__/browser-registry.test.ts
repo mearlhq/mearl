@@ -2,31 +2,35 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const records = vi.hoisted(() => new Map<string, Record<string, any>>());
 
-vi.mock('@mearl/daemon-core', () => ({
-  keyedConfigFile: (_directory: string, browserId: string) => browserId,
-  keyedDir: (directory: string) => directory,
-  listRecordFiles: () => [...records.keys()],
-  readRecord: (file: string) => records.get(file),
-  claimRecord: (file: string, record: Record<string, any>) => {
-    if (records.has(file)) return false;
-    records.set(file, record);
-    return true;
-  },
-  writeRecordIfPid: (file: string, pid: number, record: Record<string, any>) => {
-    if (records.get(file)?.pid !== pid) return false;
-    records.set(file, record);
-    return true;
-  },
-  removeRecord: (file: string) => records.delete(file),
-  removeInvalidRecord: (file: string) => records.delete(file),
-  removeRecordIfPid: (file: string, pid: number) => {
-    if (records.get(file)?.pid !== pid) return false;
-    records.delete(file);
-    return true;
-  },
-  isAlive: () => true,
-  processIdentity: () => 'fixture-identity',
-}));
+vi.mock('@mearl/daemon-core', async importOriginal => {
+  const actual = await importOriginal<typeof import('@mearl/daemon-core')>();
+  return {
+    compareBrowserPriority: actual.compareBrowserPriority,
+    keyedConfigFile: (_directory: string, browserId: string) => browserId,
+    keyedDir: (directory: string) => directory,
+    listRecordFiles: () => [...records.keys()],
+    readRecord: (file: string) => records.get(file),
+    claimRecord: (file: string, record: Record<string, any>) => {
+      if (records.has(file)) return false;
+      records.set(file, record);
+      return true;
+    },
+    writeRecordIfPid: (file: string, pid: number, record: Record<string, any>) => {
+      if (records.get(file)?.pid !== pid) return false;
+      records.set(file, record);
+      return true;
+    },
+    removeRecord: (file: string) => records.delete(file),
+    removeInvalidRecord: (file: string) => records.delete(file),
+    removeRecordIfPid: (file: string, pid: number) => {
+      if (records.get(file)?.pid !== pid) return false;
+      records.delete(file);
+      return true;
+    },
+    isAlive: () => true,
+    processIdentity: () => 'fixture-identity',
+  };
+});
 
 import {
   initBrowserRegistry,
@@ -79,6 +83,36 @@ describe('browser discovery focus rank', () => {
     expect(listRegisteredBrowsers().map(browser => browser.browserId)).toEqual([
       'extension-a',
       'cdp',
+    ]);
+  });
+
+  it('keeps stable connection order even when another browser has a newer lastFocusedAt', () => {
+    records.set('chrome-first', {
+      pid: process.pid,
+      browserId: 'chrome-first',
+      socketPath: '/tmp/chrome-first.sock',
+      browserName: 'Chrome',
+      nativeHostVersion: '2.19.0',
+      transport: 'extension',
+      startedAt: '2026-01-01T00:00:01.000Z',
+      lastFocusedAt: 10,
+      updatedAt: 1,
+    });
+    records.set('edge-second', {
+      pid: process.pid,
+      browserId: 'edge-second',
+      socketPath: '/tmp/edge-second.sock',
+      browserName: 'Edge',
+      nativeHostVersion: '2.19.0',
+      transport: 'extension',
+      startedAt: '2026-01-01T00:00:02.000Z',
+      lastFocusedAt: 99999,
+      updatedAt: 2,
+    });
+
+    expect(listRegisteredBrowsers().map(browser => browser.browserId)).toEqual([
+      'chrome-first',
+      'edge-second',
     ]);
   });
 });

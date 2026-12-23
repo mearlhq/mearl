@@ -21,7 +21,8 @@ import { t } from '../host/i18n';
 import { generateQrCodeSvgMarkup } from '../host/qrCode';
 import { providerText } from './browserProviderOptions';
 
-export type BrowserRowAction = 'start' | 'close' | 'cleanup' | 'detach' | 'sync' | 'access';
+export type BrowserRowAction =
+  'setDefault' | 'start' | 'close' | 'cleanup' | 'detach' | 'sync' | 'access';
 
 function statusText(status: BrowserInfo['status']): string {
   switch (status) {
@@ -258,6 +259,7 @@ function BrowserDetails({ browser }: { browser: BrowserInfo }) {
 interface BrowserRowProps {
   browser: BrowserInfo;
   isCurrent: boolean;
+  isDefault?: boolean;
   busyAction: BrowserRowAction | null;
   onAction: (action: BrowserRowAction, browser: BrowserInfo) => void;
   onOpenConsole?: (browser: BrowserInfo) => void;
@@ -267,6 +269,7 @@ interface BrowserRowProps {
 export function BrowserRow({
   browser,
   isCurrent,
+  isDefault = false,
   busyAction,
   onAction,
   onOpenConsole,
@@ -336,7 +339,7 @@ export function BrowserRow({
   return (
     <section aria-label={browser.name}>
       <div
-        className="flex min-h-12.5 cursor-pointer items-center transition-colors hover:bg-bg-hover/40"
+        className="group flex min-h-12.5 cursor-pointer items-center transition-colors hover:bg-bg-hover/40"
         onClick={() => setExpanded(value => !value)}
       >
         <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
@@ -351,6 +354,11 @@ export function BrowserRow({
           <span className="min-w-0 flex-1">
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-xs font-medium text-text-primary">{browser.name}</span>
+              {isDefault && (
+                <span className="shrink-0 whitespace-nowrap rounded-sm bg-emerald-600/10 px-1.5 py-0.5 text-3xs text-emerald-700 dark:text-emerald-400">
+                  {t('browserManagerDefault')}
+                </span>
+              )}
               {isCurrent && (
                 <span className="rounded-sm bg-bg-hover px-1.5 py-0.5 text-3xs text-text-secondary">
                   {t('browserManagerCurrent')}
@@ -379,11 +387,33 @@ export function BrowserRow({
           </span>
         </div>
 
-        {(browser.status === 'connected' && onOpenConsole && !activeConfirmingAction) || managed ? (
+        {(browser.status === 'connected' &&
+          (!isDefault || onOpenConsole) &&
+          !activeConfirmingAction) ||
+        managed ? (
           <div
             className="flex shrink-0 items-center gap-1"
             onClick={event => event.stopPropagation()}
           >
+            {browser.status === 'connected' && !isDefault && !activeConfirmingAction && (
+              <button
+                type="button"
+                onClick={() => onAction('setDefault', browser)}
+                disabled={actionDisabled}
+                className={clsx(
+                  'cursor-pointer whitespace-nowrap rounded px-1.5 py-0.5 text-3xs text-text-secondary transition-opacity hover:bg-bg-hover hover:text-text-primary focus-visible:pointer-events-auto focus-visible:opacity-100 focus-visible:ring-1 focus-visible:ring-accent-blue disabled:cursor-wait disabled:opacity-50',
+                  busyAction === 'setDefault'
+                    ? 'pointer-events-auto opacity-100'
+                    : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+                )}
+              >
+                {busyAction === 'setDefault' ? (
+                  <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
+                ) : (
+                  t('browserManagerSetDefault')
+                )}
+              </button>
+            )}
             {browser.status === 'connected' && onOpenConsole && !activeConfirmingAction && (
               <button
                 type="button"

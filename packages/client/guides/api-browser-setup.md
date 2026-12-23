@@ -4,7 +4,7 @@ Read this file when you need to manage control sessions, pick a remote connector
 
 ## Browser Instances
 
-`browser_list` returns `browsers` and `defaultBrowserId`, plus `warnings` when discovery fails for some sources. Select an instance with `browserId`. `name` is the instance name, and `source` identifies the local or remote origin.
+Omit `--browser` to use the default browser directly. Without a configured default, local routing picks the first connected browser in stable priority order (regular browsers ahead of managed or Provider instances, earliest connected first). Run `browser_list` to inspect `browsers`, `defaultBrowserId`, and `warnings` (`name` is the instance name and `source` identifies the local or remote origin), and pass `--browser <browserId>` when targeting a non-default instance. Run `mearl browser_select_browser --payload '{"browser":"<id|name>"}'` to persist a default across calls, or omit `browser` to clear it; if a configured default is offline, commands fail instead of silently switching browsers.
 
 - `type` is `regular` or `managed`.
 - `status` is `connected`, `pairing`, `running_disconnected`, or `stopped`. Only `connected` instances can be targeted by page operations.
@@ -92,7 +92,7 @@ Releasing a session keeps the Provider instance. For a Provider without `tab_clo
 
 ## Target Hosts and Advanced Routing Parameters
 
-By default, do not pass host, connection, or transport override parameters. `browser_list` queries the current machine and all remote connectors together. `source` includes the remote machine's `connectorId` and `connectorName`. A global `browserId` works across CLI calls and automatically picks local or remote transport. Prefer passing this global ID when you need to specify a target. The client can also resolve an instance name when it is unique across sources. After a control session is established, later actions usually need only `--session <sessionId>` and page parameters. If session resolution reports cross-host ambiguity or needs an explicit host, use `--browser` to scope the lookup and verify the result.
+By default, omit host, connection, and transport override parameters. `browser_list` queries the current machine and all remote connectors together; `source` includes the remote machine's `connectorId` and `connectorName`. A global `browserId` (or unique instance name) works across CLI calls and selects local or remote transport automatically. Pass `--browser` on the first call when targeting a specific remote or non-default instance; once a control session exists, pass only `--session <sessionId>` unless session resolution reports cross-host ambiguity.
 
 | Parameter | Purpose | When to use |
 | --- | --- | --- |

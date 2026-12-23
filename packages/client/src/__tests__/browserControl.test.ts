@@ -1,4 +1,8 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readDefaultBrowser, writeDefaultBrowser } from '@mearl/daemon-core';
 
 const { browsers } = vi.hoisted(() => ({
   browsers: [
@@ -34,15 +38,22 @@ vi.mock('../browserRegistry.js', () => ({
   describeBrowser: (browser: (typeof browsers)[number]) => browser.browserName,
 }));
 
-import { decorateBrowserListResult, invoke } from '../socket.js';
+import { decorateBrowserListResult, invoke, setDefaultBrowser } from '../socket.js';
+
+let homeDir: string;
 
 beforeEach(() => {
+  homeDir = mkdtempSync(join(tmpdir(), 'mearl-browser-control-'));
+  vi.stubEnv('HOME', homeDir);
+  vi.stubEnv('USERPROFILE', homeDir);
   vi.stubEnv('MEARL_BROWSER', '');
+  setDefaultBrowser(undefined);
 });
 
 afterEach(async () => {
   await invoke('browser_select_browser', {});
   vi.unstubAllEnvs();
+  rmSync(homeDir, { recursive: true, force: true });
 });
 
 describe('browser routing actions', () => {
@@ -63,9 +74,46 @@ describe('browser routing actions', () => {
     await expect(invoke('browser_select_browser', { browser: 'Edge' })).resolves.toEqual({
       selected: { browserId: 'edge-b', name: 'Edge' },
     });
+    expect(readDefaultBrowser()).toBe('edge-b');
     expect(decorateBrowserListResult(inventory)).toMatchObject({
       defaultBrowserId: 'edge-b',
     });
+
+    // Clearing the in-process override still honors the persisted default across CLI invocations.
+    setDefaultBrowser(undefined);
+    expect(decorateBrowserListResult(inventory)).toMatchObject({
+      defaultBrowserId: 'edge-b',
+    });
+
+    // External persisted updates (including mearl:local: targets) take effect immediately.
+    writeDefaultBrowser('mearl:local:chrome-a');
+    expect(decorateBrowserListResult(inventory)).toMatchObject({
+      defaultBrowserId: 'chrome-a',
+    });
+
+    await expect(invoke('browser_select_browser', {})).resolves.toMatchObject({
+      selected: null,
+    });
+    expect(readDefaultBrowser()).toBeUndefined();
+    expect(decorateBrowserListResult(inventory)).toMatchObject({
+      defaultBrowserId: 'chrome-a',
+    });
+  });
+
+  it('does not fall back to another browser when a persisted default is offline', async () => {
+    writeDefaultBrowser('chrome-offline');
+    const inventory = {
+      count: 2,
+      connectedCount: 2,
+      browsers: [
+        { browserId: 'chrome-a', name: 'Chrome', type: 'regular', status: 'connected' },
+        { browserId: 'edge-b', name: 'Edge', type: 'regular', status: 'connected' },
+      ],
+    };
+    expect(decorateBrowserListResult(inventory).defaultBrowserId).toBeNull();
+    await expect(invoke('tab_list', {})).rejects.toThrow(
+      /Default browser "chrome-offline" is not connected/,
+    );
   });
 
   it('never marks a disconnected managed browser as the default target', () => {

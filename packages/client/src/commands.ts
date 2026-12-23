@@ -1,4 +1,8 @@
-import { BROWSER_DEVICE_PRESET_NAMES, type BrowserCommandAction } from '@mearl/browser-core';
+import {
+  BROWSER_DEVICE_PRESET_NAMES,
+  type BrowserAction,
+  type BrowserCommandAction,
+} from '@mearl/browser-core';
 
 const DEVICE_PRESET_TYPE = BROWSER_DEVICE_PRESET_NAMES.map(name => JSON.stringify(name)).join(
   ' | ',
@@ -14,7 +18,7 @@ export interface ParamDef {
 }
 
 export interface CommandDef {
-  name: BrowserCommandAction;
+  name: BrowserAction;
   description: string;
   /** Short description for the top-level command list; the full text stays in action help. */
   summary?: string;
@@ -532,6 +536,22 @@ export const COMMANDS = [
       'browser_list --local',
       `browser_list --connector '<id-or-name>' --payload '{"provider":"example-device"}'`,
       `browser_list --local --payload '{"provider":"example-device","launchForm":{"values":{}}}'`,
+    ],
+  },
+  {
+    name: 'browser_select_browser',
+    description: 'Set or clear the persisted default target browser',
+    summary: 'Set or clear the default browser',
+    params: [
+      {
+        name: 'browser',
+        type: 'string',
+        description: 'Browser ID or name from browser_list; omit or pass empty string to clear',
+      },
+    ],
+    examples: [
+      `browser_select_browser --payload '{"browser":"<id-or-name>"}'`,
+      'browser_select_browser',
     ],
   },
   {

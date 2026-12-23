@@ -10,8 +10,8 @@
  * start kicked the others off, so at most one browser was reachable and the two
  * flapped on every reconnect. Here each native-host listens on its own unique
  * per-process socket and publishes a record; the client reads the registry and
- * connects to the socket of whichever browser it wants (default: most-recently
- * focused). No contention, N browsers reachable simultaneously.
+ * connects to the socket of whichever browser it wants (default: persisted
+ * selection or first connected browser in stable priority order). No contention, N browsers reachable simultaneously.
  *
  * Ownership
  * ---------
@@ -23,6 +23,7 @@
  */
 
 import {
+  compareBrowserPriority,
   keyedConfigFile,
   keyedDir,
   listRecordFiles,
@@ -223,10 +224,9 @@ function writeFocusNow(): void {
 }
 
 /**
- * Mark this browser as most-recently focused, so it becomes the default target.
- * Focus can change in rapid bursts (fast window switching), so writes are
- * throttled: the first change in an interval writes immediately, further changes
- * schedule a single trailing write rather than one write each.
+ * Record window focus timestamp. Focus can change in rapid bursts (fast window
+ * switching), so writes are throttled: the first change in an interval writes
+ * immediately, further changes schedule a single trailing write.
  */
 export function touchFocus(): void {
   if (!identity) return;
@@ -275,15 +275,12 @@ export function pruneDeadBrowsers(): void {
   }
 }
 
-/** Live browser connections, ordered by the same focus rank used for default routing. */
+/** Live browser connections, ordered by stable priority used for implicit default routing. */
 export function listRegisteredBrowsers(): BrowserRecord[] {
   const records: BrowserRecord[] = [];
   for (const file of listRecordFiles(keyedDir(BROWSERS_SUBDIR))) {
     const record = readRecord<BrowserRecord>(file);
     if (record && isAlive(record.pid)) records.push(record);
   }
-  return records.sort(
-    (a, b) =>
-      (b.lastFocusedAt ?? 0) - (a.lastFocusedAt ?? 0) || (b.updatedAt ?? 0) - (a.updatedAt ?? 0),
-  );
+  return records.sort(compareBrowserPriority);
 }

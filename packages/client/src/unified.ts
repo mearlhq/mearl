@@ -1,5 +1,6 @@
 import { invokePageEvalWithArgs } from './pageEvalArguments.js';
 import { stageFile, exportArtifact } from './artifacts.js';
+import { clearDefaultBrowser, readDefaultBrowser, writeDefaultBrowser } from '@mearl/daemon-core';
 import type { BrowserArtifact } from '@mearl/browser-core';
 import {
   DEFAULT_CONNECT_TIMEOUT,
@@ -266,7 +267,9 @@ export class UnifiedClient {
     if (!['browser_list', 'connector_list', 'browser_select_browser'].includes(action)) {
       validateRequiredActionTabId(action, data);
       const defaultBrowser =
-        !options.session || options.session === 'new' ? this.defaultBrowser : undefined;
+        !options.session || options.session === 'new'
+          ? this.defaultBrowserForScope(options).selector
+          : undefined;
       options = await this.resolveBrowserOptions(options, defaultBrowser);
     }
     if (options.session && options.session !== 'new') {
@@ -292,12 +295,13 @@ export class UnifiedClient {
       options = { ...options, controlSessionId: 'new' };
     }
     if (action === 'page_eval' && data.args !== undefined) {
+      const configuredDefault = this.defaultBrowserForScope(options).selector;
       let pinnedOptions: PinnedPageEvalOptions = {
         ...options,
-        ...(options.browser || !this.defaultBrowser ? {} : { browser: this.defaultBrowser }),
+        ...(options.browser || !configuredDefault ? {} : { browser: configuredDefault }),
         ...(options.connector ||
         !this.defaultConnector ||
-        decodeBrowserTarget(options.browser ?? this.defaultBrowser)
+        decodeBrowserTarget(options.browser ?? configuredDefault)
           ? {}
           : { connector: this.defaultConnector }),
       };
@@ -367,6 +371,27 @@ export class UnifiedClient {
     return findBrowserMatches(candidates, selector, this.routes, exactOnly);
   }
 
+  private defaultBrowserForScope(scope?: { local?: boolean; connector?: string }): {
+    selector: string | undefined;
+    fromPersisted: boolean;
+  } {
+    if (this.defaultBrowser) return { selector: this.defaultBrowser, fromPersisted: false };
+    const persisted = readDefaultBrowser();
+    if (!persisted) return { selector: undefined, fromPersisted: false };
+    const target = decodeBrowserTarget(persisted);
+    if (scope?.local) {
+      return target?.connector
+        ? { selector: undefined, fromPersisted: false }
+        : { selector: persisted, fromPersisted: true };
+    }
+    if (scope?.connector) {
+      return target?.connector === scope.connector
+        ? { selector: persisted, fromPersisted: true }
+        : { selector: undefined, fromPersisted: false };
+    }
+    return { selector: persisted, fromPersisted: true };
+  }
+
   private routeBrowser(browser: BrowserRecord): string {
     const target = this.routes.get(browser.browserId);
     if (!target)
@@ -377,8 +402,9 @@ export class UnifiedClient {
   }
 
   async pinBrowserTarget(options: UnifiedInvokeOptions = {}): Promise<UnifiedInvokeOptions> {
-    options = await this.resolveBrowserOptions(options, this.defaultBrowser);
-    const selector = options.browser ?? this.defaultBrowser;
+    const effectiveDefault = this.defaultBrowserForScope(options).selector;
+    options = await this.resolveBrowserOptions(options, effectiveDefault);
+    const selector = options.browser ?? effectiveDefault;
     const pinnedTarget = decodeBrowserTarget(selector);
     if (pinnedTarget) return { ...options, browser: this.routes.remember(pinnedTarget) };
     const listing = (await this.invoke(
@@ -546,17 +572,30 @@ export class UnifiedClient {
       return this.invokeExplicitLocal(action, data, options, timeoutSec);
     }
 
+    const opensBrowser =
+      action === 'browser_manage' && (data.operation === 'launch' || data.operation === 'attach');
+    const resolvedDefault = opensBrowser
+      ? { selector: undefined, fromPersisted: false }
+      : this.defaultBrowserForScope(
+          options.connector ? { connector: options.connector } : undefined,
+        );
     const optionTarget = decodeBrowserTarget(options.browser);
-    const defaultTarget = options.browser ? undefined : decodeBrowserTarget(this.defaultBrowser);
+    const defaultTarget = options.browser
+      ? undefined
+      : decodeBrowserTarget(resolvedDefault.selector);
     const target = optionTarget ?? defaultTarget;
     const connector = target?.connector ?? options.connector ?? this.defaultConnector;
-    const browser = target ? encodeBrowserTarget(target) : (options.browser ?? this.defaultBrowser);
+    const browser = target
+      ? encodeBrowserTarget(target)
+      : (options.browser ?? resolvedDefault.selector);
 
     if (target && !target.connector) {
       if (options.connector) {
         throw new Error('A local browser cannot be used together with --connector.');
       }
-      return this.invokeLocal(action, data, timeoutSec, browser, options.controlSessionId);
+      const localBrowser =
+        !options.browser && resolvedDefault.fromPersisted && !this.serverUrl ? undefined : browser;
+      return this.invokeLocal(action, data, timeoutSec, localBrowser, options.controlSessionId);
     }
     if (connector) {
       const selected =
@@ -566,11 +605,17 @@ export class UnifiedClient {
       if (target?.connector && selected.connectorId !== target.connector) {
         throw new Error('The selected browser belongs to a different cloud connector.');
       }
+      const remoteDefault = opensBrowser
+        ? undefined
+        : this.defaultBrowserForScope({ connector: selected.connectorId }).selector;
+      const remoteBrowser = target
+        ? encodeBrowserTarget(target)
+        : (options.browser ?? remoteDefault);
       return this.invokeRemote(
         action,
         data,
         timeoutSec,
-        browser,
+        remoteBrowser,
         selected,
         options.controlSessionId,
       );
@@ -580,12 +625,12 @@ export class UnifiedClient {
         action,
         data,
         timeoutSec,
-        options.browser ?? this.defaultBrowser,
+        options.browser ?? (opensBrowser ? undefined : this.defaultBrowser),
         options.controlSessionId,
       );
     }
 
-    const selector = options.browser ?? this.defaultBrowser;
+    const selector = options.browser ?? resolvedDefault.selector;
     const instanceOperation =
       action === 'browser_manage' && (data.operation === 'close' || data.operation === 'detach');
     const resolved = await this.resolveUnifiedBrowser(
@@ -593,13 +638,11 @@ export class UnifiedClient {
       timeoutSec,
       instanceOperation,
       instanceOperation,
+      !options.browser && resolvedDefault.fromPersisted,
     );
     if (resolved) return this.invokeRouted(action, data, { ...options, browser: resolved });
 
-    if (
-      action === 'browser_manage' &&
-      (data.operation === 'launch' || data.operation === 'attach')
-    ) {
+    if (opensBrowser) {
       return this.invokeOpenWithoutControlBrowser(data, timeoutSec);
     }
     throw new Error(
@@ -613,12 +656,16 @@ export class UnifiedClient {
     options: UnifiedInvokeOptions,
     timeoutSec: number,
   ): Promise<any> {
+    const opensBrowser =
+      action === 'browser_manage' && (data.operation === 'launch' || data.operation === 'attach');
     const optionTarget = decodeBrowserTarget(options.browser);
-    const defaultTarget = options.browser ? undefined : decodeBrowserTarget(this.defaultBrowser);
-    if (optionTarget?.connector || defaultTarget?.connector) {
+    const explicitDefaultTarget = options.browser
+      ? undefined
+      : decodeBrowserTarget(this.defaultBrowser);
+    if (optionTarget?.connector || explicitDefaultTarget?.connector) {
       throw new Error('A remote browser cannot be used together with --local.');
     }
-    const browser = options.browser ?? this.defaultBrowser;
+    const browser = options.browser ?? (opensBrowser ? undefined : this.defaultBrowser);
     return this.invokeLocal(action, data, timeoutSec, browser, options.controlSessionId);
   }
 
@@ -665,7 +712,8 @@ export class UnifiedClient {
     if (!selector) {
       this.defaultBrowser = undefined;
       this.defaultConnector = undefined;
-      return { selected: null, note: 'Cleared the process-wide default browser.' };
+      clearDefaultBrowser();
+      return { selected: null, note: 'Cleared the default browser.' };
     }
     const listing = (await this.invoke(
       'browser_list',
@@ -684,8 +732,10 @@ export class UnifiedClient {
     }
     const match = matches[0];
     if (!match) throw new Error(`No connected browser matches "${selector}".`);
-    this.defaultBrowser = match.browserId;
+    this.defaultBrowser = undefined;
     this.defaultConnector = undefined;
+    const routeTarget = this.routes.get(match.browserId);
+    writeDefaultBrowser(routeTarget ? encodeBrowserTarget(routeTarget) : match.browserId);
     return { selected: { browserId: match.browserId, name: match.name } };
   }
 
@@ -694,6 +744,7 @@ export class UnifiedClient {
     timeoutSec: number,
     includeDisconnected: boolean,
     exactOnly = false,
+    isPersistedDefault = false,
   ): Promise<string | undefined> {
     const listing = await this.listAllBrowsers(timeoutSec);
     if (selector) {
@@ -709,6 +760,11 @@ export class UnifiedClient {
         );
       }
       if (matches.length === 0) {
+        if (isPersistedDefault) {
+          throw new Error(
+            `Default browser "${selector}" is not connected. Start it, pass --browser <global-id>, or run \`mearl browser_select_browser --payload '{"browser":"<id|name>"}'\` to change the default.`,
+          );
+        }
         throw new Error(`No browser matches "${selector}". Run \`mearl browser_list\`.`);
       }
       return this.routeBrowser(matches[0]!);
@@ -764,7 +820,9 @@ export class UnifiedClient {
       {},
       { timeoutSec, controlSource: 'local' },
     );
-    return this.applyConfiguredDefault(this.results.decorateListing(result, { kind: 'local' }));
+    return this.applyConfiguredDefault(this.results.decorateListing(result, { kind: 'local' }), {
+      local: true,
+    });
   }
 
   private async tryLocalBrowserList(timeoutSec: number): Promise<any | null> {
@@ -775,9 +833,13 @@ export class UnifiedClient {
     }
   }
 
-  private applyConfiguredDefault(listing: BrowserListResult): BrowserListResult {
-    if (!this.defaultBrowser) return listing;
-    const matches = this.findBrowsers(listing.browsers, this.defaultBrowser);
+  private applyConfiguredDefault(
+    listing: BrowserListResult,
+    scope?: { local?: boolean; connector?: string },
+  ): BrowserListResult {
+    const configured = this.defaultBrowserForScope(scope).selector;
+    if (!configured) return listing;
+    const matches = this.findBrowsers(listing.browsers, configured);
     return {
       ...listing,
       defaultBrowserId: matches.length === 1 ? matches[0]!.browserId : null,
@@ -797,7 +859,9 @@ export class UnifiedClient {
       undefined,
       cloudConnectorSelector(connector),
     );
-    return this.applyConfiguredDefault(this.results.decorateConnectorListing(result, connector));
+    return this.applyConfiguredDefault(this.results.decorateConnectorListing(result, connector), {
+      connector: connector.connectorId,
+    });
   }
 
   private async listSessions(options: UnifiedInvokeOptions): Promise<{
@@ -1084,7 +1148,7 @@ export async function invoke(
   try {
     const result = await client.invoke(action, data, options);
     if (action === 'browser_select_browser') {
-      defaultBrowser = result?.selected?.browserId;
+      defaultBrowser = undefined;
       defaultConnector = undefined;
     }
     return result;

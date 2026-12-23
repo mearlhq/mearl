@@ -247,7 +247,6 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
         capabilities: found.control.kind === 'provider' ? found.control.capabilities : undefined,
       };
     }
-    touchProviderBrowser(providerBrowserKey(descriptor.providerId, browserId));
     return runtime.invokeAction({
       browserId,
       action: request.action,

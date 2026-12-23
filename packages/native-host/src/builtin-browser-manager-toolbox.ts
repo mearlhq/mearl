@@ -15,6 +15,7 @@ const PAGE_CHUNK_BYTES = 384 * 1024;
 
 export const BUILTIN_BROWSER_MANAGER_COMMANDS = new Set([
   'list',
+  'select-default',
   'launch',
   'close',
   'access',

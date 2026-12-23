@@ -20,10 +20,20 @@ vi.mock('../unifiedConfig.js', () => ({
   resolveServer: vi.fn(() => ({ serverUrl: 'ws://127.0.0.1:9091/ws' })),
 }));
 
+let persistedDefaultBrowser: string | undefined;
+
 vi.mock('@mearl/daemon-core', async importOriginal => {
   const core = await importOriginal<typeof import('@mearl/daemon-core')>();
   return {
     ...core,
+    readDefaultBrowser: () => persistedDefaultBrowser,
+    writeDefaultBrowser: (browserId: string | undefined) => {
+      const trimmed = typeof browserId === 'string' ? browserId.trim() : '';
+      persistedDefaultBrowser = trimmed || undefined;
+    },
+    clearDefaultBrowser: () => {
+      persistedDefaultBrowser = undefined;
+    },
     keyedConfigFile: (subdir: string, key: string) =>
       subdir === 'browser-routes'
         ? join(routeDirectory, `${key}.json`)
@@ -73,6 +83,7 @@ function respond(
 
 beforeEach(() => {
   routeDirectory = mkdtempSync(join(tmpdir(), 'mearl-browser-routes-'));
+  persistedDefaultBrowser = undefined;
   vi.stubEnv('MEARL_BROWSER', '');
   invokeLocal.mockReset();
   resolveLocalActionTarget.mockReset().mockReturnValue(undefined);
@@ -83,6 +94,71 @@ beforeEach(() => {
 afterEach(() => {
   rmSync(routeDirectory, { recursive: true, force: true });
   vi.unstubAllEnvs();
+});
+
+it('keeps persisted default across fresh UnifiedClient instances and scopes host overrides', async () => {
+  invokeLocal.mockImplementation(async action => {
+    if (action === 'browser_list') {
+      return {
+        defaultBrowserId: 'chrome-a',
+        browsers: [
+          { browserId: 'chrome-a', name: 'Chrome A', status: 'connected', type: 'regular' },
+          { browserId: 'chrome-b', name: 'Chrome B', status: 'connected', type: 'regular' },
+        ],
+      };
+    }
+    return { tabs: [] };
+  });
+
+  const first = new UnifiedClient();
+  await first.invoke('browser_select_browser', { browser: 'Chrome B' });
+  expect(persistedDefaultBrowser).toBe('mearl:local:chrome-b');
+
+  // Fresh client instance sees the persisted default without passing defaultBrowser.
+  const second = new UnifiedClient();
+  const listing = await second.invoke('browser_list');
+  expect(listing.defaultBrowserId).toBe(
+    listing.browsers.find((b: any) => b.name === 'Chrome B')?.browserId,
+  );
+
+  // External change to the persisted default takes effect immediately even on the first client.
+  persistedDefaultBrowser = 'mearl:local:chrome-a';
+  const refreshed = await first.invoke('browser_list');
+  expect(refreshed.defaultBrowserId).toBe(
+    refreshed.browsers.find((b: any) => b.name === 'Chrome A')?.browserId,
+  );
+
+  // Remote persisted default is ignored by --local listing and local actions.
+  persistedDefaultBrowser = 'mearl:remote:node-a:remote-chrome';
+  const localListing = await second.invoke('browser_list', {}, { local: true });
+  expect(localListing.defaultBrowserId).toBe(
+    localListing.browsers.find((b: any) => b.name === 'Chrome A')?.browserId,
+  );
+  await second.invoke('tab_list', {}, { local: true });
+  expect(invokeLocal.mock.lastCall?.[2]?.browser).toBeUndefined();
+
+  // Offline persisted default does not block browser_manage launch.
+  persistedDefaultBrowser = 'mearl:local:offline-chrome';
+  await second.invoke('browser_manage', { operation: 'launch', name: 'Temp' });
+  expect(invokeLocal.mock.lastCall?.[0]).toBe('browser_manage');
+  expect(invokeLocal.mock.lastCall?.[2]?.browser).toBeUndefined();
+});
+
+it('ignores local persisted default when targeting an explicit remote connector', async () => {
+  persistedDefaultBrowser = 'mearl:local:chrome-a';
+  const { client, send } = createConnectedClient();
+  const tabsPromise = client.invoke('tab_list', {}, { connector: 'node-a' });
+
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  respond(client, send, 0, { count: 1, connectors: [CONNECTOR] });
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(messageAt(send, 1)).toMatchObject({
+    action: 'tab_list',
+    connector: { id: 'node-a' },
+  });
+  expect(messageAt(send, 1).browser).toBeUndefined();
+  respond(client, send, 1, { tabs: [] });
+  await expect(tabsPromise).resolves.toEqual({ tabs: [] });
 });
 
 it('preserves explicit local Provider discovery and rejects ambiguous sources before dispatch', async () => {

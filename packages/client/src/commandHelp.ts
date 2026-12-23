@@ -16,8 +16,6 @@ const HELPER_HELP: Record<string, string> = {
     'structure(value, { maxDepth=5, maxKeys=50, arraySamples=1, maxNodes=2000 }?) — synchronously returns a bounded structure sample; leaf values are replaced by types, with array samples, circular references, and truncation marked; it cannot prove anything about unsampled content or business semantics',
   saveArtifact:
     'saveArtifact(artifact, absolutePath, options?) — save a browser file artifact and return the save result',
-  selectBrowser:
-    'selectBrowser({ browser? }, options?) — select the default target; returns { selected }; browser takes an ID or name returned by browserList, and an empty string clears the default target',
 };
 
 export function getCommandHelp(target?: string): string {
@@ -33,7 +31,6 @@ export function getCommandHelp(target?: string): string {
   if (Object.hasOwn(HELPER_HELP, target)) return HELPER_HELP[target];
   const resolved = SDK_METHOD_ACTIONS.get(target) ?? target;
   const action = resolved === 'capture_checkpoint' ? 'tab_checkpoint' : resolved;
-  if (action === 'browser_select_browser') return HELPER_HELP.selectBrowser;
   const command = COMMAND_MAP.get(action);
   if (!command) throw new Error(`Unknown command or SDK method: ${target}`);
   return formatCommandHelp('mearl', command);

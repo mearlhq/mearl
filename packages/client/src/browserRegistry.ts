@@ -3,15 +3,14 @@
  * the client can discover every browser that currently has the extension
  * connected and address a specific one.
  *
- * Kept dependency-free (no @mearl/daemon-core) because the client ships
- * as a standalone npm package. It only has to agree with daemon-core on the
- * registry directory and record shape; reading scans every *.json in the dir,
- * so it never needs to replicate daemon-core's filename hashing.
+ * Scans every *.json in the registry directory directly so it never needs to
+ * replicate filename hashing.
  */
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { compareBrowserPriority } from '@mearl/daemon-core';
 import { decodeBrowserTarget } from './browserTarget.js';
 import {
   isDiscoverableBrowser,
@@ -45,6 +44,7 @@ export interface LiveBrowser {
   pairing?: BrowserPairingInfo;
   references?: BrowserReference[];
   details?: BrowserDetails;
+  startedAt?: string;
   lastFocusedAt?: number;
   updatedAt?: number;
 }
@@ -60,7 +60,8 @@ function isAlive(pid: number | undefined): boolean {
 }
 
 /**
- * Every live browser record, most-recently-focused first.
+ * Every live browser record, ordered by stable priority (regular browsers first,
+ * then earliest-connected).
  *
  * Read-only: dead records are filtered out but never deleted here. Deleting is
  * left to the native-hosts (they overwrite their own record on reconnect and
@@ -96,7 +97,7 @@ export function listLiveBrowsers(): LiveBrowser[] {
     }
   }
 
-  return out.sort((a, b) => (b.lastFocusedAt ?? 0) - (a.lastFocusedAt ?? 0));
+  return out.sort(compareBrowserPriority);
 }
 
 /**
