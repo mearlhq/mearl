@@ -36,7 +36,7 @@ Choose a Provider by task. First run `mearl browser_list --local` to inspect loc
 
 | Task | Provider ID | npm package |
 | --- | --- | --- |
-| Control native apps on real Android and iOS devices, or debug Android Chrome, iPhone Safari, and debuggable App WebViews | `mobile` | `@mearl/provider-mobile` |
+| Control native apps on Android, iOS, and HarmonyOS devices (over USB or direct Wi-Fi, including non-macOS Linux/Windows without `usbmuxd`) and iOS Simulators, or debug Android Chrome, iPhone Safari, and debuggable App WebViews | `mobile` | `@mearl/provider-mobile` |
 | Launch or attach to native desktop apps on macOS, Windows, and Linux, inspect window trees, and operate native controls | `desktop` | `@mearl/provider-desktop` |
 | Attach to Firefox with WebDriver BiDi enabled | `firefox` | `@mearl/provider-firefox` |
 | Connect to a local Ego Lite browser or manage its Agent Space | `ego` | `@mearl/provider-ego` |

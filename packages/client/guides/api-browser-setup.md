@@ -118,7 +118,7 @@ When Provider help requires querying devices or other candidates first, use `bro
 mearl browser_list --local --payload '{"provider":"<providerId>","launchForm":{"values":{}}}'
 ```
 
-Fill in `values` per the Provider help, and pass `variant` when choosing a form mode. If `discovery.launchForm.blocked` is true, handle `message` first. To attach, use `browser_manage --local` and pass `discovery.provider` and `discovery.openOperation` as `provider` and `operation`. Build `providerOptions` from the selected fields first, then add the fixed parameters from `discovery.launchForm.values`.
+Fill in `values` per the Provider help, and pass `variant` when choosing a form mode. If `discovery.launchForm.blocked` is true, handle `message` first (and check `mearl <providerId> --help`, as some Providers allow passing a direct address such as `<ip:port>` or `<UDID>@<IP>` in `providerOptions.deviceId` via `browser_manage` even when dynamic discovery is empty or blocked). To attach, use `browser_manage --local` and pass `discovery.provider` and `discovery.openOperation` as `provider` and `operation`. Build `providerOptions` from the selected fields first, then add the fixed parameters from `discovery.launchForm.values`.
 
 When controlling a remote host, use the same Connector ID or name for help, queries, and attaching. The Provider only needs to be installed on the Connector's machine. The Agent, Cloud Server, and Connector must all run a Mearl version that supports remote Provider queries.
 
