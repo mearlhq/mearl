@@ -67,6 +67,11 @@ describe('CDP browser handlers', () => {
         format: 'png',
         width: 1179,
         height: 2556,
+        viewport: {
+          width: 393,
+          height: 852,
+          devicePixelRatio: 3,
+        },
         size: 3,
         url: 'https://example.test/',
         title: 'Example',

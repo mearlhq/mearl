@@ -25,9 +25,7 @@ import { getDeviceShellForTab } from '../deviceShellRules';
 
 // ─── set_rule ─────────────────────────────────────────────────────────────────
 
-export async function handleSetRule(
-  data: SetRuleParams,
-): Promise<{
+export async function handleSetRule(data: SetRuleParams): Promise<{
   success: boolean;
   ruleId: number;
   affectedCount: number;
@@ -74,11 +72,7 @@ async function setRule(data: SetRuleParams) {
   const existingRules: StoredRuleForm[] = result[DEV_RULES_STORAGE_KEY] || [];
 
   const newRuleId = getNextDevRuleId(existingRules);
-  const newRule = buildStoredRuleFormFromAgentParams(
-    newRuleId,
-    data,
-    'Rule added via MCP/Skill',
-  );
+  const newRule = buildStoredRuleFormFromAgentParams(newRuleId, data, 'Rule added via MCP/Skill');
 
   const permissions = await checkDevRulePermissions([newRule]);
   const warnings = buildDevRulePermissionWarnings(permissions);
@@ -137,6 +131,11 @@ export async function handlePageScreenshot(
     format: 'png' | 'jpeg';
     width: number;
     height: number;
+    viewport?: {
+      width: number;
+      height: number;
+      devicePixelRatio: number;
+    };
     size: number;
     url: string;
     title: string;
@@ -163,7 +162,7 @@ export async function handlePageScreenshot(
   }
 
   try {
-    const { dataUrl, width, height, pageUrl } = selector
+    const { dataUrl, width, height, viewport, pageUrl } = selector
       ? await captureNodeScreenshotViaCDP(tabId, selector, format, quality)
       : data.captureMode === 'visible'
         ? await captureVisibleScreenshot(tab, format, quality)
@@ -176,6 +175,7 @@ export async function handlePageScreenshot(
         format,
         width,
         height,
+        ...(viewport ? { viewport } : {}),
         size,
         url: pageUrl ?? tab.url ?? '',
         title: tab.title || '',
@@ -200,7 +200,9 @@ export async function getDevtoolsSelectedElement(
     throw new Error('No active tab found. Specify tabId or focus on a devtools panel.');
   }
   if ((await getDeviceShellForTab(tabId))?.config.phoneFrame) {
-    throw new Error('In device preview, use a selector or a ref from page_snapshot to inspect the business page.');
+    throw new Error(
+      'In device preview, use a selector or a ref from page_snapshot to inspect the business page.',
+    );
   }
 
   const selectedElement = (await ctx.queryPanel(tabId, {

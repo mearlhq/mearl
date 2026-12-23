@@ -24,7 +24,11 @@ import {
   withPageActionDispatchAttempt,
   PAGE_CLICK_HIDDEN_TOUCH_ERROR,
   resolvePageClickDispatchPolicy,
+  resolvePageClickMouseOptions,
   resolvePageNavigateInput,
+  resolvePageTypeInput,
+  FOCUS_ELEMENT_FOR_KEYBOARD_TYPE_SOURCE,
+  type FocusKeyboardTypeResult,
   resolvePageWaitInput,
   buildPageWaitExpression,
   readPageWaitEvaluationError,
@@ -82,6 +86,7 @@ import type { PageSession } from './cdp-session.js';
 import {
   dispatchCdpClick,
   dispatchCdpDrag,
+  dispatchCdpKeyboardText,
   resolveBackendNodeObjectId,
   waitForPageLoad,
   TYPE_INTO_ELEMENT_SRC,
@@ -435,6 +440,13 @@ export async function cdpPageClick(session: PageSession, data: PageClickParams):
   }
 
   const requestedMode = (clickMode ?? 'auto') as PageClickMode;
+  const mouseOptions = checkPageActionPrecondition(() =>
+    resolvePageClickMouseOptions({
+      button: data?.button,
+      clickCount: data?.clickCount,
+      clickMode: requestedMode,
+    }),
+  );
   const [visibilityResult, touchEmulationEnabled] =
     requestedMode === 'auto' || requestedMode === 'touch'
       ? await Promise.all([
@@ -452,6 +464,7 @@ export async function cdpPageClick(session: PageSession, data: PageClickParams):
     requestedMode,
     visibilityResult?.result?.value,
     touchEmulationEnabled,
+    mouseOptions,
   );
   const effectiveClickMode = policy.clickMode;
   const finalize = (result: any): any =>
@@ -475,7 +488,7 @@ export async function cdpPageClick(session: PageSession, data: PageClickParams):
       },
     };
     try {
-      await dispatchCdpClick(session, coordinates.x, coordinates.y, pointerType);
+      await dispatchCdpClick(session, coordinates.x, coordinates.y, pointerType, mouseOptions);
     } catch (error) {
       throw withPageActionDispatchAttempt(error, {
         action: 'page_click',
@@ -797,22 +810,77 @@ export async function cdpPageDrag(
 }
 
 export async function cdpPageType(session: PageSession, data: PageTypeParams): Promise<any> {
-  const { selector, text, clearFirst = true } = data;
-  if (!selector || typeof selector !== 'string') {
-    throw new PageActionPreconditionError(
-      '"selector" must be a non-empty string. ' +
-        'Pass a native CSS selector (e.g. "[aria-label=\'Submit\']") or a snapshot ref like "@e3". ' +
-        'Note: the field name is "selector", not "ref".',
-    );
-  }
-  checkPageActionPrecondition(() => validatePageElementSelector(selector, 'page_type'));
-  if (typeof text !== 'string') {
-    throw new PageActionPreconditionError('"text" must be a string.');
+  const input = checkPageActionPrecondition(() => resolvePageTypeInput(data));
+  const { selector, text, clearFirst, effectiveMode } = input;
+
+  if (effectiveMode === 'keyboard') {
+    let tag = '';
+    let hasSelection = false;
+    if (selector) {
+      if (selector.startsWith('@e')) {
+        const focused = await withSnapshotRef(session, selector, async entry => {
+          const objectId = await resolveBackendNodeObjectId(session, entry.backendNodeId);
+          const result = await sendCdpDeviceShellPageCommand(session, 'Runtime.callFunctionOn', {
+            objectId,
+            functionDeclaration: `function(shouldClear) {
+              return (${FOCUS_ELEMENT_FOR_KEYBOARD_TYPE_SOURCE})(this, shouldClear);
+            }`,
+            arguments: [{ value: clearFirst }],
+            returnByValue: true,
+          });
+          if (result.exceptionDetails) {
+            throw new Error(
+              result.exceptionDetails.exception?.description ??
+                result.exceptionDetails.text ??
+                'cdp_page_type: focus evaluation failed',
+            );
+          }
+          const value = result.result?.value as FocusKeyboardTypeResult | undefined;
+          if (!value) throw new Error('cdp_page_type: focus evaluation returned no value');
+          if (value.error) throw new PageActionPreconditionError(value.error);
+          return value;
+        });
+        tag = focused.tag;
+        hasSelection = focused.hasSelection;
+      } else {
+        const result = await sendCdpDeviceShellPageCommand(session, 'Runtime.evaluate', {
+          expression: `((sel, shouldClear, hint) => {
+            let el;
+            try { el = document.querySelector(sel); }
+            catch (e) { return { tag: '', hasSelection: false, error: 'Invalid CSS selector "' + sel + '": ' + e.message + '. ' + hint }; }
+            if (!el) return { tag: '', hasSelection: false, error: 'Element not found: ' + sel };
+            return (${FOCUS_ELEMENT_FOR_KEYBOARD_TYPE_SOURCE})(el, shouldClear);
+          })(${JSON.stringify(selector)}, ${JSON.stringify(clearFirst)}, ${JSON.stringify(INVALID_NATIVE_SELECTOR_HINT)})`,
+          returnByValue: true,
+        });
+        if (result.exceptionDetails) {
+          throw new Error(
+            result.exceptionDetails.exception?.description ??
+              result.exceptionDetails.text ??
+              'cdp_page_type: focus evaluation failed',
+          );
+        }
+        const value = result.result?.value as FocusKeyboardTypeResult | undefined;
+        if (!value) throw new Error('cdp_page_type: focus evaluation returned no value');
+        if (value.error) throw new PageActionPreconditionError(value.error);
+        tag = value.tag;
+        hasSelection = value.hasSelection;
+      }
+      if (clearFirst && hasSelection) {
+        await cdpPagePress(session, { tabId: data.tabId, key: 'Backspace', pressMode: 'keyboard' });
+      }
+    }
+
+    await dispatchCdpKeyboardText(session, text);
+    return { typed: true, tag, dispatchMode: 'trusted-input' };
   }
 
+  // DOM mode requires selector (guaranteed by resolvePageTypeInput).
+  const targetSelector = selector!;
+
   // @e ref — resolve via snapshot registry and use Runtime.callFunctionOn
-  if (selector.startsWith('@e')) {
-    return withSnapshotRef(session, selector, async entry => {
+  if (targetSelector.startsWith('@e')) {
+    return withSnapshotRef(session, targetSelector, async entry => {
       const objectId = await resolveBackendNodeObjectId(session, entry.backendNodeId);
       const result = await sendCdpDeviceShellPageCommand(session, 'Runtime.callFunctionOn', {
         objectId,
@@ -838,7 +906,7 @@ export async function cdpPageType(session: PageSession, data: PageTypeParams): P
     if (!el) return { typed: false, tag: '', error: 'Element not found: ' + sel };
     const fn = (${TYPE_INTO_ELEMENT_SRC});
     return fn(el, v, c);
-  })(${JSON.stringify(selector)}, ${JSON.stringify(text)}, ${JSON.stringify(clearFirst)})`;
+  })(${JSON.stringify(targetSelector)}, ${JSON.stringify(text)}, ${JSON.stringify(clearFirst)})`;
 
   const r = await sendCdpDeviceShellPageCommand(session, 'Runtime.evaluate', {
     expression,

@@ -28,20 +28,43 @@ export async function captureVisibleScreenshot(
     return capture;
   }
   let paintTimeout: ReturnType<typeof setTimeout> | undefined;
+  let viewport: { width: number; height: number; devicePixelRatio: number } | undefined;
   try {
-    await Promise.race([
+    const scriptResult = await Promise.race([
       chrome.scripting.executeScript({
         target: { tabId: tab.id, frameIds: [0] },
         injectImmediately: true,
         func: () =>
-          new Promise<void>(resolve =>
-            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          new Promise<{ width: number; height: number; dpr: number }>(resolve =>
+            requestAnimationFrame(() =>
+              requestAnimationFrame(() =>
+                resolve({
+                  width: window.innerWidth,
+                  height: window.innerHeight,
+                  dpr: window.devicePixelRatio || 1,
+                }),
+              ),
+            ),
           ),
       }),
-      new Promise<void>(resolve => {
-        paintTimeout = setTimeout(resolve, 400);
+      new Promise<undefined>(resolve => {
+        paintTimeout = setTimeout(() => resolve(undefined), 400);
       }),
     ]);
+    const metrics = scriptResult?.[0]?.result;
+    if (
+      metrics &&
+      typeof metrics.width === 'number' &&
+      metrics.width > 0 &&
+      typeof metrics.height === 'number' &&
+      metrics.height > 0
+    ) {
+      viewport = {
+        width: Math.round(metrics.width),
+        height: Math.round(metrics.height),
+        devicePixelRatio: typeof metrics.dpr === 'number' && metrics.dpr > 0 ? metrics.dpr : 1,
+      };
+    }
   } finally {
     if (paintTimeout !== undefined) clearTimeout(paintTimeout);
   }
@@ -52,7 +75,12 @@ export async function captureVisibleScreenshot(
   await assertTarget();
   const bitmap = await createImageBitmap(await (await fetch(dataUrl)).blob());
   try {
-    return { dataUrl, width: bitmap.width, height: bitmap.height };
+    return {
+      dataUrl,
+      width: bitmap.width,
+      height: bitmap.height,
+      ...(viewport ? { viewport } : {}),
+    };
   } finally {
     bitmap.close();
   }

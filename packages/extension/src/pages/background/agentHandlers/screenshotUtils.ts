@@ -2,7 +2,11 @@ import {
   acquireDebuggerLease,
   resolveDebuggerFrameExecutionContextId,
 } from '../debuggerSessionManager';
-import { frameDebuggee, getContainerTopFrame, getFrameViewportTransform } from '../utils/containerFrameTarget';
+import {
+  frameDebuggee,
+  getContainerTopFrame,
+  getFrameViewportTransform,
+} from '../utils/containerFrameTarget';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
@@ -165,6 +169,11 @@ export interface ScreenshotCapture {
   dataUrl: string;
   width: number;
   height: number;
+  viewport?: {
+    width: number;
+    height: number;
+    devicePixelRatio: number;
+  };
   pageUrl?: string;
 }
 
@@ -178,7 +187,10 @@ export async function captureScreenshotViaCDP(
     const debugTarget = { tabId };
     const debuggerLease = await acquireDebuggerLease(tabId, { consumer: 'page-screenshot' });
     try {
-      const container = await getContainerTopFrame(tabId, businessViewport ? 'container' : 'phone-frame');
+      const container = await getContainerTopFrame(
+        tabId,
+        businessViewport ? 'container' : 'phone-frame',
+      );
       return await withHiddenScreenshotArtifacts(debugTarget, container?.phoneFrame, async () => {
         // Wait two animation frames: first rAF lets layout/paint run, second ensures composite is done.
         // Capped by RAF_WAIT_TIMEOUT_MS so background-throttled tabs don't hang the request.
@@ -194,13 +206,15 @@ export async function captureScreenshotViaCDP(
           ? await getFrameViewportTransform(tabId, container.frameId)
           : undefined;
         const params: Record<string, unknown> = { format };
-        const clip = transform && viewportClip(
-          transform.offset.x,
-          transform.offset.y,
-          transform.viewport.width * transform.scale.x,
-          transform.viewport.height * transform.scale.y,
-          container?.phoneFrame,
-        );
+        const clip =
+          transform &&
+          viewportClip(
+            transform.offset.x,
+            transform.offset.y,
+            transform.viewport.width * transform.scale.x,
+            transform.viewport.height * transform.scale.y,
+            container?.phoneFrame,
+          );
         if (clip) {
           params.clip = clip;
           params.captureBeyondViewport = false;
@@ -224,10 +238,17 @@ export async function captureScreenshotViaCDP(
         ) {
           throw new Error('Unable to determine the captured viewport dimensions');
         }
+        const cssWidth = clip?.width ?? width;
+        const cssHeight = clip?.height ?? height;
         return {
           dataUrl: `data:image/${format};base64,${result.data}`,
-          width: Math.round((clip?.width ?? width) * dpr),
-          height: Math.round((clip?.height ?? height) * dpr),
+          width: Math.round(cssWidth * dpr),
+          height: Math.round(cssHeight * dpr),
+          viewport: {
+            width: Math.round(cssWidth),
+            height: Math.round(cssHeight),
+            devicePixelRatio: dpr,
+          },
           ...(container?.phoneFrame ? { pageUrl: container.url } : {}),
         };
       });
@@ -251,17 +272,28 @@ export async function captureNodeScreenshotViaCDP(
     });
     try {
       const containerFrame = await getContainerTopFrame(tabId);
-      return await withHiddenScreenshotArtifacts(debugTarget, containerFrame?.phoneFrame, async () => {
-        const contextId = containerFrame
-          ? await resolveDebuggerFrameExecutionContextId(tabId, containerFrame.frameId, false, containerFrame.sessionId)
-          : undefined;
-        const useViewportCoordinates = containerFrame !== undefined;
-        // Use Runtime.evaluate to get the element's visible bounds, clipped to any ancestor
-        // with overflow:hidden. DOM.getBoxModel returns the element's full border box which
-        // may exceed the visible area when a parent has overflow:hidden (e.g. carousels,
-        // tab panels), causing the screenshot to capture adjacent off-screen content.
-        const evalResult = (await chrome.debugger.sendCommand(frameDebuggee(tabId, containerFrame), 'Runtime.evaluate', {
-          expression: `
+      return await withHiddenScreenshotArtifacts(
+        debugTarget,
+        containerFrame?.phoneFrame,
+        async () => {
+          const contextId = containerFrame
+            ? await resolveDebuggerFrameExecutionContextId(
+                tabId,
+                containerFrame.frameId,
+                false,
+                containerFrame.sessionId,
+              )
+            : undefined;
+          const useViewportCoordinates = containerFrame !== undefined;
+          // Use Runtime.evaluate to get the element's visible bounds, clipped to any ancestor
+          // with overflow:hidden. DOM.getBoxModel returns the element's full border box which
+          // may exceed the visible area when a parent has overflow:hidden (e.g. carousels,
+          // tab panels), causing the screenshot to capture adjacent off-screen content.
+          const evalResult = (await chrome.debugger.sendCommand(
+            frameDebuggee(tabId, containerFrame),
+            'Runtime.evaluate',
+            {
+              expression: `
             (() => {
               const el = document.querySelector(${JSON.stringify(selector)});
               if (!el) return null;
@@ -291,65 +323,100 @@ export async function captureNodeScreenshotViaCDP(
                 }
                 parent = parent.parentElement;
               }
-              return { x, y, width: right - x, height: bottom - y };
+              return {
+                x,
+                y,
+                width: right - x,
+                height: bottom - y,
+                viewportWidth: window.innerWidth,
+                viewportHeight: window.innerHeight,
+                dpr: window.devicePixelRatio || 1,
+              };
             })()
           `,
-          returnByValue: true,
-          ...(contextId !== undefined ? { contextId } : {}),
-        })) as {
-          result: { value: { x: number; y: number; width: number; height: number } | null };
-        };
+              returnByValue: true,
+              ...(contextId !== undefined ? { contextId } : {}),
+            },
+          )) as {
+            result: {
+              value: {
+                x: number;
+                y: number;
+                width: number;
+                height: number;
+                viewportWidth?: number;
+                viewportHeight?: number;
+                dpr?: number;
+              } | null;
+            };
+          };
 
-        const bounds = evalResult.result.value;
-        if (!bounds) throw new Error(`Element not found: ${selector}`);
-        let { x, y, width, height } = bounds;
-        if (width <= 0 || height <= 0)
-          throw new Error(`Element matched by "${selector}" has no visible size`);
+          const bounds = evalResult.result.value;
+          if (!bounds) throw new Error(`Element not found: ${selector}`);
+          let { x, y, width, height } = bounds;
+          if (width <= 0 || height <= 0)
+            throw new Error(`Element matched by "${selector}" has no visible size`);
 
-        if (containerFrame) {
-          const transform = await getFrameViewportTransform(tabId, containerFrame.frameId);
-          if (containerFrame.phoneFrame) {
-            const right = Math.min(x + width, transform.viewport.width);
-            const bottom = Math.min(y + height, transform.viewport.height);
-            x = Math.max(0, x);
-            y = Math.max(0, y);
-            width = right - x;
-            height = bottom - y;
-            if (width <= 0 || height <= 0)
-              throw new Error(`Element matched by "${selector}" is outside the visible page`);
+          if (containerFrame) {
+            const transform = await getFrameViewportTransform(tabId, containerFrame.frameId);
+            if (containerFrame.phoneFrame) {
+              const right = Math.min(x + width, transform.viewport.width);
+              const bottom = Math.min(y + height, transform.viewport.height);
+              x = Math.max(0, x);
+              y = Math.max(0, y);
+              width = right - x;
+              height = bottom - y;
+              if (width <= 0 || height <= 0)
+                throw new Error(`Element matched by "${selector}" is outside the visible page`);
+            }
+            x = transform.offset.x + x * transform.scale.x;
+            y = transform.offset.y + y * transform.scale.y;
+            width *= transform.scale.x;
+            height *= transform.scale.y;
           }
-          x = transform.offset.x + x * transform.scale.x;
-          y = transform.offset.y + y * transform.scale.y;
-          width *= transform.scale.x;
-          height *= transform.scale.y;
-        }
 
-        const clip = viewportClip(x, y, width, height, containerFrame?.phoneFrame);
-        const params: Record<string, unknown> = {
-          format,
-          clip,
-          captureBeyondViewport: !containerFrame?.phoneFrame,
-        };
-        if (format === 'jpeg') params.quality = clamp(quality, 0, 100);
+          const clip = viewportClip(x, y, width, height, containerFrame?.phoneFrame);
+          const params: Record<string, unknown> = {
+            format,
+            clip,
+            captureBeyondViewport: !containerFrame?.phoneFrame,
+          };
+          if (format === 'jpeg') params.quality = clamp(quality, 0, 100);
 
-        const [result, scale] = await Promise.all([
-          chrome.debugger.sendCommand(debugTarget, 'Page.captureScreenshot', params) as Promise<{ data: string }>,
-          containerFrame?.phoneFrame
-            ? chrome.debugger.sendCommand(debugTarget, 'Runtime.evaluate', {
-                expression: 'window.devicePixelRatio || 1',
-                returnByValue: true,
-              }) as Promise<{ result?: { value?: number } }>
-            : undefined,
-        ]);
-        const dpr = scale?.result?.value ?? 1;
+          const [result, scale] = await Promise.all([
+            chrome.debugger.sendCommand(debugTarget, 'Page.captureScreenshot', params) as Promise<{
+              data: string;
+            }>,
+            containerFrame?.phoneFrame
+              ? (chrome.debugger.sendCommand(debugTarget, 'Runtime.evaluate', {
+                  expression: 'window.devicePixelRatio || 1',
+                  returnByValue: true,
+                }) as Promise<{ result?: { value?: number } }>)
+              : undefined,
+          ]);
+          const dpr = scale?.result?.value ?? 1;
+          const viewport =
+            typeof bounds.viewportWidth === 'number' &&
+            bounds.viewportWidth > 0 &&
+            typeof bounds.viewportHeight === 'number' &&
+            bounds.viewportHeight > 0
+              ? {
+                  width: Math.round(bounds.viewportWidth),
+                  height: Math.round(bounds.viewportHeight),
+                  devicePixelRatio:
+                    typeof bounds.dpr === 'number' && bounds.dpr > 0 ? bounds.dpr : dpr,
+                }
+              : undefined;
 
-        return {
-          dataUrl: `data:image/${format};base64,${result.data}`,
-          width: Math.round(clip.width * dpr),
-          height: Math.round(clip.height * dpr),
-          ...(containerFrame?.phoneFrame ? { pageUrl: containerFrame.url } : {}),
-        };
-      });
+          return {
+            dataUrl: `data:image/${format};base64,${result.data}`,
+            width: Math.round(clip.width * dpr),
+            height: Math.round(clip.height * dpr),
+            ...(viewport ? { viewport } : {}),
+            ...(containerFrame?.phoneFrame ? { pageUrl: containerFrame.url } : {}),
+          };
+        },
+      );
     } finally {
       await debuggerLease.release();
     }

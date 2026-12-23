@@ -867,6 +867,16 @@ export const COMMANDS = [
           'Default auto: visible pages use trusted input matching the device, hidden pages use the DOM; dom/mouse/touch force a dispatch method',
       },
       {
+        name: 'button',
+        type: '"left" | "right" | "middle"',
+        description: 'Mouse button for trusted mouse clicks, default left',
+      },
+      {
+        name: 'clickCount',
+        type: 'number',
+        description: 'Consecutive mouse click count (1-3, e.g. 2 for double-click), default 1',
+      },
+      {
         name: 'captureClipboard',
         type: 'boolean',
         description:
@@ -937,7 +947,8 @@ export const COMMANDS = [
   },
   {
     name: 'page_type',
-    description: 'Type text into an input; compatible with React controlled components',
+    description:
+      'Type text into a DOM input (compatible with React controlled components) or directly into the focused canvas/terminal via trusted keyboard input',
     aliasExamples: {
       page_fill: `page_type --payload '{"tabId":12345,"selector":"@e6","text":"Some text","clearFirst":true}'`,
     },
@@ -945,22 +956,31 @@ export const COMMANDS = [
       {
         name: 'selector',
         type: 'string',
-        required: true,
         description:
-          'Native CSS selector, or an @eN ref returned by page_snapshot or a page-action observation (the @ prefix is required)',
+          'Native CSS selector, or an @eN ref returned by page_snapshot or a page-action observation (the @ prefix is required). Omit to type directly into the currently focused target via trusted keyboard input',
       },
       { name: 'text', type: 'string', required: true, description: 'Text to enter' },
       {
         name: 'clearFirst',
         type: 'boolean',
-        description: 'Whether to clear existing content first, default true',
+        description:
+          'Whether to clear existing content first; defaults to true when selector is provided and false when selector is omitted',
+      },
+      {
+        name: 'typeMode',
+        type: '"auto" | "dom" | "keyboard"',
+        description:
+          'Input mode: auto uses DOM for selector targets and trusted CDP keyboard input when selector is omitted; keyboard dispatches trusted key events (ASCII keyDown/keyUp, non-ASCII insertText)',
       },
       PAGE_OBSERVE_PARAM,
       PAGE_DIAGNOSTICS_PARAM,
       { name: 'tabId', type: 'number', required: true, description: 'Target tab ID' },
     ],
     result: PAGE_ACTION_RESULT,
-    examples: [`page_type --payload '{"tabId":12345,"selector":"@e6","text":"search keywords"}'`],
+    examples: [
+      `page_type --payload '{"tabId":12345,"selector":"@e6","text":"search keywords"}'`,
+      `page_type --payload '{"tabId":12345,"text":"whoami\\n"}'`,
+    ],
   },
   {
     name: 'page_hover',
@@ -1174,7 +1194,8 @@ export const COMMANDS = [
         name: 'key',
         type: 'string',
         required: true,
-        description: 'Key name: Enter/Tab/Escape/Backspace, etc.',
+        description:
+          'Key name (Enter, Tab, Escape, Backspace, Delete, Insert, Arrow*, Home, End, PageUp, PageDown, Space, F1-F12) or any single printable ASCII character',
       },
       {
         name: 'modifiers',
@@ -1441,7 +1462,7 @@ export const COMMANDS = [
       'Use --output <path> to save the image; when omitted, stdout returns JSON with base64 data, so avoid loading it directly as text.',
     ],
     result: [
-      'meta contains format, width, height, size, url, title; width and height are the physical pixels of the actual screenshot.',
+      'meta contains format, width, height, viewport ({ width, height, devicePixelRatio } in CSS pixels when available), size, url, title; width and height are the physical pixels of the actual screenshot.',
     ],
     examples: [
       `page_screenshot --payload '{"tabId":12345}' --output ./screenshot.png`,

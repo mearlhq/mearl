@@ -28,9 +28,53 @@ export interface PageClickRequestedTarget {
 }
 
 export type PageClickMode = 'auto' | 'dom' | 'mouse' | 'touch';
+export type PageClickButton = 'left' | 'right' | 'middle';
 export type PageClickPointerType = 'mouse' | 'touch';
 export type PageClickDispatchMode = 'trusted-input' | 'dom';
 export type PageClickFallbackReason = 'page-hidden';
+
+export interface PageClickMouseOptions {
+  button: PageClickButton;
+  buttonsMask: number;
+  clickCount: number;
+}
+
+const CLICK_BUTTON_MASKS: Readonly<Record<PageClickButton, number>> = Object.freeze({
+  left: 1,
+  right: 2,
+  middle: 4,
+});
+
+export function resolvePageClickMouseOptions(options?: {
+  button?: PageClickButton;
+  clickCount?: number;
+  clickMode?: PageClickMode;
+}): PageClickMouseOptions {
+  const button = options?.button ?? 'left';
+  if (!['left', 'right', 'middle'].includes(button)) {
+    throw new Error('page_click: "button" must be one of left, right, middle');
+  }
+  const clickCount = options?.clickCount ?? 1;
+  if (!Number.isInteger(clickCount) || clickCount < 1 || clickCount > 3) {
+    throw new Error('page_click: "clickCount" must be an integer between 1 and 3');
+  }
+  const requiresMouse = button !== 'left' || clickCount > 1;
+  if (requiresMouse && options?.clickMode === 'dom') {
+    throw new Error(
+      'page_click: non-left "button" and "clickCount" > 1 require trusted mouse input (clickMode "auto" or "mouse").',
+    );
+  }
+  if (requiresMouse && options?.clickMode === 'touch') {
+    throw new Error(
+      'page_click: non-left "button" and "clickCount" > 1 are only supported for mouse input.',
+    );
+  }
+  return {
+    button,
+    buttonsMask: CLICK_BUTTON_MASKS[button],
+    clickCount,
+  };
+}
 export const PAGE_CLICK_INPUT_TIMEOUT_MS = 10_000;
 export const PAGE_CLICK_HIDDEN_TOUCH_ERROR =
   'page_click: clickMode "touch" requires a visible page, but the target is hidden or in a background tab. ' +
@@ -178,7 +222,16 @@ export function resolvePageClickDispatchPolicy(
   clickMode: PageClickMode | undefined,
   visibilityState: string | undefined,
   touchEmulationEnabled: boolean,
+  mouseOptions?: PageClickMouseOptions,
 ): PageClickDispatchPolicy {
+  const requiresMouse =
+    mouseOptions !== undefined && (mouseOptions.button !== 'left' || mouseOptions.clickCount > 1);
+  if (requiresMouse) {
+    return {
+      clickMode: 'mouse',
+      stateAwareControls: false,
+    };
+  }
   if (clickMode !== undefined && clickMode !== 'auto') {
     return {
       clickMode,

@@ -4,6 +4,7 @@ import {
   createPageClickResult,
   describePageClickDispatchAttempt,
   resolvePageClickDispatchPolicy,
+  resolvePageClickMouseOptions,
 } from '../domClicking';
 
 describe('resolvePageClickDispatchPolicy', () => {
@@ -41,6 +42,25 @@ describe('resolvePageClickDispatchPolicy', () => {
       clickMode: 'mouse',
       stateAwareControls: false,
     });
+  });
+
+  it('forces mouse mode and validates non-left button or multi-click options', () => {
+    const rightClick = resolvePageClickMouseOptions({ button: 'right', clickMode: 'auto' });
+    expect(rightClick).toEqual({ button: 'right', buttonsMask: 2, clickCount: 1 });
+    expect(resolvePageClickDispatchPolicy('auto', 'hidden', true, rightClick)).toEqual({
+      clickMode: 'mouse',
+      stateAwareControls: false,
+    });
+
+    const doubleClick = resolvePageClickMouseOptions({ clickCount: 2 });
+    expect(doubleClick).toEqual({ button: 'left', buttonsMask: 1, clickCount: 2 });
+    expect(() => resolvePageClickMouseOptions({ button: 'right', clickMode: 'dom' })).toThrow(
+      'trusted mouse input',
+    );
+    expect(() => resolvePageClickMouseOptions({ clickCount: 2, clickMode: 'touch' })).toThrow(
+      'only supported for mouse input',
+    );
+    expect(() => resolvePageClickMouseOptions({ clickCount: 4 })).toThrow('between 1 and 3');
   });
 });
 

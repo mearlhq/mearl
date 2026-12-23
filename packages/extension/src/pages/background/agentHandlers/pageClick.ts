@@ -13,12 +13,14 @@ import {
   withPageActionDispatchAttempt,
   PAGE_CLICK_HIDDEN_TOUCH_ERROR,
   resolvePageClickDispatchPolicy,
+  resolvePageClickMouseOptions,
   getClickCoordsFromSelector,
   getClickCoordsFromNode,
   showClickIndicator,
   type AXTextMatchNode,
   type PageClickDispatchTarget,
   type PageClickGeometryFailure,
+  type PageClickMouseOptions,
   type PageClickParams,
   type PageClickMode,
   type PageClickPointerType,
@@ -84,6 +86,13 @@ export async function handlePageClick(
   }
   const frame = await resolveClickFrame(tabId, data.frameId);
   const requestedMode = data.clickMode ?? 'auto';
+  const mouseOptions = checkPageActionPrecondition(() =>
+    resolvePageClickMouseOptions({
+      button: data.button,
+      clickCount: data.clickCount,
+      clickMode: requestedMode,
+    }),
+  );
   const [visibilityState, touchEmulationEnabled] =
     requestedMode === 'auto' || requestedMode === 'touch'
       ? await Promise.all([
@@ -98,6 +107,7 @@ export async function handlePageClick(
     requestedMode,
     visibilityState,
     touchEmulationEnabled,
+    mouseOptions,
   );
   const effectiveClickMode = policy.clickMode;
   const finalize = (result: PageClickResult): PageClickResult =>
@@ -134,6 +144,7 @@ export async function handlePageClick(
                   effectiveClickMode,
                   policy.stateAwareControls,
                   frame,
+                  mouseOptions,
                 ),
               );
             }
@@ -149,6 +160,7 @@ export async function handlePageClick(
               effectiveClickMode,
               policy.stateAwareControls,
               frame,
+              mouseOptions,
             );
             return finalize(createPageClickResult({ kind: 'selector', selector }, dispatchTarget));
           }
@@ -163,6 +175,7 @@ export async function handlePageClick(
                 effectiveClickMode,
                 policy.stateAwareControls,
                 frame,
+                mouseOptions,
               ),
             );
           }
@@ -174,6 +187,7 @@ export async function handlePageClick(
                 effectiveClickMode,
                 data.coordinateSpace ?? (frame?.phoneFrame ? 'active-frame' : 'outer-viewport'),
                 frame,
+                mouseOptions,
               ),
             );
         }
@@ -274,6 +288,7 @@ async function clickByRef(
   clickMode: Exclude<PageClickMode, 'auto'>,
   stateAwareControls: boolean,
   requestedFrame?: ResolvedClickFrame,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<PageClickResult> {
   const refEntry = resolveRef(tabId, ref);
   if (refEntry === undefined) {
@@ -321,6 +336,7 @@ async function clickByRef(
       refFrame,
       refEntry.name,
       stateAwareControls,
+      mouseOptions,
     );
     return createPageClickResult(
       { kind: 'ref', selector: ref, role: refEntry.role, name: refEntry.name },
@@ -438,6 +454,7 @@ async function clickViaCDP(
   pointerType: PageClickPointerType,
   useStateAwareControlPath: boolean,
   frame?: ResolvedClickFrame,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<ClickDispatchResult> {
   // Coordinate resolution and trusted input dispatch share one debugger lease.
   const debugTarget = frameDebuggee(tabId, frame);
@@ -515,6 +532,7 @@ async function clickViaCDP(
         enriched.outerPoint.x,
         enriched.outerPoint.y,
         pointerType,
+        mouseOptions,
       );
     } catch (error) {
       throw withPageActionDispatchAttempt(
@@ -538,6 +556,7 @@ async function clickAtBackendNode(
   frame?: ResolvedClickFrame,
   expectedText?: string,
   useStateAwareControlPath = false,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<ClickDispatchResult> {
   const debugTarget = attachedTarget ?? frameDebuggee(tabId, frame);
   const debuggerLease = attachedTarget
@@ -604,6 +623,7 @@ async function clickAtBackendNode(
         enriched.outerPoint.x,
         enriched.outerPoint.y,
         pointerType,
+        mouseOptions,
       );
     } catch (error) {
       throw withPageActionDispatchAttempt(
@@ -624,6 +644,7 @@ async function clickByPoint(
   clickMode: Exclude<PageClickMode, 'auto'>,
   coordinateSpace: 'outer-viewport' | 'active-frame',
   frame?: ResolvedClickFrame,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<PageClickResult> {
   if (coordinateSpace === 'active-frame' && !frame) {
     coordinateSpace = 'outer-viewport';
@@ -689,6 +710,7 @@ async function clickByPoint(
         enriched.outerPoint.x,
         enriched.outerPoint.y,
         clickMode,
+        mouseOptions,
       );
     } catch (error) {
       throw withPageActionDispatchAttempt(
@@ -711,6 +733,7 @@ async function clickByText(
   clickMode: Exclude<PageClickMode, 'auto'>,
   stateAwareControls: boolean,
   frame?: ResolvedClickFrame,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<PageClickResult> {
   const debugTarget = frameDebuggee(tabId, frame);
   const debuggerLease = await acquireDebuggerLease(tabId, { consumer: 'page-click' });
@@ -762,6 +785,7 @@ async function clickByText(
             frame,
             hit.name,
             stateAwareControls,
+            mouseOptions,
           );
     return createPageClickResult(
       {

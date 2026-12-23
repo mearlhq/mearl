@@ -836,6 +836,18 @@ function writeOutput(action: string, result: any, outputPath: string): void {
   const image = screenshotData(action, result);
   if (image) {
     writeFileSync(outputPath, Buffer.from(image, 'base64'));
+    const vp = result?.meta?.viewport;
+    if (vp && typeof vp.width === 'number' && typeof vp.height === 'number') {
+      const dims =
+        typeof result?.meta?.width === 'number' && typeof result?.meta?.height === 'number'
+          ? `${result.meta.width}x${result.meta.height}px, `
+          : '';
+      const dpr = typeof vp.devicePixelRatio === 'number' ? ` @${vp.devicePixelRatio}x` : '';
+      console.error(
+        `✓ Output saved to: ${outputPath} (${dims}viewport ${vp.width}x${vp.height}${dpr})`,
+      );
+      return;
+    }
   } else {
     writeFileSync(
       outputPath,

@@ -50,6 +50,7 @@ export * from './clipboardCapture.js';
 export * from './domClicking.js';
 export * from './pageDragging.js';
 export * from './pagePressing.js';
+export * from './pageTyping.js';
 export * from './axSnapshot.js';
 export * from './pageObserver.js';
 export * from './navigationTracker.js';

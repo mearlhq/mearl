@@ -15,7 +15,7 @@ vi.mock('../../debuggerSessionManager', () => ({
   resolveDebuggerFrameExecutionContextId: debuggerMocks.resolveDebuggerFrameExecutionContextId,
 }));
 vi.mock('../../utils/containerFrameTarget', async importOriginal => ({
-  ...await importOriginal<typeof import('../../utils/containerFrameTarget')>(),
+  ...(await importOriginal<typeof import('../../utils/containerFrameTarget')>()),
   getContainerTopFrame: containerMocks.getContainerTopFrame,
   getFrameViewportTransform: containerMocks.getFrameViewportTransform,
 }));
@@ -40,15 +40,15 @@ const defaultDebuggerCommand = async (
       };
     }
     if (expression.trim().startsWith('new Promise')) return {};
+    if (expression.includes('const el = document.querySelector')) {
+      return { result: { value: { x: 10, y: 20, width: 120, height: 80 } } };
+    }
     if (expression.includes('window.innerWidth')) {
       return {
         result: {
           value: { width: 393, height: 852, dpr: 3 },
         },
       };
-    }
-    if (expression.includes('const el = document.querySelector')) {
-      return { result: { value: { x: 10, y: 20, width: 120, height: 80 } } };
     }
     if (expression.includes('root.style.removeProperty(property)')) return {};
   }
@@ -82,6 +82,11 @@ describe('captureScreenshotViaCDP', () => {
       dataUrl: 'data:image/png;base64,AQID',
       width: 1179,
       height: 2556,
+      viewport: {
+        width: 393,
+        height: 852,
+        devicePixelRatio: 3,
+      },
     });
 
     const calls = (chrome.debugger.sendCommand as unknown as Mock).mock.calls;
@@ -106,7 +111,8 @@ describe('captureScreenshotViaCDP', () => {
 
   it('preserves the full viewport in system-bar mode and crops visible captures to the WebView', async () => {
     containerMocks.getContainerTopFrame.mockImplementation(async (_tabId, scope) =>
-      scope === 'container' ? { frameId: 'root-webview', url: 'https://example.test/' } : undefined);
+      scope === 'container' ? { frameId: 'root-webview', url: 'https://example.test/' } : undefined,
+    );
     await expect(captureScreenshotViaCDP(7, 'png', 80)).resolves.toMatchObject({
       width: 1179,
       height: 2556,
@@ -114,9 +120,13 @@ describe('captureScreenshotViaCDP', () => {
     expect(containerMocks.getFrameViewportTransform).not.toHaveBeenCalled();
     const calls = (chrome.debugger.sendCommand as unknown as Mock).mock.calls;
     expect(String(calls[0][2].expression)).not.toContain('--mearl-device-chrome-display');
-    expect(chrome.debugger.sendCommand).toHaveBeenCalledWith({ tabId: 7 }, 'Page.captureScreenshot', {
-      format: 'png',
-    });
+    expect(chrome.debugger.sendCommand).toHaveBeenCalledWith(
+      { tabId: 7 },
+      'Page.captureScreenshot',
+      {
+        format: 'png',
+      },
+    );
     await expect(captureScreenshotViaCDP(7, 'png', 80, true)).resolves.toMatchObject({
       width: 1179,
       height: 2370,
@@ -165,11 +175,15 @@ describe('captureScreenshotViaCDP', () => {
     });
     const calls = (chrome.debugger.sendCommand as unknown as Mock).mock.calls;
     expect(String(calls[0][2].expression)).toContain('--mearl-device-chrome-display');
-    expect(chrome.debugger.sendCommand).toHaveBeenCalledWith({ tabId: 7 }, 'Page.captureScreenshot', {
-      format: 'png',
-      captureBeyondViewport: false,
-      clip: { x: 101, y: 41, width: 200, height: 405, scale: 1 },
-    });
+    expect(chrome.debugger.sendCommand).toHaveBeenCalledWith(
+      { tabId: 7 },
+      'Page.captureScreenshot',
+      {
+        format: 'png',
+        captureBeyondViewport: false,
+        clip: { x: 101, y: 41, width: 200, height: 405, scale: 1 },
+      },
+    );
   });
 
   it('restores the existing root-scoped display value and priority', async () => {
@@ -228,6 +242,11 @@ describe('captureScreenshotViaCDP', () => {
       dataUrl: 'data:image/png;base64,AQID',
       width: 1179,
       height: 2556,
+      viewport: {
+        width: 393,
+        height: 852,
+        devicePixelRatio: 3,
+      },
     });
     expect(warn).toHaveBeenCalledWith(
       '[screenshot] Failed to restore hidden screenshot UI:',

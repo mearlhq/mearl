@@ -7,11 +7,15 @@ import {
   type PageScrollParams,
   type PageTypeParams,
   buildPageScrollExpression,
+  FOCUS_ELEMENT_FOR_KEYBOARD_TYPE_SOURCE,
+  PAGE_PRESS_KEY_DESCRIPTORS,
   resolvePageScrollInput,
+  resolvePageTypeInput,
   SCROLL_ELEMENT_IN_PAGE_SOURCE,
   unwrapPageScrollResult,
   validatePageElementSelector,
   INVALID_NATIVE_SELECTOR_HINT,
+  type FocusKeyboardTypeResult,
   type PageScrollExecutionResult,
   type PageScrollResult,
 } from '@mearl/browser-core';
@@ -28,6 +32,7 @@ import {
   evaluateInClickFrame,
   projectFramePoint,
 } from './interactionFrame';
+import { dispatchKeyDescriptor, dispatchKeyboardText } from './inputDispatch';
 
 const TYPE_INTO_ELEMENT_SRC = typeIntoElement.toString();
 
@@ -36,24 +41,28 @@ const TYPE_INTO_ELEMENT_SRC = typeIntoElement.toString();
 export async function handlePageType(
   data: PageTypeParams,
   getActiveTabId: () => number | null,
-): Promise<{ typed: boolean; tag: string }> {
-  const { selector, text, clearFirst = true } = data;
+): Promise<{ typed: boolean; tag: string; dispatchMode?: 'trusted-input' }> {
   const tabId = data.tabId ?? getActiveTabId();
   if (!tabId) {
     throw new Error('No active tab found. Specify tabId or focus a browser tab.');
   }
-  checkPageActionPrecondition(() => validatePageElementSelector(selector, 'page_type'));
-  if (typeof text !== 'string') {
-    throw new PageActionPreconditionError('"text" must be a string.');
+  const input = checkPageActionPrecondition(() => resolvePageTypeInput(data));
+  const { selector, text, clearFirst, effectiveMode } = input;
+
+  if (effectiveMode === 'keyboard') {
+    return typeViaKeyboard(tabId, selector, text, clearFirst);
   }
 
+  // DOM mode requires selector (guaranteed by resolvePageTypeInput).
+  const targetSelector = selector!;
+
   // @ref selector — use CDP to resolve and type
-  if (selector.startsWith('@e')) {
-    return typeByRef(tabId, selector, text, clearFirst);
+  if (targetSelector.startsWith('@e')) {
+    return typeByRef(tabId, targetSelector, text, clearFirst);
   }
 
   const expression = `(() => {
-    const sel = ${JSON.stringify(selector)};
+    const sel = ${JSON.stringify(targetSelector)};
     let el;
     try { el = document.querySelector(sel); }
     catch (e) { return { typed: false, tag: '', error: 'Invalid CSS selector "' + sel + '": ' + e.message + '. ' + ${JSON.stringify(INVALID_NATIVE_SELECTOR_HINT)} }; }
@@ -68,6 +77,92 @@ export async function handlePageType(
   );
   if (value.error) throw new PageActionPreconditionError(value.error);
   return value;
+}
+
+async function typeViaKeyboard(
+  tabId: number,
+  selector: string | undefined,
+  text: string,
+  clearFirst: boolean,
+): Promise<{ typed: true; tag: string; dispatchMode: 'trusted-input' }> {
+  const debuggerLease = await acquireDebuggerLease(tabId, { consumer: 'page-type' });
+  try {
+    let tag = '';
+    let hasSelection = false;
+    if (selector) {
+      if (selector.startsWith('@e')) {
+        const refEntry = resolveRef(tabId, selector);
+        if (refEntry === undefined) {
+          throw new PageActionPreconditionError(
+            `Ref ${selector} not found. Run page_snapshot first to get fresh refs.`,
+          );
+        }
+        try {
+          const debugTarget = frameDebuggee(
+            tabId,
+            await resolvePageRefFrame(tabId, selector, refEntry),
+          );
+          const resolveResult = (await sendPageCommand(debugTarget, 'DOM.resolveNode', {
+            backendNodeId: refEntry.backendNodeId,
+          })) as { object: { objectId: string } };
+          const result = (await sendPageCommand(debugTarget, 'Runtime.callFunctionOn', {
+            objectId: resolveResult.object.objectId,
+            functionDeclaration: `function(shouldClear) {
+              return (${FOCUS_ELEMENT_FOR_KEYBOARD_TYPE_SOURCE})(this, shouldClear);
+            }`,
+            arguments: [{ value: clearFirst }],
+            returnByValue: true,
+          })) as { result?: { value?: FocusKeyboardTypeResult } };
+          const value = result.result?.value;
+          if (!value) throw new Error('page_type focus evaluation returned no result');
+          if (value.error) throw new PageActionPreconditionError(value.error);
+          tag = value.tag;
+          hasSelection = value.hasSelection;
+        } catch (error) {
+          deleteRef(tabId, selector);
+          throw error;
+        }
+      } else {
+        const focused = await evalInActivePage<FocusKeyboardTypeResult>(
+          tabId,
+          `(() => {
+            const sel = ${JSON.stringify(selector)};
+            let el;
+            try { el = document.querySelector(sel); }
+            catch (e) { return { tag: '', hasSelection: false, error: 'Invalid CSS selector "' + sel + '": ' + e.message + '. ' + ${JSON.stringify(INVALID_NATIVE_SELECTOR_HINT)} }; }
+            if (!el) return { tag: '', hasSelection: false, error: 'Element not found: ' + sel };
+            return (${FOCUS_ELEMENT_FOR_KEYBOARD_TYPE_SOURCE})(el, ${JSON.stringify(clearFirst)});
+          })()`,
+        );
+        if (focused.error) throw new PageActionPreconditionError(focused.error);
+        tag = focused.tag;
+        hasSelection = focused.hasSelection;
+      }
+
+      if (clearFirst && hasSelection) {
+        await dispatchKeyDescriptor({ tabId }, PAGE_PRESS_KEY_DESCRIPTORS.Backspace, 0);
+      }
+    } else {
+      const container = await getContainerTopFrame(tabId);
+      if (container?.phoneFrame) {
+        const focused = await evaluateInClickFrame<boolean>(
+          tabId,
+          'document.hasFocus() || (window.focus(), document.hasFocus())',
+          container,
+        );
+        if (!focused) {
+          throw new PageActionPreconditionError(
+            'Focus the device preview page before sending keyboard input.',
+          );
+        }
+      }
+    }
+
+    await dispatchKeyboardText({ tabId }, text);
+    return { typed: true, tag, dispatchMode: 'trusted-input' };
+  } finally {
+    await debuggerLease.release();
+  }
 }
 
 async function typeByRef(

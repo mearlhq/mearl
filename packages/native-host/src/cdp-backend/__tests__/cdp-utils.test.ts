@@ -3,6 +3,7 @@ import {
   buildMultipartFormBody,
   dispatchCdpClick,
   dispatchCdpDrag,
+  dispatchCdpKeyboardText,
   waitForPageLoad,
 } from '../cdp-utils';
 import { getCdpPageDialogs } from '../page-dialogs';
@@ -229,6 +230,93 @@ describe('dispatchCdpClick', () => {
       'mouseMoved',
       'mousePressed',
       'mouseReleased',
+    ]);
+  });
+
+  it('dispatches right-click and double-click sequences via mouseOptions', async () => {
+    const sendCommand = vi.fn(async () => ({}));
+    await dispatchCdpClick({ client: { sendCommand } } as any, 40, 50, 'mouse', {
+      button: 'right',
+      buttonsMask: 2,
+      clickCount: 2,
+    });
+
+    const inputCalls = sendCommand.mock.calls.filter(([method]) => method.startsWith('Input.'));
+    expect(
+      inputCalls.map(([, params]) => [
+        params.type,
+        params.button,
+        params.buttons,
+        params.clickCount,
+      ]),
+    ).toEqual([
+      ['mouseMoved', undefined, undefined, undefined],
+      ['mousePressed', 'right', 2, 1],
+      ['mouseReleased', 'right', 0, 1],
+      ['mousePressed', 'right', 2, 2],
+      ['mouseReleased', 'right', 0, 2],
+    ]);
+  });
+});
+
+describe('dispatchCdpKeyboardText', () => {
+  it('dispatches keyDown/keyUp for ASCII and newline, and Input.insertText for non-ASCII', async () => {
+    const sendCommand = vi.fn(async () => ({}));
+    await dispatchCdpKeyboardText({ client: { sendCommand } } as any, 'a\n中文');
+
+    const inputCalls = sendCommand.mock.calls.filter(([method]) => method.startsWith('Input.'));
+    expect(inputCalls).toEqual([
+      [
+        'Input.dispatchKeyEvent',
+        {
+          type: 'keyDown',
+          key: 'a',
+          code: 'KeyA',
+          windowsVirtualKeyCode: 65,
+          nativeVirtualKeyCode: 65,
+          modifiers: 0,
+          text: 'a',
+        },
+        10_000,
+      ],
+      [
+        'Input.dispatchKeyEvent',
+        {
+          type: 'keyUp',
+          key: 'a',
+          code: 'KeyA',
+          windowsVirtualKeyCode: 65,
+          nativeVirtualKeyCode: 65,
+          modifiers: 0,
+        },
+        10_000,
+      ],
+      [
+        'Input.dispatchKeyEvent',
+        {
+          type: 'keyDown',
+          key: 'Enter',
+          code: 'Enter',
+          windowsVirtualKeyCode: 13,
+          nativeVirtualKeyCode: 13,
+          modifiers: 0,
+          text: '\r',
+        },
+        10_000,
+      ],
+      [
+        'Input.dispatchKeyEvent',
+        {
+          type: 'keyUp',
+          key: 'Enter',
+          code: 'Enter',
+          windowsVirtualKeyCode: 13,
+          nativeVirtualKeyCode: 13,
+          modifiers: 0,
+        },
+        10_000,
+      ],
+      ['Input.insertText', { text: '中文' }, 10_000],
     ]);
   });
 });

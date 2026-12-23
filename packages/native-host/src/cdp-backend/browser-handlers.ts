@@ -229,11 +229,20 @@ async function capturePageScreenshot(
     const base64Data = await captureScreenshot(session, params, data.captureMode, visibilityState);
     const width = Math.round(rect.width * rect.devicePixelRatio);
     const height = Math.round(rect.height * rect.devicePixelRatio);
+    const viewport =
+      typeof info.w === 'number' && info.w > 0 && typeof info.h === 'number' && info.h > 0
+        ? {
+            width: Math.round(info.w),
+            height: Math.round(info.h),
+            devicePixelRatio: typeof info.dpr === 'number' && info.dpr > 0 ? info.dpr : 1,
+          }
+        : undefined;
     return {
       meta: {
         format,
         width,
         height,
+        ...(viewport ? { viewport } : {}),
         size: Math.ceil((base64Data.length * 3) / 4),
         url: info.url ?? '',
         title: info.title ?? '',
@@ -243,14 +252,22 @@ async function capturePageScreenshot(
   }
 
   const base64Data = await captureScreenshot(session, params, data.captureMode, visibilityState);
-  const width = Math.round((info.w ?? 1920) * (info.dpr ?? 1));
-  const height = Math.round((info.h ?? 1080) * (info.dpr ?? 1));
+  const viewportWidth = typeof info.w === 'number' && info.w > 0 ? Math.round(info.w) : 1920;
+  const viewportHeight = typeof info.h === 'number' && info.h > 0 ? Math.round(info.h) : 1080;
+  const dpr = typeof info.dpr === 'number' && info.dpr > 0 ? info.dpr : 1;
+  const width = Math.round(viewportWidth * dpr);
+  const height = Math.round(viewportHeight * dpr);
 
   return {
     meta: {
       format,
       width,
       height,
+      viewport: {
+        width: viewportWidth,
+        height: viewportHeight,
+        devicePixelRatio: dpr,
+      },
       size: Math.ceil((base64Data.length * 3) / 4),
       url: info.url ?? '',
       title: info.title ?? '',

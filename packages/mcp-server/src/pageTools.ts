@@ -323,6 +323,19 @@ export function pageTools() {
               'Default auto: visible pages use trusted input matching the device, hidden pages use DOM; dom/mouse/touch can force a mode',
             default: 'auto',
           },
+          button: {
+            type: 'string',
+            enum: ['left', 'right', 'middle'],
+            description: 'Mouse button for trusted mouse clicks, default left',
+            default: 'left',
+          },
+          clickCount: {
+            type: 'number',
+            minimum: 1,
+            maximum: 3,
+            description: 'Consecutive mouse click count (1-3, e.g. 2 for double-click), default 1',
+            default: 1,
+          },
           captureClipboard: {
             type: 'boolean',
             description:
@@ -337,7 +350,7 @@ export function pageTools() {
     {
       name: 'browser_page_type',
       description:
-        'Type text into an input, compatible with controlled components in frameworks such as React.',
+        'Type text into a DOM input (compatible with controlled components such as React), or omit selector to type directly into the focused canvas/terminal via trusted keyboard events.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -347,7 +360,8 @@ export function pageTools() {
           },
           selector: {
             type: 'string',
-            description: 'Native CSS selector or @eN ref (must have the "@" prefix)',
+            description:
+              'Native CSS selector or @eN ref (must have the "@" prefix). Omit to type directly into the currently focused target via trusted keyboard input',
           },
           text: {
             type: 'string',
@@ -355,13 +369,20 @@ export function pageTools() {
           },
           clearFirst: {
             type: 'boolean',
-            description: 'Clear existing input content first, default true',
-            default: true,
+            description:
+              'Clear existing input content first; defaults to true when selector is provided and false when selector is omitted',
+          },
+          typeMode: {
+            type: 'string',
+            enum: ['auto', 'dom', 'keyboard'],
+            description:
+              'Input mode: auto uses DOM for selector targets and trusted CDP keyboard input when selector is omitted; keyboard dispatches trusted key events',
+            default: 'auto',
           },
           observe: OBSERVE_INPUT_SCHEMA,
           diagnostics: DIAGNOSTICS_INPUT_SCHEMA,
         },
-        required: ['tabId', 'selector', 'text'],
+        required: ['tabId', 'text'],
       },
     },
     {
@@ -438,7 +459,7 @@ export function pageTools() {
           key: {
             type: 'string',
             description:
-              'Required for press: key name (e.g. Enter, Tab, Escape, Backspace, ArrowDown)',
+              'Required for press: named key (Enter, Tab, Escape, Backspace, Delete, Insert, Arrow*, Home, End, PageUp, PageDown, Space, F1-F12) or any single printable ASCII character',
           },
           modifiers: {
             type: 'array',

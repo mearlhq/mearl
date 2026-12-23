@@ -793,6 +793,10 @@ export interface PageClickParams {
   exact?: boolean;
   scope?: string;
   clickMode?: 'auto' | 'dom' | 'mouse' | 'touch';
+  /** Mouse button for trusted mouse clicks; defaults to "left". */
+  button?: 'left' | 'right' | 'middle';
+  /** Number of consecutive mouse clicks (1-3, e.g. 2 for double-click); defaults to 1. */
+  clickCount?: number;
   /** Intercept and return text written to the clipboard during the click without modifying the OS clipboard. */
   captureClipboard?: boolean;
   observe?: PageObservationWaitOptions | false;
@@ -818,9 +822,12 @@ export interface PageDragParams {
 
 export interface PageTypeParams {
   tabId: number;
-  selector: string;
+  /** Target element selector or @eN ref. Omit to type directly into the currently focused target via trusted keyboard input. */
+  selector?: string;
   text: string;
   clearFirst?: boolean;
+  /** Input strategy: "auto" uses DOM for selector targets and keyboard when selector is omitted; "keyboard" dispatches trusted CDP keyboard events. */
+  typeMode?: 'auto' | 'dom' | 'keyboard';
   observe?: PageObservationWaitOptions | false;
   diagnostics?: PageDiagnosticsSetting;
 }

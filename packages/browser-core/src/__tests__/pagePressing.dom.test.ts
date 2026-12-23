@@ -38,6 +38,27 @@ describe('page press input and dispatch policy', () => {
     ).toThrow('pressMode');
   });
 
+  it('resolves printable ASCII characters, function keys, and strips text for non-Shift shortcuts', () => {
+    expect(resolvePagePressInput({ tabId: 1, key: 'w' })).toMatchObject({
+      descriptor: { key: 'w', code: 'KeyW', keyCode: 87, text: 'w' },
+      modifiers: [],
+      modifierFlags: 0,
+    });
+    expect(resolvePagePressInput({ tabId: 1, key: '|' })).toMatchObject({
+      descriptor: { key: '|', code: 'Backslash', keyCode: 220, text: '|', shiftKey: true },
+      modifiers: ['Shift'],
+      modifierFlags: 8,
+    });
+    expect(resolvePagePressInput({ tabId: 1, key: 'F5' })).toMatchObject({
+      descriptor: { key: 'F5', code: 'F5', keyCode: 116 },
+      modifiers: [],
+      modifierFlags: 0,
+    });
+    const ctrlC = resolvePagePressInput({ tabId: 1, key: 'c', modifiers: ['Control'] });
+    expect(ctrlC.descriptor).toEqual({ key: 'c', code: 'KeyC', keyCode: 67 });
+    expect(ctrlC.modifierFlags).toBe(2);
+  });
+
   it('uses DOM events automatically only for hidden pages', () => {
     expect(resolvePagePressDispatchPolicy('auto', 'hidden')).toEqual({
       dispatchMode: 'dom',

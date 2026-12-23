@@ -76,6 +76,12 @@ describe('MCP consolidated tool contracts', () => {
     const media = tools.find((tool: any) => tool.name === 'browser_page_media');
     expect(media.inputSchema.properties.observe).not.toHaveProperty('default');
     expect(media.inputSchema.properties.diagnostics).not.toHaveProperty('default');
+    const pageType = tools.find((tool: any) => tool.name === 'browser_page_type');
+    expect(pageType.inputSchema.required).toEqual(['tabId', 'text']);
+    expect(pageType.inputSchema.properties).toHaveProperty('typeMode');
+    const pageClick = tools.find((tool: any) => tool.name === 'browser_page_click');
+    expect(pageClick.inputSchema.properties).toHaveProperty('button');
+    expect(pageClick.inputSchema.properties).toHaveProperty('clickCount');
 
     const call = state.handlers.get(CallToolRequestSchema)!;
     for (const removed of [

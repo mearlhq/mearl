@@ -7,6 +7,7 @@ import {
   cdpPageNavigate,
   cdpPagePress,
   cdpPageScroll,
+  cdpPageType,
   cdpPageUpload,
   cdpPageWait,
   cdpSetDeviceEmulation,
@@ -294,6 +295,94 @@ describe('native CDP interaction handlers', () => {
         .filter(([method]) => method === 'Input.dispatchKeyEvent')
         .map(([, params]) => params.type),
     ).toEqual(['keyDown', 'keyUp']);
+  });
+
+  it('types directly into the focused target via CDP keyboard events when selector is omitted', async () => {
+    const sendCommand = vi.fn(async () => ({}));
+    const session = { client: { sendCommand, on: vi.fn(() => () => {}) } } as any;
+
+    await expect(cdpPageType(session, { tabId: 1, text: 'ls\n' })).resolves.toEqual({
+      typed: true,
+      tag: '',
+      dispatchMode: 'trusted-input',
+    });
+
+    const keyCalls = sendCommand.mock.calls.filter(
+      ([method]) => method === 'Input.dispatchKeyEvent',
+    );
+    expect(keyCalls.map(([, params]) => [params.type, params.key])).toEqual([
+      ['keyDown', 'l'],
+      ['keyUp', 'l'],
+      ['keyDown', 's'],
+      ['keyUp', 's'],
+      ['keyDown', 'Enter'],
+      ['keyUp', 'Enter'],
+    ]);
+  });
+
+  it('does not dispatch Backspace when focusing a non-editable selector in keyboard mode', async () => {
+    const sendCommand = vi.fn(async (method: string) => {
+      if (method === 'Runtime.evaluate') {
+        return { result: { value: { tag: 'canvas', hasSelection: false } } };
+      }
+      return {};
+    });
+    const session = { client: { sendCommand, on: vi.fn(() => () => {}) } } as any;
+
+    await expect(
+      cdpPageType(session, { tabId: 1, selector: '#eventLayer', text: 'a', typeMode: 'keyboard' }),
+    ).resolves.toEqual({
+      typed: true,
+      tag: 'canvas',
+      dispatchMode: 'trusted-input',
+    });
+
+    const keyCalls = sendCommand.mock.calls.filter(
+      ([method]) => method === 'Input.dispatchKeyEvent',
+    );
+    expect(keyCalls.map(([, params]) => [params.type, params.key])).toEqual([
+      ['keyDown', 'a'],
+      ['keyUp', 'a'],
+    ]);
+  });
+
+  it('forwards right-click and double-click mouse options in cdpPageClick', async () => {
+    const sendCommand = vi.fn(async (method: string) => {
+      if (method === 'Runtime.evaluate') return { result: { value: 'visible' } };
+      return {};
+    });
+    const session = { client: { sendCommand, on: vi.fn(() => () => {}) } } as any;
+
+    await expect(
+      cdpPageClick(session, {
+        tabId: 1,
+        point: { x: 100, y: 200 },
+        button: 'right',
+        clickCount: 2,
+      }),
+    ).resolves.toMatchObject({
+      clicked: true,
+      dispatchMode: 'trusted-input',
+      pointerType: 'mouse',
+    });
+
+    const mouseCalls = sendCommand.mock.calls.filter(
+      ([method]) => method === 'Input.dispatchMouseEvent',
+    );
+    expect(
+      mouseCalls.map(([, params]) => [
+        params.type,
+        params.button,
+        params.buttons,
+        params.clickCount,
+      ]),
+    ).toEqual([
+      ['mouseMoved', undefined, undefined, undefined],
+      ['mousePressed', 'right', 2, 1],
+      ['mouseReleased', 'right', 0, 1],
+      ['mousePressed', 'right', 2, 2],
+      ['mouseReleased', 'right', 0, 2],
+    ]);
   });
 
   it('dispatches a segmented mouse drag with the button held', async () => {

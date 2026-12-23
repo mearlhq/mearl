@@ -9,6 +9,7 @@ import { sendCdpPageCommand } from './page-dialogs.js';
 import https from 'node:https';
 import http from 'node:http';
 import {
+  buildKeyboardTypeSteps,
   typeIntoElement,
   clickElementViaJS,
   getClickCoordsFromNode,
@@ -16,8 +17,10 @@ import {
   PageDialogInterruptedError,
   dispatchPairedPageInputCommands,
   PAGE_CLICK_INPUT_TIMEOUT_MS,
+  PAGE_PRESS_INPUT_TIMEOUT_MS,
   type CookieCandidate,
   buildPageDragPath,
+  type PageClickMouseOptions,
   type PageClickPointerType,
   type PageDragPoint,
   type PageDragPointerType,
@@ -232,6 +235,7 @@ export async function dispatchCdpClick(
   x: number,
   y: number,
   pointerType: PageClickPointerType,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<void> {
   const point = await toCdpInputPoint(session, x, y);
 
@@ -251,31 +255,86 @@ export async function dispatchCdpClick(
     return;
   }
 
+  const button = mouseOptions?.button ?? 'left';
+  const buttonsMask = mouseOptions?.buttonsMask ?? 1;
+  const clickCount = mouseOptions?.clickCount ?? 1;
+
   await sendCdpInputCommand(session, 'Input.dispatchMouseEvent', {
     type: 'mouseMoved',
     x: point.x,
     y: point.y,
   });
-  await dispatchPairedPageInputCommands(
-    () =>
-      sendCdpInputCommand(session, 'Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: point.x,
-        y: point.y,
-        button: 'left',
-        buttons: 1,
-        clickCount: 1,
-      }),
-    () =>
-      sendCdpInputCommand(session, 'Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x: point.x,
-        y: point.y,
-        button: 'left',
-        buttons: 0,
-        clickCount: 1,
-      }),
-  );
+  for (let currentClick = 1; currentClick <= clickCount; currentClick += 1) {
+    await dispatchPairedPageInputCommands(
+      () =>
+        sendCdpInputCommand(session, 'Input.dispatchMouseEvent', {
+          type: 'mousePressed',
+          x: point.x,
+          y: point.y,
+          button,
+          buttons: buttonsMask,
+          clickCount: currentClick,
+        }),
+      () =>
+        sendCdpInputCommand(session, 'Input.dispatchMouseEvent', {
+          type: 'mouseReleased',
+          x: point.x,
+          y: point.y,
+          button,
+          buttons: 0,
+          clickCount: currentClick,
+        }),
+    );
+  }
+}
+
+export async function dispatchCdpKeyboardText(session: PageSession, text: string): Promise<void> {
+  const steps = buildKeyboardTypeSteps(text);
+  const dispatch = async (
+    method: 'Input.dispatchKeyEvent' | 'Input.insertText',
+    params: Record<string, unknown>,
+  ): Promise<void> => {
+    try {
+      await sendCdpDeviceShellPageCommand(session, method, params, PAGE_PRESS_INPUT_TIMEOUT_MS);
+    } catch (error) {
+      if (error instanceof Error && error.message === `CDP command timeout: ${method}`) {
+        const eventType = typeof params.type === 'string' ? ` (${params.type})` : '';
+        throw new PageActionDispatchUncertainError(
+          `CDP ${method}${eventType} timed out after ${PAGE_PRESS_INPUT_TIMEOUT_MS}ms. ` +
+            'The page may already have changed; verify its current state before retrying.',
+          { cause: error },
+        );
+      }
+      throw error;
+    }
+  };
+
+  for (const step of steps) {
+    if (step.kind === 'insertText') {
+      await dispatch('Input.insertText', { text: step.text });
+      continue;
+    }
+    const baseParams = {
+      key: step.descriptor.key,
+      code: step.descriptor.code,
+      windowsVirtualKeyCode: step.descriptor.keyCode,
+      nativeVirtualKeyCode: step.descriptor.keyCode,
+      modifiers: step.modifierFlags,
+    };
+    await dispatchPairedPageInputCommands(
+      () =>
+        dispatch('Input.dispatchKeyEvent', {
+          type: 'keyDown',
+          ...baseParams,
+          ...(step.descriptor.text ? { text: step.descriptor.text } : {}),
+        }),
+      () =>
+        dispatch('Input.dispatchKeyEvent', {
+          type: 'keyUp',
+          ...baseParams,
+        }),
+    );
+  }
 }
 
 export async function dispatchCdpDrag(

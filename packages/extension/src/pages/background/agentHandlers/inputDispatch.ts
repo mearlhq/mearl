@@ -1,13 +1,16 @@
 import { sendPageCommand } from '../pageDialogs';
 import {
+  buildKeyboardTypeSteps,
   PageActionDispatchUncertainError,
   dispatchPairedPageInputCommands,
   PAGE_CLICK_INPUT_TIMEOUT_MS,
   buildPageDragPath,
   PAGE_PRESS_INPUT_TIMEOUT_MS,
+  type PageClickMouseOptions,
   type PageClickPointerType,
   type PageDragPoint,
   type PageDragPointerType,
+  type PagePressKeyDescriptor,
 } from '@mearl/browser-core';
 import { getEmulationConfigForTab } from '../deviceEmulationState';
 import { evalInPage } from './interactionFrame';
@@ -33,6 +36,7 @@ export async function dispatchClickAtPoint(
   x: number,
   y: number,
   pointerType: PageClickPointerType,
+  mouseOptions?: PageClickMouseOptions,
 ): Promise<void> {
   const point = await toCdpInputPoint(debugTarget, x, y);
 
@@ -52,31 +56,78 @@ export async function dispatchClickAtPoint(
     return;
   }
 
+  const button = mouseOptions?.button ?? 'left';
+  const buttonsMask = mouseOptions?.buttonsMask ?? 1;
+  const clickCount = mouseOptions?.clickCount ?? 1;
+
   await sendCdpInputCommand(debugTarget, 'Input.dispatchMouseEvent', {
     type: 'mouseMoved',
     x: point.x,
     y: point.y,
   });
+  for (let currentClick = 1; currentClick <= clickCount; currentClick += 1) {
+    await dispatchPairedPageInputCommands(
+      () =>
+        sendCdpInputCommand(debugTarget, 'Input.dispatchMouseEvent', {
+          type: 'mousePressed',
+          x: point.x,
+          y: point.y,
+          button,
+          buttons: buttonsMask,
+          clickCount: currentClick,
+        }),
+      () =>
+        sendCdpInputCommand(debugTarget, 'Input.dispatchMouseEvent', {
+          type: 'mouseReleased',
+          x: point.x,
+          y: point.y,
+          button,
+          buttons: 0,
+          clickCount: currentClick,
+        }),
+    );
+  }
+}
+
+export async function dispatchKeyDescriptor(
+  debugTarget: chrome.debugger.Debuggee,
+  descriptor: PagePressKeyDescriptor,
+  modifierFlags = 0,
+): Promise<void> {
+  const baseParams = {
+    key: descriptor.key,
+    code: descriptor.code,
+    windowsVirtualKeyCode: descriptor.keyCode,
+    nativeVirtualKeyCode: descriptor.keyCode,
+    modifiers: modifierFlags,
+  };
   await dispatchPairedPageInputCommands(
     () =>
-      sendCdpInputCommand(debugTarget, 'Input.dispatchMouseEvent', {
-        type: 'mousePressed',
-        x: point.x,
-        y: point.y,
-        button: 'left',
-        buttons: 1,
-        clickCount: 1,
+      sendCdpInputCommand(debugTarget, 'Input.dispatchKeyEvent', {
+        type: 'keyDown',
+        ...baseParams,
+        ...(descriptor.text ? { text: descriptor.text } : {}),
       }),
     () =>
-      sendCdpInputCommand(debugTarget, 'Input.dispatchMouseEvent', {
-        type: 'mouseReleased',
-        x: point.x,
-        y: point.y,
-        button: 'left',
-        buttons: 0,
-        clickCount: 1,
+      sendCdpInputCommand(debugTarget, 'Input.dispatchKeyEvent', {
+        type: 'keyUp',
+        ...baseParams,
       }),
   );
+}
+
+export async function dispatchKeyboardText(
+  debugTarget: chrome.debugger.Debuggee,
+  text: string,
+): Promise<void> {
+  const steps = buildKeyboardTypeSteps(text);
+  for (const step of steps) {
+    if (step.kind === 'insertText') {
+      await sendCdpInputCommand(debugTarget, 'Input.insertText', { text: step.text });
+      continue;
+    }
+    await dispatchKeyDescriptor(debugTarget, step.descriptor, step.modifierFlags);
+  }
 }
 
 export async function dispatchDragBetweenPoints(
@@ -177,13 +228,19 @@ export async function dispatchDragBetweenPoints(
 
 export async function sendCdpInputCommand(
   debugTarget: chrome.debugger.Debuggee,
-  method: 'Input.dispatchTouchEvent' | 'Input.dispatchMouseEvent' | 'Input.dispatchKeyEvent',
+  method:
+    | 'Input.dispatchTouchEvent'
+    | 'Input.dispatchMouseEvent'
+    | 'Input.dispatchKeyEvent'
+    | 'Input.insertText',
   params: Record<string, unknown>,
   onDispatch?: () => void,
 ): Promise<void> {
   let timeoutId: ReturnType<typeof setTimeout> | undefined;
   const timeoutMs =
-    method === 'Input.dispatchKeyEvent' ? PAGE_PRESS_INPUT_TIMEOUT_MS : PAGE_CLICK_INPUT_TIMEOUT_MS;
+    method === 'Input.dispatchKeyEvent' || method === 'Input.insertText'
+      ? PAGE_PRESS_INPUT_TIMEOUT_MS
+      : PAGE_CLICK_INPUT_TIMEOUT_MS;
   const eventType = typeof params.type === 'string' ? ` (${params.type})` : '';
   const targetHint =
     method === 'Input.dispatchTouchEvent'
@@ -201,6 +258,7 @@ export async function sendCdpInputCommand(
             'The page may already have changed; verify its current state before retrying.';
           const inputMayHaveBeenDelivered =
             method === 'Input.dispatchKeyEvent' ||
+            method === 'Input.insertText' ||
             /^(mousePressed|mouseReleased|touchStart|touchEnd)$/.test(String(params.type ?? ''));
           reject(
             inputMayHaveBeenDelivered
