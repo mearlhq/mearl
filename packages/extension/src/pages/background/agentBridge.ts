@@ -79,6 +79,10 @@ import {
   ungroupManagedAgentTabs,
 } from './agentHandlers/agentTabGroups';
 import {
+  clearDedicatedWindowHandoffNotifications,
+  notifyDedicatedWindowHandoff,
+} from './agentHandlers/agentWorkWindow';
+import {
   handlePageClick,
   handlePageDrag,
   handlePageType,
@@ -1218,6 +1222,7 @@ export class AgentBridge {
             'Failed to restore background page activity',
           );
         await handoffAgentTabGroups(data.tabIds);
+        await notifyDedicatedWindowHandoff(data.tabIds);
         return { updated: true };
       }
       case '__control_cleanup': {
@@ -1226,6 +1231,7 @@ export class AgentBridge {
         if (result.released) {
           if (data.returningToAgent) await resumeAgentTabGroups(data.tabIds);
           else await ungroupManagedAgentTabs(data.tabIds);
+          await clearDedicatedWindowHandoffNotifications(data.tabIds);
         }
         return result;
       }
@@ -1263,7 +1269,10 @@ export class AgentBridge {
       case '__control_release': {
         await clearAllSessionRules();
         const result = await handleBrowserRelease();
-        if (result.released) await ungroupManagedAgentTabs(result.affectedTabIds);
+        if (result.released) {
+          await ungroupManagedAgentTabs(result.affectedTabIds);
+          await clearDedicatedWindowHandoffNotifications();
+        }
         return result;
       }
       case '__session_set_rule':

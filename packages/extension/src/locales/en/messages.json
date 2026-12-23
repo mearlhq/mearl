@@ -841,6 +841,18 @@
   "agentPreventForegroundDesc": {
     "message": "Enabled by default. Agent activation keeps pages running in the background without switching tabs or focusing windows; turn off to allow foreground activation"
   },
+  "agentDedicatedWindow": {
+    "message": "Dedicated window"
+  },
+  "agentDedicatedWindowDesc": {
+    "message": "Open new Agent tabs in a dedicated work window with an always-expanded colored tab group (tabs opened from side panel chats stay in the current window)"
+  },
+  "agentHandoffNotificationTitle": {
+    "message": "Mearl needs your attention"
+  },
+  "agentHandoffNotificationMessage": {
+    "message": "$1 is waiting for manual action. Click to switch to the Mearl window."
+  },
   "mcpServiceDesc": {
     "message": "Allow AI assistants to directly access browser requests, mock configs, and console logs"
   },

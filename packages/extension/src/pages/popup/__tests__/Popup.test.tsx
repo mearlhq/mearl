@@ -11,6 +11,7 @@ const bootstrapConfig: ExtensionConfig = {
   sseMonitoringEnabled: true,
   agentEnabled: true,
   agentPreventForeground: false,
+  agentDedicatedWindow: false,
   agentFloatingButtonEnabled: false,
   globalTranslation: 'none',
   accountsEnabled: false,

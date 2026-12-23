@@ -70,6 +70,11 @@ import {
   handoffAgentTabGroups,
   ungroupManagedAgentTabs,
 } from './agentTabGroups';
+import {
+  getDedicatedWorkWindowId,
+  isAgentDedicatedWindowEnabled,
+  openTabInDedicatedWindow,
+} from './agentWorkWindow';
 
 // ─── DNR session rule for request collection flag ─────────────────────────────
 //
@@ -608,8 +613,8 @@ async function closeControlledTabs(scope?: number[]): Promise<void> {
   }
 }
 
-async function getWorkWindowReplacement(scope?: number[]) {
-  const windowId = await getAgentGroupWindowId();
+async function getWorkWindowReplacement(scope?: number[], preferredWindowId?: number) {
+  const windowId = preferredWindowId ?? (await getAgentGroupWindowId());
   if (windowId === undefined) return undefined;
   try {
     const [tabs, tabIds] = await Promise.all([
@@ -812,41 +817,72 @@ export async function handleTabOpen(
   let replacedTabIds: number[] | undefined;
   const foreground = active && !preventForeground;
   const managedGroup = options?.managedGroup === true;
-
-  if (closeExisting) {
-    const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
-    const replacement =
-      managedGroup && group === undefined && !foreground
-        ? await getWorkWindowReplacement(scope)
-        : undefined;
-    if (replacement) {
-      targetWindowId = replacement.windowId;
-      replacedTabIds = replacement.tabIds;
-    } else {
-      await closeControlledTabs(scope);
-      targetWindowId = (await chrome.windows.getCurrent()).id;
-    }
-  } else if (openerTabId !== undefined) {
-    openerTab = await chrome.tabs.get(openerTabId);
-    targetWindowId = openerTab.windowId;
-  } else {
-    // Open into the window that already holds controlled tabs, keeping agent
-    // tabs clustered in one window.
-    targetWindowId = await getControlledWindowId();
-  }
-  if (managedGroup && group === undefined && !replacedTabIds) {
-    targetWindowId = (await getAgentGroupWindowId(openerTab?.incognito)) ?? targetWindowId;
-  }
-
   const restoreTarget =
     foreground && restoreFocusOnClose ? await getActiveTabForRestore() : undefined;
+  const dedicatedWindowEnabled = await isAgentDedicatedWindowEnabled();
 
-  const tab = await chrome.tabs.create({
-    url: 'about:blank',
-    active: foreground,
-    windowId: targetWindowId,
-    ...(openerTab && openerTab.windowId === targetWindowId ? { openerTabId: openerTab.id } : {}),
-  });
+  if (openerTabId !== undefined) {
+    openerTab = await chrome.tabs.get(openerTabId);
+  }
+  const isSidepanelOpener =
+    dedicatedWindowEnabled && openerTabId !== undefined
+      ? Boolean((await getAgentChatTabBindings()).bindings[String(openerTabId)])
+      : false;
+  const useDedicatedWindow = dedicatedWindowEnabled && !isSidepanelOpener;
+
+  let tab: chrome.tabs.Tab;
+  if (useDedicatedWindow) {
+    const incognito = Boolean(openerTab?.incognito);
+    if (closeExisting) {
+      const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
+      const dedicatedId = await getDedicatedWorkWindowId(incognito);
+      const replacement =
+        dedicatedId !== undefined ? await getWorkWindowReplacement(scope, dedicatedId) : undefined;
+      if (replacement) {
+        replacedTabIds = replacement.tabIds;
+      } else {
+        await closeControlledTabs(scope);
+      }
+    }
+    tab = await openTabInDedicatedWindow({
+      url: 'about:blank',
+      active: foreground,
+      incognito,
+      focused: foreground,
+      openerTab,
+    });
+  } else {
+    if (closeExisting) {
+      const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
+      const replacement =
+        managedGroup && group === undefined && !foreground
+          ? await getWorkWindowReplacement(scope)
+          : undefined;
+      if (replacement) {
+        targetWindowId = replacement.windowId;
+        replacedTabIds = replacement.tabIds;
+      } else {
+        await closeControlledTabs(scope);
+        targetWindowId = (await chrome.windows.getCurrent()).id;
+      }
+    } else if (openerTab !== undefined) {
+      targetWindowId = openerTab.windowId;
+    } else {
+      // Open into the window that already holds controlled tabs, keeping agent
+      // tabs clustered in one window.
+      targetWindowId = await getControlledWindowId();
+    }
+    if (managedGroup && group === undefined && !replacedTabIds && !isSidepanelOpener) {
+      targetWindowId = (await getAgentGroupWindowId(openerTab?.incognito)) ?? targetWindowId;
+    }
+
+    tab = await chrome.tabs.create({
+      url: 'about:blank',
+      active: foreground,
+      windowId: targetWindowId,
+      ...(openerTab && openerTab.windowId === targetWindowId ? { openerTabId: openerTab.id } : {}),
+    });
+  }
   const tabId = tab.id!;
   watchExtensionWebMcp(tabId);
   let activation: TabActivationResult | undefined;
@@ -865,7 +901,7 @@ export async function handleTabOpen(
     // silent no-op and the real document gets injected after load.
     await markTabControlled(tabId, controlSource);
 
-    if (group !== undefined || managedGroup) {
+    if (group !== undefined || (managedGroup && !isSidepanelOpener)) {
       await groupOpenedAgentTab(tabId, group, foreground);
     }
     // The replacement keeps the window and group open until the old tabs close.

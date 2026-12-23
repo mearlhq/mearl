@@ -349,6 +349,34 @@ describe('Options settings', () => {
     expect(screen.getByRole('switch', { name: 'mcpService' })).toBeChecked();
   });
 
+  it('toggles dedicated window and requests optional notifications permission when enabling', async () => {
+    const requestPermission = vi.fn().mockResolvedValue(true);
+    chrome.permissions = { ...chrome.permissions, request: requestPermission } as any;
+    render(<Options />);
+    const toggle = await screen.findByRole('button', { name: 'agentDedicatedWindow' });
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(chrome.storage.sync.set).toHaveBeenCalledWith(
+        { agentDedicatedWindow: true },
+        expect.any(Function),
+      ),
+    );
+    expect(toggle).toHaveAttribute('aria-pressed', 'true');
+    expect(requestPermission).toHaveBeenCalledWith({ permissions: ['notifications'] });
+
+    requestPermission.mockClear();
+    fireEvent.click(toggle);
+    await waitFor(() =>
+      expect(chrome.storage.sync.set).toHaveBeenCalledWith(
+        { agentDedicatedWindow: false },
+        expect.any(Function),
+      ),
+    );
+    expect(requestPermission).not.toHaveBeenCalled();
+  });
+
   it('keeps translation and external services enabled while Do not disturb is being saved', async () => {
     installed.operations = { accounts: { hook: 'accounts', setting: 'accountsEnabled' } };
     let finishSave: (() => void) | undefined;

@@ -1,6 +1,7 @@
 import { getExtensionVersion } from '../../shared/extensionVersion';
 import { useEffect, useState, useRef, FC } from 'react';
 import {
+  AppWindow,
   BellOff,
   Check,
   Clock3,
@@ -339,6 +340,17 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     const agentPreventForeground = !config.agentPreventForeground;
     setConfig(previous => ({ ...previous, agentPreventForeground }));
     void saveConfig({ agentPreventForeground });
+  };
+
+  const handleAgentDedicatedWindowToggle = () => {
+    const agentDedicatedWindow = !config.agentDedicatedWindow;
+    setConfig(previous => ({ ...previous, agentDedicatedWindow }));
+    void saveConfig({ agentDedicatedWindow });
+    if (agentDedicatedWindow && chrome.permissions?.request) {
+      void Promise.resolve(chrome.permissions.request({ permissions: ['notifications'] })).catch(
+        () => {},
+      );
+    }
   };
 
   const handleAgentFloatingButtonToggle = () => {
@@ -757,7 +769,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                 {/* Agent Service */}
                 <div className="bg-bg-secondary border border-border rounded p-4">
                   <div className="flex items-center justify-between gap-4">
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <h2 className="text-xs font-medium text-text-primary">{t('mcpService')}</h2>
                       <button
                         onClick={handleAgentPreventForegroundToggle}
@@ -772,6 +784,20 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                       >
                         <BellOff className="w-3 h-3" aria-hidden="true" />
                         <span>{t('agentPreventForeground')}</span>
+                      </button>
+                      <button
+                        onClick={handleAgentDedicatedWindowToggle}
+                        className={clsx(
+                          'inline-flex cursor-pointer items-center gap-0.5 rounded border px-1 py-0 text-2xs transition-colors',
+                          config.agentDedicatedWindow
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-border text-text-secondary hover:bg-bg-primary',
+                        )}
+                        title={t('agentDedicatedWindowDesc')}
+                        aria-pressed={config.agentDedicatedWindow}
+                      >
+                        <AppWindow className="w-3 h-3" aria-hidden="true" />
+                        <span>{t('agentDedicatedWindow')}</span>
                       </button>
                     </div>
                     <button

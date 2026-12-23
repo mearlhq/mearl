@@ -84,10 +84,14 @@ describe('resolved extension config', () => {
     );
   });
 
-  it('defaults foreground prevention on while preserving an explicit opt-out', async () => {
-    expect((await getConfig()).agentPreventForeground).toBe(true);
-    preferences = { agentPreventForeground: false };
-    expect((await getConfig()).agentPreventForeground).toBe(false);
+  it('defaults foreground prevention on and dedicated window off while preserving explicit preferences', async () => {
+    const initial = await getConfig();
+    expect(initial.agentPreventForeground).toBe(true);
+    expect(initial.agentDedicatedWindow).toBe(false);
+    preferences = { agentPreventForeground: false, agentDedicatedWindow: true };
+    const updated = await getConfig();
+    expect(updated.agentPreventForeground).toBe(false);
+    expect(updated.agentDedicatedWindow).toBe(true);
   });
 
   it('reads fresh defaults and existing user preferences', async () => {

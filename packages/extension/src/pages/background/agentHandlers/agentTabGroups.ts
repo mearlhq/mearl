@@ -1,12 +1,19 @@
 import { t } from '../../../shared/i18n';
+import { getDedicatedWorkWindowId, isAgentDedicatedWindowEnabled } from './agentWorkWindow';
 
 const AGENT_GROUP_TITLE = 'Mearl';
+const AGENT_GROUP_COLOR: chrome.tabGroups.ColorEnum = 'blue';
+const USER_GROUP_COLOR: chrome.tabGroups.ColorEnum = 'orange';
 type GroupCollapseMode = boolean | 'on-create';
 let groupQueue: Promise<void> = Promise.resolve();
 const workWindowIds = new Map<boolean, number>();
 
 function userGroupTitle(): string {
   return t('agentUserTabGroup');
+}
+
+function managedGroupColor(title: string): chrome.tabGroups.ColorEnum {
+  return title === AGENT_GROUP_TITLE ? AGENT_GROUP_COLOR : USER_GROUP_COLOR;
 }
 
 async function getAgentGroups(incognito?: boolean): Promise<chrome.tabGroups.TabGroup[]> {
@@ -37,6 +44,10 @@ function selectWorkWindow(
 }
 
 export async function getAgentGroupWindowId(incognito = false): Promise<number | undefined> {
+  if (await isAgentDedicatedWindowEnabled()) {
+    const dedicatedId = await getDedicatedWorkWindowId(incognito);
+    if (dedicatedId !== undefined) return dedicatedId;
+  }
   if (!chrome.tabGroups?.query) return undefined;
   try {
     return selectWorkWindow(await getAgentGroups(incognito), incognito);
@@ -72,7 +83,13 @@ function resolveTargetCollapsed(
   collapsed: GroupCollapseMode | undefined,
   existing: chrome.tabGroups.TabGroup | undefined,
   tabs: chrome.tabs.Tab[],
+  inDedicatedWindow = false,
 ): boolean | undefined {
+  if (inDedicatedWindow) {
+    if (collapsed === 'on-create') return existing?.collapsed ? false : undefined;
+    if (collapsed === true) return false;
+    return collapsed;
+  }
   if (collapsed !== 'on-create') return collapsed;
   if (!existing || (existing.collapsed && tabs.some(tab => tab.active))) return true;
   return undefined;
@@ -85,8 +102,12 @@ async function groupManagedTabs(
   collapsed?: GroupCollapseMode,
 ): Promise<void> {
   const incognito = Boolean(tabs[0].incognito);
+  const dedicatedWindowId = (await isAgentDedicatedWindowEnabled())
+    ? await getDedicatedWorkWindowId(incognito)
+    : undefined;
   const groups = await getAgentGroups(incognito);
-  const windowId = selectWorkWindow(groups, incognito) ?? tabs[0].windowId;
+  const windowId = dedicatedWindowId ?? selectWorkWindow(groups, incognito) ?? tabs[0].windowId;
+  const inDedicatedWindow = dedicatedWindowId !== undefined && windowId === dedicatedWindowId;
   workWindowIds.set(incognito, windowId);
   for (const groupTitle of [AGENT_GROUP_TITLE, userGroupTitle()]) {
     const matches = (await getAgentGroups(incognito)).filter(group => group.title === groupTitle);
@@ -114,10 +135,15 @@ async function groupManagedTabs(
         tabIds,
         ...(existing ? { groupId: existing.id } : { createProperties: { windowId } }),
       });
-      if (!existing) await chrome.tabGroups.update(groupId, { title: groupTitle });
+      if (!existing) {
+        await chrome.tabGroups.update(groupId, {
+          title: groupTitle,
+          color: managedGroupColor(groupTitle),
+        });
+      }
     }
     if (groupId !== undefined && groupTitle === title) {
-      const targetCollapsed = resolveTargetCollapsed(collapsed, existing, tabs);
+      const targetCollapsed = resolveTargetCollapsed(collapsed, existing, tabs, inDedicatedWindow);
       if (targetCollapsed !== undefined) {
         await setGroupCollapsed(
           groupId,

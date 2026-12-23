@@ -402,4 +402,42 @@ describe('agent tab presentation', () => {
     expect(tabs.get(3)!.groupId).toBe(-1);
     expect(groups.size).toBe(0);
   });
+
+  it('assigns distinct colors and keeps managed groups expanded in the dedicated work window', async () => {
+    addTab(10, 5, false);
+    addTab(11, 5, false);
+    chrome.storage = {
+      sync: { get: vi.fn(async () => ({ agentDedicatedWindow: true })) },
+      session: {
+        get: vi.fn(async () => ({ agentDedicatedWorkWindows: { normal: 5 } })),
+        set: vi.fn(async () => {}),
+      },
+    } as any;
+    chrome.windows = {
+      get: vi.fn(async (id: number) => ({ id, type: 'normal', incognito: false })),
+    } as any;
+
+    await groupOpenedAgentTab(10);
+    const agentGroup = groups.get(tabs.get(10)!.groupId)!;
+    expect(agentGroup.windowId).toBe(5);
+    expect(agentGroup.title).toBe('Mearl');
+    expect(agentGroup.color).toBe('blue');
+    expect(agentGroup.collapsed).toBe(false);
+
+    await handoffAgentTabGroups([10]);
+    const userGroup = groups.get(tabs.get(10)!.groupId)!;
+    expect(userGroup.title).toBe(USER_GROUP);
+    expect(userGroup.color).toBe('orange');
+    expect(userGroup.collapsed).toBe(false);
+
+    await resumeAgentTabGroups([10]);
+    const resumedGroup = groups.get(tabs.get(10)!.groupId)!;
+    expect(resumedGroup.title).toBe('Mearl');
+    expect(resumedGroup.collapsed).toBe(false);
+
+    // Even when no managed groups exist yet, tabs from another window consolidate into the dedicated window.
+    await ungroupManagedAgentTabs([10]);
+    await groupOpenedAgentTab(2);
+    expect(tabs.get(2)!.windowId).toBe(5);
+  });
 });

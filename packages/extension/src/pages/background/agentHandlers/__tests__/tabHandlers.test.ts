@@ -399,9 +399,9 @@ describe('extension tab lifecycle', () => {
   });
 
   it.each([
-    { active: false, blocked: false, title: 'Mearl', collapsed: true },
-    { active: true, blocked: true, title: 'Mearl', collapsed: true },
-    { active: true, blocked: false, title: 'agentUserTabGroup', collapsed: false },
+    { active: false, blocked: false, title: 'Mearl', color: 'blue', collapsed: true },
+    { active: true, blocked: true, title: 'Mearl', color: 'blue', collapsed: true },
+    { active: true, blocked: false, title: 'agentUserTabGroup', color: 'orange', collapsed: false },
   ])('groups a newly opened page according to its presentation: %j', async input => {
     vi.mocked(chrome.storage.sync.get).mockImplementation(async () => ({
       agentPreventForeground: input.blocked,
@@ -443,7 +443,10 @@ describe('extension tab lifecycle', () => {
       tabIds: [7],
       createProperties: { windowId: 3 },
     });
-    expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { title: input.title });
+    expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, {
+      title: input.title,
+      color: input.color,
+    });
     expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { collapsed: input.collapsed });
   });
 
@@ -693,8 +696,195 @@ describe('extension tab lifecycle', () => {
       tabIds: [7],
       createProperties: { windowId: 3 },
     });
-    expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { title: 'agentUserTabGroup' });
+    expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, {
+      title: 'agentUserTabGroup',
+      color: 'orange',
+    });
     expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { collapsed: false });
+  });
+
+  it('opens new tabs in the dedicated work window while keeping sidepanel chats in the main window', async () => {
+    const sessionStore: Record<string, unknown> = {};
+    vi.mocked(getAgentChatTabBindings).mockResolvedValue({
+      bindings: {
+        '11': {
+          tabId: 11,
+          ownerTabId: 11,
+          sessionId: 'chat-1',
+          attachedAt: 1,
+        },
+      },
+    } as any);
+    chrome.storage.sync = {
+      get: vi.fn(async () => ({
+        agentPreventForeground: true,
+        agentDedicatedWindow: true,
+      })),
+    } as any;
+    chrome.storage.session = {
+      get: vi.fn(async (key: string) => ({ [key]: sessionStore[key] })),
+      set: vi.fn(async (values: Record<string, unknown>) => {
+        Object.assign(sessionStore, values);
+      }),
+    } as any;
+    const dedicatedTab = { id: 70, windowId: 50, status: 'complete' } as chrome.tabs.Tab;
+    chrome.windows = {
+      create: vi.fn(async () => ({
+        id: 50,
+        type: 'normal',
+        focused: false,
+        incognito: false,
+        tabs: [dedicatedTab],
+      })),
+      get: vi.fn(async (id: number) => ({ id, type: 'normal', incognito: false })),
+      getCurrent: vi.fn(async () => ({ id: 3 })),
+      update: vi.fn(async () => ({ focused: true, state: 'normal' })),
+    } as any;
+    chrome.tabs.create = vi.fn().mockResolvedValue({ id: 71, windowId: 3, status: 'complete' });
+    chrome.tabs.get = vi.fn(async (tabId: number) => {
+      if (tabId === 11) return { id: 11, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
+      if (tabId === 70) return dedicatedTab;
+      return { id: tabId, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
+    }) as any;
+    chrome.tabs.onUpdated = { addListener: vi.fn(), removeListener: vi.fn() } as any;
+    vi.mocked(chrome.tabs.query).mockResolvedValue([]);
+    chrome.tabs.group = vi.fn().mockResolvedValue(55);
+    chrome.tabGroups = {
+      query: vi.fn().mockResolvedValue([]),
+      update: vi.fn().mockResolvedValue(undefined),
+    } as any;
+
+    const dedicatedResult = await handleTabOpen(
+      { url: 'https://example.test/work' },
+      'local',
+      undefined,
+      { managedGroup: true },
+    );
+    expect(dedicatedResult.tabId).toBe(70);
+    expect(chrome.windows.create).toHaveBeenCalledWith({
+      url: 'about:blank',
+      type: 'normal',
+      focused: false,
+      incognito: false,
+    });
+    expect(chrome.tabs.group).toHaveBeenCalledWith({
+      tabIds: [70],
+      createProperties: { windowId: 50 },
+    });
+    expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { title: 'Mearl', color: 'blue' });
+    expect(chrome.tabGroups.update).not.toHaveBeenCalledWith(55, { collapsed: true });
+
+    const sidepanelResult = await handleTabOpen(
+      { url: 'https://example.test/chat-link', openerTabId: 11 },
+      'local',
+      undefined,
+      { managedGroup: true },
+    );
+    expect(sidepanelResult.tabId).toBe(71);
+    expect(chrome.tabs.create).toHaveBeenCalledWith(
+      expect.objectContaining({ windowId: 3, openerTabId: 11 }),
+    );
+    expect(chrome.tabs.group).toHaveBeenCalledTimes(1);
+  });
+
+  it('replaces existing controlled tabs in place inside the dedicated window when closeExisting is true', async () => {
+    const existingTab = { id: 61, windowId: 50, status: 'complete' } as chrome.tabs.Tab;
+    const replacementTab = { id: 62, windowId: 50, status: 'complete' } as chrome.tabs.Tab;
+    const sessionStore: Record<string, unknown> = {
+      agentDedicatedWorkWindows: { normal: 50 },
+      agentControlledTabs: { '61': 1 },
+    };
+    const events: string[] = [];
+    chrome.storage.sync = {
+      get: vi.fn(async () => ({
+        agentPreventForeground: false,
+        agentDedicatedWindow: true,
+      })),
+    } as any;
+    chrome.storage.session = {
+      get: vi.fn(async (key: string) => ({ [key]: sessionStore[key] })),
+      set: vi.fn(async (values: Record<string, unknown>) => {
+        Object.assign(sessionStore, values);
+      }),
+    } as any;
+    chrome.windows = {
+      create: vi.fn(),
+      get: vi.fn(async (id: number) => ({ id, type: 'normal', incognito: false })),
+      update: vi.fn(async () => ({ focused: true, state: 'normal' })),
+    } as any;
+    chrome.tabs.create = vi.fn(async () => {
+      events.push('create');
+      return replacementTab;
+    }) as any;
+    chrome.tabs.remove = vi.fn(async () => {
+      events.push('remove');
+    }) as any;
+    chrome.tabs.get = vi.fn(async (tabId: number) =>
+      tabId === 61 ? existingTab : replacementTab,
+    ) as any;
+    chrome.tabs.update = vi.fn(async () => replacementTab) as any;
+    chrome.tabs.onUpdated = { addListener: vi.fn(), removeListener: vi.fn() } as any;
+    vi.mocked(chrome.tabs.query).mockImplementation(async (query?: chrome.tabs.QueryInfo) =>
+      query?.windowId === 50 ? [existingTab] : [],
+    );
+
+    const result = await handleTabOpen({
+      url: 'https://example.test/next',
+      active: true,
+      closeExisting: true,
+    });
+
+    expect(result.tabId).toBe(62);
+    expect(chrome.windows.create).not.toHaveBeenCalled();
+    expect(chrome.tabs.create).toHaveBeenCalledWith(expect.objectContaining({ windowId: 50 }));
+    expect(events).toEqual(['create', 'remove']);
+  });
+
+  it('captures restoreFocusOnClose target before creating the dedicated window', async () => {
+    const sessionStore: Record<string, unknown> = {};
+    const callOrder: string[] = [];
+    chrome.storage.sync = {
+      get: vi.fn(async () => ({
+        agentPreventForeground: false,
+        agentDedicatedWindow: true,
+      })),
+    } as any;
+    chrome.storage.session = {
+      get: vi.fn(async (key: string) => ({ [key]: sessionStore[key] })),
+      set: vi.fn(async (values: Record<string, unknown>) => {
+        Object.assign(sessionStore, values);
+      }),
+    } as any;
+    vi.mocked(chrome.tabs.query).mockImplementation(async (query?: chrome.tabs.QueryInfo) => {
+      if (query?.lastFocusedWindow) {
+        callOrder.push('queryRestoreTarget');
+        return [{ id: 1, windowId: 2 } as chrome.tabs.Tab];
+      }
+      return [];
+    });
+    const dedicatedTab = { id: 80, windowId: 60, status: 'complete' } as chrome.tabs.Tab;
+    chrome.windows = {
+      create: vi.fn(async () => {
+        callOrder.push('createWindow');
+        return { id: 60, type: 'normal', focused: true, incognito: false, tabs: [dedicatedTab] };
+      }),
+      get: vi.fn(async (id: number) => ({ id, type: 'normal', incognito: false })),
+      update: vi.fn(async () => ({ focused: true, state: 'normal' })),
+    } as any;
+    chrome.tabs.get = vi.fn(async () => dedicatedTab) as any;
+    chrome.tabs.update = vi.fn(async () => dedicatedTab) as any;
+    chrome.tabs.onUpdated = { addListener: vi.fn(), removeListener: vi.fn() } as any;
+
+    await handleTabOpen({
+      url: 'https://example.test/fg',
+      active: true,
+      restoreFocusOnClose: true,
+    });
+
+    expect(callOrder).toEqual(['queryRestoreTarget', 'createWindow']);
+    expect(sessionStore.agentTabRestoreTargets).toEqual({
+      '80': { tabId: 1, windowId: 2 },
+    });
   });
 
   it('binds a reused tab to the explicit opener conversation', async () => {

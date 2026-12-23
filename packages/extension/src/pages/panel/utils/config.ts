@@ -32,6 +32,7 @@ export interface ExtensionConfig extends ExternalServiceConfig {
   sseMonitoringEnabled: boolean;
   agentEnabled: boolean;
   agentPreventForeground: boolean;
+  agentDedicatedWindow: boolean;
   agentFloatingButtonEnabled: boolean;
   globalTranslation: GlobalTranslationTarget;
   cloudServerUrl?: string;
@@ -48,6 +49,7 @@ export const DEFAULT_CONFIG: ExtensionConfig = {
   sseMonitoringEnabled: true,
   agentEnabled: true,
   agentPreventForeground: true,
+  agentDedicatedWindow: false,
   agentFloatingButtonEnabled: false,
   globalTranslation: 'none',
   accountsEnabled: false,

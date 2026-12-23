@@ -838,6 +838,18 @@
   "agentPreventForegroundDesc": {
     "message": "默认开启。Agent 请求激活时保持页面在后台运行，不切换标签页或唤起窗口；关闭后允许前台激活"
   },
+  "agentDedicatedWindow": {
+    "message": "独立窗口"
+  },
+  "agentDedicatedWindowDesc": {
+    "message": "将 Agent 新打开的页面统一放在独立工作窗口中，并使用常驻展开的彩色标签组区分（侧边栏对话新开页仍留在当前窗口）"
+  },
+  "agentHandoffNotificationTitle": {
+    "message": "Mearl 需要你处理页面"
+  },
+  "agentHandoffNotificationMessage": {
+    "message": "$1 等待人工操作，点击切换到 Mearl 独立窗口"
+  },
   "mcpServiceDesc": {
     "message": "允许 AI 助手直接访问浏览器中的请求数据、Mock 配置和控制台日志"
   },

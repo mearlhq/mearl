@@ -136,6 +136,7 @@ const manifest: ManifestV3Export = {
     'tabGroups',
     'offscreen',
   ],
+  optional_permissions: ['notifications'],
   host_permissions: [
     ...ALLOWED_ORIGINS_LIST,
     'https://www.google-analytics.com/*',
