@@ -12,6 +12,7 @@ import net from 'node:net';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { createTransportError } from './transportFallback.js';
 import {
   clearDefaultBrowser,
   readDefaultBrowser,
@@ -316,7 +317,8 @@ function selectBrowserResult(data: Record<string, any>): Record<string, any> {
   const browsers = listLiveBrowsers();
   const controllableBrowsers = browsers.filter(isConnectedBrowser);
   const match = findBrowser(controllableBrowsers, selector);
-  if (!match) throw new Error(formatNoMatchError(selector, browsers));
+  if (!match)
+    throw createTransportError(formatNoMatchError(selector, browsers), 'BROWSER_NOT_FOUND');
   setDefaultBrowser(undefined);
   writeDefaultBrowser(match.browserId);
   return { selected: { browserId: match.browserId, name: match.browserName } };
@@ -702,7 +704,9 @@ async function listControlSessions(
   const explicitSocket = socketPath ?? process.env.MEARL_SOCKET_PATH?.trim();
   const browsers = listLiveBrowsers();
   const target = !socketPath && selector ? findBrowser(browsers, selector) : undefined;
-  if (selector && !socketPath && !target) throw new Error(formatNoMatchError(selector, browsers));
+  if (selector && !socketPath && !target) {
+    throw createTransportError(formatNoMatchError(selector, browsers), 'BROWSER_NOT_FOUND');
+  }
   const sockets = new Set<string>();
   if (target) {
     if (target.transport !== 'provider') sockets.add(target.socketPath);
@@ -811,7 +815,12 @@ function isSocketSandboxError(error: unknown): boolean {
 function isUnavailableConnection(error: unknown): boolean {
   const cause = (error as Error & { cause?: unknown }).cause ?? error;
   const code = (cause as NodeJS.ErrnoException)?.code;
-  return isConnError(cause) || isSocketSandboxError(cause) || code === 'EACCES';
+  return (
+    isConnError(cause) ||
+    isSocketSandboxError(cause) ||
+    code === 'EACCES' ||
+    code === 'BROWSER_SOCKET_UNAVAILABLE'
+  );
 }
 
 async function dispatchInvoke(
@@ -851,9 +860,11 @@ async function dispatchInvoke(
       return await send(configuredSocketPath);
     } catch (error) {
       if (isConnError(error) || isSocketSandboxError(error)) {
-        throw new Error(formatConnectError(error as NodeJS.ErrnoException, configuredSocketPath), {
-          cause: error,
-        });
+        throw createTransportError(
+          formatConnectError(error as NodeJS.ErrnoException, configuredSocketPath),
+          'BROWSER_SOCKET_UNAVAILABLE',
+          { cause: error },
+        );
       }
       throw error;
     }
@@ -874,23 +885,34 @@ async function dispatchInvoke(
           true,
           deadline,
         );
-      throw new Error(formatNoMatchError(selector, browsers, selectorIsPersistedDefault));
+      throw createTransportError(
+        formatNoMatchError(selector, browsers, selectorIsPersistedDefault),
+        'BROWSER_NOT_FOUND',
+      );
     }
     if (opensBrowser && match.transport === 'provider')
       return invokeViaLegacy(action, data, timeoutSec, controlSource, false, true, deadline);
     if (match.status === 'pairing' && action !== 'get_versions' && action !== 'browser_manage') {
-      throw new Error(`Browser ${describeBrowser(match)} is waiting for device pairing`);
+      throw createTransportError(
+        `Browser ${describeBrowser(match)} is waiting for device pairing`,
+        'BROWSER_PAIRING_REQUIRED',
+      );
     }
     if (!supportsAction(match, action, data)) {
-      throw new Error(`Browser ${describeBrowser(match)} does not support ${action}`);
+      throw createTransportError(
+        `Browser ${describeBrowser(match)} does not support ${action}`,
+        'BROWSER_ACTION_UNSUPPORTED',
+      );
     }
     try {
       return await send(match.socketPath, match);
     } catch (error) {
       if (isConnError(error) || isSocketSandboxError(error)) {
-        throw new Error(formatConnectError(error as NodeJS.ErrnoException, match.socketPath), {
-          cause: error,
-        });
+        throw createTransportError(
+          formatConnectError(error as NodeJS.ErrnoException, match.socketPath),
+          'BROWSER_SOCKET_UNAVAILABLE',
+          { cause: error },
+        );
       }
       throw error;
     }
@@ -905,9 +927,11 @@ async function dispatchInvoke(
       return await send(target.socketPath, target);
     } catch (error) {
       if (isSocketSandboxError(error)) {
-        throw new Error(formatConnectError(error as NodeJS.ErrnoException, target.socketPath), {
-          cause: error,
-        });
+        throw createTransportError(
+          formatConnectError(error as NodeJS.ErrnoException, target.socketPath),
+          'BROWSER_SOCKET_UNAVAILABLE',
+          { cause: error },
+        );
       }
       if (!isConnError(error)) throw error;
     }
@@ -1007,7 +1031,9 @@ async function invokeViaLegacy(
       }
     }
     if (err instanceof Error && !isConnError(err) && !isSocketSandboxError(err)) throw err;
-    throw new Error(formatConnectError(err, SOCKET_PATH), { cause: error });
+    throw createTransportError(formatConnectError(err, SOCKET_PATH), 'BROWSER_SOCKET_UNAVAILABLE', {
+      cause: error,
+    });
   }
 }
 
@@ -1035,11 +1061,12 @@ async function invokeOnce(
     if (process.platform !== 'win32' && fs.existsSync(socketPath) && process.getuid) {
       const ownerUid = fs.statSync(socketPath).uid;
       if (ownerUid !== process.getuid()) {
-        const error = new Error(
-          `Refusing to connect to a socket not owned by the current user: ${socketPath}`,
+        reject(
+          createTransportError(
+            `Refusing to connect to a socket not owned by the current user: ${socketPath}`,
+            'BROWSER_SOCKET_UNAVAILABLE',
+          ),
         );
-        Object.assign(error, { code: 'EACCES' });
-        reject(error);
         return;
       }
     }

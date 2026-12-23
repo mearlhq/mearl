@@ -9,6 +9,7 @@ import {
 } from '@mearl/cloud-types';
 import { browserActionResponseError } from '@mearl/browser-core';
 import { decodeBrowserTarget } from './browserTarget.js';
+import { createTransportError } from './transportFallback.js';
 
 const RESPONSE_GRACE_MS = 1_000;
 
@@ -67,9 +68,10 @@ export class CloudConnection {
     return new Promise((resolve, reject) => {
       if (!this.options.serverUrl) {
         reject(
-          new Error(
+          createTransportError(
             'Cloud server URL is required. Run mearl-cloud-server status on the Agent machine. ' +
               'Resolution order: --server > MEARL_SERVER_URL > ~/.mearl/cloud-server.json.',
+            'CLOUD_TRANSPORT_UNAVAILABLE',
           ),
         );
         return;
@@ -80,7 +82,12 @@ export class CloudConnection {
       const timer = setTimeout(() => {
         ws.close();
         if (!settled)
-          reject(new Error(`Connection timeout after ${this.options.connectTimeoutSec}s`));
+          reject(
+            createTransportError(
+              `Connection timeout after ${this.options.connectTimeoutSec}s`,
+              'CLOUD_TRANSPORT_UNAVAILABLE',
+            ),
+          );
       }, this.options.connectTimeoutSec * 1_000);
       ws.on('open', () => {
         settled = true;
@@ -98,14 +105,25 @@ export class CloudConnection {
       });
       ws.on('close', (code, reason) => {
         clearTimeout(timer);
-        const error = new Error(`Connection closed (${code}: ${reason.toString()})`);
+        const message = `Connection closed (${code}: ${reason.toString()})`;
+        const error = settled
+          ? new Error(message)
+          : createTransportError(message, 'CLOUD_TRANSPORT_UNAVAILABLE');
         if (!settled) reject(error);
         // A previous socket can finish closing after its replacement has opened.
         if (this.ws === ws) this.clearConnection(error);
       });
       ws.on('error', error => {
         clearTimeout(timer);
-        if (!settled) reject(error);
+        if (!settled) {
+          reject(
+            createTransportError(
+              error.message || 'Cloud connection failed',
+              'CLOUD_TRANSPORT_UNAVAILABLE',
+              { cause: error },
+            ),
+          );
+        }
       });
     });
   }
@@ -160,8 +178,9 @@ export class CloudConnection {
     controlSessionId?: string,
   ): Promise<any> {
     const ws = await this.ensureConnected();
-    if (this.ws !== ws || ws.readyState !== WebSocket.OPEN)
-      throw new Error('Connection is not open');
+    if (this.ws !== ws || ws.readyState !== WebSocket.OPEN) {
+      throw createTransportError('Connection is not open', 'CLOUD_TRANSPORT_UNAVAILABLE');
+    }
     if (this.options.requestDeadline !== undefined) {
       const remainingSec = (this.options.requestDeadline - Date.now()) / 1000;
       if (remainingSec <= 0) throw new Error('Browser request deadline exceeded before dispatch');

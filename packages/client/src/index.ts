@@ -41,6 +41,18 @@ export {
 } from './plugins/sdk/plugin.js';
 
 export {
+  BROWSER_TRANSPORT_UNAVAILABLE_CODES,
+  isBrowserTransportUnavailable,
+  createFallbackTransport,
+} from './transportFallback.js';
+export type {
+  BrowserTransportUnavailableCode,
+  TransportMode,
+  TransportFallbackResult,
+  TransportFallbackOptions,
+  FallbackTransport,
+} from './transportFallback.js';
+export {
   UnifiedClient,
   UnifiedClient as MearlClient,
   decodeBrowserTarget,

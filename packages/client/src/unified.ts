@@ -12,6 +12,7 @@ import {
   type CloudMessage,
 } from '@mearl/cloud-types';
 import { resolveActionTimeoutSec } from './actionTimeouts.js';
+import { createTransportError } from './transportFallback.js';
 import {
   validateRequiredActionTabId,
   parseBrowserListParams,
@@ -453,12 +454,13 @@ export class UnifiedClient {
         ? await this.listConnectorBrowsers(options.connector, timeoutSec)
         : await this.listAllBrowsers(timeoutSec);
     const matches = this.findBrowsers(listing.browsers, selector, false, true);
-    if (matches.length !== 1)
-      throw new Error(
-        matches.length
-          ? `Browser ID is ambiguous: ${selector}`
-          : `No browser matches "${selector}". Run \`mearl browser_list\`.`,
+    if (matches.length !== 1) {
+      if (matches.length) throw new Error(`Browser ID is ambiguous: ${selector}`);
+      throw createTransportError(
+        `No browser matches "${selector}". Run \`mearl browser_list\`.`,
+        'BROWSER_NOT_FOUND',
       );
+    }
     return { ...options, browser: this.routeBrowser(matches[0]!) };
   }
 
@@ -651,8 +653,9 @@ export class UnifiedClient {
     if (opensBrowser) {
       return this.invokeOpenWithoutControlBrowser(data, timeoutSec);
     }
-    throw new Error(
+    throw createTransportError(
       'No connected browser is available. Run `mearl browser_list` to inspect all sources.',
+      'NO_CONNECTED_BROWSER',
     );
   }
 
@@ -695,8 +698,9 @@ export class UnifiedClient {
       return this.invokeRemote('browser_manage', data, timeoutSec, undefined, connectors[0]!);
     }
     if (!localAvailable && connectors.length === 0) {
-      throw new Error(
+      throw createTransportError(
         'No browser host is available. Install @mearl/native-host locally or connect a cloud connector.',
+        'NO_CONNECTED_BROWSER',
       );
     }
     const availableHosts = [
@@ -737,7 +741,12 @@ export class UnifiedClient {
       );
     }
     const match = matches[0];
-    if (!match) throw new Error(`No connected browser matches "${selector}".`);
+    if (!match) {
+      throw createTransportError(
+        `No connected browser matches "${selector}".`,
+        'BROWSER_NOT_FOUND',
+      );
+    }
     this.defaultBrowser = undefined;
     this.defaultConnector = undefined;
     const routeTarget = this.routes.get(match.browserId);
@@ -767,11 +776,15 @@ export class UnifiedClient {
       }
       if (matches.length === 0) {
         if (isPersistedDefault) {
-          throw new Error(
+          throw createTransportError(
             `Default browser "${selector}" is not connected. Start it, pass --browser <global-id>, or run \`mearl browser_manage --browser <global-id> --payload '{"operation":"select"}'\` to change the default.`,
+            'BROWSER_NOT_FOUND',
           );
         }
-        throw new Error(`No browser matches "${selector}". Run \`mearl browser_list\`.`);
+        throw createTransportError(
+          `No browser matches "${selector}". Run \`mearl browser_list\`.`,
+          'BROWSER_NOT_FOUND',
+        );
       }
       return this.routeBrowser(matches[0]!);
     }
@@ -895,7 +908,12 @@ export class UnifiedClient {
       return this.invokeLocal('session_list', {}, timeoutSec, browser);
     if (options.browser) {
       const browser = await this.resolveUnifiedBrowser(options.browser, timeoutSec, true);
-      if (!browser) throw new Error('No browser matches the session list filter');
+      if (!browser) {
+        throw createTransportError(
+          'No browser matches the session list filter',
+          'BROWSER_NOT_FOUND',
+        );
+      }
       return this.listSessions({ ...options, browser });
     }
 
