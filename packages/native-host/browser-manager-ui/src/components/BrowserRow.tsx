@@ -39,11 +39,6 @@ function statusText(status: BrowserInfo['status']): string {
 
 function managedMetaItems(browser: ManagedBrowserInfo): string[] {
   const items = [browser.provider.name];
-  if (browser.ownership) {
-    items.push(
-      browser.ownership === 'attached' ? t('browserManagerAttached') : t('browserManagerOwned'),
-    );
-  }
   if (browser.persistence === 'persistent' && browser.status === 'stopped') {
     items.push(t('browserManagerProfile'));
   }
@@ -175,6 +170,16 @@ function BrowserDetails({ browser }: { browser: BrowserInfo }) {
       <BrowserDetailItem
         label={t('browserManagerProviderVersion')}
         value={managed?.provider.version}
+      />
+      <BrowserDetailItem
+        label={t('browserManagerConnectionMode')}
+        value={
+          managed?.ownership
+            ? managed.ownership === 'attached'
+              ? t('browserManagerAttached')
+              : t('browserManagerOwned')
+            : undefined
+        }
       />
       <BrowserDetailItem
         label={t('browserManagerPersistent')}
