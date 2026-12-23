@@ -1,4 +1,10 @@
 import {
+  readComponentSelection,
+  validateComponentSelection,
+  type JsonObject,
+  type PresetComponentSelection,
+} from '@mearl/preset';
+import {
   BundleError,
   MAX_BUNDLE_BYTES,
   presetRequiresBrowser,
@@ -102,7 +108,17 @@ export class NativePresetInstallation {
       'presetId',
       'expectedRevision',
       'replaceSkills',
+      'components',
     ]);
+    let components: PresetComponentSelection | undefined;
+    if (input.components !== undefined) {
+      if (input.operation !== 'apply') throw new Error('INVALID_PRESET_INSTALLATION_REQUEST');
+      try {
+        components = validateComponentSelection(input.components);
+      } catch {
+        throw new Error('INVALID_PRESET_INSTALLATION_REQUEST');
+      }
+    }
     if (
       input.replaceSkills !== undefined &&
       (input.operation !== 'resume' ||
@@ -118,6 +134,7 @@ export class NativePresetInstallation {
     if (input.operation === 'inspect') {
       if (Object.keys(input).length !== 1) throw new Error('INVALID_PRESET_INSTALLATION_REQUEST');
       const current = await this.installer().store.current({ verifyResources: false });
+      const componentSelection = readComponentSelection(current.receipt?.overrides);
       return {
         protocol: PRESET_INSTALLATION_PROTOCOL,
         selection: presetSelectionRevision(current),
@@ -125,6 +142,7 @@ export class NativePresetInstallation {
         version: current.preset?.version,
         source: current.receipt?.snapshot.source,
         browserRequired: current.receipt?.browserSyncRequired,
+        ...(componentSelection ? { componentSelection } : {}),
         uninstallSupported: true,
       };
     }
@@ -212,8 +230,39 @@ export class NativePresetInstallation {
           replaceSkills: input.replaceSkills as string[] | undefined,
         });
       }
+      let overrides: JsonObject | undefined;
+      if (input.operation === 'apply') {
+        const current = await installer.store.current({ verifyResources: false });
+        const existingOverrides = current.receipt?.overrides;
+        if (components !== undefined) {
+          const rest = existingOverrides
+            ? Object.fromEntries(
+                Object.entries(existingOverrides).filter(([key]) => key !== 'components'),
+              )
+            : {};
+          overrides =
+            components.skills || components.providers
+              ? {
+                  ...rest,
+                  components: {
+                    ...(components.skills ? { skills: components.skills } : {}),
+                    ...(components.providers ? { providers: components.providers } : {}),
+                  },
+                }
+              : rest;
+        } else if (
+          existingOverrides &&
+          Object.hasOwn(existingOverrides, 'components') &&
+          current.preset?.id !== input.presetId
+        ) {
+          overrides = Object.fromEntries(
+            Object.entries(existingOverrides).filter(([key]) => key !== 'components'),
+          );
+        }
+      }
       return installer.apply(source.href, {
         skipUnchanged: input.operation === 'update',
+        ...(overrides !== undefined ? { overrides } : {}),
         validatePrepared:
           input.operation === 'update'
             ? async prepared => {

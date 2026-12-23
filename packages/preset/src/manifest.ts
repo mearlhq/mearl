@@ -1,6 +1,12 @@
 import { validateInstallationOrigin } from './installation.js';
 import { valid, validRange } from './semverLite.js';
-import type { JsonObject, JsonValue, PresetComponent, PresetManifest } from './types.js';
+import type {
+  JsonObject,
+  JsonValue,
+  PresetComponent,
+  PresetManifest,
+  PresetUiText,
+} from './types.js';
 
 export class PresetError extends Error {
   constructor(
@@ -91,6 +97,23 @@ export function clonePresetDefaults(value: unknown): JsonObject {
   return json(value, 'defaults') as JsonObject;
 }
 
+function localizedText(
+  value: unknown,
+  path: string,
+  onUnknownField?: (path: string) => void,
+): PresetUiText {
+  checkFields(value, path, ['en', 'zh_CN'], onUnknownField);
+  text(value.en, `${path}.en`);
+  if (value.en.length > 1024) invalid(`${path}.en`, 'exceeds 1024 characters');
+  const result: PresetUiText = { en: value.en };
+  if ('zh_CN' in value) {
+    text(value.zh_CN, `${path}.zh_CN`);
+    if (value.zh_CN.length > 1024) invalid(`${path}.zh_CN`, 'exceeds 1024 characters');
+    result.zh_CN = value.zh_CN;
+  }
+  return result;
+}
+
 function component(
   value: unknown,
   path: string,
@@ -101,7 +124,7 @@ function component(
     'source',
     'version',
     'enabled',
-    ...(kind === 'packages' ? ['targets', 'dependsOn'] : []),
+    ...(kind === 'packages' ? ['targets', 'dependsOn'] : ['optional', 'label', 'description']),
     ...(kind === 'providers' ? ['dependsOn'] : []),
     ...(kind === 'skills' ? ['migrateFrom'] : []),
   ];
@@ -118,6 +141,16 @@ function component(
   if ('enabled' in value) {
     if (typeof value.enabled !== 'boolean') invalid(`${path}.enabled`, 'expected a boolean');
     result.enabled = value.enabled;
+  }
+  if (kind !== 'packages') {
+    if ('optional' in value) {
+      if (typeof value.optional !== 'boolean') invalid(`${path}.optional`, 'expected a boolean');
+      result.optional = value.optional;
+    }
+    if ('label' in value)
+      result.label = localizedText(value.label, `${path}.label`, onUnknownField);
+    if ('description' in value)
+      result.description = localizedText(value.description, `${path}.description`, onUnknownField);
   }
   if (kind === 'skills' && 'migrateFrom' in value) {
     stringArray(value.migrateFrom, `${path}.migrateFrom`);

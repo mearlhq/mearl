@@ -456,3 +456,47 @@ it('keeps a distinct Node-only preset updating beside an independently selected 
   expect(f.registry.get('example.value')!()).toBe('independent');
   expect(f.invoke.mock.calls.some(([action]) => action === 'preset_browser_sync')).toBe(false);
 });
+
+it('persists component selection overrides on apply, preserves other overrides, and resets on empty selection', async () => {
+  const f = await fixture({
+    skills: { helper: { source: 'https://skills.example.test/team.git' } },
+  });
+  await expect(f.apply({ components: { invalid: { helper: false } } })).rejects.toThrow(
+    'INVALID_PRESET_INSTALLATION_REQUEST',
+  );
+  // Seed a non-component override first to verify component updates preserve it.
+  const seeded = await new PresetInstaller({
+    directory,
+    hosts: () => [{ id: 'attached' }],
+    load: async url => f.resources.get(url)!,
+    invoke: f.invoke as any,
+  }).apply(source, { overrides: { capabilities: { sample: { manager: 'custom' } } } });
+
+  f.invoke.mockClear();
+  const installed = (await f.apply({
+    expectedRevision: seeded.revision,
+    components: { skills: { helper: false } },
+  })) as any;
+  expect(installed).toMatchObject({ ready: true, pending: [] });
+  expect(f.invoke.mock.calls.some(([action]) => action === 'preset_components_install')).toBe(
+    false,
+  );
+  expect(await f.service.handle({ operation: 'inspect' })).toMatchObject({
+    componentSelection: { skills: { helper: false } },
+  });
+  expect((await new PresetInstallationStore({ directory }).current()).receipt?.overrides).toEqual({
+    capabilities: { sample: { manager: 'custom' } },
+    components: { skills: { helper: false } },
+  });
+
+  const restored = (await f.apply({
+    expectedRevision: installed.revision,
+    components: {},
+  })) as any;
+  expect(restored).toMatchObject({ ready: true, pending: [] });
+  expect(f.invoke.mock.calls.some(([action]) => action === 'preset_components_install')).toBe(true);
+  expect(await f.service.handle({ operation: 'inspect' })).not.toHaveProperty('componentSelection');
+  expect((await new PresetInstallationStore({ directory }).current()).receipt?.overrides).toEqual({
+    capabilities: { sample: { manager: 'custom' } },
+  });
+});

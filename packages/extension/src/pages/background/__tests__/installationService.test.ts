@@ -552,6 +552,14 @@ describe('website source confirmation', () => {
       packageCount: 1,
       skillCount: 1,
       providerCount: 0,
+      items: [
+        {
+          kind: 'skills',
+          id: 'reader',
+          defaultEnabled: true,
+          required: false,
+        },
+      ],
     };
     await expect(service.internal(internal('preview', session), ui)).resolves.toEqual({
       team: { ...counts, purpose },

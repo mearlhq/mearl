@@ -32,6 +32,7 @@ import {
   type CommandRunner,
 } from '@mearl/daemon-core';
 import { PresetInstallationStore } from './presetStore.js';
+import { resolveEnabledPresetComponents } from '@mearl/preset';
 import { claimPresetInstallation } from './presetInstallationLease.js';
 import {
   removeProviderCompanionSkill,
@@ -393,13 +394,16 @@ export async function updateInstalledProviderPackages(
   const providers = listProviders();
   if (!providers.length) return true;
 
-  const { preset } = await new PresetInstallationStore({
+  const { preset, receipt } = await new PresetInstallationStore({
     directory: env.MEARL_CAPABILITY_DIR,
   }).current({ verifyResources: false });
   const presetIds = new Set<string>();
   const presetPackageNames = new Set<string>();
-  for (const [id, entry] of Object.entries(preset?.providers ?? {})) {
-    if (entry.enabled === false) continue;
+  for (const [id, entry] of resolveEnabledPresetComponents(
+    'providers',
+    preset?.providers ?? {},
+    receipt?.overrides,
+  )) {
     presetIds.add(id);
     try {
       if (entry.source)

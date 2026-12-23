@@ -9,6 +9,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { clsx } from 'clsx';
+import type { PresetComponentSelection } from '@mearl/preset';
 import { browserUiText } from '@mearl/preset/bundles';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
 import { Modal } from '../panel/components/modal/Modal';
@@ -16,6 +17,7 @@ import {
   INSTALLATION_ACTION,
   setupPresetCommand,
   type InstallationPreview,
+  type InstallationPreviewItem,
   type InstallationView,
 } from '../../shared/installation';
 
@@ -27,11 +29,13 @@ async function call(
     replaceSkills,
     presetId,
     origins,
+    components,
   }: {
     authorize?: boolean;
     replaceSkills?: string[];
     presetId?: string;
     origins?: string[];
+    components?: PresetComponentSelection;
   } = {},
 ): Promise<InstallationView> {
   const result = await chrome.runtime.sendMessage({
@@ -42,6 +46,7 @@ async function call(
     ...(origins ? { origins } : {}),
     ...(authorize ? { authorize } : {}),
     ...(replaceSkills?.length ? { replaceSkills } : {}),
+    ...(components !== undefined ? { components } : {}),
   });
   if (!result?.success) {
     console.warn('[Installation] Request failed', {
@@ -115,6 +120,9 @@ export function Installation({
   const explicitEntry = Boolean(embeddedSession) || source === 'website' || source === 'settings';
   const [view, setView] = useState<InstallationView>();
   const [previews, setPreviews] = useState<Record<string, InstallationPreview>>({});
+  const [componentChoices, setComponentChoices] = useState<Record<string, Record<string, boolean>>>(
+    {},
+  );
   const [phase, setPhase] = useState<
     'loading' | 'source' | 'permission' | 'authorizing' | 'installing' | 'done' | 'error'
   >('loading');
@@ -147,6 +155,57 @@ export function Installation({
     setError(needsNative ? t('presetInstallNativeSync') : installationError(error));
     setPhase('error');
   };
+  const initialItemSelected = (presetId: string, item: InstallationPreviewItem) => {
+    if (item.required) return true;
+    const saved = view?.presetId === presetId ? view.componentSelection?.[item.kind] : undefined;
+    return saved && Object.hasOwn(saved, item.id) ? saved[item.id] : item.defaultEnabled;
+  };
+  const isItemSelected = (presetId: string, item: InstallationPreviewItem) => {
+    if (item.required) return true;
+    const edited = componentChoices[presetId];
+    const key = `${item.kind}:${item.id}`;
+    return edited && Object.hasOwn(edited, key) ? edited[key] : initialItemSelected(presetId, item);
+  };
+  const toggleItem = (presetId: string, item: InstallationPreviewItem) => {
+    if (item.required) return;
+    const key = `${item.kind}:${item.id}`;
+    const currentChecked = isItemSelected(presetId, item);
+    setComponentChoices(prev => ({
+      ...prev,
+      [presetId]: { ...(prev[presetId] ?? {}), [key]: !currentChecked },
+    }));
+  };
+  const buildComponentSelection = (presetId: string): PresetComponentSelection | undefined => {
+    const items = previews[presetId]?.items;
+    if (!items?.length) return undefined;
+    const skills: Record<string, boolean> = {};
+    const providers: Record<string, boolean> = {};
+    let differsFromDefault = false;
+    for (const item of items) {
+      if (item.required) continue;
+      const checked = isItemSelected(presetId, item);
+      if (checked !== item.defaultEnabled) {
+        differsFromDefault = true;
+        if (item.kind === 'skills') skills[item.id] = checked;
+        else providers[item.id] = checked;
+      }
+    }
+    if (differsFromDefault) {
+      return {
+        ...(Object.keys(skills).length ? { skills } : {}),
+        ...(Object.keys(providers).length ? { providers } : {}),
+      };
+    }
+    const hadSavedOverride =
+      view?.presetId === presetId &&
+      Boolean(
+        (view.componentSelection?.skills && Object.keys(view.componentSelection.skills).length) ||
+        (view.componentSelection?.providers &&
+          Object.keys(view.componentSelection.providers).length),
+      );
+    return hadSavedOverride ? {} : undefined;
+  };
+
   const install = async (
     selected: InstallationView,
     authorize: boolean,
@@ -160,10 +219,12 @@ export function Installation({
     setNativeSync(false);
     setConfirmReplacement(false);
     try {
+      const components = retry ? undefined : buildComponentSelection(selected.presetId);
       const result = await call(retry ? 'retry' : 'install', selected.session, {
         authorize,
         replaceSkills,
         presetId: selected.presetId,
+        components,
       });
       if (active.current) showInstallationResult(result);
     } catch (error) {
@@ -323,9 +384,11 @@ export function Installation({
     setPhase('authorizing');
     const source = selected.needsSourceConfirmation;
     try {
+      const components = source ? undefined : buildComponentSelection(selected.presetId);
       const result = await call('grant', selected.session, {
         origins: selected.missingOrigins,
         presetId: source ? undefined : selected.presetId,
+        components,
       });
       if (!active.current) return;
       if (source) {
@@ -425,6 +488,11 @@ export function Installation({
       })
     : [];
   const showPreview = purposePreviews.some(({ id }) => id === view?.presetId);
+  const currentItems = (view ? previews[view.presetId]?.items : undefined) ?? [];
+  const selectedItemCount = view
+    ? currentItems.filter(item => isItemSelected(view.presetId, item)).length
+    : 0;
+  const language = getCurrentLanguage();
   const permissionOrigins =
     phase === 'permission' && view
       ? [...new Set([...view.missingOrigins, ...view.missingAuthorization])]
@@ -563,6 +631,66 @@ export function Installation({
               ? t('presetInstallReadPresetHint')
               : t('presetInstallReadSourceHint')}
           </p>
+        )}
+        {phase === 'permission' && view && currentItems.length > 0 && (
+          <section aria-labelledby="preset-install-components" className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 id="preset-install-components" className="text-xs font-semibold">
+                {t('presetInstallComponentsTitle')}
+              </h2>
+              <span className="text-xs tabular-nums text-text-secondary">
+                {t('presetInstallComponentsCount', [
+                  String(selectedItemCount),
+                  String(currentItems.length),
+                ])}
+              </span>
+            </div>
+            <ul className="divide-y divide-border rounded border border-border bg-bg-secondary">
+              {currentItems.map(item => {
+                const checked = isItemSelected(view.presetId, item);
+                const label = item.label ? browserUiText(item.label, language) : item.id;
+                const description = item.description && browserUiText(item.description, language);
+                return (
+                  <li key={`${item.kind}:${item.id}`}>
+                    <label
+                      className={clsx(
+                        'flex items-start gap-2.5 px-3 py-2 text-xs transition-colors',
+                        item.required ? 'cursor-default' : 'cursor-pointer hover:bg-bg-hover/60',
+                      )}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={item.required || switchingPreset}
+                        onChange={() => toggleItem(view.presetId, item)}
+                        className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-border accent-accent-blue focus-visible:ring-2 focus-visible:ring-accent-blue focus-visible:ring-offset-1 focus-visible:ring-offset-bg-secondary disabled:cursor-default"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="break-words font-medium text-text-primary">{label}</span>
+                          {item.required && (
+                            <span className="rounded bg-bg-hover px-1.5 py-0.5 text-2xs leading-none text-text-secondary">
+                              {t('presetInstallComponentRequired')}
+                            </span>
+                          )}
+                          {!item.required && !item.defaultEnabled && (
+                            <span className="rounded bg-bg-hover px-1.5 py-0.5 text-2xs leading-none text-text-secondary">
+                              {t('presetInstallComponentOptional')}
+                            </span>
+                          )}
+                        </div>
+                        {description && (
+                          <p className="mt-0.5 break-words leading-snug text-text-secondary">
+                            {description}
+                          </p>
+                        )}
+                      </div>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
         {phase === 'permission' && view && (
           <>

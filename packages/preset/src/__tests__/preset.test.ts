@@ -1,5 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
-import { mergePresetDefaults, PresetError, resolvePreset, validatePreset } from '../index.js';
+import {
+  isPresetComponentEnabled,
+  isPresetComponentRequired,
+  isPresetComponentSelectable,
+  mergePresetDefaults,
+  PresetError,
+  resolveEnabledPresetComponents,
+  resolvePreset,
+  validateComponentSelection,
+  validatePreset,
+} from '../index.js';
 
 const baseUrl = 'https://presets.example.com/base/preset.json';
 const teamUrl = 'https://presets.example.com/team/preset.json';
@@ -379,5 +389,80 @@ describe('manifest validation', () => {
     original.packages.tool.targets.push('node');
     expect(cloned.defaults).toEqual({ language: 'en' });
     expect(cloned.packages?.tool.targets).toEqual(['browser']);
+  });
+
+  it('supports optional, required, and opt-in component metadata and selection overrides', async () => {
+    const resolved = await resolve(
+      {
+        [teamUrl]: manifest('team', {
+          skills: {
+            core: {
+              source: 'team/skills',
+              optional: false,
+              label: { en: 'Core Skill', zh_CN: '核心技能' },
+              description: { en: 'Required helper', zh_CN: '必装辅助' },
+            },
+            recommended: {
+              source: 'team/skills',
+              label: { en: 'Recommended' },
+            },
+            optin: {
+              source: 'team/skills',
+              enabled: false,
+              optional: true,
+              label: { en: 'Opt-in' },
+            },
+            disabled: {
+              source: 'team/skills',
+              enabled: false,
+            },
+          },
+        }),
+      },
+      teamUrl,
+    ).result;
+
+    expect(isPresetComponentRequired(resolved.skills.core)).toBe(true);
+    expect(isPresetComponentSelectable(resolved.skills.optin)).toBe(true);
+    expect(isPresetComponentSelectable(resolved.skills.disabled)).toBe(false);
+    expect(resolveEnabledPresetComponents('skills', resolved.skills).map(([id]) => id)).toEqual([
+      'core',
+      'recommended',
+    ]);
+
+    const overrides = {
+      components: validateComponentSelection({
+        skills: { core: false, recommended: false, optin: true, disabled: true },
+      }),
+    };
+    expect(isPresetComponentEnabled('skills', 'core', resolved.skills.core, overrides)).toBe(true);
+    expect(
+      isPresetComponentEnabled('skills', 'recommended', resolved.skills.recommended, overrides),
+    ).toBe(false);
+    expect(isPresetComponentEnabled('skills', 'optin', resolved.skills.optin, overrides)).toBe(
+      true,
+    );
+    expect(
+      isPresetComponentEnabled('skills', 'disabled', resolved.skills.disabled, overrides),
+    ).toBe(false);
+    expect(
+      resolveEnabledPresetComponents('skills', resolved.skills, overrides).map(([id]) => id),
+    ).toEqual(['core', 'optin']);
+    expect(() => validateComponentSelection({ skills: { constructor: false } })).toThrow(
+      PresetError,
+    );
+    await expect(
+      resolve(
+        {
+          [teamUrl]: manifest('team', {
+            providers: {
+              optin: { source: 'npm:@example/optin', enabled: false, optional: true },
+              primary: { source: 'npm:@example/primary', dependsOn: ['optin'] },
+            },
+          }),
+        },
+        teamUrl,
+      ).result,
+    ).rejects.toMatchObject({ code: 'PRESET_DEPENDENCY' });
   });
 });

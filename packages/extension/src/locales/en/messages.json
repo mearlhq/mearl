@@ -2769,6 +2769,18 @@
   "presetInstallPurposeTitle": {
     "message": "What this enables"
   },
+  "presetInstallComponentsTitle": {
+    "message": "Components to install"
+  },
+  "presetInstallComponentsCount": {
+    "message": "$1/$2 selected"
+  },
+  "presetInstallComponentRequired": {
+    "message": "Required"
+  },
+  "presetInstallComponentOptional": {
+    "message": "Optional"
+  },
   "presetInstallPreviewApps": {
     "message": "App emulation profiles ($1)"
   },

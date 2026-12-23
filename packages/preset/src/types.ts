@@ -19,12 +19,26 @@ export type NodeCapabilityRevision = BrandedRevision<'NodeCapabilityRevision'>;
 /** Installation receipt revision, or `node:<NodeCapabilityRevision>` when no preset is installed. */
 export type InstallationRevision = BrandedRevision<'InstallationRevision'>;
 
+export interface PresetUiText {
+  en: string;
+  zh_CN?: string;
+}
+
+export interface PresetComponentSelection {
+  skills?: Record<string, boolean>;
+  providers?: Record<string, boolean>;
+}
+
 /** Shared fields for any preset component; child declarations patch parent entries by ID. */
 export interface BasePresetComponent {
   /** Bundle URL for packages; installer-specific source for skills and providers. */
   source?: string;
   version?: string;
   enabled?: boolean;
+  /** When false on an enabled component, the installer treats it as required. When true on a disabled component, users may opt in. */
+  optional?: boolean;
+  label?: PresetUiText;
+  description?: PresetUiText;
 }
 
 export interface PackageComponent extends BasePresetComponent {

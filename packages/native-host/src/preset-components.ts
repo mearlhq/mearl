@@ -1,7 +1,7 @@
 import { homedir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { runCommand, withOwnedCommands, type CommandRunner } from '@mearl/daemon-core';
-import type { ResolvedComponent } from '@mearl/preset';
+import { resolveEnabledPresetComponents, type ResolvedComponent } from '@mearl/preset';
 import { intersects, satisfies, valid, validRange } from 'semver';
 import {
   PresetInstallationStore,
@@ -35,26 +35,6 @@ export const runPresetProviderCommand: CommandRunner = (command, args, options) 
     capture: true,
     timeoutMs: Math.min(options?.timeoutMs ?? 120_000, 120_000),
   });
-
-function enabledEntries(
-  entries: Record<string, ResolvedComponent>,
-): Array<[string, ResolvedComponent]> {
-  return Object.entries(entries).filter(([, entry]) => entry.enabled !== false);
-}
-
-function ordered(entries: Record<string, ResolvedComponent>): Array<[string, ResolvedComponent]> {
-  const result: Array<[string, ResolvedComponent]> = [];
-  const done = new Set<string>();
-  const visit = (id: string) => {
-    if (done.has(id)) return;
-    done.add(id);
-    const entry = entries[id];
-    for (const dependency of entry.dependsOn ?? []) visit(dependency);
-    result.push([id, entry]);
-  };
-  for (const [id, entry] of Object.entries(entries)) if (entry.enabled !== false) visit(id);
-  return result;
-}
 
 function providerSpec(entry: ResolvedComponent): string {
   const parsed = parseProviderPackageSpec(entry.source!.replace(/^npm:/, ''));
@@ -260,9 +240,11 @@ export class PresetComponentInstaller {
     const catalog = this.catalog(current);
     const manager = this.skills.capture();
     const components = [
-      ...ordered(preset.providers).map(([id, entry]) => this.providerStatus(id, entry)),
-      ...enabledEntries(preset.skills).map(([id, entry]) =>
-        this.skillStatus(manager, id, entry, catalog),
+      ...resolveEnabledPresetComponents('providers', preset.providers, receipt.overrides).map(
+        ([id, entry]) => this.providerStatus(id, entry),
+      ),
+      ...resolveEnabledPresetComponents('skills', preset.skills, receipt.overrides).map(
+        ([id, entry]) => this.skillStatus(manager, id, entry, catalog),
       ),
     ];
     await this.accepted(revision);
@@ -285,8 +267,16 @@ export class PresetComponentInstaller {
         const { preset } = current;
         const catalog = this.catalog(current);
         const manager = this.skills.capture();
-        const providers = ordered(preset.providers);
-        const skills = enabledEntries(preset.skills);
+        const providers = resolveEnabledPresetComponents(
+          'providers',
+          preset.providers,
+          current.receipt.overrides,
+        );
+        const skills = resolveEnabledPresetComponents(
+          'skills',
+          preset.skills,
+          current.receipt.overrides,
+        );
         const expectedPluginNames: Record<string, readonly string[]> = Object.create(null);
         for (const [id] of skills) {
           const names = pluginNames(catalog, id);

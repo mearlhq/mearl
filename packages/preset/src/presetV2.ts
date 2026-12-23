@@ -156,7 +156,7 @@ function validateComponentV2(
     'version',
     'enabled',
     ...(kind !== 'skills' ? ['dependsOn'] : []),
-    ...(kind === 'packages' ? ['targets'] : []),
+    ...(kind === 'packages' ? ['targets'] : ['optional', 'label', 'description']),
     ...(kind === 'skills' ? ['migrateFrom'] : []),
   ];
   checkFields(value, path, allowed, onUnknownField);
@@ -172,6 +172,28 @@ function validateComponentV2(
   if ('enabled' in value) {
     if (typeof value.enabled !== 'boolean') invalid(`${path}.enabled`, 'expected a boolean');
     result.enabled = value.enabled;
+  }
+  if (kind !== 'packages') {
+    if ('optional' in value) {
+      if (typeof value.optional !== 'boolean') invalid(`${path}.optional`, 'expected a boolean');
+      result.optional = value.optional;
+    }
+    if ('label' in value) {
+      try {
+        validateBrowserUiText(value.label);
+      } catch {
+        invalid(`${path}.label`, 'expected localized text');
+      }
+      result.label = { ...(value.label as BrowserUiText) };
+    }
+    if ('description' in value) {
+      try {
+        validateBrowserUiText(value.description);
+      } catch {
+        invalid(`${path}.description`, 'expected localized text');
+      }
+      result.description = { ...(value.description as BrowserUiText) };
+    }
   }
   if (kind === 'packages' && 'targets' in value) {
     assertStringArray(value.targets, `${path}.targets`);

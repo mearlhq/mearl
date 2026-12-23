@@ -10,6 +10,7 @@ import {
 } from './skillSources.js';
 import type { PluginCatalogSelection } from '@mearl/client/plugin';
 import type { ResolvedComponent } from '@mearl/preset';
+import { resolveEnabledPresetComponents } from '@mearl/preset';
 import { PresetInstallationStore } from './presetStore.js';
 import { OFFICIAL_NPM_REGISTRY } from './npmRegistry.js';
 import {
@@ -136,7 +137,11 @@ export async function captureSkillsCli(
     verifyResources: false,
   });
   const managedSkills = Object.fromEntries(
-    Object.entries(current.preset?.skills ?? {}).filter(([, entry]) => entry.enabled !== false),
+    resolveEnabledPresetComponents(
+      'skills',
+      current.preset?.skills ?? {},
+      current.receipt?.overrides,
+    ),
   );
   if (options.selection === 'mearl') {
     if (!managedSkills.mearl) return entrySkillsCli(options, runner, env);

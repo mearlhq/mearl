@@ -5,7 +5,12 @@ import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { invoke, invokeLocalHost, listLiveBrowsers, SOCKET_PATH } from '@mearl/client/local';
 import { uninstallOfficialPluginCatalog } from '@mearl/client/plugin';
-import { mergePresetDefaults, type JsonObject } from '@mearl/preset';
+import {
+  isPresetComponentEnabled,
+  mergePresetDefaults,
+  resolveEnabledPresetComponents,
+  type JsonObject,
+} from '@mearl/preset';
 import type { PresetUninstallBlocker } from '@mearl/preset/installation';
 import {
   BundleError,
@@ -433,13 +438,22 @@ export class PresetInstaller {
     const browserSyncRequired =
       receipt.browserSyncRequired === true && !this.options.connectedExtensionsOnly;
     result.browserSyncRequired = browserSyncRequired;
+    const enabledSkills = resolveEnabledPresetComponents(
+      'skills',
+      preset.skills,
+      receipt.overrides,
+    );
+    const enabledProviders = resolveEnabledPresetComponents(
+      'providers',
+      preset.providers,
+      receipt.overrides,
+    );
     result.localComponentCount =
       Object.values(preset.packages).filter(
         entry => entry.enabled !== false && entry.targets?.includes('node'),
       ).length +
-      [...Object.values(preset.skills), ...Object.values(preset.providers)].filter(
-        entry => entry.enabled !== false,
-      ).length;
+      enabledSkills.length +
+      enabledProviders.length;
     result.hosts = await this.hostStatus(false, receipt.nodeRevision, receipt.revision);
     const nodeReady =
       result.hosts.length > 0 && result.hosts.every(host => host.state === 'active');
@@ -465,9 +479,7 @@ export class PresetInstaller {
           result.pending.push({ kind: 'packages', id, runtime, reason: 'HOST_SYNC_REQUIRED' });
       }
     }
-    const hasExternal = ['skills', 'providers'].some(kind =>
-      Object.values(preset[kind as 'skills' | 'providers']).some(entry => entry.enabled !== false),
-    );
+    const hasExternal = enabledSkills.length > 0 || enabledProviders.length > 0;
     const hasCatalog = Boolean(current.activation?.bindings['plugins.catalog']);
     const components = hasExternal || hasCatalog ? await this.componentStatus(false, receipt) : {};
     if (hasCatalog && components.status?.catalogReady !== true)
@@ -479,9 +491,11 @@ export class PresetInstaller {
       });
     if (components.error)
       result.warnings.push(`Component readiness check failed: ${components.error}`);
-    for (const kind of ['skills', 'providers'] as const)
-      for (const [id, entry] of Object.entries(preset[kind])) {
-        if (entry.enabled === false) continue;
+    for (const [kind, entries] of [
+      ['skills', enabledSkills],
+      ['providers', enabledProviders],
+    ] as const)
+      for (const [id] of entries) {
         const actual = components.status?.components.find(
           component => component.kind === kind && component.id === id,
         );
@@ -566,10 +580,11 @@ export class PresetInstaller {
         'BUNDLE_CONFLICT',
         'The selected preset changed before component installation',
       );
-    const hasExternal = [
-      ...Object.values(installed.preset.skills),
-      ...Object.values(installed.preset.providers),
-    ].some(entry => entry.enabled !== false);
+    const hasExternal =
+      resolveEnabledPresetComponents('skills', installed.preset.skills, receipt.overrides).length >
+        0 ||
+      resolveEnabledPresetComponents('providers', installed.preset.providers, receipt.overrides)
+        .length > 0;
     const components =
       hasExternal || installed.activation?.bindings['plugins.catalog']
         ? await this.componentStatus(true, receipt, replaceSkills)
@@ -720,7 +735,12 @@ export class PresetInstaller {
             !/^[a-z][a-z0-9-]{0,79}$/.test(name) ||
             !current.preset ||
             !Object.hasOwn(current.preset.skills, name) ||
-            current.preset.skills[name].enabled === false,
+            !isPresetComponentEnabled(
+              'skills',
+              name,
+              current.preset.skills[name],
+              current.receipt?.overrides,
+            ),
         ))
     )
       throw new Error('Invalid Skill replacement selection');

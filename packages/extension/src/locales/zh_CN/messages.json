@@ -2769,6 +2769,18 @@
   "presetInstallPurposeTitle": {
     "message": "启用后可以使用"
   },
+  "presetInstallComponentsTitle": {
+    "message": "将安装的组件"
+  },
+  "presetInstallComponentsCount": {
+    "message": "已选 $1/$2"
+  },
+  "presetInstallComponentRequired": {
+    "message": "必选"
+  },
+  "presetInstallComponentOptional": {
+    "message": "可选"
+  },
   "presetInstallPreviewApps": {
     "message": "$1 种 App 模拟"
   },

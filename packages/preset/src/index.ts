@@ -1,6 +1,15 @@
 export { PresetError, validatePreset, clonePresetDefaults } from './manifest.js';
 export type { ValidatePresetOptions } from './manifest.js';
-export { mergePresetDefaults, resolvePreset } from './resolve.js';
+export {
+  mergePresetDefaults,
+  resolvePreset,
+  isPresetComponentSelectable,
+  isPresetComponentRequired,
+  isPresetComponentEnabled,
+  validateComponentSelection,
+  readComponentSelection,
+  resolveEnabledPresetComponents,
+} from './resolve.js';
 export type * from './types.js';
 export {
   parseSetupManagement,

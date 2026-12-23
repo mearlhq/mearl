@@ -17,6 +17,7 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { withRecordLock } from './registry.js';
 import {
+  isPresetComponentEnabled,
   mergePresetDefaults,
   migrateV1OverridesToV2,
   prepareNodeBundleSnapshot,
@@ -1023,6 +1024,7 @@ function presetSkillSource(value: unknown): string | undefined {
 
 function presetSkillCatalog(
   preset: ResolvedPreset | undefined,
+  overrides?: JsonObject,
 ): Record<string, PresetSkillCatalogEntry> | undefined {
   if (!preset) return;
   const value = preset.defaults.skillCatalog;
@@ -1045,7 +1047,7 @@ function presetSkillCatalog(
       continue;
     const skill: PresetSkillCatalogEntry = { description: description.trim() };
     const declared = Object.hasOwn(preset.skills, name) ? preset.skills[name] : undefined;
-    if (declared && declared.enabled !== false) {
+    if (declared && isPresetComponentEnabled('skills', name, declared, overrides)) {
       skill.managed = true;
     } else {
       const source =
@@ -1091,7 +1093,7 @@ export async function readInstallationManagement(options: { directory?: string }
   const current = await store.current({ verifyResources: false });
   const defaults = current.preset?.defaults;
   const agentDocs = presetAgentDocs(defaults);
-  const skillCatalog = presetSkillCatalog(current.preset);
+  const skillCatalog = presetSkillCatalog(current.preset, current.receipt?.overrides);
   return {
     setup: parseSetupManagement(defaults?.management),
     source: current.receipt?.snapshot.source,

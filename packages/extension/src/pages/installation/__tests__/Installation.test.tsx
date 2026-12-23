@@ -458,3 +458,139 @@ it('distinguishes incomplete registrations and includes them in explicit repair 
     replaceSkills: ['sample-request', 'sample-auth'],
   });
 });
+
+it('renders selectable components including opt-in items and submits custom selections', async () => {
+  state.sourceRequest = {
+    catalogUrl: 'https://example.test/catalog.json',
+    requestingPage: 'https://example.test/installed.html',
+  };
+  previews.team = {
+    purpose: { en: 'Inspect requests', zh_CN: '检查接口请求' },
+    appProfileCount: 0,
+    packageCount: 1,
+    skillCount: 2,
+    providerCount: 0,
+    items: [
+      {
+        kind: 'skills',
+        id: 'mearl',
+        label: { en: 'Mearl Guide', zh_CN: 'Mearl 指引' },
+        description: { en: 'Core guide', zh_CN: '核心指引' },
+        defaultEnabled: true,
+        required: true,
+      },
+      {
+        kind: 'skills',
+        id: 'tdbank-account',
+        label: { en: 'TDBank Account', zh_CN: 'TDBank 测试账号' },
+        description: { en: 'Switch accounts', zh_CN: '切换测试账号' },
+        defaultEnabled: true,
+        required: false,
+      },
+      {
+        kind: 'providers',
+        id: 'mobile',
+        label: { en: 'Mobile Device', zh_CN: '真机连接' },
+        defaultEnabled: false,
+        required: false,
+      },
+    ],
+  };
+
+  render(<Installation />);
+
+  const coreBox = (await screen.findByLabelText(/Mearl 指引/)) as HTMLInputElement;
+  const tdbankBox = screen.getByLabelText(/TDBank 测试账号/) as HTMLInputElement;
+  const mobileBox = screen.getByLabelText(/真机连接/) as HTMLInputElement;
+  expect(coreBox.checked).toBe(true);
+  expect(coreBox.disabled).toBe(true);
+  expect(tdbankBox.checked).toBe(true);
+  expect(mobileBox.checked).toBe(false);
+
+  fireEvent.click(tdbankBox);
+  fireEvent.click(mobileBox);
+  expect(tdbankBox.checked).toBe(false);
+  expect(mobileBox.checked).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: 'presetInstallConfirmOnce' }));
+  await screen.findByText('presetInstallBrowserReady');
+  expect(send.mock.calls.at(-1)![0]).toMatchObject({
+    operation: 'install',
+    presetId: 'team',
+    authorize: true,
+    components: {
+      skills: { 'tdbank-account': false },
+      providers: { mobile: true },
+    },
+  });
+});
+
+it('hydrates saved component overrides and submits an empty selection when restored to defaults', async () => {
+  state.sourceRequest = {
+    catalogUrl: 'https://example.test/catalog.json',
+    requestingPage: 'https://example.test/installed.html',
+  };
+  state.componentSelection = { skills: { 'tdbank-account': false } };
+  previews.team = {
+    purpose: { en: 'Inspect requests', zh_CN: '检查接口请求' },
+    appProfileCount: 0,
+    packageCount: 1,
+    skillCount: 1,
+    providerCount: 0,
+    items: [
+      {
+        kind: 'skills',
+        id: 'tdbank-account',
+        label: { en: 'TDBank Account', zh_CN: 'TDBank 测试账号' },
+        defaultEnabled: true,
+        required: false,
+      },
+    ],
+  };
+
+  render(<Installation />);
+
+  const tdbankBox = (await screen.findByLabelText(/TDBank 测试账号/)) as HTMLInputElement;
+  expect(tdbankBox.checked).toBe(false);
+  fireEvent.click(tdbankBox);
+  expect(tdbankBox.checked).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: 'presetInstallConfirmOnce' }));
+  await screen.findByText('presetInstallBrowserReady');
+  expect(send.mock.calls.at(-1)![0]).toMatchObject({
+    operation: 'install',
+    presetId: 'team',
+    authorize: true,
+    components: {},
+  });
+});
+
+it('omits components when installing fresh with unchanged default selections', async () => {
+  state.sourceRequest = {
+    catalogUrl: 'https://example.test/catalog.json',
+    requestingPage: 'https://example.test/installed.html',
+  };
+  previews.team = {
+    purpose: { en: 'Inspect requests', zh_CN: '检查接口请求' },
+    appProfileCount: 0,
+    packageCount: 1,
+    skillCount: 1,
+    providerCount: 0,
+    items: [
+      {
+        kind: 'skills',
+        id: 'tdbank-account',
+        label: { en: 'TDBank Account', zh_CN: 'TDBank 测试账号' },
+        defaultEnabled: true,
+        required: false,
+      },
+    ],
+  };
+
+  render(<Installation />);
+
+  await screen.findByLabelText(/TDBank 测试账号/);
+  fireEvent.click(screen.getByRole('button', { name: 'presetInstallConfirmOnce' }));
+  await screen.findByText('presetInstallBrowserReady');
+  expect(send.mock.calls.at(-1)![0]).not.toHaveProperty('components');
+});

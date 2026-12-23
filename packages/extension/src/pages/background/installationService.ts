@@ -12,7 +12,14 @@ import {
   updatePendingDefaultPreset,
 } from './pendingDefaultPreset';
 import { getExtensionVersion } from '../../shared/extensionVersion';
-import { resolvePreset, type ResolvedComponent } from '@mearl/preset';
+import {
+  isPresetComponentRequired,
+  isPresetComponentSelectable,
+  resolvePreset,
+  validateComponentSelection,
+  type PresetComponentSelection,
+  type ResolvedComponent,
+} from '@mearl/preset';
 import {
   loadInstallationConfig,
   parseInstallationConfig,
@@ -47,6 +54,7 @@ import {
   SHOW_PRESET_INSTALLATION_POPUP,
   type InstallationOpening,
   type InstallationPreview,
+  type InstallationPreviewItem,
   type InstallationView,
 } from '../../shared/installation';
 import { parseBrowserUiSettings } from '../../shared/browserUiSettings';
@@ -89,6 +97,8 @@ type InstallationSession = {
   firstInstall?: boolean;
   settingsViewKey?: string;
   nativeSelection?: string | null;
+  nativePresetId?: string;
+  nativeComponentSelection?: PresetComponentSelection;
   nativeReceipt?: string;
   browserRequired?: boolean;
   hostUpdateRequired?: boolean;
@@ -188,6 +198,7 @@ interface NativeInstallation {
   version?: string;
   source?: string;
   browserRequired?: boolean;
+  componentSelection?: PresetComponentSelection;
 }
 export interface InstallationDependencies {
   native?: {
@@ -239,10 +250,23 @@ export function createInstallationService(dependencies: InstallationDependencies
     )
       throw new Error('INVALID_NATIVE_INSTALLATION_STATE');
     delete session.nativeSelection;
+    delete session.nativePresetId;
+    delete session.nativeComponentSelection;
     delete session.nativeReceipt;
     delete session.browserRequired;
     delete session.localComponentCount;
-    if (captured) session.nativeSelection = captured.selection;
+    if (captured) {
+      session.nativeSelection = captured.selection;
+      if (typeof captured.id === 'string') session.nativePresetId = captured.id;
+      if (captured.componentSelection !== undefined) {
+        try {
+          const validated = validateComponentSelection(captured.componentSelection);
+          if (validated.skills || validated.providers) session.nativeComponentSelection = validated;
+        } catch {
+          // Ignore malformed optional metadata from older or third-party hosts.
+        }
+      }
+    }
   }
 
   async function validatePermissions(session: InstallationSession, value: unknown) {
@@ -326,6 +350,55 @@ export function createInstallationService(dependencies: InstallationDependencies
       )
         throw new Error('INSTALLATION_RESOURCE_DENIED');
       const extension = preset.defaults.extension;
+      const skillCatalog =
+        preset.defaults.skillCatalog &&
+        typeof preset.defaults.skillCatalog === 'object' &&
+        !Array.isArray(preset.defaults.skillCatalog)
+          ? (preset.defaults.skillCatalog as Record<string, unknown>)
+          : undefined;
+      const previewItems = (
+        kind: 'skills' | 'providers',
+        entries: Record<string, ResolvedComponent>,
+      ): InstallationPreviewItem[] =>
+        Object.entries(entries)
+          .filter(([, component]) => isPresetComponentSelectable(component))
+          .map(([componentId, component]) => {
+            const rawCatalogEntry =
+              kind === 'skills' && skillCatalog && Object.hasOwn(skillCatalog, componentId)
+                ? skillCatalog[componentId]
+                : undefined;
+            const rawCatalogDescription =
+              typeof rawCatalogEntry === 'string'
+                ? rawCatalogEntry
+                : rawCatalogEntry && typeof rawCatalogEntry === 'object'
+                  ? (rawCatalogEntry as Record<string, unknown>).description
+                  : undefined;
+            const fallbackDesc =
+              !component.description &&
+              typeof rawCatalogDescription === 'string' &&
+              rawCatalogDescription.trim()
+                ? {
+                    en: rawCatalogDescription.trim(),
+                    zh_CN: rawCatalogDescription.trim(),
+                  }
+                : undefined;
+            return {
+              kind,
+              id: componentId,
+              ...(component.label ? { label: component.label } : {}),
+              ...(component.description
+                ? { description: component.description }
+                : fallbackDesc
+                  ? { description: fallbackDesc }
+                  : {}),
+              defaultEnabled: component.enabled !== false,
+              required: isPresetComponentRequired(component),
+            };
+          });
+      const items = [
+        ...previewItems('providers', preset.providers),
+        ...previewItems('skills', preset.skills),
+      ];
       return {
         purpose:
           extension === undefined
@@ -335,6 +408,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         packageCount: enabled(preset.packages),
         skillCount: enabled(preset.skills),
         providerCount: enabled(preset.providers),
+        ...(items.length ? { items } : {}),
       };
     };
     const entries = await Promise.all(
@@ -564,6 +638,9 @@ export function createInstallationService(dependencies: InstallationDependencies
               ([id, entry]) => ({ id, label: entry.label }),
             ),
           }
+        : {}),
+      ...(session.nativeComponentSelection && session.nativePresetId === session.presetId
+        ? { componentSelection: session.nativeComponentSelection }
         : {}),
     };
   }
@@ -978,6 +1055,7 @@ export function createInstallationService(dependencies: InstallationDependencies
     session: InstallationSession,
     authorize: boolean,
     replaceSkills?: string[],
+    components?: PresetComponentSelection,
   ) {
     if (session.completed) return view(session);
     if (!sameSelection(session.selection, await registry().captureInstallationSelection()))
@@ -1034,6 +1112,9 @@ export function createInstallationService(dependencies: InstallationDependencies
                 presetId: session.presetId,
                 expectedRevision: session.nativeSelection,
                 ...(replaceSkills?.length ? { replaceSkills } : {}),
+                ...(!session.nativeReceipt && !session.automatic && components !== undefined
+                  ? { components }
+                  : {}),
               },
               1_200_000,
             );
@@ -1228,9 +1309,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       if (!pending || isPendingDefaultPresetExpired(pending, now())) return null;
       return pending;
     },
-    async hasPendingDefaultRecovery(
-      reason: 'permission-added' | 'native-ready',
-    ): Promise<boolean> {
+    async hasPendingDefaultRecovery(reason: 'permission-added' | 'native-ready'): Promise<boolean> {
       const pending = await readPendingDefaultPreset();
       if (!pending || isPendingDefaultPresetExpired(pending, now())) return false;
       if (reason === 'permission-added') return pending.status === 'permission-required';
@@ -1552,6 +1631,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         'authorize',
         'origins',
         'replaceSkills',
+        'components',
       ]);
       if (
         input.action !== INSTALLATION_ACTION ||
@@ -1587,6 +1667,16 @@ export function createInstallationService(dependencies: InstallationDependencies
           new Set(input.replaceSkills).size !== input.replaceSkills.length)
       )
         throw new Error('INVALID_INSTALLATION_REQUEST');
+      let components: PresetComponentSelection | undefined;
+      if (input.components !== undefined) {
+        if (!['install', 'grant'].includes(String(input.operation)))
+          throw new Error('INVALID_INSTALLATION_REQUEST');
+        try {
+          components = validateComponentSelection(input.components);
+        } catch {
+          throw new Error('INVALID_INSTALLATION_REQUEST');
+        }
+      }
       if (!isExtensionUiSender(sender, chrome.runtime.id))
         throw new Error('INSTALLATION_VIEW_REQUIRED');
       let operation = input.operation;
@@ -1721,7 +1811,12 @@ export function createInstallationService(dependencies: InstallationDependencies
         const missing = await missingPermissions(session.preset.origins);
         if (missing.missingAuthorization.length && !authorize)
           throw new Error('INSTALLATION_AUTHORIZATION_REQUIRED');
-        return perform(session, authorize, input.replaceSkills as string[] | undefined);
+        return perform(
+          session,
+          authorize,
+          input.replaceSkills as string[] | undefined,
+          operation === 'install' ? components : undefined,
+        );
       })().finally(() => running.delete(stored.id));
       running.set(stored.id, task);
       return task;
