@@ -156,7 +156,7 @@ function inspectPluginRegistrations(): PluginDiagnostic[] {
           label: `Plugin "${name}" entry file is missing`,
           details: [
             registration.entry,
-            `Run \`mearl plugin uninstall ${name}\` to remove the stale registration, or reinstall the plugin.`,
+            `Run \`npx @mearl/setup plugin uninstall ${name}\` to remove the stale registration, or reinstall the plugin.`,
           ],
         });
       }
@@ -165,7 +165,7 @@ function inspectPluginRegistrations(): PluginDiagnostic[] {
         label: `Plugin "${name}" registration is invalid`,
         details: [
           formatError(error),
-          `Run \`mearl plugin uninstall ${name}\` to remove the broken registration.`,
+          `Run \`npx @mearl/setup plugin uninstall ${name}\` to remove the broken registration.`,
         ],
       });
     }
