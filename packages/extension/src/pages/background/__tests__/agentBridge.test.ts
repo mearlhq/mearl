@@ -102,7 +102,7 @@ vi.mock('../../../shared/toolboxTab', () => ({
   openToolboxToolTab: toolboxTabMocks.openToolboxToolTab,
 }));
 
-import { AgentBridge } from '../agentBridge';
+import { AgentBridge, actionUsesPageDialogs } from '../agentBridge';
 import { PageActionPreconditionError } from '@mearl/browser-core';
 import { getExtensionPageDialogs } from '../pageDialogs';
 
@@ -1693,5 +1693,101 @@ describe('AgentBridge native handshake', () => {
     bridge.destroy();
     expect((bridge as any).chunkReassembler.pendingCount).toBe(0);
     expect((bridge as any).chunkReassembler.currentBufferedBytes).toBe(0);
+  });
+
+  it.each([
+    ['page_runtime', { tabId: 1, operation: 'attach' }, false],
+    ['page_call_tool', { tabId: 1, toolRef: '@t1' }, false],
+    [
+      'page_eval',
+      { tabId: 1, executionWorld: 'isolated', worldId: 'design-overlay', expression: '1' },
+      false,
+    ],
+    ['page_screenshot', { tabId: 1, captureMode: 'visible' }, false],
+    ['page_wait', { tabId: 1, time: 100 }, false],
+    ['tab_list', {}, false],
+    ['page_eval', { tabId: 1, expression: '1' }, true],
+    ['page_eval', { tabId: 1, executionWorld: 'main', expression: '1' }, true],
+    ['page_screenshot', { tabId: 1 }, true],
+    ['page_screenshot', { tabId: 1, captureMode: 'cdp' }, true],
+    ['page_screenshot', { tabId: 1, captureMode: 'visible', selector: '#hero' }, true],
+    ['page_wait', { tabId: 1, selector: '#ready' }, true],
+    ['page_wait', { tabId: 1, time: 100, selector: '#ready' }, true],
+    ['page_click', { tabId: 1, selector: '#btn' }, true],
+    ['page_snapshot', { tabId: 1 }, true],
+    ['page_navigate', { tabId: 1, url: 'https://example.com' }, true],
+    ['page_frames', { tabId: 1 }, true],
+    ['page_inspect', { tabId: 1, selector: '$0' }, true],
+  ] as const)('actionUsesPageDialogs(%s, %o) === %s', (action, data, expected) => {
+    expect(actionUsesPageDialogs(action, data)).toBe(expected);
+  });
+
+  it.each([
+    ['page_runtime', { tabId: 801, operation: 'attach' }],
+    ['page_call_tool', { tabId: 802, toolRef: '@t1' }],
+    [
+      'page_eval',
+      { tabId: 803, executionWorld: 'isolated', worldId: 'design-overlay', expression: '1' },
+    ],
+    ['page_screenshot', { tabId: 804, captureMode: 'visible', observe: false }],
+    ['page_wait', { tabId: 805, time: 0 }],
+  ] as const)('does not attach chrome.debugger for %s', async (action, data) => {
+    bridge = new AgentBridge(new Map());
+    const internals = bridge as any;
+    vi.spyOn(internals, 'canHandleAgentActions').mockReturnValue(true);
+    const sendToAgent = vi.spyOn(internals, 'sendToAgent').mockImplementation(() => {});
+    let dialogsDuringDispatch: unknown;
+    const dispatchRaw = vi
+      .spyOn(internals, 'dispatchSingleActionRaw')
+      .mockImplementation(async () => {
+        dialogsDuringDispatch = getExtensionPageDialogs(data.tabId);
+        return { ok: true };
+      });
+
+    await internals.handleAgentMessage({
+      id: `no-debugger-${action}`,
+      action,
+      data,
+    });
+
+    expect(dispatchRaw).toHaveBeenCalledOnce();
+    expect(dialogsDuringDispatch).toBeUndefined();
+    expect(chrome.debugger.attach).not.toHaveBeenCalled();
+    expect(actionTargetMocks.resumeFrozenPage).not.toHaveBeenCalled();
+    expect(actionTargetMocks.prepareTabForAgent).not.toHaveBeenCalled();
+    expect(sendToAgent).toHaveBeenCalledWith({
+      id: `no-debugger-${action}`,
+      success: true,
+      data: { ok: true },
+    });
+  });
+
+  it('attaches page dialog monitoring for CDP page actions', async () => {
+    bridge = new AgentBridge(new Map());
+    const internals = bridge as any;
+    vi.spyOn(internals, 'canHandleAgentActions').mockReturnValue(true);
+    const sendToAgent = vi.spyOn(internals, 'sendToAgent').mockImplementation(() => {});
+    let dialogsDuringDispatch: unknown;
+    const dispatchRaw = vi
+      .spyOn(internals, 'dispatchSingleActionRaw')
+      .mockImplementation(async () => {
+        dialogsDuringDispatch = getExtensionPageDialogs(806);
+        return { ok: true };
+      });
+
+    await internals.handleAgentMessage({
+      id: 'cdp-screenshot',
+      action: 'page_screenshot',
+      data: { tabId: 806, captureMode: 'cdp', observe: false },
+    });
+
+    expect(dispatchRaw).toHaveBeenCalledOnce();
+    expect(dialogsDuringDispatch).toBeDefined();
+    expect(chrome.debugger.attach).toHaveBeenCalledWith({ tabId: 806 }, '1.3');
+    expect(sendToAgent).toHaveBeenCalledWith({
+      id: 'cdp-screenshot',
+      success: true,
+      data: { ok: true },
+    });
   });
 });

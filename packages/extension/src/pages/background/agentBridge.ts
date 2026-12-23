@@ -225,6 +225,26 @@ function actionTargetsTab(action: string, data?: { reload?: unknown }): boolean 
   return action !== 'tab_close' && actionRequiresTabId(action);
 }
 
+/** Native dialog monitoring attaches chrome.debugger; skip page actions that stay off CDP. */
+export function actionUsesPageDialogs(action: string, data?: Record<string, unknown>): boolean {
+  if (!action.startsWith('page_')) return false;
+  if (action === 'page_runtime' || action === 'page_call_tool') return false;
+  if (action === 'page_eval' && data?.executionWorld === 'isolated') return false;
+  if (action === 'page_screenshot' && data?.captureMode === 'visible' && !data?.selector) {
+    return false;
+  }
+  if (
+    action === 'page_wait' &&
+    data?.time !== undefined &&
+    !data?.selector &&
+    !data?.text &&
+    !data?.condition
+  ) {
+    return false;
+  }
+  return true;
+}
+
 async function withAgentPageAction<T>(
   action: string,
   tabId: number,
@@ -996,7 +1016,7 @@ export class AgentBridge {
       }
       return this.dispatchSingleActionRaw(action, data, ctx, controlSource);
     };
-    return typeof data?.tabId === 'number' && action.startsWith('page_')
+    return typeof data?.tabId === 'number' && actionUsesPageDialogs(action, data)
       ? withExtensionPageDialogs(data.tabId, work)
       : work();
   }
@@ -1398,7 +1418,7 @@ export class AgentBridge {
       const responseData = shortcut
         ? shortcut.data
         : typeof targetTabId === 'number' &&
-            (message.action.startsWith('page_') || message.action === 'run_actions')
+            (actionUsesPageDialogs(message.action, actionData) || message.action === 'run_actions')
           ? await withAgentPageAction(message.action, targetTabId, execute).catch(async error => {
               // Page.enable may discover a modal that was already open before this request.
               if (message.action === 'page_snapshot') {
@@ -1475,7 +1495,7 @@ export class AgentBridge {
           ),
         };
       };
-      return typeof tabId === 'number' && action.startsWith('page_')
+      return typeof tabId === 'number' && actionUsesPageDialogs(action, payload)
         ? withAgentPageAction(action, tabId, execute)
         : execute();
     });
