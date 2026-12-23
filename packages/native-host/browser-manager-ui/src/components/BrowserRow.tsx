@@ -37,26 +37,17 @@ function statusText(status: BrowserInfo['status']): string {
   }
 }
 
-function ManagedBrowserBadges({ browser }: { browser: ManagedBrowserInfo }) {
-  return (
-    <>
-      <span className="rounded-sm bg-blue-600/10 px-1.5 py-0.5 text-3xs text-blue-600 dark:text-blue-400">
-        {browser.provider.name}
-      </span>
-      {browser.ownership && (
-        <span className="rounded-sm bg-bg-hover px-1.5 py-0.5 text-3xs text-text-secondary">
-          {browser.ownership === 'attached'
-            ? t('browserManagerAttached')
-            : t('browserManagerOwned')}
-        </span>
-      )}
-      {browser.persistence === 'persistent' && browser.status === 'stopped' && (
-        <span className="rounded-sm bg-bg-hover px-1.5 py-0.5 text-3xs text-text-secondary">
-          {t('browserManagerProfile')}
-        </span>
-      )}
-    </>
-  );
+function managedMetaItems(browser: ManagedBrowserInfo): string[] {
+  const items = [browser.provider.name];
+  if (browser.ownership) {
+    items.push(
+      browser.ownership === 'attached' ? t('browserManagerAttached') : t('browserManagerOwned'),
+    );
+  }
+  if (browser.persistence === 'persistent' && browser.status === 'stopped') {
+    items.push(t('browserManagerProfile'));
+  }
+  return items;
 }
 
 interface BrowserDetailItemProps {
@@ -355,16 +346,15 @@ export function BrowserRow({
             <span className="flex min-w-0 items-center gap-1.5">
               <span className="truncate text-xs font-medium text-text-primary">{browser.name}</span>
               {isDefault && (
-                <span className="shrink-0 whitespace-nowrap rounded-sm bg-emerald-600/10 px-1.5 py-0.5 text-3xs text-emerald-700 dark:text-emerald-400">
+                <span className="shrink-0 whitespace-nowrap rounded-sm bg-blue-600/10 px-1.5 py-0.5 text-3xs text-blue-600 dark:text-blue-400">
                   {t('browserManagerDefault')}
                 </span>
               )}
               {isCurrent && (
-                <span className="rounded-sm bg-bg-hover px-1.5 py-0.5 text-3xs text-text-secondary">
+                <span className="shrink-0 whitespace-nowrap rounded-sm bg-bg-hover px-1.5 py-0.5 text-3xs text-text-secondary">
                   {t('browserManagerCurrent')}
                 </span>
               )}
-              {managed && <ManagedBrowserBadges browser={managed} />}
             </span>
             <span className="mt-0.5 flex min-w-0 items-center gap-1.5 text-3xs text-text-secondary">
               <span
@@ -377,7 +367,10 @@ export function BrowserRow({
                       : 'bg-gray-400',
                 )}
               />
-              <span>{statusText(browser.status)}</span>
+              <span className="shrink-0">{statusText(browser.status)}</span>
+              {managed && (
+                <span className="truncate">· {managedMetaItems(managed).join(' · ')}</span>
+              )}
               {summaryReferenceId && (
                 <span className="min-w-0 truncate font-mono" title={summaryReferenceId}>
                   · {summaryReferenceId}
