@@ -15,6 +15,7 @@ export interface DevicePreviewLayout {
   width?: number;
   toolbarCollapsed?: boolean;
   panelOpen?: boolean;
+  devtoolsVisible?: boolean;
   viewport?: { width: number; height: number };
   toolbar?: QuickDeviceToolbarSelection;
 }

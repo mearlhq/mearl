@@ -15,7 +15,7 @@ import {
 } from '../../shared/quickAppProfile';
 import { assertDeviceShellSupported } from '../../shared/chromiumVersion';
 import { markEnvironmentMutation } from './environmentRevisions';
-import { closeDevicePreviewPanel } from './devicePreviewPanel';
+import { closeDevicePreviewPanel, isDevicePreviewDevtoolsVisible } from './devicePreviewPanel';
 import { getDevicePreviewLocale } from './devicePreviewLocale';
 import { getAppProfileForTab } from './utils/appProfileRules';
 import {
@@ -255,6 +255,7 @@ export async function getDeviceShellBootstrapHeaderForTab(tabId: number, forDocu
         width: typeof width === 'number' ? width : undefined,
         toolbarCollapsed: preferences[DEVICE_PREVIEW_TOOLBAR_COLLAPSED] === true,
         panelOpen: typeof panelOpen === 'boolean' ? panelOpen : undefined,
+        devtoolsVisible: isDevicePreviewDevtoolsVisible(tabId),
         viewport: tab?.width && tab.height ? { width: tab.width, height: tab.height } : undefined,
         toolbar: isQuickDevicePresetName(preset)
           ? {

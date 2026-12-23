@@ -728,7 +728,19 @@ describe('Quick device chrome', () => {
       );
 
     expect(debug.hidden).toBe(true);
+    expect(
+      (layoutStyle()?.sheet?.cssRules[0] as CSSStyleRule).style.getPropertyValue(
+        '--mearl-phone-frame-visibility',
+      ),
+    ).toBe('hidden');
+    expect(root.host).toHaveAttribute('data-layout-pending');
     devtoolsVisibility(true);
+    expect(
+      (layoutStyle()?.sheet?.cssRules[0] as CSSStyleRule).style.getPropertyValue(
+        '--mearl-phone-frame-visibility',
+      ),
+    ).toBe('visible');
+    expect(root.host).not.toHaveAttribute('data-layout-pending');
     expect(debug.hidden).toBe(true);
     expect(divider.hidden).toBe(true);
     expect(stageLeft()).toBe('50%');
@@ -761,6 +773,101 @@ describe('Quick device chrome', () => {
     expect(savePanelOpen).not.toHaveBeenCalled();
     manager.destroy();
     expect(unsubscribe).toHaveBeenCalledOnce();
+  });
+
+  it('positions the phone frame immediately when bootstrap includes devtools visibility and hides it while async layout resolves', async () => {
+    vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(1200);
+    const attachShadow = vi.spyOn(Element.prototype, 'attachShadow');
+    const requestToken = vi.fn().mockResolvedValue('preview-token');
+    let devtoolsVisibility!: (visible: boolean) => void;
+    manager.destroy();
+    manager = createQuickDeviceChromeManager({
+      previewPanel: {
+        label: 'Debug',
+        resizeLabel: 'Resize',
+        unavailableLabel: 'Unavailable',
+        retryLabel: 'Retry',
+        loadingLabel: 'Loading',
+        toolbarLabel: 'Device toolbar',
+        initialLayout: { width: 700, panelOpen: true, devtoolsVisible: false },
+        requestToken,
+        url: () => 'about:blank',
+        subscribeReady: () => () => {},
+        subscribeDevtoolsVisibility: listener => {
+          devtoolsVisibility = listener;
+          return () => {};
+        },
+        loadLayout: vi.fn().mockResolvedValue({}),
+        savePanelOpen: vi.fn(),
+        saveWidth: vi.fn(),
+        saveToolbarCollapsed: vi.fn(),
+      },
+    });
+    manager.update({ ...iosConfig, phoneFrame: { width: 402, height: 874 } });
+
+    const bootstrapRoot = attachShadow.mock.results
+      .map(result => result.value as ShadowRoot)
+      .findLast(shadow => shadow.querySelector('.debug-toggle'))!;
+    const frameStyle = () => (layoutStyle()?.sheet?.cssRules[0] as CSSStyleRule).style;
+    expect(frameStyle().getPropertyValue('--mearl-phone-frame-visibility')).toBe('visible');
+    expect(frameStyle().getPropertyValue('--mearl-phone-frame-left')).toBe('250px');
+    expect(bootstrapRoot.host).not.toHaveAttribute('data-layout-pending');
+    expect(requestToken).toHaveBeenCalledExactlyOnceWith(true, false);
+    devtoolsVisibility(false);
+    expect(requestToken).toHaveBeenCalledOnce();
+
+    let resolveLayout!: (layout: { width?: number; panelOpen?: boolean }) => void;
+    const asyncRequestToken = vi.fn().mockResolvedValue('preview-token');
+    manager.destroy();
+    manager = createQuickDeviceChromeManager({
+      previewPanel: {
+        label: 'Debug',
+        resizeLabel: 'Resize',
+        unavailableLabel: 'Unavailable',
+        retryLabel: 'Retry',
+        loadingLabel: 'Loading',
+        toolbarLabel: 'Device toolbar',
+        requestToken: asyncRequestToken,
+        url: () => 'about:blank',
+        subscribeReady: () => () => {},
+        subscribeDevtoolsVisibility: listener => {
+          devtoolsVisibility = listener;
+          return () => {};
+        },
+        loadLayout: () =>
+          new Promise(resolve => {
+            resolveLayout = resolve;
+          }),
+        savePanelOpen: vi.fn(),
+        saveWidth: vi.fn(),
+        saveToolbarCollapsed: vi.fn(),
+      },
+    });
+    manager.update({ ...iosConfig, phoneFrame: { width: 402, height: 874 } });
+
+    const asyncRoot = attachShadow.mock.results
+      .map(result => result.value as ShadowRoot)
+      .findLast(shadow => shadow.querySelector('.debug-toggle'))!;
+    expect(frameStyle().getPropertyValue('--mearl-phone-frame-visibility')).toBe('hidden');
+    expect(asyncRoot.host).toHaveAttribute('data-layout-pending');
+    expect(chromeHosts()[0]!.shadowRoot!.querySelectorAll('style')[1]?.textContent).toContain(
+      'visibility: var(--mearl-phone-frame-visibility, visible) !important',
+    );
+
+    devtoolsVisibility(false);
+    expect(frameStyle().getPropertyValue('--mearl-phone-frame-visibility')).toBe('hidden');
+    expect(asyncRoot.host).toHaveAttribute('data-layout-pending');
+    expect(chromeHosts()[0]!.shadowRoot!.querySelectorAll('style')[1]?.textContent).toContain(
+      'visibility: var(--mearl-phone-frame-visibility, visible) !important',
+    );
+
+    resolveLayout({ width: 700, panelOpen: true });
+    await vi.waitFor(() =>
+      expect(frameStyle().getPropertyValue('--mearl-phone-frame-visibility')).toBe('visible'),
+    );
+    expect(frameStyle().getPropertyValue('--mearl-phone-frame-left')).toBe('250px');
+    expect(asyncRoot.host).not.toHaveAttribute('data-layout-pending');
+    expect(asyncRequestToken).toHaveBeenCalledExactlyOnceWith(true, false);
   });
 
   it('restores manual debug visibility and preserves it across viewport changes', async () => {

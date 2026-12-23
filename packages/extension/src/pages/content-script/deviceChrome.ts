@@ -247,6 +247,7 @@ function phoneFrameMarkup(width: number, height: number): string {
     background: var(--mearl-phone-system-background) !important;
     transform: translate(-50%, -50%) scale(var(--mearl-phone-frame-scale, 1)) !important;
     box-shadow: 0 0 0 8px #141619, 0 0 0 10px #3c4046, 0 16px 40px 10px #070a1345 !important;
+    visibility: var(--mearl-phone-frame-visibility, visible) !important;
   }`;
 }
 
@@ -261,6 +262,7 @@ function createPreviewControls(
   const style = document.createElement('style');
   style.textContent = `
     :host { all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483601 !important; pointer-events: none !important; color-scheme: light dark !important; }
+    :host([data-layout-pending]) { visibility: hidden !important; }
     .debug-toggle, .toolbar-toggle, iframe { position: absolute; pointer-events: auto; box-sizing: border-box; }
     .debug-toggle, .toolbar-toggle { display: grid; place-items: center;
       width: ${PREVIEW_CONTROL_SIZE}px; height: ${PREVIEW_CONTROL_SIZE}px; padding: 0;
@@ -383,13 +385,15 @@ function createPreviewControls(
   let panelOpen =
     typeof initialLayout?.panelOpen === 'boolean' ? initialLayout.panelOpen : undefined;
   let bottomOpen = false;
-  let devtoolsVisible: boolean | undefined;
+  let devtoolsVisible: boolean | undefined =
+    typeof initialLayout?.devtoolsVisible === 'boolean' ? initialLayout.devtoolsVisible : undefined;
+  const isReady = () => preferencesLoaded && devtoolsVisible !== undefined;
   const isDockedWide = (width: number) => width >= MIN_DOCKED_PREVIEW_WIDTH;
   const shouldOpen = (width: number) =>
     devtoolsVisible === false &&
     width >= MIN_DEBUG_PREVIEW_WIDTH &&
     (isDockedWide(width) ? (panelOpen ?? preferencesLoaded) : bottomOpen);
-  let open = shouldOpen(viewport().width);
+  let open = false;
   const showStatus = (label = '', isError = false) => {
     statusLabel.textContent = label;
     retryButton.hidden = !isError;
@@ -424,6 +428,7 @@ function createPreviewControls(
   }
 
   const resize = () => {
+    host.toggleAttribute('data-layout-pending', !isReady());
     const { width: viewportWidth } = viewport();
     const nextOpen = shouldOpen(viewportWidth);
     if (open !== nextOpen) {
@@ -662,6 +667,7 @@ function createPreviewControls(
 
   return {
     host,
+    isReady,
     resize,
     area,
     toolbar,
@@ -789,6 +795,10 @@ export function createQuickDeviceChromeManager(
             ),
       );
     }
+    rule.style.setProperty(
+      '--mearl-phone-frame-visibility',
+      previewControls && !previewControls.isReady() ? 'hidden' : 'visible',
+    );
     rule.style.setProperty('--mearl-phone-frame-left', panelWidth ? `${width / 2}px` : '50%');
     rule.style.setProperty(
       '--mearl-phone-frame-top',
@@ -924,7 +934,7 @@ export function createQuickDeviceChromeManager(
       });
       const captureStyle = document.createElement('style');
       captureStyle.textContent =
-        ':host { display: var(--mearl-device-chrome-display, block) !important; }';
+        ':host { display: var(--mearl-device-chrome-display, block) !important; visibility: var(--mearl-phone-frame-visibility, visible) !important; }';
       currentHost.shadowRoot!.append(captureStyle);
       if (config.phoneFrame && options.onSafeAreaMismatch && typeof ResizeObserver === 'function') {
         const { top, right, bottom, left } = config.safeAreaInsets;

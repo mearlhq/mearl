@@ -43,6 +43,7 @@ describe('deviceShellRules', () => {
   it('sends preview preferences with the shell document without storing them in the device rule', async () => {
     const { applyDeviceShellForTab, getDeviceShellBootstrapHeaderForTab } =
       await import('../deviceShellRules');
+    const { setDevicePreviewDevtoolsVisible } = await import('../devicePreviewPanel');
     const tabId = 31;
     const fixed = resolveEmulationConfig({ enabled: true, preset: 'iphone-duo-folded' });
     const storage: { get(keys: string[]): Promise<Record<string, unknown>> } = chrome.storage.local;
@@ -63,6 +64,7 @@ describe('deviceShellRules', () => {
     );
     chrome.tabs = {
       get: vi.fn().mockResolvedValue({ width: 1200, height: 848 }),
+      sendMessage: vi.fn().mockResolvedValue(undefined),
     } as unknown as typeof chrome.tabs;
     try {
       await applyDeviceShellForTab(
@@ -85,6 +87,7 @@ describe('deviceShellRules', () => {
         width: 410,
         toolbarCollapsed: true,
         panelOpen: false,
+        devtoolsVisible: false,
         viewport: { width: 1200, height: 848 },
         toolbar: {
           profile: null,
@@ -96,6 +99,11 @@ describe('deviceShellRules', () => {
           labels: { deviceSimulationDisable: english.deviceSimulationDisable.message },
         },
       });
+      setDevicePreviewDevtoolsVisible(tabId, true);
+      expect(
+        decode(await getDeviceShellBootstrapHeaderForTab(tabId, true)).previewLayout
+          .devtoolsVisible,
+      ).toBe(true);
       readLanguage.mockResolvedValue({ language: 'zh_CN' });
       expect(
         decode(await getDeviceShellBootstrapHeaderForTab(tabId, true)).previewLayout.toolbar,
