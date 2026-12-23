@@ -77,7 +77,7 @@ A session automatically records newly created and reused pages, runs operations 
 - `CONTROL_SESSION_PAUSED`: stop dispatching actions. After handback, take a new snapshot or screenshot and continue from the current state. Do not replay an unfinished batch, because operations already dispatched may still take effect.
 - `CONTROL_SESSION_NOT_FOUND`: the session does not exist or has expired. Run `tab_list` as a normal call in the original browser to get the current `tabId` and check the results of earlier operations. Then create a new session if the task needs one, avoiding duplicate write operations.
 
-After establishing a control session, whether the task finishes or exits midway, you must wrap up by calling `session_manage --session <sessionId> --payload '{"operation":"end"}'`. `end` releases control ownership, moves the related pages out of the Mearl tab group, closes tabs created by the session, and cleans up temporary files. Reused user pages are always kept. If all tabs owned by the session are closed externally, the session automatically becomes `released`. The payload supports these options:
+After establishing a control session, whether the task finishes or exits midway, you must wrap up by calling `session_manage --session <sessionId> --payload '{"operation":"end"}'`. Calling `tab_close` only closes a tab and does not release the session or end a Provider task. `end` releases control ownership, moves the related pages out of the Mearl tab group, closes tabs created by the session, and cleans up temporary files. Reused user pages are always kept. If all tabs owned by the session are closed externally, the session automatically becomes `released`. The payload supports these options:
 
 | Parameter | Behavior |
 | --- | --- |

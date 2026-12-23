@@ -763,7 +763,8 @@ export const COMMANDS = [
   },
   {
     name: 'tab_close',
-    description: 'Close the given tab',
+    description:
+      'Close the given tab only; does not end a control session or Provider task (use session_manage end to wrap up and close session-created tabs)',
     aliases: ['tab_remove', 'remove_tab', 'tab_delete', 'delete_tab'],
     params: [
       { name: 'tabId', type: 'number', required: true, description: 'ID of the tab to close' },

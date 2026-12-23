@@ -128,7 +128,7 @@ export function browserTools() {
     {
       name: 'browser_tab',
       description:
-        'Manage browser tabs. operation: open (open or reuse a tab by URL rule; supports first-paint device/App emulation; returns tabId and webmcp), list (list all tabs), close (close the given tabId), group (group by tabIds, or ungroup; extension mode only).',
+        'Manage browser tabs. operation: open (open or reuse a tab by URL rule; supports first-paint device/App emulation; returns tabId and webmcp), list (list all tabs), close (close the given tabId without ending the session; use session_manage end to wrap up), group (group by tabIds, or ungroup; extension mode only).',
       inputSchema: {
         type: 'object',
         properties: {
