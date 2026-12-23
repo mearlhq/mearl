@@ -96,9 +96,18 @@ function routeId(scope: string, { browser, connector }: BrowserTarget): string {
   return `b_${hash([scope, connector ?? null, browser]).slice(0, 15)}`;
 }
 
+function localRouteScope(): string {
+  return hash(['local', hostname(), process.env.MEARL_SOCKET_PATH ?? '']);
+}
+
+/** Deterministic global short ID (`b_...`) for a local browserId, matching `browser_list`. */
+export function localBrowserShortId(browserId: string): string {
+  return routeId(localRouteScope(), { browser: browserId });
+}
+
 /** The index stores routing coordinates only. Browser liveness is checked by the target host. */
 export class BrowserRoutes {
-  private readonly localScope = hash(['local', hostname(), process.env.MEARL_SOCKET_PATH ?? '']);
+  private readonly localScope = localRouteScope();
   private readonly remoteScope: string | undefined;
   private readonly targets = new Map<string, BrowserTarget>();
 

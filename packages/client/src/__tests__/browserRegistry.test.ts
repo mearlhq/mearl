@@ -65,15 +65,12 @@ describe('findBrowser', () => {
 });
 
 describe('describeBrowser', () => {
-  it('shows a short id as-is', () => {
-    expect(describeBrowser(browser({ browserName: 'Edge', browserId: 'short' }))).toBe(
-      'Edge [short]',
+  it('formats browser name with its deterministic global short id', () => {
+    expect(describeBrowser(browser({ browserName: 'Edge', browserId: 'short' }))).toMatch(
+      /^Edge \[b_[0-9a-f]{15}\]$/,
     );
-  });
-
-  it('truncates a long id to 8 chars + ellipsis', () => {
-    expect(describeBrowser(browser({ browserName: 'Chrome', browserId: 'abcdefghijklmnop' }))).toBe(
-      'Chrome [abcdefgh…]',
-    );
+    expect(
+      describeBrowser(browser({ browserName: 'Chrome', browserId: 'abcdefghijklmnop' })),
+    ).toMatch(/^Chrome \[b_[0-9a-f]{15}\]$/);
   });
 });

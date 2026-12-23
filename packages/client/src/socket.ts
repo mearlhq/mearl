@@ -35,6 +35,7 @@ import {
 } from '@mearl/provider';
 import { readLiveProvider, ensureInstalledProvidersRunning } from '@mearl/provider/runtime';
 import { resolveFileRefs } from './fileRefs.js';
+import { isShortBrowserId, localBrowserShortId } from './browserRoutes.js';
 import { decodeBrowserTarget, encodeBrowserTarget } from './browserTarget.js';
 import {
   listLiveBrowsers,
@@ -1190,8 +1191,9 @@ function formatNoMatchError(
     ? browsers.map(b => `  - ${describeBrowser(b)}`).join('\n')
     : '  (no browsers connected)';
   if (isPersistedDefault) {
+    const displayId = isShortBrowserId(selector) ? selector : localBrowserShortId(selector);
     return [
-      `Default browser "${selector}" is not connected.`,
+      `Default browser "${displayId}" is not connected.`,
       'Connected browsers:',
       available,
       '',

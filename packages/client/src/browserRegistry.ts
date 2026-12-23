@@ -11,6 +11,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { compareBrowserPriority } from '@mearl/daemon-core';
+import { localBrowserShortId } from './browserRoutes.js';
 import { decodeBrowserTarget } from './browserTarget.js';
 import {
   isDiscoverableBrowser,
@@ -138,8 +139,7 @@ export function findBrowser(
   );
 }
 
-/** Human-readable one-line label for a browser, used in listings and errors. */
+/** Human-readable one-line label for a browser, using the same `b_...` ID as `browser_list`. */
 export function describeBrowser(b: LiveBrowser): string {
-  const idShort = b.browserId.length > 12 ? `${b.browserId.slice(0, 8)}…` : b.browserId;
-  return `${b.browserName} [${idShort}]`;
+  return `${b.browserName} [${localBrowserShortId(b.browserId)}]`;
 }

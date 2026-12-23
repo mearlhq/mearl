@@ -114,7 +114,7 @@ describe('browser routing actions', () => {
     };
     expect(decorateBrowserListResult(inventory).defaultBrowserId).toBeNull();
     await expect(invoke('tab_list', {})).rejects.toThrow(
-      /Default browser "chrome-offline" is not connected/,
+      /Default browser "b_[0-9a-f]{15}" is not connected/,
     );
   });
 
