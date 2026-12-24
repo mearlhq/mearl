@@ -1,13 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   cleanupDedicatedWorkWindow,
-  clearDedicatedWindowHandoffNotifications,
   getDedicatedWorkWindowId,
-  handleDedicatedWindowNotificationClick,
   isAgentDedicatedWindowEnabled,
-  notifyDedicatedWindowHandoff,
   openTabInDedicatedWindow,
-  registerDedicatedWindowNotificationListener,
 } from '../agentWorkWindow';
 
 describe('agentWorkWindow', () => {
@@ -16,7 +12,6 @@ describe('agentWorkWindow', () => {
   let tabs: Map<number, chrome.tabs.Tab>;
   let nextWindowId: number;
   let nextTabId: number;
-  let hasPermissionsMock: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     sessionStore = {};
@@ -66,20 +61,9 @@ describe('agentWorkWindow', () => {
         windows.set(id, win);
         return win;
       }),
-      update: vi.fn(async (id: number, update: chrome.windows.UpdateInfo) => {
-        const win = windows.get(id);
-        if (!win) throw new Error(`No window with id: ${id}`);
-        Object.assign(win, update);
-        return { ...win };
-      }),
     } as any;
 
     chrome.tabs = {
-      get: vi.fn(async (id: number) => {
-        const tab = tabs.get(id);
-        if (!tab) throw new Error(`No tab with id: ${id}`);
-        return { ...tab };
-      }),
       query: vi.fn(async ({ windowId }: { windowId?: number }) =>
         [...tabs.values()].filter(tab => windowId === undefined || tab.windowId === windowId),
       ),
@@ -98,27 +82,6 @@ describe('agentWorkWindow', () => {
         tabs.set(tabId, tab);
         return tab;
       }),
-      update: vi.fn(async (id: number, update: chrome.tabs.UpdateProperties) => {
-        const tab = tabs.get(id);
-        if (!tab) throw new Error(`No tab with id: ${id}`);
-        Object.assign(tab, update);
-        return { ...tab };
-      }),
-    } as any;
-
-    hasPermissionsMock = vi.fn(async () => true);
-    chrome.permissions = {
-      contains: hasPermissionsMock,
-    } as any;
-
-    chrome.notifications = {
-      create: vi.fn((_id, _options, callback) => callback?.(_id)),
-      clear: vi.fn((_id, callback) => callback?.(true)),
-    } as any;
-
-    chrome.runtime = {
-      ...chrome.runtime,
-      getURL: vi.fn((path: string) => `chrome-extension://test/${path}`),
     } as any;
   });
 
@@ -204,100 +167,5 @@ describe('agentWorkWindow', () => {
 
     expect(await getDedicatedWorkWindowId(false)).toBeUndefined();
     expect(await getDedicatedWorkWindowId(true)).toBe(incognitoTab.windowId);
-  });
-
-  it('shows a handoff notification for unfocused dedicated windows and focuses on click', async () => {
-    const tab = await openTabInDedicatedWindow({
-      url: 'https://example.test/login',
-      active: false,
-      focused: false,
-    });
-    tabs.get(tab.id!)!.title = 'Sign in';
-    windows.get(tab.windowId)!.state = 'minimized';
-
-    await notifyDedicatedWindowHandoff([tab.id!]);
-
-    expect(chrome.notifications.create).toHaveBeenCalledWith(
-      `mearl-handoff:${tab.windowId}`,
-      expect.objectContaining({
-        type: 'basic',
-        title: 'agentHandoffNotificationTitle',
-      }),
-      expect.any(Function),
-    );
-
-    await handleDedicatedWindowNotificationClick(`mearl-handoff:${tab.windowId}`);
-
-    expect(chrome.windows.update).toHaveBeenCalledWith(tab.windowId, {
-      focused: true,
-      state: 'normal',
-    });
-    expect(chrome.tabs.update).toHaveBeenCalledWith(tab.id!, { active: true });
-    expect(chrome.notifications.clear).toHaveBeenCalledWith(
-      `mearl-handoff:${tab.windowId}`,
-      expect.any(Function),
-    );
-  });
-
-  it('skips handoff notifications when the dedicated window is focused or permission is absent', async () => {
-    const tab = await openTabInDedicatedWindow({
-      url: 'https://example.test/login',
-      active: true,
-      focused: true,
-    });
-
-    await notifyDedicatedWindowHandoff([tab.id!]);
-    expect(chrome.notifications.create).not.toHaveBeenCalled();
-
-    windows.get(tab.windowId)!.focused = false;
-    hasPermissionsMock.mockResolvedValueOnce(false);
-    await notifyDedicatedWindowHandoff([tab.id!]);
-    expect(chrome.notifications.create).not.toHaveBeenCalled();
-  });
-
-  it('clears pending handoff notifications on cleanup', async () => {
-    const tab = await openTabInDedicatedWindow({
-      url: 'https://example.test/login',
-      active: false,
-      focused: false,
-    });
-    await notifyDedicatedWindowHandoff([tab.id!]);
-    await clearDedicatedWindowHandoffNotifications([tab.id!]);
-
-    expect(chrome.notifications.clear).toHaveBeenCalledWith(
-      `mearl-handoff:${tab.windowId}`,
-      expect.any(Function),
-    );
-  });
-
-  it('clears pending handoff notifications when the dedicated window closes and registers click listener idempotently', async () => {
-    const listeners = new Set<(id: string) => void>();
-    chrome.notifications = {
-      ...chrome.notifications,
-      onClicked: {
-        addListener: vi.fn(fn => listeners.add(fn)),
-        hasListener: vi.fn(fn => listeners.has(fn)),
-      },
-    } as any;
-
-    registerDedicatedWindowNotificationListener();
-    registerDedicatedWindowNotificationListener();
-    expect(chrome.notifications.onClicked.addListener).toHaveBeenCalledTimes(1);
-
-    const tab = await openTabInDedicatedWindow({
-      url: 'https://example.test/login',
-      active: false,
-      focused: false,
-    });
-    await notifyDedicatedWindowHandoff([tab.id!]);
-    vi.mocked(chrome.notifications.clear).mockClear();
-
-    await cleanupDedicatedWorkWindow(tab.windowId);
-
-    expect(chrome.notifications.clear).toHaveBeenCalledWith(
-      `mearl-handoff:${tab.windowId}`,
-      expect.any(Function),
-    );
-    expect(await getDedicatedWorkWindowId(false)).toBeUndefined();
   });
 });

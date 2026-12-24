@@ -172,11 +172,7 @@ import {
 } from './devicePreviewPanel';
 import { cleanupControlledTab } from './agentHandlers/controlledTabs';
 import { groupAgentNavigationTarget } from './agentHandlers/agentTabGroups';
-import {
-  cleanupDedicatedWorkWindow,
-  clearDedicatedWindowHandoffNotifications,
-  registerDedicatedWindowNotificationListener,
-} from './agentHandlers/agentWorkWindow';
+import { cleanupDedicatedWorkWindow } from './agentHandlers/agentWorkWindow';
 import { markNativeAnalyticsIdentitySettled, trackEvent } from '../../shared/analytics';
 import { clearPageRefsForNavigation, disposePageRefs } from './agentHandlers/pageRefs';
 import {
@@ -1284,13 +1280,6 @@ chrome.windows.onRemoved.addListener(windowId => {
   void cleanupDedicatedWorkWindow(windowId);
 });
 
-registerDedicatedWindowNotificationListener();
-chrome.permissions?.onAdded?.addListener(permissions => {
-  if (permissions.permissions?.includes('notifications')) {
-    registerDedicatedWindowNotificationListener();
-  }
-});
-
 // 清理已关闭的 tab
 chrome.tabs.onRemoved.addListener(tabId => {
   void clearSimulationSitePermission(tabId).catch(() => {});
@@ -1305,7 +1294,6 @@ chrome.tabs.onRemoved.addListener(tabId => {
   cleanupTab(tabId);
   cleanupCollector(tabId);
   cleanupControlledTab(tabId);
-  void clearDedicatedWindowHandoffNotifications([tabId]);
   devtoolsPorts.delete(tabId);
   devtoolsPagePorts.delete(tabId);
   setDevicePreviewDevtoolsVisible(tabId, false);

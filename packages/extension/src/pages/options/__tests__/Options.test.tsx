@@ -349,7 +349,7 @@ describe('Options settings', () => {
     expect(screen.getByRole('switch', { name: 'mcpService' })).toBeChecked();
   });
 
-  it('toggles dedicated window and requests optional notifications permission when enabling', async () => {
+  it('toggles dedicated window without requesting extra browser permissions', async () => {
     const requestPermission = vi.fn().mockResolvedValue(true);
     chrome.permissions = { ...chrome.permissions, request: requestPermission } as any;
     render(<Options />);
@@ -364,9 +364,8 @@ describe('Options settings', () => {
       ),
     );
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(requestPermission).toHaveBeenCalledWith({ permissions: ['notifications'] });
+    expect(requestPermission).not.toHaveBeenCalled();
 
-    requestPermission.mockClear();
     fireEvent.click(toggle);
     await waitFor(() =>
       expect(chrome.storage.sync.set).toHaveBeenCalledWith(
@@ -374,6 +373,7 @@ describe('Options settings', () => {
         expect.any(Function),
       ),
     );
+    expect(toggle).toHaveAttribute('aria-pressed', 'false');
     expect(requestPermission).not.toHaveBeenCalled();
   });
 

@@ -346,11 +346,6 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     const agentDedicatedWindow = !config.agentDedicatedWindow;
     setConfig(previous => ({ ...previous, agentDedicatedWindow }));
     void saveConfig({ agentDedicatedWindow });
-    if (agentDedicatedWindow && chrome.permissions?.request) {
-      void Promise.resolve(chrome.permissions.request({ permissions: ['notifications'] })).catch(
-        () => {},
-      );
-    }
   };
 
   const handleAgentFloatingButtonToggle = () => {
