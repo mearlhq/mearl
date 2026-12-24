@@ -1771,6 +1771,9 @@
   "agentPermissionsAllDomains": {
     "message": "全部域名"
   },
+  "agentPermissionsAllDomainsDesc": {
+    "message": "允许 Agent 直接访问全部网站，无需逐个域名授权"
+  },
   "agentPermissionsAllDomainsFailed": {
     "message": "全部域名权限更新失败"
   },
@@ -3011,5 +3014,23 @@
   },
   "presetManagementDismiss": {
     "message": "忽略"
+  },
+  "presetInstallPreferencesTitle": {
+    "message": "常用偏好"
+  },
+  "presetInstallPreferencesHint": {
+    "message": "可随时在设置中修改"
+  },
+  "presetInstallPrefPreventForegroundDesc": {
+    "message": "后台运行，不抢当前焦点"
+  },
+  "presetInstallPrefDedicatedWindowDesc": {
+    "message": "新开页统一放在独立窗口"
+  },
+  "presetInstallPrefFloatingButtonDesc": {
+    "message": "在页面边缘显示侧边栏入口"
+  },
+  "presetInstallPrefAllDomainsDesc": {
+    "message": "允许访问全部网站，免逐个授权"
   }
 }

@@ -594,3 +594,107 @@ it('omits components when installing fresh with unchanged default selections', a
   await screen.findByText('presetInstallBrowserReady');
   expect(send.mock.calls.at(-1)![0]).not.toHaveProperty('components');
 });
+
+it('hydrates, toggles, syncs, and handles errors for the four agent preferences once installation completes', async () => {
+  const syncStore: Record<string, unknown> = {
+    agentPreventForeground: false,
+    agentDedicatedWindow: true,
+    agentFloatingButtonEnabled: false,
+    agentAllowAllDomains: true,
+  };
+  let storageChangeListener:
+    ((changes: Record<string, chrome.storage.StorageChange>, areaName: string) => void) | undefined;
+  let lastError: { message: string } | undefined;
+  const syncGet = vi.fn((keys: unknown, callback?: (items: Record<string, unknown>) => void) => {
+    const result = Array.isArray(keys)
+      ? Object.fromEntries(keys.map(key => [key, syncStore[key]]))
+      : { ...(keys as Record<string, unknown>), ...syncStore };
+    callback?.(result);
+    return Promise.resolve(result);
+  });
+  const syncSet = vi.fn((patch: Record<string, unknown>, callback?: () => void) => {
+    if (!lastError) Object.assign(syncStore, patch);
+    callback?.();
+    return Promise.resolve();
+  });
+  let grantPermission = true;
+  const permissionsRequest = vi.fn((_req: unknown, callback?: (granted: boolean) => void) => {
+    callback?.(grantPermission);
+    return Promise.resolve(grantPermission);
+  });
+  vi.stubGlobal('chrome', {
+    ...chrome,
+    runtime: {
+      ...chrome.runtime,
+      get lastError() {
+        return lastError;
+      },
+    },
+    storage: {
+      ...chrome.storage,
+      sync: { get: syncGet, set: syncSet },
+      onChanged: {
+        addListener: vi.fn(listener => {
+          storageChangeListener = listener;
+        }),
+        removeListener: vi.fn(),
+      },
+    },
+    permissions: { request: permissionsRequest },
+  });
+
+  render(<Installation />);
+
+  await screen.findByText('presetInstallBrowserReady');
+  const preventForeground = screen.getByRole('switch', { name: 'agentPreventForeground' });
+  const dedicatedWindow = screen.getByRole('switch', { name: 'agentDedicatedWindow' });
+  const floatingButton = screen.getByRole('switch', { name: 'agentFloatingButton' });
+  const allDomains = screen.getByRole('switch', { name: 'agentPermissionsAllDomains' });
+
+  await waitFor(() => {
+    expect(preventForeground).toHaveAttribute('aria-checked', 'false');
+    expect(dedicatedWindow).toHaveAttribute('aria-checked', 'true');
+    expect(floatingButton).toHaveAttribute('aria-checked', 'false');
+    expect(allDomains).toHaveAttribute('aria-checked', 'true');
+    expect(allDomains).not.toBeDisabled();
+  });
+
+  fireEvent.click(allDomains);
+  await waitFor(() => expect(syncStore.agentAllowAllDomains).toBe(false));
+  expect(permissionsRequest).not.toHaveBeenCalled();
+  expect(allDomains).toHaveAttribute('aria-checked', 'false');
+
+  grantPermission = false;
+  fireEvent.click(allDomains);
+  await screen.findByText('agentPermissionsAllDomainsFailed');
+  expect(permissionsRequest).toHaveBeenCalledWith(
+    { origins: ['<all_urls>'] },
+    expect.any(Function),
+  );
+
+  fireEvent.click(dedicatedWindow);
+  await waitFor(() => expect(syncStore.agentDedicatedWindow).toBe(false));
+  expect(dedicatedWindow).toHaveAttribute('aria-checked', 'false');
+
+  lastError = { message: 'QUOTA_BYTES' };
+  fireEvent.click(floatingButton);
+  await screen.findByText('settingsSaveFailed');
+  expect(floatingButton).toHaveAttribute('aria-checked', 'false');
+  lastError = undefined;
+
+  act(() => {
+    storageChangeListener?.(
+      { agentPreventForeground: { oldValue: false, newValue: true } },
+      'local',
+    );
+  });
+  expect(preventForeground).toHaveAttribute('aria-checked', 'false');
+
+  act(() => {
+    storageChangeListener?.(
+      { agentPreventForeground: { oldValue: false, newValue: true } },
+      'sync',
+    );
+  });
+  expect(preventForeground).toHaveAttribute('aria-checked', 'true');
+});

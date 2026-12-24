@@ -13,6 +13,7 @@ import type { PresetComponentSelection } from '@mearl/preset';
 import { browserUiText } from '@mearl/preset/bundles';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
 import { Modal } from '../panel/components/modal/Modal';
+import { AgentPreferencesSection } from './AgentPreferencesSection';
 import {
   INSTALLATION_ACTION,
   setupPresetCommand,
@@ -885,6 +886,7 @@ export function Installation({
               )}
             </div>
           )}
+        {phase === 'done' && !confirmReplacement && <AgentPreferencesSection />}
         {error && (
           <p role="alert" className="text-xs leading-relaxed text-red-500">
             {error}

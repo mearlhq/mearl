@@ -294,6 +294,28 @@ try {
       'Prefilled Preset URL in Popup settings',
     );
     await enablePreset(popupSettings, editedUrl, '1.1.0');
+    const switchCount = await evaluate(
+      `document.querySelectorAll('dialog[open] [role=switch]').length`,
+    );
+    assert.equal(switchCount, 4, 'Installation result modal renders the four agent preference switches');
+    await chrome.cdp.call(
+      'Emulation.setDeviceMetricsOverride',
+      { width: 680, height: 600, deviceScaleFactor: 2, mobile: false },
+      sessionId,
+    );
+    for (const theme of ['light', 'dark']) {
+      await chrome.cdp.call(
+        'Emulation.setEmulatedMedia',
+        { features: [{ name: 'prefers-color-scheme', value: theme }] },
+        sessionId,
+      );
+      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
+      const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact(
+        `screenshots/installation-done-popup-${theme}-680x600.png`,
+        Buffer.from(shot.data, 'base64'),
+      );
+    }
   });
 
   const surfaces = [

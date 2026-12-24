@@ -1771,6 +1771,9 @@
   "agentPermissionsAllDomains": {
     "message": "All domains"
   },
+  "agentPermissionsAllDomainsDesc": {
+    "message": "Allow the agent to access all websites without granting domains one by one"
+  },
   "agentPermissionsAllDomainsFailed": {
     "message": "Failed to update all-domain access"
   },
@@ -3011,5 +3014,23 @@
   },
   "presetManagementDismiss": {
     "message": "Dismiss"
+  },
+  "presetInstallPreferencesTitle": {
+    "message": "Preferences"
+  },
+  "presetInstallPreferencesHint": {
+    "message": "Change anytime in Settings"
+  },
+  "presetInstallPrefPreventForegroundDesc": {
+    "message": "Run in background without stealing focus"
+  },
+  "presetInstallPrefDedicatedWindowDesc": {
+    "message": "Open agent pages in a dedicated window"
+  },
+  "presetInstallPrefFloatingButtonDesc": {
+    "message": "Show a floating side panel entry on pages"
+  },
+  "presetInstallPrefAllDomainsDesc": {
+    "message": "Access all sites without per-domain prompts"
   }
 }
