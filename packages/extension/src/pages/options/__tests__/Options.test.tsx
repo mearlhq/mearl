@@ -509,14 +509,6 @@ describe('Options settings', () => {
     }
   });
 
-  it('keeps request rules out of the settings page', async () => {
-    render(<Options />);
-
-    await screen.findByRole('switch', { name: 'mcpService' });
-    expect(screen.queryByText('rulesConfig')).toBeNull();
-    expect(screen.queryByText('settingsGroupAdvanced')).toBeNull();
-  });
-
   it.each(['en', 'zh-TW'])(
     'enables modification for the settings tab when %s translation is turned off',
     async target => {

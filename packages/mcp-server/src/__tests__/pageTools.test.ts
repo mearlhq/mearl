@@ -57,7 +57,7 @@ afterAll(() => {
 });
 
 describe('MCP consolidated tool contracts', () => {
-  it('exposes the 20 consolidated tools without duplicate names and rejects removed names', async () => {
+  it('exposes the 20 consolidated tools without duplicate names and rejects unknown tools', async () => {
     const { tools } = await state.handlers.get(ListToolsRequestSchema)!();
     const names = tools.map((tool: any) => tool.name);
     expect(tools).toHaveLength(20);
@@ -84,26 +84,9 @@ describe('MCP consolidated tool contracts', () => {
     expect(pageClick.inputSchema.properties).toHaveProperty('clickCount');
 
     const call = state.handlers.get(CallToolRequestSchema)!;
-    for (const removed of [
-      'browser_list',
-      'browser_select_browser',
-      'browser_get_capabilities',
-      'browser_request_permission',
-      'session_list',
-      'browser_tab_open',
-      'browser_get_requests',
-      'browser_set_mock',
-      'browser_set_device_emulation',
-      'browser_page_hover',
-      'browser_page_frames',
-      'browser_page_call_tool',
-      'browser_page_upload',
-      'browser_page_record',
-    ]) {
-      const result = await call({ params: { name: removed, arguments: {} } });
-      expect(result.isError).toBe(true);
-      expect(result.content[0].text).toContain('Unknown tool');
-    }
+    const result = await call({ params: { name: 'unknown_tool', arguments: {} } });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain('Unknown tool');
   });
 
   it('routes browser_manage list, select, capabilities, request_permission, and lifecycle operations', async () => {

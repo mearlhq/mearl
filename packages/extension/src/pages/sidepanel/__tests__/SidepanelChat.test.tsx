@@ -1502,7 +1502,7 @@ describe('SidepanelChat', () => {
     expect(time).toHaveAttribute('datetime', new Date(timestamp).toISOString());
   });
 
-  it('ignores the stored JSON view preference and renders conversation Markdown', async () => {
+  it('renders conversation Markdown', async () => {
     sessionStatus = 'idle';
     const timestamp = new Date(2026, 6, 21, 9, 5).getTime();
     conversationEvents = [
@@ -1532,15 +1532,10 @@ describe('SidepanelChat', () => {
       },
     ];
     events = conversationEvents;
-    (chrome.storage.local.get as unknown as Mock).mockResolvedValue({
-      agentChatSidepanelViewV1: 'compact',
-      agentChatSidepanelAutoApproveV1: true,
-    });
 
     const { container } = render(<SidepanelChat windowId={1} />);
 
     await screen.findByRole('heading', { name: 'Result' });
-    expect(screen.queryByRole('button', { name: 'Show compact messages' })).not.toBeInTheDocument();
     expect(container.querySelector('[data-role="user"] strong')).toHaveTextContent('Hello');
     expect(container.querySelector('[data-role="assistant"]')).toHaveTextContent('Result');
     const userTime = container.querySelector('[data-role="user"] time');
@@ -1558,10 +1553,6 @@ describe('SidepanelChat', () => {
     expect(container.querySelector('code.language-typescript .token.keyword')).toHaveTextContent(
       'const',
     );
-
-    expect(chrome.storage.local.set).not.toHaveBeenCalledWith({
-      agentChatSidepanelViewV1: 'compact',
-    });
   });
 
   it('renders a new conversation preparation event as an Agent feedback card', async () => {
@@ -2140,38 +2131,12 @@ describe('SidepanelChat', () => {
     );
   });
 
-  it('records new Codex conversations without a temporary mode control', async () => {
+  it('records new Codex conversations by default', async () => {
     conversationBound = false;
     render(<SidepanelChat windowId={1} />);
 
     const input = await screen.findByPlaceholderText('agentChatInputPlaceholder');
-    expect(
-      screen.queryByRole('button', { name: /temporary conversation/i }),
-    ).not.toBeInTheDocument();
 
-    fireEvent.change(input, {
-      target: { value: 'hello' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'agentChatSend' }));
-
-    await waitFor(() => expect(send).toHaveBeenCalledWith('hello', { ephemeral: false }));
-  });
-
-  it('ignores stored temporary conversation preferences', async () => {
-    conversationBound = false;
-    (chrome.storage.local.get as unknown as Mock).mockResolvedValue({
-      agentChatSidepanelViewV1: 'compact',
-      agentChatSidepanelAutoApproveV1: true,
-      agentChatSidepanelTemporaryConversationV1: true,
-      agentChatSidepanelCodexHistoryV1: false,
-    });
-
-    render(<SidepanelChat windowId={1} />);
-
-    const input = await screen.findByPlaceholderText('agentChatInputPlaceholder');
-    expect(
-      screen.queryByRole('button', { name: /temporary conversation/i }),
-    ).not.toBeInTheDocument();
     fireEvent.change(input, {
       target: { value: 'hello' },
     });

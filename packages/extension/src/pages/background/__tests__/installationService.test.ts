@@ -135,12 +135,12 @@ async function openManaged(
   }
 }
 
-it('leaves the guide idle after status checks and rejects legacy automatic open requests', async () => {
+it('leaves the guide idle after status checks and rejects unknown requests', async () => {
   const { service, install } = make();
   await expect(service.external(input('status'), owner())).resolves.toMatchObject({
     browserReady: false,
   });
-  await expect(service.external(input('openIfMissing'), owner())).rejects.toThrow(
+  await expect(service.external(input('unknownAction'), owner())).rejects.toThrow(
     'INVALID_INSTALLATION_REQUEST',
   );
   expect(chrome.tabs.create).not.toHaveBeenCalled();

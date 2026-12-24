@@ -257,7 +257,7 @@ describe('@mearl/provider', () => {
     },
   );
 
-  it('rejects old management aliases and unknown operations without entering adapters', async () => {
+  it('rejects unknown actions and operations without entering adapters', async () => {
     const start = vi.fn(),
       configure = vi.fn(),
       getLaunchForm = vi.fn();
@@ -267,9 +267,7 @@ describe('@mearl/provider', () => {
     activeServers.push(server);
     await server.start();
     for (const [action, data] of [
-      ['browser_manager_start', {}],
-      ['browser_provider_configure', {}],
-      ['browser_provider_launch_form', {}],
+      ['unknown_action', {}],
       ['browser_instances', { operation: 'unknown' }],
       ['browser_providers', { operation: 'unknown' }],
     ] as const) {

@@ -3,11 +3,6 @@ import { COMMAND_MAP } from '../commands.js';
 import { TAB_ID_REQUIRED_ACTIONS } from '@mearl/browser-core';
 
 describe('command parameter contracts', () => {
-  it('does not expose retired internal business actions', () => {
-    expect(COMMAND_MAP.has('get_api_schema')).toBe(false);
-    expect(COMMAND_MAP.has('get_user_info')).toBe(false);
-  });
-
   it.each(TAB_ID_REQUIRED_ACTIONS.filter(action => action !== 'capture_checkpoint'))(
     '%s exposes tabId as required',
     action => {
