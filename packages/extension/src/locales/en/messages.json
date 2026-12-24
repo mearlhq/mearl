@@ -779,7 +779,10 @@
     "message": "Fit to window"
   },
   "deviceSimulationFitToWindowHint": {
-    "message": "Scale the device view to fit without changing its viewport or DPR"
+    "message": "Enable fit to window: scale down when the window is smaller without changing viewport or DPR"
+  },
+  "deviceSimulationFitToWindowDisableHint": {
+    "message": "Disable fit to window: display at 100% original scale"
   },
   "appSimulationShowMore": {
     "message": "Show more"
@@ -794,13 +797,22 @@
     "message": "System bars"
   },
   "deviceSimulationShellHint": {
-    "message": "Simulate the status bar and bottom controls"
+    "message": "Enable system bars: simulate the status bar and bottom controls"
+  },
+  "deviceSimulationShellDisableHint": {
+    "message": "Disable system bars: return to the native page viewport"
+  },
+  "deviceSimulationShellDisableWithFrameHint": {
+    "message": "Disable system bars (also exits the phone frame and debug view)"
   },
   "deviceSimulationPhoneFrame": {
     "message": "Phone frame"
   },
   "deviceSimulationPhoneFrameHint": {
-    "message": "Center the device in a phone frame"
+    "message": "Enable phone frame: center the device in a phone frame"
+  },
+  "deviceSimulationPhoneFrameDisableHint": {
+    "message": "Disable phone frame: exit centered preview while keeping system bars"
   },
   "devicePreviewPanel": {
     "message": "Debug"

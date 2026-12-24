@@ -776,7 +776,10 @@
     "message": "适应窗口"
   },
   "deviceSimulationFitToWindowHint": {
-    "message": "缩小设备画面以完整适应当前窗口，不改变设备尺寸和 DPR"
+    "message": "开启适应窗口：窗口较小时等比缩小画面，不改变设备尺寸和 DPR"
+  },
+  "deviceSimulationFitToWindowDisableHint": {
+    "message": "关闭适应窗口：按 100% 原始比例显示"
   },
   "appSimulationShowMore": {
     "message": "展开更多"
@@ -791,13 +794,22 @@
     "message": "系统栏"
   },
   "deviceSimulationShellHint": {
-    "message": "模拟顶部状态栏和底部操作区"
+    "message": "开启系统栏：模拟顶部状态栏和底部操作区"
+  },
+  "deviceSimulationShellDisableHint": {
+    "message": "关闭系统栏：恢复原生页面视口"
+  },
+  "deviceSimulationShellDisableWithFrameHint": {
+    "message": "关闭系统栏（同时退出手机壳与调试视图）"
   },
   "deviceSimulationPhoneFrame": {
     "message": "手机壳"
   },
   "deviceSimulationPhoneFrameHint": {
-    "message": "将设备放在手机壳中居中显示"
+    "message": "开启手机壳：将设备放在手机壳中居中显示"
+  },
+  "deviceSimulationPhoneFrameDisableHint": {
+    "message": "关闭手机壳：退出居中预览，保留系统栏"
   },
   "devicePreviewPanel": {
     "message": "调试"

@@ -880,6 +880,8 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
         deviceShell: next,
       })) as QuickDeviceEmulationResponse | undefined;
       if (!response?.success) throw new Error(response?.error || 'Device shell update failed');
+      const fixedFitToWindow = getFixedFitToWindowFromResponse(response);
+      if (fixedFitToWindow !== undefined) setFixedDeviceFitToWindow(fixedFitToWindow);
       setDeviceShell(response.deviceShell === true);
       setPhoneFrame(response.phoneFrame === true);
       if (typeof response.splitScreen === 'boolean') {
@@ -1126,6 +1128,17 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
     (isQuickAdaptiveDevicePresetName(deviceEmulationPreset) ||
       (devicePresetControlsAvailable && deviceOrientation === 'landscape'));
   const deviceFitToWindowActive = devicePresetControlsAvailable && fixedDeviceFitToWindow;
+  const deviceFitToWindowHint = deviceFitToWindowActive
+    ? t('deviceSimulationFitToWindowDisableHint')
+    : t('deviceSimulationFitToWindowHint');
+  const deviceShellHint = deviceShell
+    ? phoneFrame
+      ? t('deviceSimulationShellDisableWithFrameHint')
+      : t('deviceSimulationShellDisableHint')
+    : t('deviceSimulationShellHint');
+  const devicePhoneFrameHint = phoneFrame
+    ? t('deviceSimulationPhoneFrameDisableHint')
+    : t('deviceSimulationPhoneFrameHint');
   const autoSimulationButtonDisabled =
     !autoSimulationReady ||
     !autoSimulationDomain ||
@@ -1317,31 +1330,11 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
                       />
                     </button>
                   )}
-                  {devicePresetControlsAvailable && !phoneFrame && (
-                    <button
-                      type="button"
-                      onClick={handleDeviceFitToWindowToggle}
-                      className={iconToggleButtonClass(
-                        deviceFitToWindowActive,
-                        deviceEmulationLoading,
-                      )}
-                      title={t('deviceSimulationFitToWindowHint')}
-                      aria-label={t('deviceSimulationFitToWindow')}
-                      aria-pressed={deviceFitToWindowActive}
-                      disabled={deviceEmulationLoading}
-                    >
-                      <Scan
-                        className="h-3 w-3"
-                        aria-hidden="true"
-                        data-testid="device-fit-to-window-icon"
-                      />
-                    </button>
-                  )}
                   {deviceEmulationActive && (
                     <button
                       onClick={() => void handleDeviceShellToggle()}
                       className={iconToggleButtonClass(deviceShell, deviceEmulationLoading)}
-                      title={t('deviceSimulationShellHint')}
+                      title={deviceShellHint}
                       aria-label={t('deviceSimulationShell')}
                       aria-pressed={deviceShell}
                       disabled={deviceEmulationLoading}
@@ -1354,12 +1347,32 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
                       type="button"
                       onClick={() => void handlePhoneFrameToggle()}
                       className={iconToggleButtonClass(phoneFrame, deviceEmulationLoading)}
-                      title={t('deviceSimulationPhoneFrameHint')}
+                      title={devicePhoneFrameHint}
                       aria-label={t('deviceSimulationPhoneFrame')}
                       aria-pressed={phoneFrame}
                       disabled={deviceEmulationLoading}
                     >
                       <TabletSmartphone className="h-3 w-3" aria-hidden="true" />
+                    </button>
+                  )}
+                  {devicePresetControlsAvailable && !phoneFrame && (
+                    <button
+                      type="button"
+                      onClick={handleDeviceFitToWindowToggle}
+                      className={iconToggleButtonClass(
+                        deviceFitToWindowActive,
+                        deviceEmulationLoading,
+                      )}
+                      title={deviceFitToWindowHint}
+                      aria-label={t('deviceSimulationFitToWindow')}
+                      aria-pressed={deviceFitToWindowActive}
+                      disabled={deviceEmulationLoading}
+                    >
+                      <Scan
+                        className="h-3 w-3"
+                        aria-hidden="true"
+                        data-testid="device-fit-to-window-icon"
+                      />
                     </button>
                   )}
                   {appProfile &&

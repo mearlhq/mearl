@@ -319,7 +319,9 @@ export function createDevicePreviewToolbar(
       landscape ? 'deviceSimulationDisableLandscape' : 'deviceSimulationEnableLandscape',
     );
     labelButton(shell, 'deviceSimulationShell');
+    shell.title = message('deviceSimulationShellDisableWithFrameHint');
     labelButton(phoneFrame, 'deviceSimulationPhoneFrame');
+    phoneFrame.title = message('deviceSimulationPhoneFrameDisableHint');
     labelButton(collapseButton, 'devicePreviewToolbarCollapse');
     onExpandLabelChange?.(message('devicePreviewToolbar'));
     if (!error.hidden) error.textContent = message('deviceSimulationChangeFailed');
