@@ -38,12 +38,14 @@ describe('agentSidePanelToggle', () => {
     expect(shouldShowAgentFloatingButton(false, true, false)).toBe(false);
   });
 
-  it('renders an isolated accessible button and cleans it up', () => {
+  it('renders an isolated floating button hidden from the page accessibility tree and cleans it up', () => {
     const toggle = createToggle();
     const { host, button } = findToggle();
 
+    expect(host.getAttribute('aria-hidden')).toBe('true');
     expect(host.getAttribute('popover')).toBe('manual');
     expect(host.shadowRoot).not.toBeNull();
+    expect(button.tabIndex).toBe(-1);
     expect(button.title).toBe(label);
     expect(button.getAttribute('aria-label')).toBe(label);
     expect(button).not.toHaveAttribute('aria-pressed');
@@ -73,6 +75,10 @@ describe('agentSidePanelToggle', () => {
     );
     createToggle(onOpen);
     const { button } = findToggle();
+
+    const mouseDown = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    button.dispatchEvent(mouseDown);
+    expect(mouseDown.defaultPrevented).toBe(true);
 
     button.click();
     expect(onOpen).toHaveBeenCalledTimes(1);

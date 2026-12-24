@@ -66,6 +66,7 @@ import {
 } from './runtimeCleanup.js';
 import { prepareSetupPreset } from './setupPreset.js';
 import { prepareBrowserSetupPreset } from './browserPreset.js';
+import { removeCliShim, syncCliShim } from './cliShim.js';
 import type { PresetInstallStatus, StagedPresetInstallation } from './preset.js';
 
 export type MearlLifecycleOperation = 'install' | 'update' | 'uninstall';
@@ -156,6 +157,8 @@ export interface MearlLifecycleDependencies {
   uninstallPlugin?: typeof uninstallPlugin;
   uninstallProvider?: typeof uninstallProviderPackage;
   updateProviders?: typeof updateInstalledProviderPackages;
+  syncCliShim?: typeof syncCliShim;
+  removeCliShim?: typeof removeCliShim;
   writeLine?: (line: string) => void;
 }
 
@@ -692,6 +695,7 @@ async function executeLifecycle(
         )
       : {};
 
+  let clientInstallCommand: string | undefined;
   if (selectedUsesClient && options.operation !== 'uninstall') {
     const previous = options.operation === 'update' ? installedVersion(detectedClient) : undefined;
     const clientInstallation =
@@ -722,9 +726,11 @@ async function executeLifecycle(
       const version = installedVersion(updated);
       if (version && version !== previous) writeLine(`Mearl CLI: ${previous} → ${version}.`);
     }
+    clientInstallCommand = sharedClient.command.command;
   }
 
   let updatedLocalVersion: string | undefined;
+  let resolvedClientBinDir: string | null = autoUpdateClient?.binDirectory ?? null;
   const warnedMissingPathDirs = new Set<string>();
   const warnMissingPathDirectory = (directory: string) => {
     if (warnedMissingPathDirs.has(directory) || isDirectoryOnPath(directory, env)) return;
@@ -808,6 +814,7 @@ async function executeLifecycle(
       if (!refreshed) {
         globalBinDir = await resolveGlobalBinDirectory(installation, runner, { env });
         if (globalBinDir) {
+          resolvedClientBinDir ??= globalBinDir;
           refreshed =
             detectPackage(config.anchorPackage, config.anchorBins, {
               env: prependPathDirectory(globalBinDir, searchEnv),
@@ -855,21 +862,54 @@ async function executeLifecycle(
     }
   }
 
+  if (selectedUsesClient && options.operation !== 'uninstall' && clientInstallCommand) {
+    const baseClientEnv = prependCommandPath(clientInstallCommand, env);
+    const clientSearchEnv = resolvedClientBinDir
+      ? prependPathDirectory(resolvedClientBinDir, baseClientEnv)
+      : baseClientEnv;
+    const syncedClient =
+      detectPackage(UNIFIED_CLIENT, ['mearl'], { env: clientSearchEnv }) ?? detectedClient;
+    if (syncedClient) {
+      try {
+        (dependencies.syncCliShim ?? syncCliShim)({
+          packageRoot: syncedClient.packageRoot,
+          executable: syncedClient.executable,
+          env,
+        });
+      } catch {
+        // Best-effort user bin shim; global package manager bin remains usable.
+      }
+    }
+  }
+
   if (selectedUsesClient && options.operation === 'uninstall') {
     if (remainingClientProfiles.length > 0) {
       writeLine(`Packages (shared client): kept for ${remainingClientProfiles.join(', ')}.`);
-    } else if (packagesOk && detectedClient) {
-      const sharedClient = await runPackageOperation(
-        detectedClient,
-        'uninstall',
-        [UNIFIED_CLIENT],
-        undefined,
-        runner,
-        env,
-        'Mearl CLI',
-        writeLine,
-      );
-      if (!sharedClient.ok) packagesOk = false;
+    } else if (packagesOk) {
+      let clientRemoved = true;
+      if (detectedClient) {
+        const sharedClient = await runPackageOperation(
+          detectedClient,
+          'uninstall',
+          [UNIFIED_CLIENT],
+          undefined,
+          runner,
+          env,
+          'Mearl CLI',
+          writeLine,
+        );
+        if (!sharedClient.ok) {
+          packagesOk = false;
+          clientRemoved = false;
+        }
+      }
+      if (clientRemoved) {
+        try {
+          (dependencies.removeCliShim ?? removeCliShim)({ env });
+        } catch {
+          // Best-effort cleanup of managed user bin shim.
+        }
+      }
     }
   }
 

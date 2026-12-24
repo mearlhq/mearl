@@ -37,6 +37,9 @@ export function createAgentSidePanelToggle({
 }: CreateAgentSidePanelToggleOptions): AgentSidePanelToggle {
   const host = document.createElement('div');
   host.setAttribute(AGENT_SIDE_PANEL_TOGGLE_ATTRIBUTE, '');
+  // Keep the injected floating entry out of the host page's accessibility tree;
+  // keyboard and assistive-tech users can open the side panel via the toolbar icon or shortcut.
+  host.setAttribute('aria-hidden', 'true');
   host.setAttribute('popover', 'manual');
   host.style.cssText = [
     'all: initial !important',
@@ -118,6 +121,7 @@ export function createAgentSidePanelToggle({
 
   const button = document.createElement('button');
   button.type = 'button';
+  button.tabIndex = -1;
   button.title = label;
   button.setAttribute('aria-label', label);
 
@@ -181,6 +185,10 @@ export function createAgentSidePanelToggle({
   observeCurrentRoot();
 
   button.addEventListener('pointerdown', event => event.stopPropagation());
+  button.addEventListener('mousedown', event => {
+    event.preventDefault();
+    event.stopPropagation();
+  });
   button.addEventListener('click', async event => {
     event.preventDefault();
     event.stopPropagation();

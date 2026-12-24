@@ -69,6 +69,8 @@ function dependencies(
     | 'runCommand'
     | 'runSkillOperation'
     | 'uninstallManagedPlugins'
+    | 'syncCliShim'
+    | 'removeCliShim'
     | 'writeLine'
   >
 > {
@@ -104,6 +106,8 @@ function dependencies(
     })),
     runSkillOperation: vi.fn(async () => true),
     uninstallManagedPlugins: vi.fn(async () => 'skipped' as const),
+    syncCliShim: vi.fn(() => ({ status: 'skipped' as const, reason: 'missing-entry' as const })),
+    removeCliShim: vi.fn(() => ({ status: 'skipped' as const, reason: 'not-found' as const })),
     writeLine: vi.fn(),
   };
 }
@@ -1934,4 +1938,63 @@ it('mentions the missing global bin directory when mearl-native-host still canno
   expect(deps.writeLine).toHaveBeenCalledWith(
     expect.stringContaining(`global binaries are in "${localBin}", which is not in your PATH`),
   );
+});
+
+it('syncs the user bin CLI shim on install and removes it only when no client profile remains', async () => {
+  const client = detectedClient('npm');
+  const local = detectedPackage('local', 'npm');
+  const cloud = detectedPackage('cloud', 'npm');
+
+  const installDeps = dependencies(new Map());
+  installDeps.detectPackage = vi.fn(packageName => {
+    if (packageName === '@mearl/client') return client;
+    if (packageName === '@mearl/native-host') return local;
+    return null;
+  });
+
+  await expect(
+    runMearlLifecycle(
+      { operation: 'install', skipSkill: true, env: { PATH: '/usr/bin:/bin' } },
+      installDeps,
+    ),
+  ).resolves.toBe(true);
+  expect(installDeps.syncCliShim).toHaveBeenCalledWith(
+    expect.objectContaining({
+      packageRoot: client.packageRoot,
+      executable: client.executable,
+    }),
+  );
+
+  // Uninstalling local while cloud still exists keeps @mearl/client and its shim.
+  const partialUninstallDeps = dependencies(
+    new Map<MearlProfile, DetectedGlobalPackage>([
+      ['local', local],
+      ['cloud', cloud],
+    ]),
+  );
+  partialUninstallDeps.detectPackage = vi.fn(packageName =>
+    packageName === '@mearl/client' ? client : null,
+  );
+  await expect(
+    runMearlLifecycle(
+      { operation: 'uninstall', profiles: ['local'], yes: true, env: { PATH: '/usr/bin:/bin' } },
+      partialUninstallDeps,
+    ),
+  ).resolves.toBe(true);
+  expect(partialUninstallDeps.removeCliShim).not.toHaveBeenCalled();
+
+  // Uninstalling the last client profile removes the managed shim.
+  const fullUninstallDeps = dependencies(
+    new Map<MearlProfile, DetectedGlobalPackage>([['local', local]]),
+  );
+  fullUninstallDeps.detectPackage = vi.fn(packageName =>
+    packageName === '@mearl/client' ? client : null,
+  );
+  await expect(
+    runMearlLifecycle(
+      { operation: 'uninstall', profiles: ['local'], yes: true, env: { PATH: '/usr/bin:/bin' } },
+      fullUninstallDeps,
+    ),
+  ).resolves.toBe(true);
+  expect(fullUninstallDeps.removeCliShim).toHaveBeenCalledTimes(1);
 });

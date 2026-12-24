@@ -211,4 +211,42 @@ describe('DOM snapshot tree', () => {
       ],
     });
   });
+
+  it('skips Mearl-injected overlays and side panel toggle hosts', () => {
+    const trees = buildTreesFromDOMSnapshot(
+      {
+        strings: [
+          '#document',
+          '',
+          'DIV',
+          'BUTTON',
+          '#text',
+          'Open Mearl side panel',
+          'Click marker',
+          'Submit',
+          'data-mearl-side-panel-toggle',
+          'data-mearl-overlay',
+          'click-indicator',
+        ],
+        documents: [
+          {
+            nodes: {
+              parentIndex: [-1, 0, 1, 2, 0, 4, 0, 6],
+              nodeType: [9, 1, 1, 3, 1, 3, 1, 3],
+              nodeName: [0, 2, 3, 4, 2, 4, 3, 4],
+              nodeValue: [1, 1, 1, 5, 1, 6, 1, 7],
+              backendNodeId: [1, 2, 3, 4, 5, 6, 7, 8],
+              attributes: [[], [8, 1], [], [], [9, 10], [], [], []],
+            },
+          },
+        ],
+      },
+      { registerRef: ({ backendNodeId }) => `@e${backendNodeId}` },
+    );
+
+    expect(trees[0].tree).toMatchObject({
+      role: 'document',
+      children: [{ role: 'button', name: 'Submit', backendDOMNodeId: 7 }],
+    });
+  });
 });

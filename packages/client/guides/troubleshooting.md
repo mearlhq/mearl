@@ -17,7 +17,7 @@ Manage the environment with `{{setup}} <install|update|uninstall>`; see each sub
 
 When actively installing or updating the local environment, setup prefers an explicit `--preset <manifest URL or path>`; otherwise it keeps the Preset already selected locally. If none is selected locally, after runtime initialization and before installing any Skill, it checks the trusted Preset of the connected extension and fills in local components. The first connection waits up to about a minute. If multiple browsers choose differently, the source is untrusted, or the state is unreadable, it stops and asks for an explicit choice rather than guessing. If no browser is connected, only the base environment is installed; rerun setup after connecting. Normal connections and background auto-updates don't trigger the first local Preset installation.
 
-Pass `--full` to uninstall only when the user explicitly asks to remove all CLI plugins and browser Providers; this option doesn't remove the Chrome extension. Normal browser tasks don't install or reinitialize on their own; use the troubleshooting below only after a connection failure.
+Pass `--full` to uninstall only when the user explicitly asks to remove all CLI plugins and browser Providers (and remove `~/.mearl` local data when no other environment remains, such as resetting a `--cloud` or local setup to an uninitialized state); this option doesn't remove the Chrome extension. Normal browser tasks don't install or reinitialize on their own; use the troubleshooting below only after a connection failure.
 
 ---
 

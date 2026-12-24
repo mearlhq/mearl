@@ -351,7 +351,11 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
   const isInternal = (input: Node | null): boolean => {
     const element =
       input?.nodeType === Node.ELEMENT_NODE ? (input as Element) : (input?.parentElement ?? null);
-    return Boolean(element?.closest('[data-mearl-overlay], #__mearl_click_style'));
+    return Boolean(
+      element?.closest(
+        '[data-mearl-overlay], [data-mearl-side-panel-toggle], #__mearl_click_style',
+      ),
+    );
   };
   const isVisible = (element: Element): boolean => {
     if (element.closest('[hidden], [aria-hidden="true"]')) return false;
@@ -967,7 +971,11 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
           for (const animation of document.getAnimations()) {
             if (animation.playState !== 'running' && !animation.pending) continue;
             const target = (animation.effect as KeyframeEffect | null)?.target;
-            if (target instanceof Element && target.closest('[data-mearl-overlay]')) continue;
+            if (
+              target instanceof Element &&
+              target.closest('[data-mearl-overlay], [data-mearl-side-panel-toggle]')
+            )
+              continue;
             const timing = animation.effect?.getComputedTiming?.();
             if (timing?.iterations === Infinity) continue;
             const currentTime = Number(animation.currentTime);

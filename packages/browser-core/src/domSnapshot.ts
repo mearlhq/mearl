@@ -312,6 +312,8 @@ export function buildTreesFromDOMSnapshot(
         (nodeType === 1 && SKIPPED_DOM_TAGS.has(tag)) ||
         attributes.has('hidden') ||
         attributes.has('inert') ||
+        attributes.has('data-mearl-overlay') ||
+        attributes.has('data-mearl-side-panel-toggle') ||
         hiddenLayoutIndexes.has(nodeIndex)
       ) {
         return { nodes: [], rendered: false };
