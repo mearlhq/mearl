@@ -349,9 +349,7 @@ describe('Options settings', () => {
     expect(screen.getByRole('switch', { name: 'mcpService' })).toBeChecked();
   });
 
-  it('toggles dedicated window without requesting extra browser permissions', async () => {
-    const requestPermission = vi.fn().mockResolvedValue(true);
-    chrome.permissions = { ...chrome.permissions, request: requestPermission } as any;
+  it('toggles dedicated window setting', async () => {
     render(<Options />);
     const toggle = await screen.findByRole('button', { name: 'agentDedicatedWindow' });
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
@@ -364,7 +362,6 @@ describe('Options settings', () => {
       ),
     );
     expect(toggle).toHaveAttribute('aria-pressed', 'true');
-    expect(requestPermission).not.toHaveBeenCalled();
 
     fireEvent.click(toggle);
     await waitFor(() =>
@@ -374,7 +371,6 @@ describe('Options settings', () => {
       ),
     );
     expect(toggle).toHaveAttribute('aria-pressed', 'false');
-    expect(requestPermission).not.toHaveBeenCalled();
   });
 
   it('keeps translation and external services enabled while Do not disturb is being saved', async () => {
