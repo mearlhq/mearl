@@ -525,4 +525,40 @@ describe('page observer interactive selectors and ARIA menu roles', () => {
     expect(document.querySelectorAll(selector)).toHaveLength(1);
     expect(document.querySelector(selector)?.textContent).toBe('Right');
   });
+
+  it('reports visible unobserved iframes on no-change without forcing a full snapshot', async () => {
+    document.body.innerHTML = `
+      <iframe id="visible-a"></iframe>
+      <iframe id="visible-b"></iframe>
+      <iframe id="beacon"></iframe>
+      <iframe id="hidden" hidden></iframe>
+      <div data-mearl-overlay="true"><iframe id="overlay"></iframe></div>
+    `;
+    const rectFor = (id: string, width: number, height: number) =>
+      vi
+        .spyOn(document.getElementById(id)!, 'getBoundingClientRect')
+        .mockReturnValue(new DOMRect(0, 0, width, height));
+    rectFor('visible-a', 400, 300);
+    rectFor('visible-b', 200, 150);
+    rectFor('beacon', 1, 1);
+    rectFor('hidden', 300, 200);
+    rectFor('overlay', 300, 200);
+
+    const checkpoint = installPageObserverInPage();
+    const state = (globalThis as any).__MEARL_PAGE_OBSERVER__;
+    const noChange = await state.waitSince(checkpoint.version, checkpoint.focus, 10, 20, 200);
+
+    expect(noChange.changed).toBe(false);
+    expect(noChange.unobservedIframes).toBe(2);
+    expect(noChange.fullSnapshotRecommended).toBe(false);
+    expect(noChange.snapshotReasons).toEqual([]);
+
+    const changedPromise = state.waitSince(noChange.version, checkpoint.focus, 10, 50, 200);
+    const button = document.createElement('button');
+    button.textContent = 'Opened';
+    document.body.appendChild(button);
+    const changed = await changedPromise;
+    expect(changed.changed).toBe(true);
+    expect(changed.unobservedIframes).toBeUndefined();
+  });
 });

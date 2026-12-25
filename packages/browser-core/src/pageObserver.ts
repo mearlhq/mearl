@@ -84,7 +84,8 @@ export type PageSnapshotReason =
 
 export interface PageChangeSet {
   mode: 'delta';
-  scope: 'main-document';
+  scope: 'main-document' | 'target-frame';
+  frameId?: string;
   checkpoint: number;
   version: number;
   elapsed: number;
@@ -97,6 +98,7 @@ export interface PageChangeSet {
   overflow: boolean;
   fullSnapshotRecommended: boolean;
   snapshotReasons: PageSnapshotReason[];
+  unobservedIframes?: number;
   network?: PageNetworkSettlingResult;
   openedTabs?: PageOpenedTab[];
 }
@@ -287,7 +289,7 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
   const existing = pageGlobal[globalKey];
   if (
     existing &&
-    existing.schemaVersion === 8 &&
+    existing.schemaVersion === 9 &&
     existing.document === document &&
     existing.version >= 0
   ) {
@@ -700,7 +702,7 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
     notificationId(notification);
   }
   const state: any = {
-    schemaVersion: 8,
+    schemaVersion: 9,
     document,
     version: 0,
     batches: [],
@@ -1136,6 +1138,23 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
           snapshotReasons.push('unclassified-structure');
         }
 
+        const countVisibleIframes = (): number => {
+          let count = 0;
+          try {
+            for (const iframe of Array.from(document.querySelectorAll('iframe'))) {
+              if (isInternal(iframe) || !isVisible(iframe)) continue;
+              const rect = iframe.getBoundingClientRect();
+              if (rect.width < 2 || rect.height < 2) continue;
+              count += 1;
+            }
+          } catch {
+            return 0;
+          }
+          return count;
+        };
+        const changed = mutationCount > 0 || Boolean(focus);
+        const unobservedIframes = changed ? 0 : countVisibleIframes();
+
         resolve({
           mode: 'delta',
           scope: 'main-document',
@@ -1145,7 +1164,7 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
           settledBy,
           url: location.href,
           title: document.title,
-          changed: mutationCount > 0 || Boolean(focus),
+          changed,
           effects: {
             notifications,
             interactives: distinctInteractives,
@@ -1156,6 +1175,7 @@ export function installPageObserverInPage(maxBatches = 50): PageObservationCheck
           overflow,
           fullSnapshotRecommended: snapshotReasons.length > 0,
           snapshotReasons,
+          ...(unobservedIframes > 0 ? { unobservedIframes } : {}),
         });
       };
       const scheduleQuiet = () => {

@@ -71,6 +71,26 @@ describe('page effect refs', () => {
     );
   });
 
+  it('forwards contextId when resolving selectors inside a target frame', async () => {
+    const sendCommand = vi.fn(async (method: string) => {
+      if (method === 'Runtime.evaluate') return { result: { objectId: 'array-1' } };
+      if (method === 'Runtime.getProperties') {
+        return { result: [{ name: '0', value: { objectId: 'node-1' } }] };
+      }
+      if (method === 'DOM.describeNode') return { node: { backendNodeId: 77 } };
+      if (method === 'Runtime.releaseObjectGroup') return {};
+      throw new Error(`Unexpected command: ${method}`);
+    });
+
+    const result = await resolveUniqueBackendNodeIds(sendCommand, ['#inside'], { contextId: 42 });
+
+    expect(result).toEqual(new Map([['#inside', 77]]));
+    expect(sendCommand).toHaveBeenCalledWith(
+      'Runtime.evaluate',
+      expect.objectContaining({ contextId: 42 }),
+    );
+  });
+
   it('adds one reusable ref to matching interactive and focus nodes', async () => {
     const registry = new BackendNodeRefRegistry<PageEffectRefEntry>();
     const enriched = await enrichPageChangeSetWithRefs(

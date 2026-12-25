@@ -866,4 +866,115 @@ describe('runUnifiedCheck', () => {
       rmSync(pluginDir, { recursive: true, force: true });
     }
   });
+
+  it.each([
+    {
+      name: 'warns offline when extension minor lags behind client and native host (store-managed)',
+      clientVersion: '3.13.4',
+      nativeHost: '3.13.4',
+      extension: '3.12.1',
+      setupManagedPath: null,
+      expectWarning: true,
+      expectedHint: 'Chrome Web Store',
+    },
+    {
+      name: 'warns offline when extension major lags behind runtime',
+      clientVersion: '3.0.0',
+      nativeHost: '3.0.0',
+      extension: '2.99.0',
+      setupManagedPath: null,
+      expectWarning: true,
+      expectedHint: 'Chrome Web Store',
+    },
+    {
+      name: 'warns with setup-managed hint when extension lags behind a newer native host',
+      clientVersion: '3.12.0',
+      nativeHost: '3.13.4',
+      extension: '3.12.1',
+      setupManagedPath: '/Users/example/.mearl/extension',
+      expectWarning: true,
+      expectedHint: 'setup-managed extension',
+    },
+    {
+      name: 'does not warn on same-minor patch lag',
+      clientVersion: '3.13.4',
+      nativeHost: '3.13.4',
+      extension: '3.13.2',
+      setupManagedPath: null,
+      expectWarning: false,
+      expectedHint: undefined,
+    },
+  ])(
+    '$name',
+    async ({
+      clientVersion,
+      nativeHost,
+      extension,
+      setupManagedPath,
+      expectWarning,
+      expectedHint,
+    }) => {
+      const { dependencies } = createDependencies(async action => {
+        if (action === 'browser_list') return { connectedCount: 1, browsers: [BROWSERS[0]] };
+        if (action === 'get_versions') {
+          return { nativeHost, extension, setupManagedPath };
+        }
+        throw new Error(`unexpected ${action}`);
+      });
+
+      const result = await runUnifiedCheck(
+        { clientVersion, json: true, local: true },
+        { ...dependencies, writeJson: () => {} },
+      );
+
+      expect(result.ok).toBe(true);
+      const browserCheck = result.browsers[0]?.check;
+      expect(browserCheck?.status).toBe(expectWarning ? 'warning' : 'ok');
+      if (expectWarning) {
+        expect(browserCheck?.label).toContain('extension version is behind runtime');
+        expect(browserCheck?.warnings?.join('\n')).toContain(`Extension v${extension}`);
+        expect(browserCheck?.warnings?.join('\n')).toContain(expectedHint!);
+      } else {
+        expect(browserCheck?.warnings).toBeUndefined();
+      }
+    },
+  );
+
+  it('preserves accessUrlWarning label while including extension lag warning and skips CDP transport', async () => {
+    const { dependencies } = createDependencies(async action => {
+      if (action === 'browser_list') return { connectedCount: 1, browsers: [BROWSERS[0]] };
+      if (action === 'get_versions') {
+        return {
+          nativeHost: '3.13.4',
+          extension: '3.12.1',
+          browserAccess: { kind: 'sandbox-novnc' },
+        };
+      }
+      if (action === 'get_browser_access_url') throw new Error('access url offline');
+      throw new Error(`unexpected ${action}`);
+    });
+    const combined = await runUnifiedCheck(
+      { clientVersion: '3.13.4', browser: BROWSERS[0].browserId, json: true, local: true },
+      { ...dependencies, writeJson: () => {} },
+    );
+    expect(combined.ok).toBe(true);
+    expect(combined.browsers[0]?.check).toMatchObject({
+      status: 'warning',
+      label: 'Browser command path ready; browser access URL unavailable',
+    });
+    expect(combined.browsers[0]?.check?.warnings).toHaveLength(2);
+
+    const cdpDeps = createDependencies(async action => {
+      if (action === 'browser_list') return { connectedCount: 1, browsers: [BROWSERS[1]] };
+      if (action === 'get_versions') return { nativeHost: '3.13.4', extension: '3.12.1' };
+      throw new Error(`unexpected ${action}`);
+    }).dependencies;
+    const cdpResult = await runUnifiedCheck(
+      { clientVersion: '3.13.4', json: true, local: true },
+      { ...cdpDeps, writeJson: () => {} },
+    );
+    expect(cdpResult.ok).toBe(true);
+    expect(cdpResult.browsers[0]?.check?.status).toBe('ok');
+    expect(cdpResult.browsers[0]?.check?.warnings).toBeUndefined();
+  });
 });

@@ -18,6 +18,7 @@ let nextObjectGroupId = 0;
 export async function resolveUniqueBackendNodeIds(
   sendCommand: CdpCommandSender,
   selectors: readonly string[],
+  options?: { contextId?: number },
 ): Promise<Map<string, number>> {
   if (selectors.length === 0) return new Map();
 
@@ -37,6 +38,7 @@ export async function resolveUniqueBackendNodeIds(
   try {
     const evaluated = await sendCommand('Runtime.evaluate', {
       expression,
+      ...(options?.contextId !== undefined ? { contextId: options.contextId } : {}),
       returnByValue: false,
       objectGroup,
     });

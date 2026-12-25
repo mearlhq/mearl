@@ -93,6 +93,7 @@ import {
   finishExtensionPageObservation,
   detectExtensionContainerNavigation,
   disposeExtensionPageObservation,
+  resolveObservedTargetFrameId,
   type ExtensionPageObservationCheckpoint,
 } from './agentHandlers/interactionHandlers';
 import { handlePageSnapshot, handlePageFrames } from './agentHandlers/snapshotHandlers';
@@ -1540,6 +1541,7 @@ export class AgentBridge {
         diagnostics: await this.collectPageDiagnostics(tabId, checkpoint.cursor, diagnostics, ctx),
       };
     }
+    const targetFrameId = resolveObservedTargetFrameId(tabId, actionData);
     let extensionCheckpoint: ExtensionPageObservationCheckpoint | undefined;
     let diagnosticsCursor: string | undefined;
     const result = await runPageAct(
@@ -1547,7 +1549,7 @@ export class AgentBridge {
       {
         dialogs: getExtensionPageDialogs(tabId),
         startObservation: async () => {
-          extensionCheckpoint = await startExtensionPageObservation(tabId);
+          extensionCheckpoint = await startExtensionPageObservation(tabId, targetFrameId);
           return extensionCheckpoint;
         },
         finishObservation: (checkpoint, options) =>
@@ -1574,18 +1576,22 @@ export class AgentBridge {
         },
         finalizeObservation: observation => {
           if (observation.mode === 'delta') {
-            return enrichExtensionPageChangeSetWithRefs(tabId, observation);
+            return enrichExtensionPageChangeSetWithRefs(
+              tabId,
+              observation,
+              extensionCheckpoint?.targetFrameId
+                ? {
+                    frameId: extensionCheckpoint.targetFrameId,
+                    sessionId: extensionCheckpoint.targetSessionId,
+                  }
+                : undefined,
+            );
           }
           return Promise.resolve(observation);
         },
         disposeObservation: () =>
           extensionCheckpoint
-            ? disposeExtensionPageObservation(
-                tabId,
-                extensionCheckpoint.world,
-                extensionCheckpoint.containerFrameId,
-                extensionCheckpoint.containerUrl,
-              )
+            ? disposeExtensionPageObservation(tabId, extensionCheckpoint)
             : undefined,
       },
     );

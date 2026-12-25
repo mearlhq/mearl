@@ -38,7 +38,7 @@ With `observe: false` and diagnostics off, a bare action result is returned, wit
 - **New pages**: openedTabs reports only pages opened directly by the current target tab. When ready=true, take a snapshot of its tabId directly, with no need for tab_list.
 - **Observation stability**: quiet waits a limited time for running animations, and infinite animations do not block. no-change does not automatically require a snapshot. On timeout, fall back using snapshotReasons.
 
-The DOM delta covers the main document (scope=main-document). iframes, Shadow DOM, Canvas, or purely visual changes may fall outside coverage. Add a local snapshot for the target, and use screenshots for cross-origin iframes or visual tasks.
+The DOM delta defaults to the main document (`scope=main-document`). When an extension action explicitly targets a sub-frame via `frameId` or an iframe ref, observation follows that frame (`scope=target-frame` with `frameId`). Other iframes, Shadow DOM, Canvas, or purely visual changes still fall outside coverage; when `changed=false` and visible iframes exist in the observed document, `unobservedIframes` reports their count without forcing `fullSnapshotRecommended`. Inspect with `page_frames`, a local snapshot for the target, or screenshots for cross-origin iframes or visual tasks before assuming the action had no effect.
 
 ## page_click
 

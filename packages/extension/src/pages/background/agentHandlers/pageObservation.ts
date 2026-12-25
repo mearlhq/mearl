@@ -9,9 +9,10 @@ import {
   resolveNavigationWaitOptions,
   resolvePageObservationWaitOptions,
 } from '@mearl/browser-core';
-import { acquireDebuggerLease } from '../debuggerSessionManager';
-import { getContainerTopFrame, frameDebuggee } from '../utils/containerFrameTarget';
+import { acquireDebuggerLease, type DebuggerLease } from '../debuggerSessionManager';
+import { getContainerTopFrame, getFrameTarget, frameDebuggee } from '../utils/containerFrameTarget';
 import { getFrameExecutionContextId } from './interactionFrame';
+import { resolveRef } from './pageRefs';
 
 const PAGE_OBSERVER_GLOBAL = '__MEARL_PAGE_OBSERVER__';
 const BACKGROUND_PAGE_OBSERVATION_DEADLINE_MS = 1000;
@@ -44,7 +45,27 @@ export interface ExtensionPageObservationCheckpoint extends PageObservationCheck
   containerFrameId?: string;
   containerSessionId?: string;
   containerUrl?: string;
+  targetFrameId?: string;
+  targetSessionId?: string;
   startedAt?: number;
+}
+
+export function resolveObservedTargetFrameId(tabId: number, actionData: any): string | undefined {
+  if (!actionData || typeof actionData !== 'object') return undefined;
+  if (typeof actionData.frameId === 'string' && actionData.frameId.length > 0) {
+    return actionData.frameId;
+  }
+  const refFrameId = (value: unknown): string | undefined =>
+    typeof value === 'string' && value.startsWith('@e')
+      ? resolveRef(tabId, value)?.frameId
+      : undefined;
+  const direct = refFrameId(actionData.selector) ?? refFrameId(actionData.scope);
+  if (direct) return direct;
+  const fromFrameId = refFrameId(actionData.from);
+  const toFrameId = refFrameId(actionData.to);
+  if (fromFrameId && (!toFrameId || toFrameId === fromFrameId)) return fromFrameId;
+  if (!fromFrameId && toFrameId) return toFrameId;
+  return undefined;
 }
 
 function createContainerNavigationChange(
@@ -149,10 +170,52 @@ async function evaluatePageObserverWithCdp<T>(
 
 export async function startExtensionPageObservation(
   tabId: number,
+  targetFrameId?: string,
 ): Promise<ExtensionPageObservationCheckpoint> {
   const startedAt = performance.now();
   const containerTop = await getContainerTopFrame(tabId);
-  if (containerTop) {
+  let explicitMainFrame = false;
+  if (targetFrameId && targetFrameId !== containerTop?.frameId) {
+    const targetFrame = await getFrameTarget(
+      tabId,
+      targetFrameId,
+      containerTop?.phoneFrame ? containerTop.frameId : undefined,
+    ).catch(() => undefined);
+    if (targetFrame?.isMainFrame) {
+      explicitMainFrame = true;
+    } else if (targetFrame) {
+      const debugTarget = frameDebuggee(tabId, targetFrame);
+      let lease: DebuggerLease | undefined;
+      try {
+        lease = await acquireDebuggerLease(tabId, {
+          consumer: 'page-observer-start',
+          domains: ['Runtime'],
+        });
+        const contextId = await getFrameExecutionContextId(debugTarget, targetFrame.frameId);
+        const checkpoint = await evaluatePageObserverWithCdp<PageObservationCheckpoint>(
+          tabId,
+          `(${installPageObserverInPage.toString()})()`,
+          true,
+          contextId,
+          undefined,
+          targetFrame.sessionId,
+        );
+        assertPageObservationCheckpoint(checkpoint);
+        return {
+          ...checkpoint,
+          world: 'cdp',
+          targetFrameId: targetFrame.frameId,
+          ...(targetFrame.sessionId && { targetSessionId: targetFrame.sessionId }),
+          startedAt,
+        };
+      } catch {
+        // Fall through to the default container or main-document observer when the frame cannot be observed.
+      } finally {
+        await lease?.release();
+      }
+    }
+  }
+  if (containerTop && !explicitMainFrame) {
     const debugTarget = frameDebuggee(tabId, containerTop);
     const lease = await acquireDebuggerLease(tabId, {
       consumer: 'page-observer-start',
@@ -288,28 +351,34 @@ export async function finishExtensionPageObservation(
       ${effectiveTimeoutMs}
     );
   })()`;
-    const runtimeLease = checkpoint.containerFrameId
+    const observedFrameId = checkpoint.targetFrameId ?? checkpoint.containerFrameId;
+    const observedSessionId = checkpoint.targetFrameId
+      ? checkpoint.targetSessionId
+      : checkpoint.containerSessionId;
+    const runtimeLease = observedFrameId
       ? await acquireDebuggerLease(tabId, {
           consumer: 'page-observer-wait',
           domains: ['Runtime'],
         })
       : null;
     try {
-      let contextId: number | undefined;
-      if (checkpoint.containerFrameId) {
-        contextId = await getFrameExecutionContextId(
-          frameDebuggee(tabId, { sessionId: checkpoint.containerSessionId }),
-          checkpoint.containerFrameId,
+      const cdpPromise = (async () => {
+        let contextId: number | undefined;
+        if (observedFrameId) {
+          contextId = await getFrameExecutionContextId(
+            frameDebuggee(tabId, { sessionId: observedSessionId }),
+            observedFrameId,
+          );
+        }
+        return evaluatePageObserverWithCdp<PageChangeSet>(
+          tabId,
+          expression,
+          true,
+          contextId,
+          swDeadlineMs,
+          observedSessionId,
         );
-      }
-      const cdpPromise = evaluatePageObserverWithCdp<PageChangeSet>(
-        tabId,
-        expression,
-        true,
-        contextId,
-        swDeadlineMs,
-        checkpoint.containerSessionId,
-      );
+      })();
       changeSet = await raceWithDeadline(cdpPromise, swDeadlineMs);
     } finally {
       await runtimeLease?.release();
@@ -318,16 +387,32 @@ export async function finishExtensionPageObservation(
   if (!changeSet || changeSet.mode !== 'delta') {
     throw new Error('Page observer did not return a change set');
   }
+  if (checkpoint.targetFrameId) {
+    return {
+      ...changeSet,
+      scope: 'target-frame',
+      frameId: checkpoint.targetFrameId,
+    };
+  }
   return changeSet;
 }
 
+export type DisposablePageObservationCheckpoint = Pick<
+  ExtensionPageObservationCheckpoint,
+  | 'world'
+  | 'containerFrameId'
+  | 'containerSessionId'
+  | 'containerUrl'
+  | 'targetFrameId'
+  | 'targetSessionId'
+>;
+
 export async function disposeExtensionPageObservation(
   tabId: number,
-  world: PageObservationWorld,
-  containerFrameId?: string,
-  containerUrl?: string,
+  checkpoint: DisposablePageObservationCheckpoint,
 ): Promise<void> {
-  let sessionId: string | undefined;
+  const { world, containerFrameId, containerUrl, targetFrameId, targetSessionId } = checkpoint;
+  let sessionId: string | undefined = targetFrameId ? targetSessionId : undefined;
   if (world === 'scripting') {
     await raceWithDeadline(
       runPageScript(tabId, () =>
@@ -337,7 +422,14 @@ export async function disposeExtensionPageObservation(
     ).catch(() => {});
     return;
   }
-  if (containerFrameId) {
+  if (targetFrameId) {
+    const currentTarget = await raceWithDeadline(
+      getFrameTarget(tabId, targetFrameId),
+      PAGE_OBSERVER_CLEANUP_DEADLINE_MS,
+    ).catch(() => undefined);
+    if (!currentTarget) return;
+    sessionId = currentTarget.sessionId ?? targetSessionId;
+  } else if (containerFrameId) {
     const tab = await chrome.tabs?.get(tabId).catch(() => null);
     if (containerUrl && tab?.url && tab.url !== containerUrl) return;
     const currentContainerTop = await raceWithDeadline(
@@ -347,7 +439,8 @@ export async function disposeExtensionPageObservation(
     if (!currentContainerTop || currentContainerTop.frameId !== containerFrameId) return;
     sessionId = currentContainerTop.sessionId;
   }
-  const runtimeLease = containerFrameId
+  const observedFrameId = targetFrameId ?? containerFrameId;
+  const runtimeLease = observedFrameId
     ? await acquireDebuggerLease(tabId, {
         consumer: 'page-observer-dispose',
         domains: ['Runtime'],
@@ -355,11 +448,12 @@ export async function disposeExtensionPageObservation(
     : null;
   try {
     let contextId: number | undefined;
-    if (containerFrameId) {
-      contextId = await getFrameExecutionContextId(
-        frameDebuggee(tabId, { sessionId }),
-        containerFrameId,
+    if (observedFrameId) {
+      contextId = await raceWithDeadline(
+        getFrameExecutionContextId(frameDebuggee(tabId, { sessionId }), observedFrameId),
+        PAGE_OBSERVER_CLEANUP_DEADLINE_MS,
       ).catch(() => undefined);
+      if (contextId === undefined) return;
     }
     await raceWithDeadline(
       evaluatePageObserverWithCdp<void>(

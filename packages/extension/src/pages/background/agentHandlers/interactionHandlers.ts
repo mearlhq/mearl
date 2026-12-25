@@ -39,6 +39,7 @@ import { sendCdpInputCommand } from './inputDispatch';
 
 export {
   type ExtensionPageObservationCheckpoint,
+  resolveObservedTargetFrameId,
   detectExtensionContainerNavigation,
   startExtensionPageObservation,
   finishExtensionPageObservation,

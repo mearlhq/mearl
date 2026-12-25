@@ -7,6 +7,8 @@ import {
   type PageEffectRefEntry,
 } from '@mearl/browser-core';
 import { acquireDebuggerLease } from '../debuggerSessionManager';
+import { frameDebuggee } from '../utils/containerFrameTarget';
+import { getFrameExecutionContextId } from './interactionFrame';
 
 export interface RefEntry extends PageEffectRefEntry {
   /** CDP frameId. Undefined for the main frame. */
@@ -48,6 +50,7 @@ export function disposePageRefs(tabId: number): void {
 export async function enrichExtensionPageChangeSetWithRefs(
   tabId: number,
   observation: PageChangeSet,
+  targetFrame?: { frameId: string; sessionId?: string },
 ): Promise<PageChangeSet> {
   const hasCandidates =
     observation.effects.interactives.some(effect => !effect.node.ref) ||
@@ -56,9 +59,17 @@ export async function enrichExtensionPageChangeSetWithRefs(
 
   const debuggerLease = await acquireDebuggerLease(tabId, {
     consumer: 'page-effect-refs',
+    ...(targetFrame ? { domains: ['Runtime'] } : {}),
   });
   try {
-    const debugTarget = { tabId };
+    const debugTarget = frameDebuggee(tabId, targetFrame);
+    let contextId: number | undefined;
+    if (targetFrame) {
+      contextId = await getFrameExecutionContextId(debugTarget, targetFrame.frameId).catch(
+        () => undefined,
+      );
+      if (contextId === undefined) return observation;
+    }
     return await enrichPageChangeSetWithRefs(
       observation,
       getRefRegistry(tabId),
@@ -67,11 +78,13 @@ export async function enrichExtensionPageChangeSetWithRefs(
           (method, params) =>
             chrome.debugger.sendCommand(debugTarget, method, params) as Promise<any>,
           selectors,
+          contextId !== undefined ? { contextId } : undefined,
         ),
       (node, backendNodeId) => ({
         backendNodeId,
         role: node.role ?? '',
         name: node.name ?? '',
+        ...(targetFrame ? { frameId: targetFrame.frameId } : {}),
       }),
     );
   } finally {

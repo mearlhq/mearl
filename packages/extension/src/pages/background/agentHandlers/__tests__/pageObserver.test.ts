@@ -7,15 +7,23 @@ import {
 
 const containerMocks = vi.hoisted(() => ({
   getContainerTopFrame: vi.fn(),
+  getFrameTarget: vi.fn(),
+  acquireDebuggerLease: vi.fn().mockResolvedValue({ release: vi.fn() }),
+  resolveDebuggerFrameExecutionContextId: vi.fn().mockResolvedValue(17),
+  resolveRef: vi.fn(),
 }));
 
 vi.mock('../../debuggerSessionManager', () => ({
-  acquireDebuggerLease: vi.fn().mockResolvedValue({ release: vi.fn() }),
-  resolveDebuggerFrameExecutionContextId: vi.fn().mockResolvedValue(17),
+  acquireDebuggerLease: containerMocks.acquireDebuggerLease,
+  resolveDebuggerFrameExecutionContextId: containerMocks.resolveDebuggerFrameExecutionContextId,
 }));
 vi.mock('../../utils/containerFrameTarget', async importOriginal => ({
-  ...await importOriginal<typeof import('../../utils/containerFrameTarget')>(),
+  ...(await importOriginal<typeof import('../../utils/containerFrameTarget')>()),
   getContainerTopFrame: containerMocks.getContainerTopFrame,
+  getFrameTarget: containerMocks.getFrameTarget,
+}));
+vi.mock('../pageRefs', () => ({
+  resolveRef: containerMocks.resolveRef,
 }));
 vi.mock('../snapshotHandlers', () => ({ resolveRef: vi.fn() }));
 
@@ -23,6 +31,7 @@ import {
   detectExtensionContainerNavigation,
   disposeExtensionPageObservation,
   finishExtensionPageObservation,
+  resolveObservedTargetFrameId,
   startExtensionPageObservation,
 } from '../interactionHandlers';
 
@@ -45,6 +54,10 @@ describe('page action observer', () => {
     delete (globalThis as any)[READINESS_GLOBAL_KEY];
     document.body.innerHTML = '<main id="stage"></main>';
     containerMocks.getContainerTopFrame.mockReset().mockResolvedValue(undefined);
+    containerMocks.getFrameTarget.mockReset().mockResolvedValue(undefined);
+    containerMocks.acquireDebuggerLease.mockReset().mockResolvedValue({ release: vi.fn() });
+    containerMocks.resolveDebuggerFrameExecutionContextId.mockReset().mockResolvedValue(17);
+    containerMocks.resolveRef.mockReset().mockReturnValue(undefined);
     chrome.scripting = {
       executeScript: vi.fn(async ({ func, args }: any) => [
         { result: await func(...(args ?? [])) },
@@ -185,7 +198,9 @@ describe('page action observer', () => {
       urlAfter: 'https://example.test/next',
       settledBy: 'load',
     });
-    await expect(disposeExtensionPageObservation(1, 'cdp', 'root')).resolves.toBeUndefined();
+    await expect(
+      disposeExtensionPageObservation(1, { world: 'cdp', containerFrameId: 'root' }),
+    ).resolves.toBeUndefined();
     expect(chrome.debugger.sendCommand).not.toHaveBeenCalled();
   });
 
@@ -213,7 +228,11 @@ describe('page action observer', () => {
       title: 'Next page',
     });
     await expect(
-      disposeExtensionPageObservation(1, 'cdp', 'root', 'https://container.test/start'),
+      disposeExtensionPageObservation(1, {
+        world: 'cdp',
+        containerFrameId: 'root',
+        containerUrl: 'https://container.test/start',
+      }),
     ).resolves.toBeUndefined();
     expect(containerMocks.getContainerTopFrame).not.toHaveBeenCalled();
   });
@@ -693,5 +712,153 @@ describe('page action observer', () => {
     expect(result.settledBy).toBe('no-change');
     expect(result.changed).toBe(false);
     expect(result.fullSnapshotRecommended).toBe(false);
+  });
+
+  it('observes an explicit target sub-frame via CDP and reports target-frame scope', async () => {
+    const originalSendCommand = chrome.debugger.sendCommand;
+    chrome.tabs = { get: vi.fn().mockResolvedValue({ active: true }) } as any;
+    containerMocks.getFrameTarget.mockResolvedValue({
+      frameId: 'child-frame-1',
+      url: 'https://iframe.example.test/modal',
+      sessionId: 'child-session-1',
+    });
+    chrome.debugger.sendCommand = vi.fn(async (_target, method, params) => {
+      if (method !== 'Runtime.evaluate') return {};
+      if (String(params?.expression ?? '').includes('waitSince')) {
+        return {
+          result: {
+            value: {
+              mode: 'delta',
+              scope: 'main-document',
+              checkpoint: 0,
+              version: 1,
+              elapsed: 12,
+              settledBy: 'quiet',
+              url: 'https://iframe.example.test/modal',
+              title: 'Modal',
+              changed: true,
+              effects: {
+                notifications: [],
+                interactives: [
+                  { change: 'appeared', node: { selector: '#confirm', tag: 'button', name: 'OK' } },
+                ],
+              },
+              mutationCount: 1,
+              overflow: false,
+              fullSnapshotRecommended: false,
+              snapshotReasons: [],
+            },
+          },
+        };
+      }
+      return {
+        result: {
+          value: { version: 0, url: 'https://iframe.example.test/modal', title: 'Modal' },
+        },
+      };
+    }) as any;
+
+    try {
+      const checkpoint = await startExtensionPageObservation(1, 'child-frame-1');
+      expect(checkpoint.world).toBe('cdp');
+      expect(checkpoint.targetFrameId).toBe('child-frame-1');
+      expect(checkpoint.targetSessionId).toBe('child-session-1');
+
+      const result = await finishExtensionPageObservation(1, checkpoint, { timeoutMs: 3000 });
+      expect(result).toMatchObject({
+        mode: 'delta',
+        scope: 'target-frame',
+        frameId: 'child-frame-1',
+        changed: true,
+      });
+
+      await disposeExtensionPageObservation(1, checkpoint);
+      expect(chrome.debugger.sendCommand).toHaveBeenCalledWith(
+        { tabId: 1, sessionId: 'child-session-1' },
+        'Runtime.evaluate',
+        expect.objectContaining({ contextId: 17 }),
+      );
+    } finally {
+      chrome.debugger.sendCommand = originalSendCommand;
+    }
+  });
+
+  it('observes the main document instead of containerTop when targetFrameId is explicitly the main frame', async () => {
+    containerMocks.getContainerTopFrame.mockResolvedValue({
+      frameId: 'webview-root',
+      url: 'https://webview.example.test/',
+    });
+    containerMocks.getFrameTarget.mockResolvedValue({
+      frameId: 'main-frame',
+      url: 'https://example.test/',
+      isMainFrame: true,
+    });
+
+    const checkpoint = await startExtensionPageObservation(1, 'main-frame');
+    expect(checkpoint.world).toBe('scripting');
+    expect(checkpoint.containerFrameId).toBeUndefined();
+    expect(checkpoint.targetFrameId).toBeUndefined();
+  });
+
+  it('falls back to default observation when targetFrameId is missing or debugger attach fails', async () => {
+    containerMocks.getFrameTarget.mockResolvedValueOnce(undefined);
+    const missingCheckpoint = await startExtensionPageObservation(1, 'missing-frame');
+    expect(missingCheckpoint.world).toBe('scripting');
+    expect(missingCheckpoint.targetFrameId).toBeUndefined();
+
+    containerMocks.getFrameTarget.mockResolvedValueOnce({
+      frameId: 'flaky-frame',
+      url: 'https://iframe.example.test/',
+    });
+    containerMocks.acquireDebuggerLease.mockRejectedValueOnce(new Error('attach failed'));
+    const fallbackCheckpoint = await startExtensionPageObservation(1, 'flaky-frame');
+    expect(fallbackCheckpoint.world).toBe('scripting');
+    expect(fallbackCheckpoint.targetFrameId).toBeUndefined();
+  });
+
+  it('exits dispose early without evaluating on the main document when the target frame is gone', async () => {
+    const originalSendCommand = chrome.debugger.sendCommand;
+    chrome.debugger.sendCommand = vi.fn() as any;
+    try {
+      containerMocks.getFrameTarget.mockResolvedValueOnce(undefined);
+      await disposeExtensionPageObservation(1, {
+        world: 'cdp',
+        targetFrameId: 'closed-iframe',
+      });
+      expect(chrome.debugger.sendCommand).not.toHaveBeenCalled();
+
+      containerMocks.getFrameTarget.mockResolvedValueOnce({
+        frameId: 'dying-iframe',
+        url: 'https://iframe.example.test/',
+      });
+      containerMocks.resolveDebuggerFrameExecutionContextId.mockRejectedValueOnce(
+        new Error('context gone'),
+      );
+      await disposeExtensionPageObservation(1, {
+        world: 'cdp',
+        targetFrameId: 'dying-iframe',
+      });
+      expect(chrome.debugger.sendCommand).not.toHaveBeenCalled();
+    } finally {
+      chrome.debugger.sendCommand = originalSendCommand;
+    }
+  });
+
+  it('resolves target frameId from explicit frameId or ref payloads', () => {
+    containerMocks.resolveRef.mockImplementation((_tabId: number, ref: string) => {
+      if (ref === '@e1') return { backendNodeId: 1, role: 'button', name: 'A', frameId: 'f1' };
+      if (ref === '@e2') return { backendNodeId: 2, role: 'button', name: 'B', frameId: 'f1' };
+      if (ref === '@e3') return { backendNodeId: 3, role: 'button', name: 'C', frameId: 'f2' };
+      return undefined;
+    });
+
+    expect(resolveObservedTargetFrameId(1, { frameId: 'explicit', selector: '@e1' })).toBe(
+      'explicit',
+    );
+    expect(resolveObservedTargetFrameId(1, { selector: '@e1' })).toBe('f1');
+    expect(resolveObservedTargetFrameId(1, { text: 'OK', scope: '@e1' })).toBe('f1');
+    expect(resolveObservedTargetFrameId(1, { from: '@e1', to: '@e2' })).toBe('f1');
+    expect(resolveObservedTargetFrameId(1, { from: '@e1', to: '@e3' })).toBeUndefined();
+    expect(resolveObservedTargetFrameId(1, { selector: '#plain' })).toBeUndefined();
   });
 });

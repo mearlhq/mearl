@@ -32,6 +32,7 @@ export interface ContainerFrameTarget {
   url: string;
   phoneFrame?: boolean;
   sessionId?: string;
+  isMainFrame?: boolean;
 }
 
 export interface FrameViewportTransform extends ContainerFrameTarget {
@@ -73,31 +74,42 @@ export function frameDebuggee(tabId: number, frame?: { sessionId?: string }) {
   return { tabId, ...(frame?.sessionId ? { sessionId: frame.sessionId } : {}) };
 }
 
-export async function hitsFrameOwner(tabId: number, backendNodeId: number, x: number, y: number): Promise<boolean> {
+export async function hitsFrameOwner(
+  tabId: number,
+  backendNodeId: number,
+  x: number,
+  y: number,
+): Promise<boolean> {
   const target = { tabId };
-  const { object } = await chrome.debugger.sendCommand(target, 'DOM.resolveNode', { backendNodeId }) as {
+  const { object } = (await chrome.debugger.sendCommand(target, 'DOM.resolveNode', {
+    backendNodeId,
+  })) as {
     object?: { objectId?: string };
   };
   if (!object?.objectId) return false;
   const { objectId } = object;
   try {
-    const { result } = await chrome.debugger.sendCommand(target, 'Runtime.callFunctionOn', {
+    const { result } = (await chrome.debugger.sendCommand(target, 'Runtime.callFunctionOn', {
       objectId,
-      functionDeclaration: 'function(x,y) { return this.ownerDocument.elementFromPoint(x,y) === this; }',
+      functionDeclaration:
+        'function(x,y) { return this.ownerDocument.elementFromPoint(x,y) === this; }',
       arguments: [{ value: x }, { value: y }],
       returnByValue: true,
-    }) as { result?: { value?: boolean } };
+    })) as { result?: { value?: boolean } };
     return result?.value === true;
   } finally {
-    await chrome.debugger.sendCommand(target, 'Runtime.releaseObject', { objectId }).catch(() => {});
+    await chrome.debugger
+      .sendCommand(target, 'Runtime.releaseObject', { objectId })
+      .catch(() => {});
   }
 }
 
 export async function readFrameTree(tabId: number): Promise<FrameTreeNode> {
   const read = async (sessionId?: string) => {
-    const { frameTree } = await chrome.debugger.sendCommand(
-      frameDebuggee(tabId, { sessionId }), 'Page.getFrameTree',
-    ) as { frameTree: FrameTreeNode };
+    const { frameTree } = (await chrome.debugger.sendCommand(
+      frameDebuggee(tabId, { sessionId }),
+      'Page.getFrameTree',
+    )) as { frameTree: FrameTreeNode };
     if (sessionId) {
       const mark = (node: FrameTreeNode): void => {
         node.sessionId = sessionId;
@@ -109,7 +121,9 @@ export async function readFrameTree(tabId: number): Promise<FrameTreeNode> {
   };
   const [root, children] = await Promise.all([
     read(),
-    Promise.all(listBusinessWebViewSessions(tabId).map(session => read(session).catch(() => undefined))),
+    Promise.all(
+      listBusinessWebViewSessions(tabId).map(session => read(session).catch(() => undefined)),
+    ),
   ]);
   const frames = new Map<string, FrameTreeNode>();
   indexFrames(root, frames);
@@ -117,7 +131,10 @@ export async function readFrameTree(tabId: number): Promise<FrameTreeNode> {
   for (const child of children) {
     const parent = child?.frame.parentId && frames.get(child.frame.parentId);
     if (!child || !parent) continue;
-    parent.childFrames = [...(parent.childFrames ?? []).filter(node => node.frame.id !== child.frame.id), child];
+    parent.childFrames = [
+      ...(parent.childFrames ?? []).filter(node => node.frame.id !== child.frame.id),
+      child,
+    ];
   }
   return root;
 }
@@ -170,8 +187,13 @@ async function selectInteractiveContainerFrame(
     let inspected = false;
     for (let index = candidates.length - 1; index >= 0; index -= 1) {
       const candidate = candidates[index];
-      const parent = candidate.frame.parentId ? findFrameNode(tree, candidate.frame.parentId) : undefined;
-      const interactive = await readFrameOwnerInteractivity(frameDebuggee(tabId, parent), candidate.frame.id);
+      const parent = candidate.frame.parentId
+        ? findFrameNode(tree, candidate.frame.parentId)
+        : undefined;
+      const interactive = await readFrameOwnerInteractivity(
+        frameDebuggee(tabId, parent),
+        candidate.frame.id,
+      );
       if (interactive === undefined) continue;
       inspected = true;
       if (interactive) return frameTarget(candidate);
@@ -183,7 +205,11 @@ async function selectInteractiveContainerFrame(
 }
 
 function frameTarget(node: FrameTreeNode): ContainerFrameTarget {
-  return { frameId: node.frame.id, url: node.frame.url, ...(node.sessionId ? { sessionId: node.sessionId } : {}) };
+  return {
+    frameId: node.frame.id,
+    url: node.frame.url,
+    ...(node.sessionId ? { sessionId: node.sessionId } : {}),
+  };
 }
 
 async function readFrameOwnerGeometry(
@@ -279,7 +305,10 @@ export async function getContainerTopFrame(
  */
 export async function reloadContainerTopFrame(
   tabId: number,
-  options: { singleRoot?: boolean; beforeNavigate?: (target: ContainerFrameTarget) => Promise<(() => void) | undefined> } = {},
+  options: {
+    singleRoot?: boolean;
+    beforeNavigate?: (target: ContainerFrameTarget) => Promise<(() => void) | undefined>;
+  } = {},
 ): Promise<ContainerFrameTarget | undefined> {
   const target = await getContainerTopFrame(tabId);
   if (!target) return undefined;
@@ -302,7 +331,11 @@ export async function reloadContainerTopFrame(
       const tree = await readFrameTree(tabId);
       const containsLayer = (node: FrameTreeNode): boolean =>
         node.frame.name === LAYER_FRAME_NAME || (node.childFrames?.some(containsLayer) ?? false);
-      if (findFrameNode(tree, target.frameId)?.frame.name !== ROOT_FRAME_NAME || containsLayer(tree)) return;
+      if (
+        findFrameNode(tree, target.frameId)?.frame.name !== ROOT_FRAME_NAME ||
+        containsLayer(tree)
+      )
+        return;
     }
     cancelNavigation = await options.beforeNavigate?.(target);
     await new Promise<void>((resolve, reject) => {
@@ -369,7 +402,8 @@ export async function getFrameTarget(
     const tree = await readFrameTree(tabId);
     const scope = withinFrameId ? findFrameNode(tree, withinFrameId) : tree;
     const node = scope && findFrameNode(scope, frameId);
-    return node ? frameTarget(node) : undefined;
+    if (!node) return undefined;
+    return node === tree ? { ...frameTarget(node), isMainFrame: true } : frameTarget(node);
   } finally {
     await lease.release();
   }

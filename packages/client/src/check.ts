@@ -203,6 +203,47 @@ export function isNewerRelease(latest: string, installed: string): boolean {
   return false;
 }
 
+function getExtensionVersionLagWarning(options: {
+  clientVersion: string;
+  nativeHostVersion?: string;
+  extensionVersion?: string | null;
+  setupManagedPath?: string | null;
+}): string | null {
+  const extensionParts = parseReleaseVersion(options.extensionVersion);
+  if (!extensionParts) return null;
+
+  const clientParts = parseReleaseVersion(options.clientVersion);
+  const nativeHostParts = parseReleaseVersion(options.nativeHostVersion);
+  let referenceVersion: string | null = null;
+  let referenceParts: number[] | null = null;
+  if (clientParts) {
+    referenceVersion = options.clientVersion;
+    referenceParts = clientParts;
+  }
+  if (
+    nativeHostParts &&
+    options.nativeHostVersion &&
+    (!referenceVersion || isNewerRelease(options.nativeHostVersion, referenceVersion))
+  ) {
+    referenceVersion = options.nativeHostVersion;
+    referenceParts = nativeHostParts;
+  }
+  if (!referenceVersion || !referenceParts) return null;
+
+  const extMajor = extensionParts[0]!;
+  const extMinor = extensionParts[1]!;
+  const refMajor = referenceParts[0]!;
+  const refMinor = referenceParts[1]!;
+  if (extMajor > refMajor || (extMajor === refMajor && extMinor >= refMinor)) {
+    return null;
+  }
+
+  const upgradeHint = options.setupManagedPath
+    ? 'run `npx @mearl/setup extension` to update the setup-managed extension'
+    : 'update the extension from Chrome Web Store or run `npx @mearl/setup extension`';
+  return `Extension v${options.extensionVersion} is behind runtime v${referenceVersion}; ${upgradeHint}.`;
+}
+
 async function fetchLatestVersion(component: string): Promise<string> {
   const source =
     component === 'extension'
@@ -563,20 +604,39 @@ export async function runUnifiedCheck(
               details.push(`Browser access URL unavailable: ${accessUrlWarning}`);
             }
           }
+          const extensionLagWarning =
+            browser.transport === 'extension'
+              ? getExtensionVersionLagWarning({
+                  clientVersion: options.clientVersion,
+                  nativeHostVersion: versions.nativeHost,
+                  extensionVersion: versions.extension,
+                  setupManagedPath: versions.setupManagedPath,
+                })
+              : null;
+          if (extensionLagWarning) {
+            details.push(extensionLagWarning);
+          }
+          const warnings = [
+            ...(accessUrlWarning ? [accessUrlWarning] : []),
+            ...(extensionLagWarning ? [extensionLagWarning] : []),
+          ];
+          const label = accessUrlWarning
+            ? 'Browser command path ready; browser access URL unavailable'
+            : extensionLagWarning
+              ? 'Browser command path ready; extension version is behind runtime'
+              : 'Browser command path';
           browserChecks.push({
             ...(browserAccess ? { browserAccess } : {}),
             browser,
             ...(capabilities ? { capabilities } : {}),
             ...(extensionInstallation ? { extensionInstallation } : {}),
             item: {
-              status: accessUrlWarning ? 'warning' : 'ok',
-              label: accessUrlWarning
-                ? 'Browser command path ready; browser access URL unavailable'
-                : 'Browser command path',
+              status: warnings.length > 0 ? 'warning' : 'ok',
+              label,
               details,
             },
             versions: publicVersions,
-            ...(accessUrlWarning ? { warnings: [accessUrlWarning] } : {}),
+            ...(warnings.length > 0 ? { warnings } : {}),
           });
         } catch (error) {
           const message = formatError(error);
