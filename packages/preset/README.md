@@ -82,7 +82,7 @@ Preset 可通过 `defaults.extension.toolCatalogs` 注册额外的可安装工�
 }
 ```
 
-目录使用绝对 HTTPS URL（本机开发允许 loopback HTTP），最多 16 个。使用稳定的目录 ID，子 preset 可只覆盖 `url` 或 `label`，或设置 `enabled: false` 禁用父级目录。官方目录始终保留且优先，不能使用保留 ID `official`。需要跨域访问时在 preset 的 `permissions.origins` 声明相应域名，由现有授权流程取得权限。
+目录使用绝对 HTTPS URL（本机开发允许 loopback HTTP），最多 16 个。使用稳定的目录 ID，子 preset 可只覆盖 `url` 或 `label`，或设置 `enabled: false` 禁用父级目录。Preset 目录展示在最前、官方目录次之、社区目录在最后，冲突去重始终以官方目录优先；不能使用保留 ID `official` 或 `community`。需要跨域访问时在 preset 的 `permissions.origins` 声明相应域名，由现有授权流程取得权限。
 
 目录 JSON 与官方目录使用同一结构，最多 256 项、256 KiB：
 

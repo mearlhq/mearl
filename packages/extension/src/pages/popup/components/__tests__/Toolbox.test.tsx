@@ -1541,31 +1541,56 @@ describe('Toolbox', () => {
         title: 'Team tool',
         locales: undefined,
       };
-      const source = { id: 'team', url: 'https://team.example/tools.json', label: 'Team' };
+      const source = {
+        id: 'team',
+        url: 'https://team.example/tools.json',
+        label: 'Team',
+        kind: 'preset' as const,
+      };
+      const communitySource = {
+        id: 'community',
+        url: 'https://mearlhq.github.io/mearl/toolbox-community.json',
+        label: 'Community',
+        kind: 'community' as const,
+      };
+      const retry = vi.fn();
       mocks.catalog.mockReturnValue({
         tools: [tool],
-        groups: [{ source, tools: [tool], pendingPriority }],
+        groups: [
+          { source, tools: [tool], pendingPriority },
+          { source: communitySource, tools: [], pendingPriority: false },
+        ],
         issues: [
           {
-            source: { id: 'unavailable', label: 'Unavailable' },
+            source: usingCache ? source : communitySource,
             reason: 'unavailable',
             usingCache,
           },
         ],
         loading: false,
         failed: true,
-        retry: vi.fn(),
+        retry,
       });
       mocks.list.mockResolvedValue({ tools: [] });
       render(<Toolbox />);
       await screen.findByText('toolboxNoInstalledTools');
       fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
       const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
+      const teamRegion = within(dialog).getByRole('region', { name: 'Team · team/skills' });
+      expect(teamRegion).toBeInTheDocument();
+      expect(within(teamRegion).getByRole('heading', { level: 3 })).toHaveAttribute(
+        'title',
+        repository,
+      );
+      expect(within(teamRegion).getByRole('link', { name: 'Team tool' })).toHaveAttribute(
+        'href',
+        'https://code.example.test/team/skills',
+      );
+      const issueRegion = usingCache
+        ? teamRegion
+        : within(dialog).getByRole('region', { name: 'toolboxCommunity' });
       expect(
-        within(dialog).getByRole('region', { name: `Team · ${repository}` }),
-      ).toBeInTheDocument();
-      expect(
-        within(dialog).getByText(
+        within(issueRegion).getByText(
           usingCache ? 'toolboxCatalogSourceCached' : 'toolboxCatalogSourceFailed',
         ),
       ).toBeInTheDocument();
@@ -1574,6 +1599,8 @@ describe('Toolbox', () => {
           usingCache ? 'toolboxCatalogSourceFailed' : 'toolboxCatalogSourceCached',
         ),
       ).not.toBeInTheDocument();
+      fireEvent.click(within(issueRegion).getByRole('button', { name: 'retry' }));
+      expect(retry).toHaveBeenCalledTimes(1);
       const install = within(within(dialog).getByText('Team tool').closest('li')!).getByRole(
         'button',
       );
@@ -1591,4 +1618,104 @@ describe('Toolbox', () => {
       );
     },
   );
+
+  it('groups community tools without repository headings and links cards across all sources', async () => {
+    const presetTool = {
+      ...catalogFixture.tools[0],
+      id: 'plugin:preset-tool',
+      plugin: 'preset-tool',
+      repository: 'git@gitlab.example.com:trip/mearl.git#main',
+      skill: 'app-capture',
+      title: 'Preset tool',
+      locales: undefined,
+    };
+    const officialTool = catalogFixture.tools[0];
+    const communityA = {
+      ...catalogFixture.tools[0],
+      id: 'plugin:community-a',
+      plugin: 'community-a',
+      repository: 'alice/mearl-tools',
+      skill: 'tool-a',
+      title: 'Community A',
+      locales: undefined,
+    };
+    const communityB = {
+      ...catalogFixture.tools[0],
+      id: 'plugin:community-b',
+      plugin: 'community-b',
+      repository: 'bob/other-tools',
+      skill: 'tool-b',
+      title: 'Community B',
+      url: 'https://bob.example/tool-b',
+      locales: undefined,
+    };
+    mocks.catalog.mockReturnValue({
+      tools: [presetTool, officialTool, communityA, communityB],
+      groups: [
+        {
+          source: {
+            id: 'team',
+            url: 'https://team.example/tools.json',
+            label: 'Team',
+            kind: 'preset',
+          },
+          tools: [presetTool],
+          pendingPriority: false,
+        },
+        {
+          source: {
+            id: 'official',
+            url: 'https://mearlhq.github.io/mearl/toolbox.json',
+            label: 'Mearl',
+            kind: 'official',
+          },
+          tools: [officialTool],
+          pendingPriority: false,
+        },
+        {
+          source: {
+            id: 'community',
+            url: 'https://mearlhq.github.io/mearl/toolbox-community.json',
+            label: 'Community',
+            kind: 'community',
+          },
+          tools: [communityA, communityB],
+          pendingPriority: false,
+        },
+      ],
+      issues: [],
+      loading: false,
+      failed: false,
+      retry: vi.fn(),
+    });
+    mocks.list.mockResolvedValue({ tools: [] });
+    render(<Toolbox />);
+    await screen.findByText('toolboxNoInstalledTools');
+    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
+
+    const headings = within(dialog)
+      .getAllByRole('heading', { level: 3 })
+      .map(heading => heading.textContent);
+    expect(headings).toEqual(['Team · trip/mearl', 'Mearl · mearlhq/mearl', 'toolboxCommunity']);
+
+    const communityRegion = within(dialog).getByRole('region', { name: 'toolboxCommunity' });
+    expect(within(communityRegion).getByRole('heading', { level: 3 })).not.toHaveAttribute('title');
+    expect(within(communityRegion).getByRole('link', { name: 'Community A' })).toHaveAttribute(
+      'href',
+      'https://github.com/alice/mearl-tools',
+    );
+    expect(within(communityRegion).getByRole('link', { name: 'Community B' })).toHaveAttribute(
+      'href',
+      'https://bob.example/tool-b',
+    );
+    expect(within(dialog).getByRole('link', { name: 'Preset tool' })).toHaveAttribute(
+      'href',
+      'https://gitlab.example.com/trip/mearl',
+    );
+    expect(within(dialog).getByRole('link', { name: 'Format converter' })).toHaveAttribute(
+      'href',
+      'https://github.com/mearlhq/mearl/tree/main/skills/format-converter',
+    );
+  });
 });

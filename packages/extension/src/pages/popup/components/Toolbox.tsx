@@ -11,6 +11,7 @@ import {
 import { preloadToolboxUiRuntime } from '../../../shared/toolboxUiRuntime';
 import {
   ArrowLeft,
+  ArrowUpRight,
   Bot,
   Braces,
   Check,
@@ -54,7 +55,11 @@ import {
 } from '../toolboxOrder';
 import { ToolOrderList } from './ToolOrderList';
 import { useToolboxCatalog } from '../hooks/useToolboxCatalog';
-import type { ToolboxInstallableTool } from '../../../shared/toolboxCatalog';
+import {
+  formatToolboxRepository,
+  toolboxToolUrl,
+  type ToolboxInstallableTool,
+} from '../../../shared/toolboxCatalog';
 import {
   TOOLBOX_INSTALL_QUEUE_PORT,
   type ToolboxInstallJob,
@@ -374,6 +379,12 @@ interface InstallableToolRowProps {
   onInstall: (job: ToolboxInstallJob) => void;
 }
 
+function catalogSourceLabel(source: { id: string; label: string; kind?: string }): string {
+  return source.kind === 'community' || source.id === 'community'
+    ? t('toolboxCommunity')
+    : source.label;
+}
+
 function InstallableToolRow({
   tool,
   installed,
@@ -382,12 +393,33 @@ function InstallableToolRow({
   onInstall,
 }: InstallableToolRowProps) {
   const localized = localizeToolboxMetadata(tool);
+  const href = toolboxToolUrl(tool);
   return (
-    <li className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border/50 bg-bg-primary px-3 py-2 transition-colors hover:border-border">
+    <li
+      className={`group relative flex min-w-0 flex-col gap-1.5 rounded-md border border-border/50 bg-bg-primary px-3 py-2 transition-colors hover:border-border ${href ? 'has-[a:focus-visible]:border-border has-[a:focus-visible]:ring-1 has-[a:focus-visible]:ring-accent' : ''}`}
+    >
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <ToolboxIcon icon={tool.icon} className="h-3.5 w-3.5 shrink-0 text-text-secondary" />
-          <h4 className="truncate text-xs font-medium text-text-primary">{localized.title}</h4>
+          <h4 className="min-w-0 truncate text-xs font-medium text-text-primary">
+            {href ? (
+              <a
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                title={localized.description}
+                className="inline-flex max-w-full items-center gap-0.5 text-inherit no-underline after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
+              >
+                <span className="truncate">{localized.title}</span>
+                <ArrowUpRight
+                  className="h-3 w-3 shrink-0 text-text-secondary opacity-0 transition-opacity group-hover:opacity-75 group-has-[a:focus-visible]:opacity-75"
+                  aria-hidden="true"
+                />
+              </a>
+            ) : (
+              localized.title
+            )}
+          </h4>
           {tool.repository === 'mearlhq/mearl' && (
             <span className="shrink-0 rounded bg-blue-500/8 px-1 py-0.5 text-3xs leading-none text-blue-600/80 dark:text-blue-400/80">
               {t('toolboxOfficial')}
@@ -414,7 +446,7 @@ function InstallableToolRow({
                 ? undefined
                 : t('toolboxInstallTool', localized.title)
           }
-          className={`flex h-5.5 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 text-3xs transition-colors disabled:cursor-default ${installed ? 'text-text-secondary/55' : 'bg-bg-secondary text-text-primary'} ${!phase && !installed ? 'enabled:hover:bg-bg-hover disabled:opacity-40' : ''}`}
+          className={`relative z-10 flex h-5.5 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 text-3xs transition-colors disabled:cursor-default ${installed ? 'text-text-secondary/55' : 'bg-bg-secondary text-text-primary'} ${!phase && !installed ? 'enabled:hover:bg-bg-hover disabled:opacity-40' : ''}`}
         >
           {!installed && phase === 'installing' && (
             <LoaderCircle className="w-3 h-3 animate-spin" aria-hidden="true" />
@@ -511,22 +543,85 @@ export function Toolbox({
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
   const catalog = useToolboxCatalog(installDialogOpen);
   const installableTools = catalog.tools ?? [];
-  const installableRepositories = (
+  const issuesBySource = new Map<
+    string,
+    {
+      unavailable?: NonNullable<typeof catalog.issues>[number];
+      conflicts: NonNullable<typeof catalog.issues>;
+    }
+  >();
+  for (const issue of catalog.issues ?? []) {
+    const bucket = issuesBySource.get(issue.source.id) ?? { conflicts: [] };
+    if (issue.reason === 'unavailable') bucket.unavailable = issue;
+    else bucket.conflicts.push(issue);
+    issuesBySource.set(issue.source.id, bucket);
+  }
+  const matchedIssueSources = new Set<string>();
+  const installableSections = (
     catalog.groups ?? [
       {
-        source: { id: 'official', label: 'Mearl' },
+        source: { id: 'official', label: 'Mearl', kind: 'official' as const },
         tools: installableTools,
         pendingPriority: false,
       },
     ]
-  ).flatMap(group =>
-    [...new Set(group.tools.map(tool => tool.repository))].map(repository => ({
-      source: group.source,
+  ).flatMap(group => {
+    const sourceIssues = issuesBySource.get(group.source.id);
+    const unavailable = sourceIssues?.unavailable;
+    const conflicts = sourceIssues?.conflicts ?? [];
+    if (sourceIssues) matchedIssueSources.add(group.source.id);
+    const sourceLabel = catalogSourceLabel(group.source);
+    if (group.tools.length === 0) {
+      if (!unavailable && conflicts.length === 0) return [];
+      return [
+        {
+          key: group.source.id,
+          title: sourceLabel,
+          tooltip: undefined as string | undefined,
+          pendingPriority: group.pendingPriority,
+          tools: group.tools,
+          unavailable,
+          conflicts,
+        },
+      ];
+    }
+    if (group.source.kind === 'community' || group.source.id === 'community') {
+      return [
+        {
+          key: group.source.id,
+          title: sourceLabel,
+          tooltip: undefined as string | undefined,
+          pendingPriority: group.pendingPriority,
+          tools: group.tools,
+          unavailable,
+          conflicts,
+        },
+      ];
+    }
+    return [...new Set(group.tools.map(tool => tool.repository))].map((repository, index) => ({
+      key: `${group.source.id}:${repository}`,
+      title: `${sourceLabel} · ${formatToolboxRepository(repository)}`,
+      tooltip: repository,
       pendingPriority: group.pendingPriority,
-      repository,
       tools: group.tools.filter(tool => tool.repository === repository),
-    })),
-  );
+      unavailable: index === 0 ? unavailable : undefined,
+      conflicts: index === 0 ? conflicts : [],
+    }));
+  });
+  for (const [sourceId, bucket] of issuesBySource) {
+    if (matchedIssueSources.has(sourceId)) continue;
+    const issueSource = bucket.unavailable?.source ?? bucket.conflicts[0]?.source;
+    if (!issueSource) continue;
+    installableSections.push({
+      key: sourceId,
+      title: catalogSourceLabel(issueSource),
+      tooltip: undefined,
+      pendingPriority: false,
+      tools: [],
+      unavailable: bucket.unavailable,
+      conflicts: bucket.conflicts,
+    });
+  }
   const [installQueue, setInstallQueue] = useState<ToolboxInstallQueueState | null>(null);
   const installPortRef = useRef<chrome.runtime.Port | null>(null);
   const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
@@ -1182,9 +1277,9 @@ export function Toolbox({
           )}
           {!nativeHostUpdate &&
             !loading &&
+            !catalog.loading &&
             catalog.tools === null &&
-            catalog.failed &&
-            !catalog.issues?.length && (
+            catalog.failed && (
               <div role="alert" className="py-4 text-center text-xs text-text-secondary">
                 <p>{t('toolboxCatalogLoadFailed')}</p>
                 <button
@@ -1196,70 +1291,105 @@ export function Toolbox({
                 </button>
               </div>
             )}
-          {!nativeHostUpdate && Boolean(catalog.issues?.length) && (
-            <div
-              role="alert"
-              className="mb-2 flex items-center justify-between gap-2 text-3xs text-text-secondary"
-            >
-              <div className="min-w-0 flex-1 space-y-0.5 break-words">
-                {catalog.issues?.map((issue, index) => (
-                  <p key={`${issue.source.id}:${index}`}>
-                    {issue.reason === 'conflict'
-                      ? t('toolboxCatalogConflict', [issue.source.label, issue.plugin ?? ''])
-                      : issue.usingCache
-                        ? t('toolboxCatalogSourceCached', issue.source.label)
-                        : t('toolboxCatalogSourceFailed', issue.source.label)}
-                  </p>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={catalog.retry}
-                className="shrink-0 cursor-pointer rounded border border-border px-2 py-0.5 hover:bg-bg-hover hover:text-text-primary"
-              >
-                {t('retry')}
-              </button>
+          {!nativeHostUpdate &&
+            !catalog.loading &&
+            catalog.tools?.length === 0 &&
+            installableSections.length === 0 && (
+              <p className="py-4 text-center text-xs text-text-secondary">
+                {t('toolboxCatalogEmpty')}
+              </p>
+            )}
+          {catalog.tools !== null && (
+            <div className="space-y-3">
+              {installableSections.map(
+                ({
+                  key,
+                  title,
+                  tooltip,
+                  pendingPriority,
+                  tools: availableTools,
+                  unavailable,
+                  conflicts,
+                }) => {
+                  const showUnavailable = !nativeHostUpdate && Boolean(unavailable);
+                  const visibleConflicts = nativeHostUpdate ? [] : conflicts;
+                  if (
+                    availableTools.length === 0 &&
+                    !showUnavailable &&
+                    visibleConflicts.length === 0
+                  ) {
+                    return null;
+                  }
+                  return (
+                    <section key={key} aria-label={title}>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <h3
+                          className="min-w-0 truncate text-3xs text-text-secondary"
+                          title={tooltip}
+                        >
+                          {title}
+                        </h3>
+                        {showUnavailable && unavailable && (
+                          <div
+                            role="alert"
+                            className="flex shrink-0 items-center gap-1.5 text-3xs text-text-secondary"
+                          >
+                            <span>
+                              {unavailable.usingCache
+                                ? t('toolboxCatalogSourceCached')
+                                : t('toolboxCatalogSourceFailed')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={catalog.retry}
+                              className="cursor-pointer rounded border border-border px-1.5 py-0.5 leading-none hover:bg-bg-hover hover:text-text-primary"
+                            >
+                              {t('retry')}
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                      {visibleConflicts.length > 0 && (
+                        <div
+                          role="alert"
+                          className="mb-1.5 space-y-0.5 text-3xs text-text-secondary"
+                        >
+                          {visibleConflicts.map((issue, index) => (
+                            <p key={`${issue.plugin ?? ''}:${index}`}>
+                              {t('toolboxCatalogConflict', issue.plugin ?? '')}
+                            </p>
+                          ))}
+                        </div>
+                      )}
+                      {availableTools.length > 0 && (
+                        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          {availableTools.map(tool => (
+                            <InstallableToolRow
+                              key={tool.id}
+                              tool={tool}
+                              installed={tools.some(
+                                candidate =>
+                                  candidate.id === tool.id || candidate.plugin === tool.plugin,
+                              )}
+                              phase={
+                                installQueue?.installing === tool.id
+                                  ? 'installing'
+                                  : installQueue?.queued.includes(tool.id)
+                                    ? 'queued'
+                                    : undefined
+                              }
+                              disabled={loading || Boolean(nativeHostUpdate) || pendingPriority}
+                              onInstall={installTool}
+                            />
+                          ))}
+                        </ul>
+                      )}
+                    </section>
+                  );
+                },
+              )}
             </div>
           )}
-          {!nativeHostUpdate && catalog.tools?.length === 0 && (
-            <p className="py-4 text-center text-xs text-text-secondary">
-              {t('toolboxCatalogEmpty')}
-            </p>
-          )}
-          <div className="space-y-3">
-            {installableRepositories.map(
-              ({ source, pendingPriority, repository, tools: availableTools }) => (
-                <section
-                  key={`${source.id}:${repository}`}
-                  aria-label={`${source.label} · ${repository}`}
-                >
-                  <h3 className="mb-1.5 truncate text-3xs text-text-secondary" title={repository}>
-                    {source.label} · {repository}
-                  </h3>
-                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {availableTools.map(tool => (
-                      <InstallableToolRow
-                        key={tool.id}
-                        tool={tool}
-                        installed={tools.some(
-                          candidate => candidate.id === tool.id || candidate.plugin === tool.plugin,
-                        )}
-                        phase={
-                          installQueue?.installing === tool.id
-                            ? 'installing'
-                            : installQueue?.queued.includes(tool.id)
-                              ? 'queued'
-                              : undefined
-                        }
-                        disabled={loading || Boolean(nativeHostUpdate) || pendingPriority}
-                        onInstall={installTool}
-                      />
-                    ))}
-                  </ul>
-                </section>
-              ),
-            )}
-          </div>
           {nativeHostUpdate && (
             <NativeHostUpdateGuide
               context="toolbox"

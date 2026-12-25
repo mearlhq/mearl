@@ -1121,19 +1121,22 @@
     "message": "Checking tool sources in the remaining directories…"
   },
   "toolboxCatalogSourceFailed": {
-    "message": "Could not load the “$1” tool catalog. Please retry."
+    "message": "Failed to load"
   },
   "toolboxCatalogSourceCached": {
-    "message": "Could not refresh the “$1” tool catalog. Showing its locally cached entries."
+    "message": "Refresh failed, showing cache"
   },
   "toolboxCatalogConflict": {
-    "message": "Plugin $2 from “$1” conflicts with a higher-priority source and was skipped."
+    "message": "Plugin $1 conflicts with a higher-priority source and was skipped."
   },
   "toolboxCatalogEmpty": {
     "message": "No tools available to install."
   },
   "toolboxOfficial": {
     "message": "Official"
+  },
+  "toolboxCommunity": {
+    "message": "Community"
   },
   "toolboxNoInstalledTools": {
     "message": "No additional tools installed. Choose Install tools to add one."

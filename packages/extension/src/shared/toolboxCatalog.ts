@@ -10,38 +10,112 @@ export interface ToolboxInstallableTool {
   title: string;
   description: string;
   icon: string;
+  url?: string;
   locales?: Record<string, ToolboxPluginToolLocale>;
 }
 
 export const TOOLBOX_CATALOG_URL = new URL('toolbox.json', INSTALLATION_SITE).href;
+export const COMMUNITY_TOOLBOX_CATALOG_URL = new URL('toolbox-community.json', INSTALLATION_SITE)
+  .href;
 
 export function toolboxSkillSource(repository: string): string {
   return repository === 'mearlhq/mearl' ? `https://github.com/${repository}` : repository;
 }
 
+const GITHUB_SHORTHAND_PATTERN =
+  /^([a-zA-Z0-9][a-zA-Z0-9_.-]*\/[a-zA-Z0-9][a-zA-Z0-9_.-]*)(?:#[a-zA-Z0-9_./-]+)?$/;
+const SCP_GIT_PATTERN = /^git@([a-zA-Z0-9.-]+):([a-zA-Z0-9_./-]+)(?:#[a-zA-Z0-9_./-]+)?$/;
+
+function stripGitSuffix(path: string): string {
+  return path.replace(/^\/+|\/+$/g, '').replace(/\.git$/i, '');
+}
+
+/** Shorten a Git repository identifier to its owner/repo path for compact display. */
+export function formatToolboxRepository(repository: string): string {
+  const scp = SCP_GIT_PATTERN.exec(repository);
+  if (scp) {
+    return stripGitSuffix(scp[2]) || repository;
+  }
+  const shorthand = GITHUB_SHORTHAND_PATTERN.exec(repository);
+  if (shorthand) {
+    return stripGitSuffix(shorthand[1]) || repository;
+  }
+  try {
+    const parsed = new URL(repository);
+    return stripGitSuffix(parsed.pathname) || repository;
+  } catch {
+    return stripGitSuffix(repository.split('#')[0]) || repository;
+  }
+}
+
+/** Resolve a browsable HTTPS page URL for a catalog tool, if one can be safely derived. */
+export function toolboxToolUrl(
+  tool: Pick<ToolboxInstallableTool, 'repository' | 'skill' | 'url'>,
+): string | undefined {
+  if (tool.url) return validToolUrl(tool.url) ?? undefined;
+  if (tool.repository === 'mearlhq/mearl') {
+    return `https://github.com/mearlhq/mearl/tree/main/skills/${encodeURIComponent(tool.skill)}`;
+  }
+  const shorthand = GITHUB_SHORTHAND_PATTERN.exec(tool.repository);
+  if (shorthand) {
+    const path = stripGitSuffix(shorthand[1]);
+    return path ? (validToolUrl(`https://github.com/${path}`) ?? undefined) : undefined;
+  }
+  const scp = SCP_GIT_PATTERN.exec(tool.repository);
+  if (scp) {
+    const path = stripGitSuffix(scp[2]);
+    return path ? (validToolUrl(`https://${scp[1]}/${path}`) ?? undefined) : undefined;
+  }
+  try {
+    const parsed = new URL(tool.repository);
+    const path = stripGitSuffix(parsed.pathname);
+    if (!path) return undefined;
+    if (parsed.protocol === 'https:') {
+      return validToolUrl(`https://${parsed.host}/${path}`) ?? undefined;
+    }
+    if (parsed.protocol === 'ssh:' && !parsed.port) {
+      return validToolUrl(`https://${parsed.hostname}/${path}`) ?? undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export type ToolboxCatalogSourceKind = 'preset' | 'official' | 'community';
+
 export interface ToolboxCatalogSource {
   id: string;
   url: string;
   label: string;
+  kind: ToolboxCatalogSourceKind;
 }
+
+/** Return catalog sources in display order: preset directories, official, then community. */
 export function toolboxCatalogSources(config?: ToolboxCatalogConfigs): ToolboxCatalogSource[] {
-  const seen = new Set([TOOLBOX_CATALOG_URL]);
-  const sources: ToolboxCatalogSource[] = [
-    { id: 'official', url: TOOLBOX_CATALOG_URL, label: 'Mearl' },
-  ];
+  const seen = new Set([TOOLBOX_CATALOG_URL, COMMUNITY_TOOLBOX_CATALOG_URL]);
+  const presetSources: ToolboxCatalogSource[] = [];
   for (const [id, entry] of Object.entries(parseToolboxCatalogs(config))) {
     if (entry.enabled === false || !entry.url || seen.has(entry.url)) continue;
     seen.add(entry.url);
-    sources.push({ id, url: entry.url, label: entry.label ?? id });
+    presetSources.push({ id, url: entry.url, label: entry.label ?? id, kind: 'preset' });
   }
-  return sources;
+  return [
+    ...presetSources,
+    { id: 'official', url: TOOLBOX_CATALOG_URL, label: 'Mearl', kind: 'official' },
+    {
+      id: 'community',
+      url: COMMUNITY_TOOLBOX_CATALOG_URL,
+      label: 'Community',
+      kind: 'community',
+    },
+  ];
 }
 
 function validRepository(value: string): boolean {
   if (value.length > 2048 || /[\s\x00-\x1f\x7f]/.test(value) || value.startsWith('-')) return false;
-  if (/^[a-zA-Z0-9][a-zA-Z0-9_.-]*\/[a-zA-Z0-9][a-zA-Z0-9_.-]*(?:#[a-zA-Z0-9_./-]+)?$/.test(value))
-    return true;
-  if (/^git@[a-zA-Z0-9.-]+:[a-zA-Z0-9_./-]+(?:#[a-zA-Z0-9_./-]+)?$/.test(value)) return true;
+  if (GITHUB_SHORTHAND_PATTERN.test(value)) return true;
+  if (SCP_GIT_PATTERN.test(value)) return true;
   try {
     const url = new URL(value);
     return (
@@ -53,6 +127,26 @@ function validRepository(value: string): boolean {
     );
   } catch {
     return false;
+  }
+}
+
+function validToolUrl(value: string): string | null {
+  if (value.length > 2048 || /[\s\x00-\x1f\x7f]/.test(value)) return null;
+  try {
+    const parsed = new URL(value);
+    if (
+      parsed.protocol !== 'https:' ||
+      parsed.username ||
+      parsed.password ||
+      !parsed.hostname ||
+      parsed.hostname.includes('..') ||
+      !/[a-zA-Z0-9]/.test(parsed.hostname)
+    ) {
+      return null;
+    }
+    return parsed.href;
+  } catch {
+    return null;
   }
 }
 
@@ -86,6 +180,13 @@ export function parseToolboxCatalog(value: unknown): ToolboxInstallableTool[] {
     ) {
       throw new Error('Invalid toolbox catalog entry');
     }
+    let url: string | undefined;
+    if (tool.url !== undefined) {
+      if (typeof tool.url !== 'string') throw new Error('Invalid toolbox catalog entry');
+      const normalized = validToolUrl(tool.url);
+      if (!normalized) throw new Error('Invalid toolbox catalog entry');
+      url = normalized;
+    }
     if (
       tool.locales !== undefined &&
       (!isRecord(tool.locales) ||
@@ -107,6 +208,7 @@ export function parseToolboxCatalog(value: unknown): ToolboxInstallableTool[] {
       title: tool.title,
       description: tool.description,
       icon: tool.icon,
+      ...(url ? { url } : {}),
       ...(tool.locales ? { locales: tool.locales as Record<string, ToolboxPluginToolLocale> } : {}),
     };
   });

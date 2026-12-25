@@ -1118,19 +1118,22 @@
     "message": "正在确认其他目录中的工具来源…"
   },
   "toolboxCatalogSourceFailed": {
-    "message": "无法加载「$1」工具目录，请重试。"
+    "message": "加载失败"
   },
   "toolboxCatalogSourceCached": {
-    "message": "「$1」工具目录更新失败，正在显示该目录的本地缓存。"
+    "message": "更新失败，显示缓存"
   },
   "toolboxCatalogConflict": {
-    "message": "「$1」中的插件 $2 与优先来源冲突，已忽略此条目。"
+    "message": "插件 $1 与优先来源冲突，已忽略。"
   },
   "toolboxCatalogEmpty": {
     "message": "暂无可安装工具。"
   },
   "toolboxOfficial": {
     "message": "官方"
+  },
+  "toolboxCommunity": {
+    "message": "社区"
   },
   "toolboxNoInstalledTools": {
     "message": "暂无额外工具，点击「安装工具」添加。"

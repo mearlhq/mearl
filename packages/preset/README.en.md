@@ -82,7 +82,7 @@ Presets can register additional installable tool catalogs through `defaults.exte
 }
 ```
 
-Use absolute HTTPS URLs (loopback HTTP is allowed for local development), with at most 16 catalogs. Use stable IDs; child presets can override only `url` or `label`, or disable a parent catalog with `enabled: false`. The official catalog always remains first; `official` is reserved. Declare cross-origin domains in `permissions.origins` and obtain access through the existing authorization flow.
+Use absolute HTTPS URLs (loopback HTTP is allowed for local development), with at most 16 catalogs. Use stable IDs; child presets can override only `url` or `label`, or disable a parent catalog with `enabled: false`. Preset catalogs display before the official and community catalogs, while the official catalog always takes deduplication precedence; `official` and `community` are reserved. Declare cross-origin domains in `permissions.origins` and obtain access through the existing authorization flow.
 
 Catalog JSON shares the official structure, limited to 256 entries and 256 KiB:
 

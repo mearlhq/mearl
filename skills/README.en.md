@@ -58,6 +58,16 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `agent-monkey`
 
+## Community Skills
+
+Standalone Skills maintained by the community. Install them with the CLI below or in one click from **Mearl Toolbox → Install tools → Community**.
+
+- [Video Downloader](https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md)
+
+  Download videos and audio from Bilibili, Douyin, Instagram, YouTube, and more via local `yt-dlp`, `ffmpeg`, and active-page stream extraction, with one-click dependency setup in the Toolbox UI.
+
+  `video-downloader`
+
 ## Install Skills
 
 ### Install in WorkBuddy

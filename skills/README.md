@@ -58,6 +58,16 @@
 
   `agent-monkey`
 
+## 社区 Skills
+
+由社区维护的独立扩展 Skill，安装方式与官方 Skill 一致，也可直接在 Mearl 工具箱的「安装工具 → 社区」中一键安装。
+
+- [视频下载](https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md)
+
+  通过本地 `yt-dlp`、`ffmpeg` 与当前标签页播放流直取，下载 Bilibili、抖音、Instagram、YouTube 等视频与音频，支持工具箱一键安装依赖。
+
+  `video-downloader`
+
 ## 安装 Skills
 
 ### 在 WorkBuddy 中安装

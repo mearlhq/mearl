@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import catalog from '../../test/fixtures/toolboxCatalog';
 import {
+  COMMUNITY_TOOLBOX_CATALOG_URL,
   fetchToolboxCatalog,
+  formatToolboxRepository,
   parseToolboxCatalog,
-  toolboxSkillSource,
   toolboxCatalogSources,
+  toolboxSkillSource,
+  toolboxToolUrl,
   TOOLBOX_CATALOG_URL,
 } from '../toolboxCatalog';
 
@@ -37,6 +40,8 @@ describe('website toolbox catalog', () => {
     { tools: [{ ...catalog.tools[0], repository: '--source' }] },
     { tools: [{ ...catalog.tools[0], skill: '../skill' }] },
     { tools: [{ ...catalog.tools[0], icon: 'javascript:alert(1)' }] },
+    { tools: [{ ...catalog.tools[0], url: 'javascript:alert(1)' }] },
+    { tools: [{ ...catalog.tools[0], url: 'http://example.com/tool' }] },
     { tools: [{ ...catalog.tools[0], locales: { en: { title: 3 } } }] },
     {},
   ])('rejects malformed installation metadata: %j', value => {
@@ -51,33 +56,110 @@ describe('website toolbox catalog', () => {
 
 it.each(['3.0.0', '3.0.0-beta.0'])('loads the website directory for release %s', async version => {
   vi.resetModules();
-  const manifest = vi
-    .spyOn(chrome.runtime, 'getManifest')
-    .mockReturnValue({
-      manifest_version: 3,
-      name: 'Mearl',
-      version: '3.0.0',
-      version_name: version,
-    });
+  const manifest = vi.spyOn(chrome.runtime, 'getManifest').mockReturnValue({
+    manifest_version: 3,
+    name: 'Mearl',
+    version: '3.0.0',
+    version_name: version,
+  });
   try {
     const catalog = await import('../toolboxCatalog');
     expect(catalog.TOOLBOX_CATALOG_URL).toBe('https://mearlhq.github.io/mearl/toolbox.json');
+    expect(catalog.COMMUNITY_TOOLBOX_CATALOG_URL).toBe(
+      'https://mearlhq.github.io/mearl/toolbox-community.json',
+    );
   } finally {
     manifest.mockRestore();
   }
 });
 
-it('adds enabled directories while retaining the official source and deduplicating URLs', () => {
+it('orders preset directories before official and community while deduplicating built-in URLs', () => {
   expect(
     toolboxCatalogSources({
       team: { url: 'https://team.example/tools.json', label: 'Team' },
       duplicate: { url: TOOLBOX_CATALOG_URL },
+      'duplicate-community': { url: COMMUNITY_TOOLBOX_CATALOG_URL },
       disabled: { enabled: false },
     }),
   ).toEqual([
-    { id: 'official', url: TOOLBOX_CATALOG_URL, label: 'Mearl' },
-    { id: 'team', url: 'https://team.example/tools.json', label: 'Team' },
+    { id: 'team', url: 'https://team.example/tools.json', label: 'Team', kind: 'preset' },
+    { id: 'official', url: TOOLBOX_CATALOG_URL, label: 'Mearl', kind: 'official' },
+    {
+      id: 'community',
+      url: COMMUNITY_TOOLBOX_CATALOG_URL,
+      label: 'Community',
+      kind: 'community',
+    },
   ]);
+});
+
+it.each([
+  ['mearlhq/mearl', 'mearlhq/mearl'],
+  ['trip/mearl#main', 'trip/mearl'],
+  ['git@gitlab.example.com:trip/mearl.git#main', 'trip/mearl'],
+  ['https://code.example.test/team/skills.git#release/v3', 'team/skills'],
+  ['ssh://git@code.example.test:2222/team/skills.git#main', 'team/skills'],
+])('formats repository %s as %s', (repository, expected) => {
+  expect(formatToolboxRepository(repository)).toBe(expected);
+});
+
+it.each([
+  [
+    { repository: 'mearlhq/mearl', skill: 'agent-monkey' },
+    'https://github.com/mearlhq/mearl/tree/main/skills/agent-monkey',
+  ],
+  [
+    { repository: 'alice/mearl-tools#main', skill: 'helper' },
+    'https://github.com/alice/mearl-tools',
+  ],
+  [
+    { repository: 'git@gitlab.example.com:trip/mearl.git#main', skill: 'app-capture' },
+    'https://gitlab.example.com/trip/mearl',
+  ],
+  [
+    { repository: 'https://code.example.test/team/skills.git#release/v3', skill: 'tool' },
+    'https://code.example.test/team/skills',
+  ],
+  [
+    { repository: 'ssh://git@code.example.test/team/skills.git#main', skill: 'tool' },
+    'https://code.example.test/team/skills',
+  ],
+  [
+    { repository: 'ssh://git@code.example.test:2222/team/skills.git#main', skill: 'tool' },
+    undefined,
+  ],
+  [
+    {
+      repository: 'ssh://git@code.example.test:2222/team/skills.git#main',
+      skill: 'tool',
+      url: 'https://docs.example.test/tool',
+    },
+    'https://docs.example.test/tool',
+  ],
+  [
+    {
+      repository: 'mearlhq/mearl',
+      skill: 'agent-monkey',
+      url: 'javascript:alert(1)',
+    },
+    undefined,
+  ],
+  [
+    {
+      repository: 'git@..:team/skills.git',
+      skill: 'tool',
+    },
+    undefined,
+  ],
+])('derives clickable tool URL for %j', (tool, expected) => {
+  expect(toolboxToolUrl(tool)).toBe(expected);
+});
+
+it('preserves a valid optional https tool url when parsing a catalog', () => {
+  const parsed = parseToolboxCatalog({
+    tools: [{ ...catalog.tools[0], url: 'https://example.com/tools/convert' }],
+  });
+  expect(parsed[0].url).toBe('https://example.com/tools/convert');
 });
 it.each([
   'git@code.example.test:team/skills.git#release/v3',

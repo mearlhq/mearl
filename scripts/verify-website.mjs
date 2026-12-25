@@ -104,7 +104,12 @@ try {
   const siteBase = `${origin}${basePath}`;
 
   await report.step('static-json-endpoints', async () => {
-    for (const jsonPath of ['/installation.json', '/config.json', '/toolbox.json']) {
+    for (const jsonPath of [
+      '/installation.json',
+      '/config.json',
+      '/toolbox.json',
+      '/toolbox-community.json',
+    ]) {
       const res = await fetch(siteBase + jsonPath);
       assert.equal(res.status, 200, `${jsonPath} returned ${res.status}`);
       const parsed = await res.json();
