@@ -1,5 +1,5 @@
 ---
-import { siteBase } from '../lib/site';
+import { siteAssets } from '../lib/site-assets';
 
 const sizes = {
   'browser-window': [1536, 1024],
@@ -74,7 +74,7 @@ const uid = `${name}-${seq}`;
 <span class:list={['ink-scene', `ink-scene-${name}`, className]}>
   <!-- Lazy loading keeps the hidden drawing off the network until its theme is selected. -->
   {(['light', 'dark'] as const).map(theme => {
-    const src = `${siteBase}art/${name}${theme === 'dark' ? '-night' : ''}.webp`;
+    const src = siteAssets.art[name][theme];
     return (
       <>
         <img

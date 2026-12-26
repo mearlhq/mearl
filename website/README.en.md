@@ -13,9 +13,9 @@ pnpm build:website
 
 The static output is `website/dist/`. Astro uses the configured site URL path as its base. The default `installation.json` is `{"schemaVersion":1}`; without a guide configuration, the welcome page displays its local instructions.
 
-TPS hosts the illustrations, icons, and social preview. The `dev` and `build` commands fetch missing or changed images listed in [assets.json](assets.json), verify their SHA-256 hashes, and cache them in `public/` and `src/assets/`. Visitors load the images from the deployed site. Skill installation skips these files.
+Illustrations, icons, and social previews are loaded directly from public TPS CDN URLs (defined in `src/lib/site-assets.ts` and the stylesheets) rather than bundled in the repository.
 
-To replace an image, upload the original and check the format and content served at the public URL. Update the URL and SHA-256 in the manifest. For the devices illustration, also update the light and dark URLs in both root READMEs.
+To replace an image, upload the original, verify the format and content served at the public URL, and update its URL. For the devices illustration, also update the light and dark URLs in both root READMEs.
 
 Regular builds read the offline ZIP version and download URL directly from GitHub Pages `config.json`, without GitHub API or CLI authentication. The stable and patch release workflows supply the newly published version through `MEARL_EXTENSION_RELEASE_VERSION` to refresh the Pages configuration. Previews retain the Chrome Web Store link when configuration is unavailable; full builds fail rather than publish an empty update configuration.
 

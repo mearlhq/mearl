@@ -17,6 +17,7 @@ import {
   type Page,
 } from '../lib/site';
 import { buildStructuredData, serializeJsonLd } from '../lib/seo.mjs';
+import { siteAssets } from '../lib/site-assets';
 import { siteCopy } from '../lib/site-copy';
 import '../styles/marketing.css';
 import '../styles/docs.css';
@@ -35,8 +36,8 @@ const home = sitePath(locale);
 const canonicalUrl = Astro.site ? new URL(sitePath(locale, page), Astro.site).href : undefined;
 const siteRootUrl = Astro.site ? new URL(siteBase, Astro.site).href : undefined;
 const homeUrl = Astro.site ? new URL(home, Astro.site).href : undefined;
-const ogImageUrl = Astro.site ? new URL(`${siteBase}og-image.png`, Astro.site).href : undefined;
-const logoUrl = Astro.site ? new URL(`${siteBase}favicon.png`, Astro.site).href : undefined;
+const ogImageUrl = siteAssets.ogImage;
+const logoUrl = siteAssets.favicon;
 const structuredDataJson =
   siteRootUrl && canonicalUrl && ogImageUrl
     ? serializeJsonLd(
@@ -72,8 +73,8 @@ const isDocsActive =
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <title>{title}</title>
-    <link rel="icon" type="image/png" sizes="64x64" href={`${siteBase}favicon.png`} />
-    <link rel="icon" type="image/svg+xml" href={`${siteBase}icons/wordmark-m.svg`} />
+    <link rel="icon" type="image/png" sizes="64x64" href={siteAssets.favicon} />
+    <link rel="icon" type="image/svg+xml" href={siteAssets.wordmark} />
     {Astro.site && canonicalUrl && ogImageUrl && (
       <>
         <link rel="canonical" href={canonicalUrl} />
@@ -106,7 +107,7 @@ const isDocsActive =
     <header class="site-header">
       <div class="docs-header">
         <a class="brand" href={home}>
-          <img src={`${siteBase}icons/wordmark-m.svg`} alt="" width="28" height="28" />
+          <img src={siteAssets.wordmark} alt="" width="28" height="28" />
           <span>Mearl</span>
         </a>
         <a class="docs-version" href={`${repositoryUrl}/releases`} aria-label={`${t.releases} v${releaseLine}`}>v{releaseLine}</a>
@@ -164,7 +165,7 @@ const isDocsActive =
       <div class="docs-footer">
         <div class="footer-brand-col">
           <a class="brand" href={home}>
-            <img src={`${siteBase}icons/wordmark-m.svg`} alt="" width="28" height="28" />
+            <img src={siteAssets.wordmark} alt="" width="28" height="28" />
             <span>Mearl</span>
           </a>
           <p>{t.footerLead}</p>

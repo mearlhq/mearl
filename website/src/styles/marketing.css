@@ -304,7 +304,7 @@ code, pre { font-family: var(--mono); }
   display: block;
   flex: none;
   aspect-ratio: 1;
-  background: url('../assets/guide-icons.webp') no-repeat 0 0 / 200% 200%;
+  background: url('https://img.alicdn.com/imgextra/i2/O1CN01a69ahcKelnB0yQLY_!!6000000001725-49-tps-480-480.webp') no-repeat 0 0 / 200% 200%;
 }
 .icon-key { background-position: 100% 0; }
 .icon-devices { background-position: 0 100%; }

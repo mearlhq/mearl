@@ -133,10 +133,6 @@ try {
     assert.ok(!sitemap.includes('bridge.html'), 'sitemap.xml must exclude noindex bridge.html');
     assert.ok(!sitemap.includes('en/index.html'), 'sitemap.xml must exclude noindex en/index.html');
     assert.ok(!sitemap.includes('google6df041177c91bb9c'), 'sitemap.xml must exclude verification files');
-
-    const ogImageRes = await fetch(`${siteBase}/og-image.png`);
-    assert.equal(ogImageRes.status, 200, `/og-image.png returned ${ogImageRes.status}`);
-    assert.ok((await ogImageRes.arrayBuffer()).byteLength > 1024, '/og-image.png is unexpectedly small');
   });
 
   chrome = await launchChrome({ chromePath, profileDir, headless: true });
@@ -223,7 +219,7 @@ try {
     assert.ok(metrics.title.length > 0, `${label}: empty document.title`);
     assert.ok(metrics.ogTitle.length > 0, `${label}: missing og:title`);
     assert.ok(metrics.ogDescription.length > 0, `${label}: missing og:description`);
-    assert.match(metrics.ogImage, /^https:\/\/.+\/og-image\.png$/, `${label}: invalid og:image (${metrics.ogImage})`);
+    assert.match(metrics.ogImage, /^https:\/\/.+/, `${label}: invalid og:image (${metrics.ogImage})`);
     assert.equal(metrics.twitterCard, 'summary_large_image', `${label}: missing twitter:card`);
     assert.ok(metrics.hreflangEn.length > 0, `${label}: missing hreflang="en"`);
     assert.ok(metrics.hreflangZh.length > 0, `${label}: missing hreflang="zh-CN"`);
@@ -275,7 +271,7 @@ try {
       .map(async image => {
         image.loading = 'eager';
         await image.decode();
-        return { src: image.currentSrc, width: image.width, height: image.height };
+        return { theme: image.dataset.inkTheme, src: image.currentSrc, width: image.width, height: image.height };
       }))`);
     const original = await drawings();
     assert.ok(original.length > 0, 'Missing homepage drawings');
@@ -294,11 +290,17 @@ try {
       await until(() => evaluate(`document.documentElement.dataset.theme === '${theme}' &&
         !document.documentElement.classList.contains('theme-transition')`), `Switch to ${theme}`, 5000);
       const visible = await drawings();
-      const expected = original.map(({ src, width, height }) => ({
-        src: src.replace(/(?:-night)?\.webp$/, theme === 'dark' ? '-night.webp' : '.webp'),
-        width, height,
-      }));
-      assert.deepEqual(visible, expected, `Unexpected artwork or layout shift in ${theme} mode`);
+      assert.equal(visible.length, original.length, `Unexpected drawing count in ${theme} mode`);
+      for (let i = 0; i < original.length; i += 1) {
+        assert.equal(visible[i].theme, theme, `Drawing ${i} theme mismatch`);
+        assert.equal(visible[i].width, original[i].width, `Drawing ${i} width shifted in ${theme} mode`);
+        assert.equal(visible[i].height, original[i].height, `Drawing ${i} height shifted in ${theme} mode`);
+        if (theme === initial) {
+          assert.equal(visible[i].src, original[i].src, `Drawing ${i} src did not restore`);
+        } else {
+          assert.notEqual(visible[i].src, original[i].src, `Drawing ${i} src did not switch in ${theme} mode`);
+        }
+      }
     }
   });
   await report.step('homepage-skills-grid', async () => {

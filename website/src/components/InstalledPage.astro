@@ -2,7 +2,8 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { CircleCheck, ArrowUpRight, MousePointer2, Puzzle, Ellipsis, PanelRight } from '@lucide/astro';
 import PinIcon from './PinIcon.astro';
-import { setupCommand, siteBase, sitePath, type Locale } from '../lib/site';
+import { setupCommand, sitePath, type Locale } from '../lib/site';
+import { siteAssets } from '../lib/site-assets';
 import { siteCopy } from '../lib/site-copy';
 import { installedCopy } from '../lib/installed-copy';
 interface Props { locale: Locale }
@@ -34,7 +35,7 @@ const common = siteCopy[locale];
           <p class="installed-step-description">{t.pinLead}</p>
           <div class="installed-browser" aria-hidden="true">
             <div class="installed-browser-bar"><Puzzle size={15} />{t.extensions}</div>
-            <div class="installed-extension-row"><img src={`${siteBase}icons/icon.svg`} alt="" width="24" height="24" /><b>Mearl</b><span class="installed-pin"><PinIcon /><MousePointer2 class="pin-pointer" size={17} /></span><Ellipsis size={16} /></div>
+            <div class="installed-extension-row"><img src={siteAssets.icon} alt="" width="24" height="24" /><b>Mearl</b><span class="installed-pin"><PinIcon /><MousePointer2 class="pin-pointer" size={17} /></span><Ellipsis size={16} /></div>
           </div>
           <small class="installed-step-note">{t.pinNote}</small>
         </article>
