@@ -16,7 +16,7 @@ import { handleBrowserUiService, initializeBrowserUiOperations } from './browser
 import { handleExtensionServiceRequest } from './extensionServiceHandler';
 import { createToolboxInstallQueue } from './toolboxInstallQueue';
 import { initializeToolboxContextMenu } from './toolboxContextMenu';
-import { createUserscriptUrlInterceptor } from './userscriptUrlIntercept';
+import { createToolboxUrlInterceptor } from './toolboxUrlIntercept';
 import { TOOLBOX_INSTALL_QUEUE_PORT } from '../../shared/toolboxInstallQueue';
 import {
   refreshAppProfileForNavigation,
@@ -305,12 +305,13 @@ initializeBrowserControllers();
 const installationService = createInstallationService({
   native: createNativeInstallationClient(() => ensureNativeBridge(false)),
 });
-const toolboxContextMenu = initializeToolboxContextMenu(async () => {
-  await agentServiceReady;
-  return ensureNativeBridge(false).requestNativeHost('toolbox_tools_list');
-});
-const userscriptUrlInterceptor = createUserscriptUrlInterceptor(() =>
-  toolboxContextMenu.listTools(),
+const toolboxUrlInterceptor = createToolboxUrlInterceptor();
+const toolboxContextMenu = initializeToolboxContextMenu(
+  async () => {
+    await agentServiceReady;
+    return ensureNativeBridge(false).requestNativeHost('toolbox_tools_list');
+  },
+  tools => toolboxUrlInterceptor.updateTools(tools),
 );
 const presetAutoUpdate = initializePresetAutoUpdate(() => installationService.autoUpdate(), {
   hasPendingRecovery: reason => installationService.hasPendingDefaultRecovery(reason),
@@ -1313,14 +1314,14 @@ chrome.tabs.onRemoved.addListener(tabId => {
   void cleanupClosedTabAppProfile(tabId).catch(() => {});
   void cleanupClosedTabDeviceShell(tabId);
   void removeAgentChatComposerDraft(tabId).catch(() => {});
-  userscriptUrlInterceptor.clearTab(tabId);
+  toolboxUrlInterceptor.clearTab(tabId);
 });
 
 // 页面导航时清除旧的 DNR 命中记录（含同 URL 刷新：changeInfo.url 此时为 undefined）
 chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
   if (changeInfo.url) {
-    void userscriptUrlInterceptor.maybeIntercept(tabId, changeInfo.url).catch(error => {
-      console.warn('[Agentmonkey] Failed to intercept .user.js URL:', error);
+    void toolboxUrlInterceptor.maybeIntercept(tabId, changeInfo.url).catch(error => {
+      console.warn('[Toolbox] Failed to intercept URL:', error);
     });
   }
   if (changeInfo.status === 'loading' || changeInfo.status === 'complete') {

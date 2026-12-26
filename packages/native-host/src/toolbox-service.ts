@@ -167,6 +167,7 @@ export async function listToolboxPluginTools(
               plugin,
               title: contribution.title,
               ...(contribution.displayMode ? { displayMode: contribution.displayMode } : {}),
+              ...(contribution.urlHandlers ? { urlHandlers: contribution.urlHandlers } : {}),
               ...(contribution.description ? { description: contribution.description } : {}),
               ...(contribution.icon ? { icon: contribution.icon } : {}),
               ...(contribution.locales ? { locales: contribution.locales } : {}),

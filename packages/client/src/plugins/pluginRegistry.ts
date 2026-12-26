@@ -1,6 +1,7 @@
 import {
   isPluginPermission,
   isToolboxUiComponent,
+  normalizeToolboxUrlHandlers,
   parseToolboxIcon,
   PLUGIN_PERMISSIONS,
   TOOLBOX_UI_COMPONENTS,
@@ -10,6 +11,7 @@ import {
   type ToolboxAgentConfig,
   type ToolboxPluginPermissions,
   type ToolboxUiComponent,
+  type ToolboxUrlHandler,
 } from '@mearl/browser-core';
 import { randomUUID } from 'node:crypto';
 import {
@@ -91,6 +93,7 @@ export interface PluginToolboxContribution {
   locales?: Record<string, PluginToolboxLocale>;
   agent?: PluginToolboxAgentConfig;
   permissions?: PluginPermission[];
+  urlHandlers?: ToolboxUrlHandler[];
   page: PluginToolboxSandboxPage;
   order?: number;
 }
@@ -462,6 +465,10 @@ export function normalizePluginToolboxContribution(
     }
     permissions = normalized;
   }
+  const urlHandlers = normalizeToolboxUrlHandlers(candidate.urlHandlers);
+  if (urlHandlers && candidate.displayMode === 'popup') {
+    throw new Error('toolbox.urlHandlers cannot be used with displayMode "popup"');
+  }
   if (
     candidate.order !== undefined &&
     (!Number.isInteger(candidate.order) || candidate.order < 0 || candidate.order > 10_000)
@@ -477,6 +484,7 @@ export function normalizePluginToolboxContribution(
     ...(locales ? { locales } : {}),
     ...(agent ? { agent } : {}),
     ...(permissions ? { permissions } : {}),
+    ...(urlHandlers ? { urlHandlers } : {}),
     page,
     ...(candidate.order !== undefined ? { order: candidate.order } : {}),
   };

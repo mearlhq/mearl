@@ -99,6 +99,7 @@ export const toolbox = {
   description: '兼容 Tampermonkey 的用户脚本管理与调试',
   icon: MONKEY_ICON,
   displayMode: 'both',
+  urlHandlers: [{ pathSuffix: '.user.js', queryParam: 'install-url' }],
   locales: {
     en: {
       title: 'Agentmonkey',

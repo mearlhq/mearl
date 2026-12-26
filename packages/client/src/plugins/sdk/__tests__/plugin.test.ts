@@ -223,6 +223,38 @@ describe('plugin registration', () => {
         toolbox: { ...toolbox, displayMode: 'window' as never },
       }),
     ).toThrow('toolbox.displayMode');
+    registerPlugin('sample', entry, undefined, {
+      toolbox: {
+        ...toolbox,
+        displayMode: 'both',
+        urlHandlers: [{ pathSuffix: '.User.JS', queryParam: 'install-url' }],
+      },
+    });
+    expect(findPluginRegistration('sample')?.toolbox?.urlHandlers).toEqual([
+      { pathSuffix: '.user.js', queryParam: 'install-url' },
+    ]);
+    for (const invalidHandlers of [
+      [],
+      [{ pathSuffix: '.js' }],
+      [{ pathSuffix: '.min.js' }],
+      [{ pathSuffix: '.user.js' }, { pathSuffix: '.USER.JS' }],
+      [{ pathSuffix: '.user.js', queryParam: 'Bad_Param' }],
+    ]) {
+      expect(() =>
+        registerPlugin('sample', entry, undefined, {
+          toolbox: { ...toolbox, urlHandlers: invalidHandlers as never },
+        }),
+      ).toThrow('PLUGIN_INVALID_TOOLBOX');
+    }
+    expect(() =>
+      registerPlugin('sample', entry, undefined, {
+        toolbox: {
+          ...toolbox,
+          displayMode: 'popup',
+          urlHandlers: [{ pathSuffix: '.user.js' }],
+        },
+      }),
+    ).toThrow('PLUGIN_INVALID_TOOLBOX');
     expect(() =>
       registerPlugin('sample', entry, undefined, {
         toolbox: { ...toolbox, agent: { ...toolbox.agent, pageElementActions: 'false' as never } },

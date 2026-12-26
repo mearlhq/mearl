@@ -9,6 +9,80 @@ import type {
 
 export type ToolboxDisplayMode = 'popup' | 'tab' | 'both';
 
+export interface ToolboxUrlHandler {
+  /** Compound file suffix on URL pathname (normalized lowercase), e.g. ".user.js". */
+  pathSuffix: string;
+  /** Query parameter name passed to the toolbox tab (default: "url"). */
+  queryParam?: string;
+}
+
+export const TOOLBOX_URL_HANDLER_MAX_COUNT = 4;
+export const TOOLBOX_URL_HANDLER_SUFFIX_RE = /^\.[a-z0-9][a-z0-9-]{0,15}\.[a-z0-9]{1,16}$/;
+export const TOOLBOX_URL_HANDLER_QUERY_PARAM_RE = /^[a-z][a-z0-9-]{0,31}$/;
+export const TOOLBOX_URL_HANDLER_DENYLIST = new Set([
+  '.min.js',
+  '.min.css',
+  '.js.map',
+  '.css.map',
+  '.d.ts',
+  '.d.mts',
+  '.d.cts',
+  '.tar.gz',
+  '.tar.bz2',
+  '.tar.xz',
+  '.bundle.js',
+  '.chunk.js',
+  '.module.css',
+]);
+
+export function normalizeToolboxUrlHandlers(raw: unknown): ToolboxUrlHandler[] | undefined {
+  if (raw === undefined) return undefined;
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > TOOLBOX_URL_HANDLER_MAX_COUNT) {
+    throw new Error(
+      `toolbox.urlHandlers must contain 1-${TOOLBOX_URL_HANDLER_MAX_COUNT} handler entries`,
+    );
+  }
+  const seen = new Set<string>();
+  const normalized: ToolboxUrlHandler[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error('toolbox.urlHandlers entries must be objects');
+    }
+    const candidate = item as Partial<ToolboxUrlHandler>;
+    const pathSuffix =
+      typeof candidate.pathSuffix === 'string' ? candidate.pathSuffix.trim().toLowerCase() : '';
+    if (
+      !pathSuffix ||
+      pathSuffix.length > 32 ||
+      !TOOLBOX_URL_HANDLER_SUFFIX_RE.test(pathSuffix) ||
+      TOOLBOX_URL_HANDLER_DENYLIST.has(pathSuffix)
+    ) {
+      throw new Error(
+        `toolbox.urlHandlers pathSuffix must be a supported compound suffix (for example ".user.js"): ${String(candidate.pathSuffix)}`,
+      );
+    }
+    if (seen.has(pathSuffix)) {
+      throw new Error(`toolbox.urlHandlers must not contain duplicate pathSuffix: ${pathSuffix}`);
+    }
+    seen.add(pathSuffix);
+    let queryParam: string | undefined;
+    if (candidate.queryParam !== undefined) {
+      const trimmed = typeof candidate.queryParam === 'string' ? candidate.queryParam.trim() : '';
+      if (!TOOLBOX_URL_HANDLER_QUERY_PARAM_RE.test(trimmed)) {
+        throw new Error(
+          `toolbox.urlHandlers queryParam must match ${TOOLBOX_URL_HANDLER_QUERY_PARAM_RE}: ${String(candidate.queryParam)}`,
+        );
+      }
+      queryParam = trimmed;
+    }
+    normalized.push({
+      pathSuffix,
+      ...(queryParam ? { queryParam } : {}),
+    });
+  }
+  return normalized;
+}
+
 export interface ToolboxPluginTool {
   id: string;
   plugin: string;
@@ -19,6 +93,7 @@ export interface ToolboxPluginTool {
   locales?: Record<string, ToolboxPluginToolLocale>;
   order: number;
   displayMode?: ToolboxDisplayMode;
+  urlHandlers?: ToolboxUrlHandler[];
   skillUpdate?: ToolboxSkillUpdate;
   /** Whether the associated Skill is discoverable by Agents. Tool execution is independent. */
   skillEnabled?: boolean;

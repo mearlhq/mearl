@@ -15,7 +15,11 @@ import { normalizePluginPageRuntime } from './pluginPageDefinition.js';
 import type { PluginPageRuntime } from '@mearl/browser-core';
 import { loadPluginAppProfiles } from './pluginAppProfiles.js';
 import type { AppProfileContribution } from '@mearl/browser-core';
-export type { AppProfileContribution, AppProfileDefinition } from '@mearl/browser-core';
+export type {
+  AppProfileContribution,
+  AppProfileDefinition,
+  ToolboxUrlHandler,
+} from '@mearl/browser-core';
 export { invokePageEvalWithArgs } from '../../pageEvalArguments.js';
 import { readInstalledSkillMetadata } from '../skillManifest.js';
 import { dirname, extname, resolve } from 'node:path';

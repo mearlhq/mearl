@@ -101,7 +101,12 @@ describe('toolbox service', () => {
       release: {
         ...toolboxRegistration(['status']),
         entry: '/skills/release/scripts/main.mjs',
-        toolbox: { ...toolboxRegistration(['status']).toolbox, title: 'Release', order: 200 },
+        toolbox: {
+          ...toolboxRegistration(['status']).toolbox,
+          title: 'Release',
+          order: 200,
+          urlHandlers: [{ pathSuffix: '.user.js', queryParam: 'install-url' }],
+        },
       },
       notebook: {
         ...toolboxRegistration(),
@@ -112,14 +117,14 @@ describe('toolbox service', () => {
         toolbox: { ...toolboxRegistration().toolbox, order: 100 },
       },
     };
-    expect(
-      (
-        await listToolboxPluginTools({
-          listPlugins: () => ['ordinary', 'release', 'notebook-skill', 'notebook'],
-          findRegistration: name => registrations[name],
-        })
-      ).tools.map(tool => tool.id),
-    ).toEqual(['plugin:notebook', 'plugin:release']);
+    const listed = await listToolboxPluginTools({
+      listPlugins: () => ['ordinary', 'release', 'notebook-skill', 'notebook'],
+      findRegistration: name => registrations[name],
+    });
+    expect(listed.tools.map(tool => tool.id)).toEqual(['plugin:notebook', 'plugin:release']);
+    expect(listed.tools[1].urlHandlers).toEqual([
+      { pathSuffix: '.user.js', queryParam: 'install-url' },
+    ]);
   });
 
   it('opens the registered sandbox page without invoking a launch command', async () => {

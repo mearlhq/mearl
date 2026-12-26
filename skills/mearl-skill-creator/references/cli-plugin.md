@@ -133,6 +133,8 @@ Python 入口也支持 `app.toolboxCommand(...)`，包括 `@app.toolboxCommand(.
 `both` 在 Popup 内打开并保留原有全屏按钮。省略时默认为 `both`，现有插件行为保持一致。
 `popup` 工具在独立页访问时显示引导提示；独立页工具的入口仍保留在工具箱和顶部导航中。
 
+非 `popup` 工具还可声明 `urlHandlers`（最多 4 条 `{ pathSuffix, queryParam? }`），用于在浏览器打开特定复合后缀（如 `.user.js`）的 `http(s)` 链接时自动跳转到对应工具独立页并传入目标地址（默认参数名 `url`，用户可通过 `mearl_raw=1` 绕过拦截）。
+
 复杂的无构建页面可声明 `page.runtime: 'preact'`。宿主会注入固定的 Preact、Hooks 和 HTM 运行时，页面从
 `window.mearl.ui` 获取 `html`、`render`、`useState`、`useEffect` 等 API。`window.mearl.ui.version` 是只读
 诊断信息，不用于请求或选择版本；未声明 `runtime` 的页面不会加载这份运行时。

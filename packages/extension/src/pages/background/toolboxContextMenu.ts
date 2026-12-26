@@ -1,4 +1,4 @@
-import type { ToolboxToolsListResult } from '@mearl/browser-core';
+import type { ToolboxPluginTool, ToolboxToolsListResult } from '@mearl/browser-core';
 import { loadMessages, t } from '../../shared/i18n';
 import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
 import { openToolboxToolTab } from '../../shared/toolboxTab';
@@ -17,7 +17,10 @@ function createItem(item: chrome.contextMenus.CreateProperties): Promise<void> {
   });
 }
 
-export function initializeToolboxContextMenu(readTools: () => Promise<ToolboxToolsListResult>) {
+export function initializeToolboxContextMenu(
+  readTools: () => Promise<ToolboxToolsListResult>,
+  onToolsUpdated?: (tools: ToolboxPluginTool[]) => void,
+) {
   let writes = Promise.resolve();
   let requested = 0;
   let received = 0;
@@ -58,6 +61,7 @@ export function initializeToolboxContextMenu(readTools: () => Promise<ToolboxToo
     const result = await readTools();
     if (revision > received) {
       received = revision;
+      onToolsUpdated?.(result.tools);
       writes = writes
         .then(() => (revision === received ? syncItems(result) : undefined))
         .catch(error => console.warn('[Toolbox] Unable to update the extension menu:', error));
