@@ -152,4 +152,38 @@ describe('popup permission dialog', () => {
     expect(respond).not.toHaveBeenCalled();
     expect(screen.queryByText('example.com')).not.toBeInTheDocument();
   });
+
+  it.each([
+    { button: 'toolboxPermissionGrant', granted: true },
+    { button: 'agentPermRequestDeny', granted: false },
+  ])(
+    'renders plugin permission requests inside the popup ($button)',
+    async ({ button, granted }) => {
+      render(<PermissionDialog />);
+      const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.calls.at(-1)![0];
+      const respond = vi.fn();
+      let result;
+      act(() => {
+        result = listener(
+          {
+            type: POPUP_PERMISSION_REQUEST,
+            requestId: 'plugin-1',
+            plugin: 'video-downloader',
+            title: 'Video Downloader',
+            permission: 'cookies.read',
+          },
+          { id: chrome.runtime.id },
+          respond,
+        );
+      });
+      expect(result).toBe(true);
+      expect(
+        await screen.findByText('Video Downloader · toolboxPermissionsTitle'),
+      ).toBeInTheDocument();
+      expect(screen.getByText('toolboxPermissionCookiesReadTitle')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      await waitFor(() => expect(respond).toHaveBeenCalledWith({ granted, origin: undefined }));
+      expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
+    },
+  );
 });

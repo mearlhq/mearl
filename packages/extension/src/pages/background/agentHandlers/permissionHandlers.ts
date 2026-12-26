@@ -1,4 +1,4 @@
-/** Domain requests prefer the open toolbar popup and fall back to a dedicated window. */
+/** Permission requests prefer the open toolbar popup and fall back to a dedicated window. */
 
 import { isPluginPermission, type RequestPermissionParams } from '@mearl/browser-core';
 import {
@@ -17,57 +17,74 @@ import {
 } from '../../../shared/permissionRequest';
 import { requestPermissionInWindow } from '../permissionRequestWindow';
 
+type PopupPermissionPayload =
+  { domain: string; origin: string } | { plugin: string; title: string; permission: string };
+
 async function requestInPopup(
-  domain: string,
-  origin: string,
+  payload: PopupPermissionPayload,
   requestId: string,
 ): Promise<DomainPermissionDecision | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let grantRequest: Promise<DomainPermissionDecision> | undefined;
   let granting = false;
+  const origin = 'origin' in payload ? payload.origin : undefined;
   const popupUrl = chrome.runtime.getURL('src/pages/popup/index.html');
-  const allowListener = (
-    message: { type?: string; requestId?: string; allSites?: boolean },
-    sender: chrome.runtime.MessageSender,
-    sendResponse: (response: DomainPermissionDecision) => void,
-  ) => {
-    if (
-      message?.type !== POPUP_PERMISSION_ALLOW ||
-      message.requestId !== requestId ||
-      sender.id !== chrome.runtime.id ||
-      sender.url !== popupUrl ||
-      sender.tab
-    ) {
-      return;
-    }
-    if (!granting || !grantRequest) {
-      granting = true;
-      // The click's message carries the user gesture; request before any async work.
-      // Keep the browser callback and storage write alive if the toolbar popup closes.
-      const request =
-        message.allSites === true ? enableAgentAllDomains() : grantAgentOriginPermission(origin);
-      grantRequest = request
-        .then(granted => ({ granted, ...(granted ? { origin } : {}) }))
-        .catch(error => ({
-          granted: false,
-          error: error instanceof Error ? error.message : String(error),
-        }))
-        .finally(() => {
-          granting = false;
-        });
-    }
-    void grantRequest.then(sendResponse);
-    return true;
-  };
+  const allowListener = origin
+    ? (
+        message: { type?: string; requestId?: string; allSites?: boolean },
+        sender: chrome.runtime.MessageSender,
+        sendResponse: (response: DomainPermissionDecision) => void,
+      ) => {
+        if (
+          message?.type !== POPUP_PERMISSION_ALLOW ||
+          message.requestId !== requestId ||
+          sender.id !== chrome.runtime.id ||
+          sender.url !== popupUrl ||
+          sender.tab
+        ) {
+          return;
+        }
+        if (!granting || !grantRequest) {
+          granting = true;
+          // The click's message carries the user gesture; request before any async work.
+          // Keep the browser callback and storage write alive if the toolbar popup closes.
+          const request =
+            message.allSites === true
+              ? enableAgentAllDomains()
+              : grantAgentOriginPermission(origin);
+          grantRequest = request
+            .then(granted => ({ granted, ...(granted ? { origin } : {}) }))
+            .catch(error => ({
+              granted: false,
+              error: error instanceof Error ? error.message : String(error),
+            }))
+            .finally(() => {
+              granting = false;
+            });
+        }
+        void grantRequest.then(sendResponse);
+        return true;
+      }
+    : undefined;
+  const requestMessage =
+    'domain' in payload
+      ? { type: POPUP_PERMISSION_REQUEST, domain: payload.domain, requestId }
+      : {
+          type: POPUP_PERMISSION_REQUEST,
+          plugin: payload.plugin,
+          title: payload.title,
+          permission: payload.permission,
+          requestId,
+        };
   try {
     const contexts = await chrome.runtime.getContexts({
       contextTypes: [chrome.runtime.ContextType.POPUP],
     });
     if (contexts.length === 0) return;
-    chrome.runtime.onMessage.addListener(allowListener);
+    if (allowListener) chrome.runtime.onMessage.addListener(allowListener);
     return await Promise.race([
       chrome.runtime
-        .sendMessage({ type: POPUP_PERMISSION_REQUEST, domain, requestId })
+        .sendMessage(requestMessage)
         .catch(() => undefined)
         .then(decision => decision ?? grantRequest),
       new Promise<DomainPermissionDecision>(resolve => {
@@ -78,7 +95,7 @@ async function requestInPopup(
     // Context discovery may be unavailable; use the standalone confirmation.
     return;
   } finally {
-    chrome.runtime.onMessage.removeListener(allowListener);
+    if (allowListener) chrome.runtime.onMessage.removeListener(allowListener);
     clearTimeout(timer);
     if (timer !== undefined) {
       void chrome.runtime.sendMessage({ type: POPUP_PERMISSION_CANCEL, requestId }).catch(() => {});
@@ -90,9 +107,7 @@ function generateRequestId(): string {
   return `pr_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-export async function handleRequestPermission(
-  data: RequestPermissionParams,
-): Promise<{
+export async function handleRequestPermission(data: RequestPermissionParams): Promise<{
   granted: boolean;
   domain?: string;
   origin?: string;
@@ -111,6 +126,10 @@ export async function handleRequestPermission(
     }
 
     const requestId = generateRequestId();
+    const decision = await requestInPopup({ plugin, title, permission }, requestId);
+    if (decision && typeof decision.granted === 'boolean') {
+      return { granted: decision.granted === true, plugin, permission };
+    }
     const popupUrl =
       chrome.runtime.getURL(PERMISSION_REQUEST_PAGE) +
       `?${PLUGIN_PERMISSION_PARAM}=${encodeURIComponent(permission)}` +
@@ -136,7 +155,7 @@ export async function handleRequestPermission(
   }
 
   const requestId = generateRequestId();
-  const decision = await requestInPopup(domain.trim(), origin, requestId);
+  const decision = await requestInPopup({ domain: domain.trim(), origin }, requestId);
   if (decision && typeof decision.granted === 'boolean') {
     return decision.granted ? { granted: true, domain, origin } : { granted: false, domain };
   }

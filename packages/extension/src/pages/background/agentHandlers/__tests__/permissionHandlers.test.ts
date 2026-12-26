@@ -267,4 +267,63 @@ describe('domain permission confirmation routing', () => {
     expect(chrome.runtime.getContexts).not.toHaveBeenCalled();
     expect(chrome.windows.create).not.toHaveBeenCalled();
   });
+
+  it.each([true, false])(
+    'uses the open popup decision (%s) for plugin permissions without opening a window',
+    async granted => {
+      sendMessage.mockImplementation(async message =>
+        message.type === POPUP_PERMISSION_REQUEST ? { granted } : undefined,
+      );
+      await expect(
+        handleRequestPermission({
+          plugin: 'video-downloader',
+          title: 'Video Downloader',
+          permission: 'cookies.read',
+        }),
+      ).resolves.toEqual({
+        granted,
+        plugin: 'video-downloader',
+        permission: 'cookies.read',
+      });
+      expect(sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          type: POPUP_PERMISSION_REQUEST,
+          plugin: 'video-downloader',
+          title: 'Video Downloader',
+          permission: 'cookies.read',
+        }),
+      );
+      expect(chrome.windows.create).not.toHaveBeenCalled();
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith(
+        expect.objectContaining({ type: POPUP_PERMISSION_CANCEL }),
+      );
+    },
+  );
+
+  it('falls back to a standalone window for plugin permissions when the popup is closed', async () => {
+    getContexts.mockResolvedValue([]);
+    const result = handleRequestPermission({
+      plugin: 'video-downloader',
+      title: 'Video Downloader',
+      permission: 'cookies.read',
+    });
+    await vi.waitFor(() => expect(chrome.windows.onRemoved.addListener).toHaveBeenCalled());
+    const url = vi.mocked(chrome.windows.create).mock.calls[0][0].url as string;
+    const parsed = new URL(url);
+    expect(parsed.searchParams.get('pluginPermission')).toBe('cookies.read');
+    expect(parsed.searchParams.get('plugin')).toBe('video-downloader');
+    expect(parsed.searchParams.get('title')).toBe('Video Downloader');
+    const requestId = parsed.searchParams.get('requestId');
+    const listener = vi.mocked(chrome.runtime.onMessage.addListener).mock.calls.at(-1)![0];
+    listener(
+      { type: 'permission_decision', requestId, granted: true },
+      { id: chrome.runtime.id, url },
+      vi.fn(),
+    );
+    await expect(result).resolves.toEqual({
+      granted: true,
+      plugin: 'video-downloader',
+      permission: 'cookies.read',
+    });
+  });
 });

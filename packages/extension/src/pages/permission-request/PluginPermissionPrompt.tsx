@@ -7,6 +7,7 @@ interface PluginPermissionPromptProps {
   title: string;
   permission: string;
   onDecision: (granted: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 export function PluginPermissionPrompt({
@@ -14,6 +15,7 @@ export function PluginPermissionPrompt({
   title,
   permission,
   onDecision,
+  onBusyChange,
 }: PluginPermissionPromptProps) {
   const displayName = title.trim() || plugin;
   const permissionTitle =
@@ -28,6 +30,7 @@ export function PluginPermissionPrompt({
       allowLabel={t('toolboxPermissionGrant')}
       requestPermission={() => Promise.resolve(true)}
       onDecision={onDecision}
+      onBusyChange={onBusyChange}
     >
       <div className="flex items-center gap-2 rounded-lg border border-border bg-bg-secondary px-3 py-2">
         <Cookie className="h-4 w-4 shrink-0 text-text-secondary" aria-hidden="true" />
