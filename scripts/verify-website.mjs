@@ -312,7 +312,7 @@ try {
         hasCommunityBadge: items.some(li => Boolean(li.querySelector('.skill-badge'))),
       };
     })()`);
-    assert.equal(summary.count, 9, `Expected 9 homepage skill cards, got ${summary.count}`);
+    assert.equal(summary.count, 10, `Expected 10 homepage skill cards, got ${summary.count}`);
     assert.ok(summary.hasCommunityBadge, 'Expected community skill badge on homepage');
     if (values.artifacts) {
       const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
