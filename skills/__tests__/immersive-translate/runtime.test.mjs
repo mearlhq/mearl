@@ -153,8 +153,8 @@ describe('translation document runtime', () => {
     runtime=new Function('host',`return (${pageRuntime.code})(host)`)(host);start({engine:'browser'});const batch=take();
     const pending=runtime.receive({type:'BROWSER_TRANSLATE',generation:batch.generation,ids:batch.items.map(item=>item.id)}),rejected=expect(pending).rejects.toBeDefined();
     for(let iteration=0;iteration<20&&!resolve;iteration++)await Promise.resolve();expect(resolve).toBeTypeOf('function');
-    start({engine:'codex'});await rejected;resolve('迟到的译文');await Promise.resolve();
-    expect(document.querySelector('[data-mearl-translation]')).toBeNull();expect(runtime.receive({type:'STATE'})).toMatchObject({engine:'codex',translated:0});
+    start({engine:'agent',provider:'codex'});await rejected;resolve('迟到的译文');await Promise.resolve();
+    expect(document.querySelector('[data-mearl-translation]')).toBeNull();expect(runtime.receive({type:'STATE'})).toMatchObject({engine:'agent',provider:'codex',translated:0});
   });
   it('renders previews without marking them translated or caching them, then confirms final text', () => {
     start();const batch=take(),id=batch.items[0].id;

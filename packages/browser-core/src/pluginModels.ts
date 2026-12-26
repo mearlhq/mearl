@@ -14,11 +14,17 @@ export interface PluginModelRequest {
 }
 export interface PluginModelCapability {
   provider: string;
+  displayName?: string;
+  available?: boolean;
+  error?: string;
   modes: PluginModelMode[];
   permissions: Array<'read-only'>;
   structuredOutput: boolean;
   streaming: boolean;
   cancellation: boolean;
+  listModels?: boolean;
+  customModel?: boolean;
+  reasoningEffort?: boolean;
 }
 export interface PluginModelOption {
   id: string;

@@ -25,6 +25,10 @@
     "./execution": {
       "types": "./dist/execution.d.ts",
       "import": "./dist/execution.js"
+    },
+    "./registry": {
+      "types": "./dist/registry.d.ts",
+      "import": "./dist/registry.js"
     }
   },
   "files": [

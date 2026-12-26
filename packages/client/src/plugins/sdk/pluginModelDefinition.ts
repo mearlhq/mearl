@@ -8,12 +8,18 @@ import type {
 export function pluginModelCapabilities(): { providers: PluginModelCapability[] } {
   return { providers: [CODEX_MODEL_CAPABILITY] };
 }
-export function normalizePluginModel(value: unknown): PluginModelRequest {
+export function normalizePluginModel(
+  value: unknown,
+  capabilities?: PluginModelCapability[],
+): PluginModelRequest {
   const request = value as PluginModelRequest;
   if (
     !request ||
     typeof request !== 'object' ||
     Array.isArray(request) ||
+    typeof request.provider !== 'string' ||
+    !/^[a-z][a-z0-9_-]{0,63}$/.test(request.provider) ||
+    !['agent', 'generate'].includes(request.mode) ||
     typeof request.prompt !== 'string' ||
     !request.prompt.trim() ||
     Buffer.byteLength(JSON.stringify(request)) > 256 * 1024 ||
@@ -43,12 +49,8 @@ export function normalizePluginModel(value: unknown): PluginModelRequest {
     )
   )
     throw new Error('Invalid model execution request');
-  const capability = pluginModelCapabilities().providers.find(
-    item => item.provider === request.provider,
-  );
   if (
-    !capability?.modes.includes(request.mode) ||
-    (request.mode === 'agent' && !capability.permissions.includes(request.permissions!)) ||
+    (request.mode === 'agent' && request.permissions !== 'read-only') ||
     (request.mode === 'generate' && request.permissions !== undefined)
   )
     throw Object.assign(
@@ -57,9 +59,33 @@ export function normalizePluginModel(value: unknown): PluginModelRequest {
       ),
       { code: 'PLUGIN_MODEL_CAPABILITY_UNSUPPORTED' },
     );
+  if (capabilities) {
+    const capability = capabilities.find(item => item.provider === request.provider);
+    if (
+      !capability ||
+      capability.available === false ||
+      !capability.modes.includes(request.mode) ||
+      (request.mode === 'agent' && !capability.permissions.includes(request.permissions!)) ||
+      (request.outputSchema !== undefined && !capability.structuredOutput) ||
+      (request.model !== undefined && capability.customModel === false) ||
+      (request.reasoningEffort !== undefined && capability.reasoningEffort === false)
+    )
+      throw Object.assign(
+        new Error(
+          'Requested model mode or permissions are unsupported; choose an advertised capability explicitly',
+        ),
+        { code: 'PLUGIN_MODEL_CAPABILITY_UNSUPPORTED' },
+      );
+  } else if (request.mode === 'generate') {
+    throw Object.assign(
+      new Error(
+        'Requested model mode or permissions are unsupported; choose an advertised capability explicitly',
+      ),
+      { code: 'PLUGIN_MODEL_CAPABILITY_UNSUPPORTED' },
+    );
+  }
   if (request.outputSchema !== undefined) {
     if (
-      !capability.structuredOutput ||
       !request.outputSchema ||
       typeof request.outputSchema !== 'object' ||
       Array.isArray(request.outputSchema) ||

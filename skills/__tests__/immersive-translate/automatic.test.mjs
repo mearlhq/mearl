@@ -81,7 +81,7 @@ describe('automatic translation scheduling',()=>{
   it('retains browser results after a Codex failure and retries only Codex without repeating native work',async()=>{
     document.body.innerHTML='<main><p>Current screen paragraph.</p></main>';const first=deferred();model.mockImplementationOnce(()=>first.promise);start();
     await vi.waitFor(()=>expect(state().translated).toBe(1));first.reject(Error('Codex unavailable'));await settled();
-    expect(state()).toMatchObject({translated:1,refined:0,error:null,warning:'Codex unavailable',warningEngine:'codex',pending:0});
+    expect(state()).toMatchObject({translated:1,refined:0,error:null,warning:'Codex unavailable',warningEngine:'agent',pending:0});
     expect(document.querySelector('[data-mearl-translation]').textContent).toBe('Browser Current screen paragraph.');send({type:'RETRY'});
     await vi.waitFor(()=>expect(state().refined).toBe(1));await settled();expect(native).toHaveBeenCalledOnce();expect(state().warning).toBeNull();
   });
@@ -92,7 +92,7 @@ describe('automatic translation scheduling',()=>{
     progress({message:'model.delta',data:{index:1,delta:'{"translations":['+JSON.stringify({id,text:'Unconfirmed Codex'})}});
     await Promise.resolve();first.resolve({output:{translations:[]}});await settled();
     expect(document.querySelector('[data-mearl-translation]').textContent).toBe('Browser Current screen paragraph.');expect(cache.has(key('Current screen paragraph.'))).toBe(false);
-    expect(state()).toMatchObject({translated:1,refined:0,warningEngine:'codex'});
+    expect(state()).toMatchObject({translated:1,refined:0,warningEngine:'agent'});
   });
   it('pauses new computations in hidden tabs and resumes when the document becomes visible',async()=>{
     const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');start();await settled();

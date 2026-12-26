@@ -81,6 +81,7 @@ export interface PluginTaskManagerOptions {
 export interface PluginTaskServices {
   state: PluginStateManager['call'];
   page: PluginPageManager['call'];
+  modelCapabilities?: PluginModelCatalog['capabilities'];
   listModels: PluginModelCatalog['list'];
   model?: (
     owner: string,
@@ -1231,7 +1232,11 @@ export class PluginTaskManager {
               );
             }
             if (action === 'plugin_model') {
-              if (payload.operation === 'capabilities') return pluginModelCapabilities();
+              if (payload.operation === 'capabilities') {
+                return this.services?.modelCapabilities
+                  ? this.services.modelCapabilities()
+                  : pluginModelCapabilities();
+              }
               if (payload.operation === 'list') {
                 if (!this.services) throw new Error('Plugin host services are unavailable');
                 return this.services.listModels(payload.provider);

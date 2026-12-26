@@ -81,7 +81,25 @@ it('passes contextual marked text to Codex, validates previews and separates lin
   const run=()=>translateBatch({event:{payload:{generation:1}}},{page:{send},state,model,signal:new AbortController().signal});
   await expect(run()).resolves.toMatchObject({cached:0});expect(send.mock.calls.some(([message])=>message.type==='PREVIEW')).toBe(false);expect(cache.size).toBe(1);
   await expect(run()).resolves.toMatchObject({cached:1});expect(model).toHaveBeenCalledOnce();
-  engine='browser';await expect(run()).resolves.toMatchObject({cached:1});expect(model).toHaveBeenCalledOnce();expect(send.mock.calls.some(([message])=>message.type==='BROWSER_TRANSLATE')).toBe(false);expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'APPLY',lane:'codex'}));engine='codex';
+  engine='browser';await expect(run()).resolves.toMatchObject({cached:1});expect(model).toHaveBeenCalledOnce();expect(send.mock.calls.some(([message])=>message.type==='BROWSER_TRANSLATE')).toBe(false);expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'APPLY',lane:'agent'}));engine='agent';
   current={id:'1',text};await expect(run()).resolves.toMatchObject({cached:0});expect(cache.size).toBe(2);
   current={...item,text:'Read more about configuring push rulesets.',links:[{id:0,start:16,end:41}]};invalid=true;await expect(run()).rejects.toThrow('preserve inline links');expect(cache.size).toBe(2);
+});
+it('preserves inline bold, highlight and italic emphasis and degrades gracefully when style markers are omitted or malformed',()=>{
+  const styleWrapped=(id,text)=>markup.styleMarker(id)+text+markup.styleMarker(id,true);
+  document.body.innerHTML='<main><p>Find <strong>Autopilot</strong> and <mark style="background-color:rgb(255, 243, 191);padding:0 2px">Manual Approvals</mark> with <em>clearer</em> notes.</p></main>';
+  const batch=start('agent');
+  expect(batch.items[0].styles).toEqual([{id:0,start:5,end:14},{id:1,start:19,end:35},{id:2,start:41,end:48}]);
+  expect(markup.encode(batch.items[0])).toBe('Find '+styleWrapped(0,'Autopilot')+' and '+styleWrapped(1,'Manual Approvals')+' with '+styleWrapped(2,'clearer')+' notes.');
+  apply(batch,'查找 '+styleWrapped(0,'Autopilot')+' 和 '+styleWrapped(1,'手动批准')+'，配有'+styleWrapped(2,'更清晰')+'的说明。','agent');
+  expect(node().querySelector('strong')?.textContent).toBe('Autopilot');
+  expect(node().querySelector('mark')?.textContent).toBe('手动批准');
+  expect(node().querySelector('mark')?.style.backgroundColor).toBe('rgb(255, 243, 191)');
+  expect(node().querySelector('em')?.textContent).toBe('更清晰');
+  // Malformed/omitted style markers degrade to plain text without leaking raw markers.
+  expect(markup.decode('查找 [[mearl-style:0]]Autopilot 和 [[mearl-style:99]]未知[[/mearl-style:99]]',undefined,batch.items[0].styles)).toEqual([{text:'查找 Autopilot 和 未知'}]);
+  // All-bold headings do not emit pointless full-paragraph style markers.
+  document.body.innerHTML='<main><h2><strong>Entire bold heading</strong></h2></main>';
+  const headingBatch=start('agent');
+  expect(headingBatch.items[0].styles).toBeUndefined();
 });

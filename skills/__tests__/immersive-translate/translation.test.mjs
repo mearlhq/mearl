@@ -83,7 +83,7 @@ describe('translation worker',()=>{
     const f=fixture([{id:'1',text:'Repeated source paragraph.'},{id:'2',text:'Repeated source paragraph.'}]);
     expect(await f.run()).toMatchObject({translated:2,cached:0});
     expect(JSON.parse(f.model.mock.calls[0][0].prompt).paragraphs).toHaveLength(1);
-    expect(f.model.mock.calls[0][0]).toMatchObject({model:'pinned-model',permissions:'read-only',conversation:'translation:1'});
+    expect(f.model.mock.calls[0][0]).toMatchObject({provider:'codex',model:'pinned-model',permissions:'read-only',conversation:'translation:1:codex'});
     expect(await f.run()).toMatchObject({translated:2,cached:2}); expect(f.model).toHaveBeenCalledOnce();
     expect(f.page.send.mock.calls.find(([message])=>message.type==='APPLY')[0].items).toHaveLength(2);
   });
@@ -212,4 +212,28 @@ it('applies model output before waiting for durable cache writes',async()=>{
   const work=f.run();await vi.waitFor(()=>expect(release).toBeTypeOf('function'));
   expect(f.page.send).toHaveBeenCalledWith(expect.objectContaining({type:'APPLY',items:[{id:'1',text:'译文',cached:false}]}));
   release();await work;
+});
+it('supports non-Codex providers without structuredOutput by parsing fenced JSON and omitting unsupported options',async()=>{
+  const f=fixture([{id:'1',text:'Hello world.'}]);
+  const send=f.page.send.getMockImplementation();
+  f.page.send.mockImplementation(async message=>{
+    const result=await send(message);
+    return ['PEEK','TAKE'].includes(message.type)?{...result,engine:'agent',provider:'antigravity',model:'ignored-model',reasoningEffort:'high'}:result;
+  });
+  f.model.mockResolvedValue({text:'```json\n{"translations":[{"id":"1","text":"你好世界。"}]}\n```'});
+  const result=await translateBatch({event:{payload:{generation:1}}},{
+    page:f.page,
+    state:f.state,
+    model:f.model,
+    invoke:vi.fn(async()=>({providers:[{provider:'antigravity',displayName:'Antigravity',available:true,modes:['agent'],permissions:['read-only'],structuredOutput:false,streaming:true,cancellation:true,listModels:false,customModel:false,reasoningEffort:false}]})),
+    signal:new AbortController().signal,
+  });
+  expect(result).toMatchObject({translated:1,cached:0});
+  const req=f.model.mock.calls[0][0];
+  expect(req.provider).toBe('antigravity');
+  expect(req.conversation).toBe('translation:1:antigravity');
+  expect(req).not.toHaveProperty('outputSchema');
+  expect(req).not.toHaveProperty('model');
+  expect(req).not.toHaveProperty('reasoningEffort');
+  expect(f.page.send).toHaveBeenCalledWith(expect.objectContaining({type:'APPLY',items:[{id:'1',text:'你好世界。',cached:false}]}));
 });

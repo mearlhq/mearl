@@ -1,7 +1,9 @@
 export * from './provider.js';
+export * from './capabilities.js';
 export * from './codex-provider.js';
 export * from './antigravity-provider.js';
 export * from './model.js';
+export * from './registry.js';
 export type * from '@mearl/browser-core/pluginModels';
 export type * from '@mearl/browser-core/agentChat';
 export type * from '@mearl/browser-core/agentSkills';

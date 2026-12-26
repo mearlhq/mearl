@@ -128,10 +128,10 @@ describe('translation preferences and site activation',()=>{
   });
   it('persists engine selection globally and pins running pages until explicitly restarted',async()=>{
     const f=fixture();await f.run('start',{tabId:7,engine:'browser',model:'retained-codex-model'});
-    await f.run('settings',{engine:'codex'});expect(await f.run('preferences')).toMatchObject({engine:'codex',model:'retained-codex-model'});
+    await f.run('settings',{engine:'codex'});expect(await f.run('preferences')).toMatchObject({engine:'agent',provider:'codex',model:'retained-codex-model'});
     expect(await f.run('state',{tabId:7})).toMatchObject({engine:'browser'});
     const send=vi.fn();await f.handlers.get('initialize-translation')({input:{}},{state:f.storage,page:{send,get:async()=>({target:{tabId:7,url:'https://a.test/one'}})}});
-    expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'START',engine:'codex'}));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({type:'START',engine:'agent',provider:'codex'}));
     await expect(f.run('settings',{engine:'unknown'})).rejects.toThrow('translation engine');
   });
   it('preserves unrelated global preferences when concurrent writes conflict',async()=>{

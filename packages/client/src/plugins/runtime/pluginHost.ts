@@ -29,6 +29,7 @@ export class PluginHost {
     this.tasks = new PluginTaskManager(configuration, {
       state: (...args) => this.state.call(...args),
       page: (...args) => this.pages.call(...args),
+      modelCapabilities: () => this.models.capabilities(),
       listModels: provider => this.models.list(provider),
       model: (owner, ...args) => this.modelSessions.execute(owner, ...args),
       releaseModels: owner => this.modelSessions.release(owner),

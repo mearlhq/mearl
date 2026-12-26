@@ -82,3 +82,47 @@ it('preserves a usable catalog after refresh failure and backs off repeated disc
   expect(discover).toHaveBeenCalledTimes(3);
   await catalog.close();
 });
+it('caches model lists independently per provider and caches capabilities', async () => {
+  const discover = vi.fn(async (_signal: AbortSignal, provider = 'codex') => [
+    { id: `${provider}-model`, displayName: provider },
+  ]);
+  const discoverCapabilities = vi.fn(async () => ({
+    providers: [
+      {
+        provider: 'codex',
+        displayName: 'Codex',
+        available: true,
+        modes: ['agent' as const],
+        permissions: ['read-only' as const],
+        structuredOutput: true,
+        streaming: true,
+        cancellation: true,
+        listModels: true,
+        customModel: true,
+        reasoningEffort: true,
+      },
+      {
+        provider: 'antigravity',
+        displayName: 'Antigravity',
+        available: true,
+        modes: ['agent' as const],
+        permissions: ['read-only' as const],
+        structuredOutput: false,
+        streaming: true,
+        cancellation: true,
+        listModels: false,
+        customModel: false,
+        reasoningEffort: false,
+      },
+    ],
+  }));
+  const catalog = new PluginModelCatalog(discover, Date.now, discoverCapabilities);
+  expect((await catalog.list('codex')).models[0].id).toBe('codex-model');
+  expect((await catalog.list('antigravity')).models[0].id).toBe('antigravity-model');
+  expect(discover).toHaveBeenCalledTimes(2);
+  const [caps1, caps2] = await Promise.all([catalog.capabilities(), catalog.capabilities()]);
+  expect(caps1.providers.map(p => p.provider)).toEqual(['codex', 'antigravity']);
+  expect(caps2.providers).toHaveLength(2);
+  expect(discoverCapabilities).toHaveBeenCalledTimes(1);
+  await catalog.close();
+});

@@ -12,6 +12,11 @@ import {
   qoderExecutableCandidatePaths,
 } from '@mearl/agent-runtime/execution';
 import {
+  QODER_ADAPTER_RUNTIME_RELATIVE,
+  addManagedAgentProgramsToPath,
+  managedQoderRuntimePath,
+} from '@mearl/agent-runtime/registry';
+import {
   executableNames,
   findExecutable,
   keyedDir,
@@ -29,7 +34,6 @@ import { NATIVE_HOST_VERSION } from '../version.js';
 const require = createRequire(import.meta.url);
 const HOST_MAJOR = /^\d+/.exec(NATIVE_HOST_VERSION)?.[0] ?? '3';
 const QODER_ADAPTER = `@mearl/plugin-qoder@^${HOST_MAJOR}.0.0`;
-const QODER_RUNTIME = 'node_modules/@mearl/plugin-qoder/dist/capability/runtime.cjs';
 const AGENT_PROGRAMS = {
   codex: { executable: 'codex', packageName: '@openai/codex' },
   qoder: { executable: 'qodercli', packageName: '@qoder-ai/qodercli' },
@@ -54,18 +58,13 @@ export class ManagedAgentPrograms {
   ) {}
 
   addToExecutableSearch(env: NodeJS.ProcessEnv = process.env): void {
-    const key = Object.keys(env).find(name => name.toLowerCase() === 'path') ?? 'PATH';
-    const current = (env[key] || '').split(path.delimiter).filter(Boolean);
-    const managed = Object.keys(AGENT_PROGRAMS).map(id =>
-      path.join(this.directory, id, 'node_modules', '.bin'),
-    );
-    env[key] = [...new Set([...current, ...managed])].join(path.delimiter);
+    addManagedAgentProgramsToPath(env, this.directory);
   }
 
   qoderLoader(
     context: Parameters<AgentCapabilityFactory>[0],
   ): (AgentProviderLoader & { revision: string }) | undefined {
-    const runtime = path.join(this.directory, 'qoder-adapter', QODER_RUNTIME);
+    const runtime = managedQoderRuntimePath(this.directory);
     if (!existsSync(runtime)) return undefined;
     return {
       id: 'qoder',
@@ -201,7 +200,12 @@ export class ManagedAgentPrograms {
   ): Promise<AgentChatStatus> {
     let current = await status();
     if (id === 'qoder' && !current.providers.some(provider => provider.id === id)) {
-      await this.installPackage('qoder-adapter', QODER_ADAPTER, [QODER_RUNTIME], true);
+      await this.installPackage(
+        'qoder-adapter',
+        QODER_ADAPTER,
+        [QODER_ADAPTER_RUNTIME_RELATIVE],
+        true,
+      );
       current = await status();
     }
     const provider = current.providers.find(candidate => candidate.id === id);

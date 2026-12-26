@@ -143,7 +143,7 @@ export async function startPluginHostServer(configuration: PluginTaskManagerOpti
         return {
           protocolVersion: PLUGIN_TASK_PROTOCOL_VERSION,
           version: CLIENT_VERSION,
-                host: manager.host,
+          host: manager.host,
           pid: process.pid,
         };
       }
@@ -152,7 +152,7 @@ export async function startPluginHostServer(configuration: PluginTaskManagerOpti
         return {
           protocolVersion: PLUGIN_TASK_PROTOCOL_VERSION,
           version: CLIENT_VERSION,
-                host: manager.host,
+          host: manager.host,
           pid: process.pid,
         };
       if (method === 'diagnose') return host.diagnose(input as PluginDiagnosticOptions, scope);
@@ -164,12 +164,10 @@ export async function startPluginHostServer(configuration: PluginTaskManagerOpti
           input.options as Record<string, unknown>,
         );
       if (method === 'model.list') return models.list(input.provider);
-      if (method === 'model.capabilities')
-        return (await import('../sdk/pluginModelDefinition.js')).pluginModelCapabilities();
+      if (method === 'model.capabilities') return models.capabilities();
       if (method === 'page.call') {
         const execution = input.execution as
-          | { cwd: string; environment: Record<string, string> }
-          | undefined;
+          { cwd: string; environment: Record<string, string> } | undefined;
         return pages.call(
           String(input.plugin),
           input.input as Record<string, unknown>,

@@ -8,6 +8,7 @@ import type {
   AgentChatRunOptions,
   AgentChatSessionSummary,
 } from '@mearl/browser-core/agentChat';
+import type { PluginModelCapability, PluginModelOption } from '@mearl/browser-core/pluginModels';
 
 export interface AgentProviderEvent {
   providerSessionId?: string;
@@ -57,6 +58,8 @@ export interface AgentProviderResumeResult {
 export interface AgentProvider {
   readonly id: string;
   getDescriptor(): Promise<AgentChatProviderDescriptor>;
+  getModelCapability?(): Promise<PluginModelCapability> | PluginModelCapability;
+  listModels?(): Promise<PluginModelOption[]>;
   prepare(): Promise<void>;
   onEvent(listener: (event: AgentProviderEvent) => void): () => void;
   listSessions?(

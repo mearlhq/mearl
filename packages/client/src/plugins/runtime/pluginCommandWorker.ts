@@ -115,8 +115,8 @@ async function run(message: Extract<PluginWorkerRequest, { type: 'start' }>): Pr
             }
         : message.model
           ? await (
-              await import('@mearl/agent-runtime/codex')
-            ).runCodexModel(message.model, {
+              await import('@mearl/agent-runtime/registry')
+            ).runAgentModel(message.model, {
               signal: controller.signal,
               cwd: process.cwd(),
               onDiagnostic: metadata => {

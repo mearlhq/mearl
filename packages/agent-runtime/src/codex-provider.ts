@@ -13,6 +13,7 @@ import type {
   AgentChatModelInfo,
   AgentChatProviderDescriptor,
 } from '@mearl/browser-core/agentChat';
+import { CODEX_MODEL_CAPABILITY } from './capabilities.js';
 import type {
   AgentProvider,
   AgentProviderEvent,
@@ -466,6 +467,16 @@ export class CodexAgentProvider implements AgentProvider {
         loginCommand: 'codex login',
         docsUrl: 'https://developers.openai.com/codex/cli',
       },
+    };
+  }
+
+  async getModelCapability() {
+    const descriptor = await this.getDescriptor();
+    return {
+      ...CODEX_MODEL_CAPABILITY,
+      displayName: descriptor.name,
+      available: descriptor.available,
+      ...(descriptor.error ? { error: descriptor.error } : {}),
     };
   }
 

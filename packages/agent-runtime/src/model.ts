@@ -23,16 +23,24 @@ function assertCapabilitySupported(
   request: PluginModelRequest,
   capability: PluginModelCapability,
 ): void {
+  if (capability.available === false) {
+    throw Object.assign(
+      new Error(capability.error || `Model provider "${request.provider}" is not available`),
+      { code: 'PLUGIN_MODEL_CAPABILITY_UNSUPPORTED' },
+    );
+  }
   if (
     request.provider !== capability.provider ||
     !capability.modes.includes(request.mode) ||
     !request.permissions ||
     !capability.permissions.includes(request.permissions) ||
-    (request.outputSchema !== undefined && !capability.structuredOutput)
+    (request.outputSchema !== undefined && !capability.structuredOutput) ||
+    (request.model !== undefined && capability.customModel === false) ||
+    (request.reasoningEffort !== undefined && capability.reasoningEffort === false)
   ) {
     throw Object.assign(
       new Error(
-        `Provider "${request.provider}" does not support mode="${request.mode}" with permissions="${request.permissions}"`,
+        `Provider "${request.provider}" does not support the requested model options (mode="${request.mode}", permissions="${request.permissions}")`,
       ),
       { code: 'PLUGIN_MODEL_CAPABILITY_UNSUPPORTED' },
     );
@@ -96,9 +104,12 @@ export async function runProviderModel(
     const relevant = event.providerSessionId === undefined || event.providerSessionId === session;
     if (event.kind === 'request' && relevant) {
       try {
-        provider.respondToRequest(event.requestId!, {
-          error: 'Interactive requests are disabled for background model tasks',
-        });
+        provider.respondToRequest(
+          event.requestId!,
+          event.method === 'session/request_permission'
+            ? { outcome: { outcome: 'cancelled' } }
+            : { error: 'Interactive requests are disabled for background model tasks' },
+        );
       } catch {
         /* Disposal also closes unanswered provider requests. */
       }

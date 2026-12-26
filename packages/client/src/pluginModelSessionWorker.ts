@@ -1,9 +1,10 @@
 import type {
+  PluginExecutionError,
   PluginModelDiagnostic,
   PluginModelRequest,
   PluginModelResult,
 } from '@mearl/browser-core';
-import type { PluginExecutionError } from '@mearl/browser-core';
+import type { AgentProvider } from '@mearl/agent-runtime';
 import { CLIENT_VERSION } from './runtimePaths.js';
 import { serializePluginExecutionError } from './plugins/runtime/pluginExecutorProtocol.js';
 import { supervisePluginExecutor } from './plugins/runtime/pluginExecutorSupervisor.js';
@@ -18,10 +19,9 @@ export type ModelSessionEvent =
 if (process.argv[2] !== '--command') {
   supervisePluginExecutor<ModelSessionRequest, ModelSessionEvent>(import.meta.url);
 } else {
-  const ready = import('@mearl/agent-runtime/codex').then(runtime => ({
-    runtime,
-    provider: new runtime.CodexAgentProvider(() => {}, CLIENT_VERSION),
-  }));
+  const runtimePromise = import('@mearl/agent-runtime/registry');
+  let activeProviderId: string | undefined;
+  let activeProviderPromise: Promise<AgentProvider> | undefined;
   const conversation: { threadId?: string } = {};
   let busy = false;
   let turns = 0;
@@ -36,15 +36,28 @@ if (process.argv[2] !== '--command') {
       return;
     }
     busy = true;
-    void ready
-      .then(async ({ runtime, provider }) => {
+    const providerId = message.request.provider;
+    void runtimePromise
+      .then(async runtime => {
+        if (activeProviderId && activeProviderId !== providerId) {
+          throw new Error(
+            `Model session worker is bound to provider "${activeProviderId}", cannot switch to "${providerId}"`,
+          );
+        }
+        if (!activeProviderPromise) {
+          activeProviderId = providerId;
+          activeProviderPromise = runtime.createAgentProvider(providerId, {
+            version: CLIENT_VERSION,
+          });
+        }
+        const provider = await activeProviderPromise;
         send({ type: 'diagnostic', metadata: diagnostic });
         if (turns >= 32) {
           if (conversation.threadId) await provider.closeSession(conversation.threadId);
           delete conversation.threadId;
           turns = 0;
         }
-        const result = await runtime.runCodexModel(
+        const result = await runtime.runAgentModel(
           message.request,
           {
             cwd: process.cwd(),
@@ -59,7 +72,7 @@ if (process.argv[2] !== '--command') {
             },
             onDelta: (delta, index, metadata) => send({ type: 'delta', delta, index, metadata }),
           },
-          provider,
+          { provider },
         );
         turns++;
         return result;
