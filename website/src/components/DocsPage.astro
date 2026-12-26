@@ -1,7 +1,6 @@
 ---
 import { ArrowRight, ArrowUpRight, Copy, GitFork } from '@lucide/astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
-import HomeCapabilities from './HomeCapabilities.astro';
 import HomeCodeTabs from './HomeCodeTabs.astro';
 import HomeComparison from './HomeComparison.astro';
 import HomeSurfaces from './HomeSurfaces.astro';
@@ -90,8 +89,6 @@ const heroLines = [copy.heroTitleLine1, copy.heroTitleLine2].map((line) => {
       ))}
     </ul>
 
-    <HomeCapabilities {locale} />
-
     <HomeSurfaces {locale} />
 
     <HomeCodeTabs {locale} />
@@ -116,10 +113,14 @@ const heroLines = [copy.heroTitleLine1, copy.heroTitleLine2].map((line) => {
       <ul class="skill-list" role="list">
         {copy.skillsList.map(skill => (
           <li>
-            <a href={`${repositoryUrl}/blob/main/skills/${skill.id}/SKILL.md`}>
+            <a href={skill.href ?? `${repositoryUrl}/blob/main/skills/${skill.id}/SKILL.md`}>
               <span class={`skill-icon skill-${skill.id}`} aria-hidden="true"></span>
               <div>
-                <strong>{skill.name}<ArrowUpRight size={15} aria-hidden="true" /></strong>
+                <strong>
+                  {skill.name}
+                  {skill.badge && <span class="skill-badge">{skill.badge}</span>}
+                  <ArrowUpRight size={15} aria-hidden="true" />
+                </strong>
                 <p>{skill.summary}</p>
               </div>
             </a>

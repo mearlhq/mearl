@@ -36,6 +36,8 @@ export interface SkillHighlight {
   id: string;
   name: string;
   summary: string;
+  href?: string;
+  badge?: string;
 }
 
 export type ComparisonSupport = 'yes' | 'partial' | 'no';
@@ -70,26 +72,6 @@ export interface ComparisonCopy {
   note: string;
 }
 
-export const departures = ['08:30', '12:00', '16:30'];
-
-export interface Walkthrough {
-  eyebrow: string;
-  title: string;
-  prompt: string;
-  route: string;
-  today: string;
-  search: string;
-  empty: string;
-  retry: string;
-  next: string;
-  again: string;
-  steps: Array<{
-    id: 'find' | 'check' | 'mock' | 'restore';
-    label: string;
-    detail: string;
-  }>;
-}
-
 export interface HomeCopy {
   metaTitle: string;
   metaDescription: string;
@@ -100,7 +82,6 @@ export interface HomeCopy {
   heroTitleAccent: string;
   heroLead: string;
   ctaPrimary: string;
-  demo: Walkthrough;
   shortcuts: Array<{
     icon: 'terminal' | 'key' | 'devices' | 'puzzle';
     title: string;
@@ -179,40 +160,6 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         anchor: '#interfaces',
       },
     ],
-    demo: {
-      eyebrow: '交互示例',
-      title: '今天有船去灯塔岛吗？',
-      prompt: '“帮我查一下今天的渡轮，再看看没有班次时，页面会怎么提示。”',
-      route: '青港 → 灯塔岛',
-      today: '今日班次',
-      search: '查询班次',
-      empty: '今天没有班次',
-      retry: '请换个日期再试',
-      next: '下一步',
-      again: '再看一次',
-      steps: [
-        {
-          id: 'find',
-          label: '查班次',
-          detail: 'Agent 在页面快照中找到「查询班次」按钮（@e14），然后点击它。',
-        },
-        {
-          id: 'check',
-          label: '核对请求',
-          detail: '接口返回的 3 个班次和页面上的时刻表一致。控制台没有报错。',
-        },
-        {
-          id: 'mock',
-          label: '模拟空列表',
-          detail: '用 Mock 让接口返回空列表。刷新后，页面提示今天没有班次。',
-        },
-        {
-          id: 'restore',
-          label: '恢复并复查',
-          detail: '关闭 Mock 后再次查询，页面重新显示 3 个班次。可以把这套检查步骤保存为 Skill。',
-        },
-      ],
-    },
 
     surfacesEyebrow: '连接方式',
     surfacesTitle: '选择要操作的浏览器或设备',
@@ -592,6 +539,23 @@ mearl browser_list`,
         name: 'AI 油猴',
         summary: '兼容 Tampermonkey 的网页用户脚本管理器，支持 Agent 创建、调试与工具箱管理。',
       },
+      {
+        id: 'format-converter',
+        name: '格式转换',
+        summary: '在本地转换时间戳，以及对 Base64、图片和 URL 编解码。',
+      },
+      {
+        id: 'tinypng-compress',
+        name: '图片压缩',
+        summary: '粘贴或拖入 PNG、JPEG、WebP 图片，通过 TinyPNG 压缩后下载。',
+      },
+      {
+        id: 'video-downloader',
+        name: '视频下载',
+        badge: '社区',
+        href: 'https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md',
+        summary: '通过本地 yt-dlp 与页面流直取，下载 B站、抖音、YouTube 等视频与音频。',
+      },
     ],
 
     comparison: {
@@ -765,44 +729,6 @@ mearl browser_list`,
         anchor: '#interfaces',
       },
     ],
-    demo: {
-      eyebrow: 'Interactive example',
-      title: 'Any ferries to Beacon Island?',
-      prompt: '“Check today’s ferry schedule. What will passengers see if there are no sailings?”',
-      route: 'Blueport → Beacon Island',
-      today: 'Today’s sailings',
-      search: 'Find sailings',
-      empty: 'No sailings today',
-      retry: 'Try another date',
-      next: 'Next step',
-      again: 'Start over',
-      steps: [
-        {
-          id: 'find',
-          label: 'Search',
-          detail:
-            'The agent finds “Find sailings” in the page snapshot and clicks it using its reference, @e14.',
-        },
-        {
-          id: 'check',
-          label: 'Check',
-          detail:
-            'The API returned three sailings, matching the timetable. There were no console errors.',
-        },
-        {
-          id: 'mock',
-          label: 'Mock',
-          detail:
-            'The agent mocks an empty list and refreshes the page. Passengers see “No sailings today”.',
-        },
-        {
-          id: 'restore',
-          label: 'Restore',
-          detail:
-            'With the mock off, all three sailings are back. You can save these checks as a Skill.',
-        },
-      ],
-    },
 
     surfacesEyebrow: 'Connections',
     surfacesTitle: 'Choose a browser or device',
@@ -1193,6 +1119,24 @@ mearl browser_list`,
         name: 'Agentmonkey',
         summary:
           'Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.',
+      },
+      {
+        id: 'format-converter',
+        name: 'Format Converter',
+        summary: 'Convert timestamps and encode or decode Base64, images, and URLs locally.',
+      },
+      {
+        id: 'tinypng-compress',
+        name: 'Image Compression',
+        summary: 'Paste or drop PNG, JPEG, or WebP images and download TinyPNG-compressed files.',
+      },
+      {
+        id: 'video-downloader',
+        name: 'Video Downloader',
+        badge: 'Community',
+        href: 'https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md',
+        summary:
+          'Download video and audio from Bilibili, Douyin, YouTube, and more via local yt-dlp.',
       },
     ],
 

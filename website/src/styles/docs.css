@@ -439,15 +439,15 @@
 .docs-markdown hr { border: 0; border-top: 1px solid var(--docs-border); margin: 28px 0; }
 
 /* Skill Catalog Grid inside Markdown */
-.docs-skill-catalog > ul:first-of-type {
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
   gap: 12px;
   list-style: none;
   padding: 0;
   margin: 22px 0 34px;
 }
-.docs-skill-catalog > ul:first-of-type > li {
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li {
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -458,12 +458,12 @@
   background: var(--card-base);
   transition: border-color 150ms ease, transform 150ms ease;
 }
-.docs-skill-catalog > ul:first-of-type > li:is(:hover, :focus-within) {
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li:is(:hover, :focus-within) {
   border-color: var(--accent-border);
   transform: translateY(-1px);
 }
-.docs-skill-catalog > ul:first-of-type > li > p { margin: 0; }
-.docs-skill-catalog > ul:first-of-type > li > p:first-child {
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li > p { margin: 0; }
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li > p:first-child {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -486,12 +486,12 @@
   width: 15px;
   height: 15px;
 }
-.docs-skill-catalog > ul:first-of-type > li:is(:hover, :focus-within) .skill-card-icon {
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li:is(:hover, :focus-within) .skill-card-icon {
   color: var(--ink);
   border-color: var(--accent-border);
 }
-.docs-skill-catalog > ul:first-of-type > li > p:nth-child(2) { color: var(--muted); font-size: 13.5px; line-height: 1.6; }
-.docs-skill-catalog > ul:first-of-type > li > p:last-child {
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li > p:nth-child(2) { color: var(--muted); font-size: 13.5px; line-height: 1.6; }
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li > p:last-child {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -502,7 +502,7 @@
   color: var(--muted);
   font-size: 12px;
 }
-.docs-skill-catalog > ul:first-of-type > li > p > code { background: var(--docs-panel); }
+.docs-skill-catalog > ul:has(> li > p:nth-child(3) > code:first-child) > li > p > code { background: var(--docs-panel); }
 .docs-skill-catalog .skill-copy-btn {
   display: inline-flex;
   align-items: center;

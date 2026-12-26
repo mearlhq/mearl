@@ -301,32 +301,70 @@ try {
       assert.deepEqual(visible, expected, `Unexpected artwork or layout shift in ${theme} mode`);
     }
   });
-  await report.step('interactive-walkthrough', async () => {
-    await evaluate('document.querySelector("#capabilities").scrollIntoView({ behavior: "instant" })');
-    for (const step of ['check', 'mock', 'restore', 'find']) {
-      const state = await evaluate(`(() => {
-        const demo = document.querySelector('#capabilities');
-        demo.querySelector('[role="tabpanel"]:not([hidden]) [data-tab-next]').click();
-        const selected = demo.querySelector('[aria-selected="true"]');
-        const visible = demo.querySelectorAll('[role="tabpanel"]:not([hidden])');
-        return {
-          selected: selected.dataset.tabTrigger,
-          linked: visible.length === 1 && visible[0].id === selected.getAttribute('aria-controls'),
-          focused: visible[0].contains(document.activeElement),
-          times: visible[0].querySelectorAll('time').length,
-        };
-      })()`);
-      assert.equal(state.selected, step);
-      assert.ok(state.linked && state.focused, `Lost active panel or focus on ${step}`);
-      assert.equal(state.times > 0, step === 'check' || step === 'restore');
+  await report.step('homepage-skills-grid', async () => {
+    await verifyRoute({ label: 'zh-home-skills', path: '/', expectedPath: '/' });
+    await evaluate('document.querySelector("#skills-ecosystem").scrollIntoView({ behavior: "instant" })');
+    const summary = await evaluate(`(() => {
+      const items = [...document.querySelectorAll('#skills-ecosystem .skill-list > li')];
+      return {
+        count: items.length,
+        hasCommunityBadge: items.some(li => Boolean(li.querySelector('.skill-badge'))),
+      };
+    })()`);
+    assert.equal(summary.count, 9, `Expected 9 homepage skill cards, got ${summary.count}`);
+    assert.ok(summary.hasCommunityBadge, 'Expected community skill badge on homepage');
+    if (values.artifacts) {
+      const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact('screenshots/home-skills-light.png', Buffer.from(shot.data, 'base64'));
+      await evaluate('document.querySelector(".theme-toggle").click()');
+      await until(() => evaluate('document.documentElement.dataset.theme === "dark" && !document.documentElement.classList.contains("theme-transition")'), 'dark theme', 5000);
+      const darkShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact('screenshots/home-skills-dark.png', Buffer.from(darkShot.data, 'base64'));
+      await evaluate('document.querySelector(".theme-toggle").click()');
+      await until(() => evaluate('document.documentElement.dataset.theme === "light" && !document.documentElement.classList.contains("theme-transition")'), 'light theme', 5000);
     }
-    await evaluate(`document.querySelector('#capabilities [aria-selected="true"]').focus()`);
-    for (const [key, step] of [['ArrowRight', 'check'], ['End', 'restore'], ['Home', 'find']]) {
-      await chrome.cdp.call('Input.dispatchKeyEvent', { type: 'keyDown', key, code: key }, sessionId);
-      await chrome.cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', key, code: key }, sessionId);
-      assert.equal(await evaluate('document.activeElement.dataset.tabTrigger'), step);
-      const activePanel = 'document.querySelector("#capabilities [role=tabpanel]:not([hidden])")';
-      assert.equal(await evaluate(`${activePanel}.dataset.tabPanel`), step);
+  });
+  await report.step('skills-catalog-community-cards', async () => {
+    await verifyRoute({
+      label: 'skills-catalog',
+      path: '/reference/skills.html',
+      expectedPath: '/reference/skills.html',
+    });
+    const layout = await evaluate(`(() => {
+      const lists = [...document.querySelectorAll('.docs-skill-catalog > ul')]
+        .filter(ul => ul.querySelector(':scope > li > p:nth-child(3) > code:first-child'));
+      return lists.map(ul => {
+        const style = getComputedStyle(ul);
+        const firstCard = ul.querySelector(':scope > li');
+        return {
+          display: style.display,
+          listStyleType: style.listStyleType,
+          count: ul.querySelectorAll(':scope > li').length,
+          cardWidth: firstCard ? Math.round(firstCard.getBoundingClientRect().width) : 0,
+          hasCopyBtn: Boolean(firstCard?.querySelector('.skill-copy-btn')),
+        };
+      });
+    })()`);
+    assert.ok(layout.length >= 2, `Expected official and community skill card grids, got ${layout.length}`);
+    for (const grid of layout) {
+      assert.equal(grid.display, 'grid');
+      assert.equal(grid.listStyleType, 'none');
+      assert.ok(grid.hasCopyBtn, 'Expected copy install button in skill card');
+    }
+    assert.ok(
+      Math.abs(layout[0].cardWidth - layout[1].cardWidth) <= 2,
+      `Community card width (${layout[1].cardWidth}) should match official card width (${layout[0].cardWidth})`,
+    );
+    await evaluate('document.querySelector(".docs-skill-catalog h2")?.scrollIntoView({ behavior: "instant" })');
+    if (values.artifacts) {
+      const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact('screenshots/skills-community-light.png', Buffer.from(shot.data, 'base64'));
+      await evaluate('document.querySelector(".theme-toggle").click()');
+      await until(() => evaluate('document.documentElement.dataset.theme === "dark" && !document.documentElement.classList.contains("theme-transition")'), 'dark theme', 5000);
+      const darkShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact('screenshots/skills-community-dark.png', Buffer.from(darkShot.data, 'base64'));
+      await evaluate('document.querySelector(".theme-toggle").click()');
+      await until(() => evaluate('document.documentElement.dataset.theme === "light" && !document.documentElement.classList.contains("theme-transition")'), 'light theme', 5000);
     }
   });
   await report.step('comparison-link', async () => {

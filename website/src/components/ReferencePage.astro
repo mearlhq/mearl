@@ -62,8 +62,8 @@ const topics = headings.filter(heading => heading.depth === 2).map(({ slug, text
         for (const list of lists) {
           for (const item of list.querySelectorAll<HTMLLIElement>(':scope > li')) {
             const titleParagraph = item.querySelector<HTMLParagraphElement>(':scope > p:first-child');
-            const footerParagraph = item.querySelector<HTMLParagraphElement>(':scope > p:last-child');
-            const codeEl = footerParagraph?.querySelector('code');
+            const footerParagraph = item.querySelector<HTMLParagraphElement>(':scope > p:nth-child(3)');
+            const codeEl = footerParagraph?.querySelector(':scope > code:first-child');
             const skillId = codeEl?.textContent?.trim();
             if (!titleParagraph || !footerParagraph || !skillId) continue;
 

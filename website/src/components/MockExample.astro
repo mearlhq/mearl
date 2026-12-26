@@ -1,12 +1,26 @@
 ---
-import { departures, homeCopy } from '../lib/home-copy';
 import type { Locale } from '../lib/site';
 import InkDrawing from './InkDrawing.astro';
 
 interface Props { locale: Locale }
 const { locale } = Astro.props;
-const { demo } = homeCopy[locale];
 const zh = locale === 'zh-CN';
+const departures = ['08:30', '12:00', '16:30'];
+const demo = zh
+  ? {
+      eyebrow: '交互示例',
+      route: '青港 → 灯塔岛',
+      today: '今日班次',
+      empty: '今天没有班次',
+      retry: '请换个日期再试',
+    }
+  : {
+      eyebrow: 'Interactive example',
+      route: 'Blueport → Beacon Island',
+      today: 'Today’s sailings',
+      empty: 'No sailings today',
+      retry: 'Try another date',
+    };
 ---
 
 <figure class="mock-example">

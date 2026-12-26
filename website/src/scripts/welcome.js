@@ -237,18 +237,6 @@ document.querySelectorAll('[data-tab-group]').forEach(group => {
     });
   }
 
-  panels.forEach(panel => {
-    const nextButton = panel.querySelector('[data-tab-next]');
-    if (!nextButton || nextButton.closest('[data-tab-group]') !== group) return;
-    nextButton.addEventListener('click', () => {
-      const index = triggers.findIndex(trigger => trigger.getAttribute('aria-selected') === 'true');
-      const next = triggers[(index + 1) % triggers.length];
-      activate(next.getAttribute('data-tab-trigger'));
-      const nextPanel = document.getElementById(next.getAttribute('aria-controls'));
-      nextPanel?.querySelector('[data-tab-next]')?.focus();
-    });
-  });
-
   triggers.forEach((trigger, index) => {
     trigger.addEventListener('click', () => {
       const id = trigger.getAttribute('data-tab-trigger');
