@@ -53,11 +53,6 @@ interface ApplyAppProfileOptions {
 
 /** tabId → 配置规则。Service Worker 重启后会从 session rules 重建。 */
 const appProfileTabs = new Map<number, AppProfileTabEntry>();
-const appProfileStateListeners = new Set<() => void>();
-
-export function onAppProfileStateChange(listener: () => void): void {
-  appProfileStateListeners.add(listener);
-}
 
 export async function getAppProfileBootstrapHeaderForTab(tabId: number) {
   await ensureHydrated();
@@ -310,7 +305,6 @@ export async function applyAppProfileForTab(
       ownsDeviceEmulation: options.ownsDeviceEmulation === true,
       deviceEmulation: options.deviceEmulation,
     });
-    if (!previous) appProfileStateListeners.forEach(listener => listener());
     if (Boolean(previous?.config.settingsGroup) !== Boolean(config.settingsGroup)) {
       void chrome.tabs
         .sendMessage(
@@ -354,7 +348,6 @@ async function removeAppProfileForTab(tabId: number, restoreActionIcon: boolean)
       ...(stripRule ? { addRules: [stripRule] } : {}),
     });
     appProfileTabs.delete(tabId);
-    appProfileStateListeners.forEach(listener => listener());
     if (Object.keys(appProfileRuntimePins(`tab:${tabId}`, entry.config)).length)
       await browserCapabilityRegistry().pinPageRuntimes(
         replaceAppProfileRuntimePins(`tab:${tabId}`, entry.config),

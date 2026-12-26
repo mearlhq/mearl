@@ -823,12 +823,6 @@
   "devicePreviewToolbarCollapse": {
     "message": "Collapse device toolbar"
   },
-  "deviceSimulationEnableFromPage": {
-    "message": "Enable app simulation"
-  },
-  "deviceSimulationDisableFromPage": {
-    "message": "Disable app simulation"
-  },
   "deviceSimulationNoApp": {
     "message": "No app"
   },

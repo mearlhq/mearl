@@ -820,12 +820,6 @@
   "devicePreviewToolbarCollapse": {
     "message": "收起设备工具条"
   },
-  "deviceSimulationEnableFromPage": {
-    "message": "开启端模拟"
-  },
-  "deviceSimulationDisableFromPage": {
-    "message": "关闭端模拟"
-  },
   "deviceSimulationNoApp": {
     "message": "无客户端"
   },

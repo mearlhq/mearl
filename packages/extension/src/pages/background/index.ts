@@ -22,7 +22,6 @@ import {
   refreshAppProfileForNavigation,
   removeUnavailableBasicAppProfiles,
 } from './appProfileLifecycle';
-import { initializeQuickSimulationContextMenu } from './quickSimulationContextMenu';
 import { handleQuickDeviceToolbar } from './quickDeviceToolbar';
 import { BROWSER_BUNDLE_ACTION, handleBrowserBundleRequest } from './browserBundleService';
 import { initializePluginPageHost } from './pluginPageHost';
@@ -327,7 +326,6 @@ chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
 });
 initializeBrowserPureCapabilities();
 initializeBrowserUiOperations();
-initializeQuickSimulationContextMenu();
 void removeUnavailableBasicAppProfiles().catch(error => {
   console.warn('[AppProfile] Failed to remove unavailable UA-only bindings:', error);
 });
@@ -369,10 +367,12 @@ chrome.runtime.onInstalled.addListener(details => {
     );
   }
 
-  // Chrome 会为声明了 side_panel 的扩展提供原生开关，这里确保只保留页面功能菜单。
-  chrome.contextMenus.remove('openSidePanel', () => {
-    void chrome.runtime.lastError;
-  });
+  // Chrome 会为声明了 side_panel 的扩展提供原生开关，并会保留升级前注册的右键菜单项；这里清理不需要的菜单项，确保页面右键菜单仅保留二维码识别。
+  for (const menuId of ['openSidePanel', 'enableQuickSimulation', 'disableQuickSimulation']) {
+    chrome.contextMenus.remove(menuId, () => {
+      void chrome.runtime.lastError;
+    });
+  }
 
   chrome.contextMenus.create(
     {

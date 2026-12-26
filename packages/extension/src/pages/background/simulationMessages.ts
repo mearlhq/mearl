@@ -1,5 +1,4 @@
 import { getAppProfileCatalog } from './appProfileCatalog';
-import { updateQuickSimulationContextMenu } from './quickSimulationContextMenu';
 import { getAppProfileForTab } from './utils/appProfileRules';
 import { handleSetAppProfile } from './agentHandlers/appProfileHandlers';
 import {
@@ -290,12 +289,7 @@ export function handleSimulationMessage(
 
   if (message.action === 'appProfileCatalogGet') {
     void getAppProfileCatalog().then(
-      result => {
-        updateQuickSimulationContextMenu(
-          result.profiles.some(profile => profile.available !== false),
-        );
-        sendResponse({ success: true, ...result });
-      },
+      result => sendResponse({ success: true, ...result }),
       error =>
         sendResponse({
           success: false,
