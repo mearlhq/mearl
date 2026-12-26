@@ -3,7 +3,6 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   ChevronRight,
-  Cookie,
   Laptop,
   Link2,
   LoaderCircle,
@@ -21,8 +20,7 @@ import { t } from '../host/i18n';
 import { generateQrCodeSvgMarkup } from '../host/qrCode';
 import { providerText } from './browserProviderOptions';
 
-export type BrowserRowAction =
-  'setDefault' | 'start' | 'close' | 'cleanup' | 'detach' | 'sync' | 'access';
+export type BrowserRowAction = 'setDefault' | 'start' | 'close' | 'cleanup' | 'detach' | 'access';
 
 function statusText(status: BrowserInfo['status']): string {
   switch (status) {
@@ -79,7 +77,7 @@ function BrowserDetailItem({
   );
 }
 
-const COMMON_BROWSER_DETAIL_KEYS = new Set(['headless', 'cdpPort', 'createdAt', 'copiedCookies']);
+const COMMON_BROWSER_DETAIL_KEYS = new Set(['headless', 'cdpPort', 'createdAt']);
 
 interface ProviderDetailItem {
   key: string;
@@ -121,9 +119,6 @@ function BrowserDetails({ browser }: { browser: BrowserInfo }) {
           : undefined;
   const providerName = managed?.provider.name;
   const createdAt = details?.createdAt ? new Date(details.createdAt).toLocaleString() : undefined;
-  const copiedCookies = details?.copiedCookies
-    ? `${details.copiedCookies.count} · ${details.copiedCookies.domains.join(', ')}`
-    : undefined;
   const providerDetails = providerDetailItems(details);
   const providerReferences =
     browser.references?.filter(reference => reference.id !== browser.pairing?.code) ?? [];
@@ -243,11 +238,6 @@ function BrowserDetails({ browser }: { browser: BrowserInfo }) {
         .map(item => (
           <BrowserDetailItem key={item.key} label={item.key} value={item.value} wide clamp />
         ))}
-      <BrowserDetailItem
-        label={t('browserManagerCopiedCookies')}
-        value={copiedCookies}
-        wide={true}
-      />
     </div>
   );
 }
@@ -322,7 +312,6 @@ export function BrowserRow({
     restoreFocusToRef.current = activeConfirmingAction;
     setConfirmingAction(null);
   };
-  const canSync = operations.includes('syncCookies');
   const canCopyAccess = operations.includes('access');
   const summaryReference = browser.references?.find(item => item.summary);
   const summaryReferenceId = summaryReference?.id ?? browser.pairing?.code;
@@ -494,18 +483,6 @@ export function BrowserRow({
                       ) : (
                         <Link2 className="h-3.5 w-3.5" />
                       )}
-                    </button>
-                  )}
-                  {canSync && (
-                    <button
-                      type="button"
-                      onClick={() => onAction('sync', managed)}
-                      disabled={actionDisabled}
-                      className={actionButtonClass}
-                      title={t('browserManagerSyncLogin')}
-                      aria-label={t('browserManagerSyncLogin')}
-                    >
-                      <Cookie className="h-3.5 w-3.5" />
                     </button>
                   )}
                   {canStart && (

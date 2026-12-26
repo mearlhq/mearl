@@ -3029,5 +3029,32 @@
   },
   "presetInstallPrefAllDomainsDesc": {
     "message": "允许访问全部网站，免逐个授权"
+  },
+  "toolboxPermissionsTitle": {
+    "message": "工具权限"
+  },
+  "toolboxPermissionsHint": {
+    "message": "由宿主管理的高危权限，可随时授予或撤销"
+  },
+  "toolboxPermissionsGranted": {
+    "message": "已授权工具权限"
+  },
+  "toolboxPermissionsPending": {
+    "message": "工具权限待授权"
+  },
+  "toolboxPermissionCookiesReadTitle": {
+    "message": "读取浏览器完整 Cookie"
+  },
+  "toolboxPermissionCookiesReadDesc": {
+    "message": "允许该工具按目标域名读取当前浏览器 Cookie（含 HttpOnly）以复用登录态"
+  },
+  "toolboxPermissionGrant": {
+    "message": "授权"
+  },
+  "toolboxPermissionRevoke": {
+    "message": "撤销"
+  },
+  "toolboxPermissionUpdated": {
+    "message": "工具权限已更新"
   }
 }

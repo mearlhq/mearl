@@ -37,7 +37,7 @@ function fixture() {
     status: 'connected',
     startedAt: '2026-01-01',
     updatedAt: 0,
-    operations: ['close', 'detach', 'syncCookies', 'access'],
+    operations: ['close', 'detach', 'access'],
     capabilities: {
       actions: [
         'page_screenshot',
@@ -889,37 +889,5 @@ describe('Mearl control over ordinary Provider actions', () => {
     expect(service.list()).toEqual([]);
     await service.dispose();
     await expect(access(filePath)).rejects.toMatchObject({ code: 'ENOENT' });
-  });
-
-  it('protects cookie synchronization and forwards host context once ownership is released', async () => {
-    const { service, browser, request } = fixture();
-    const opened = await service.invoke(browser.browserId, 'page_snapshot', { tabId: 7 }, 'new');
-    const host = { cookies: [{ name: 'test' }] };
-    await expect(
-      service.invoke(
-        browser.browserId,
-        'browser_instances',
-        { operation: 'sync_cookies', scope: {} },
-        undefined,
-        'local',
-        host,
-      ),
-    ).rejects.toThrow('ACTIVE_CONTROL_SESSIONS');
-    await service.userControl(opened.session.sessionId, 'release');
-    await service.invoke(
-      browser.browserId,
-      'browser_instances',
-      { operation: 'sync_cookies', scope: {} },
-      undefined,
-      'local',
-      host,
-    );
-    expect(request).toHaveBeenLastCalledWith(
-      browser,
-      'browser_instances',
-      { operation: 'sync_cookies', scope: {} },
-      'local',
-      host,
-    );
   });
 });

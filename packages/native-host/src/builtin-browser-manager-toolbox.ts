@@ -24,7 +24,6 @@ export const BUILTIN_BROWSER_MANAGER_COMMANDS = new Set([
   'launchForm',
   'start',
   'detach',
-  'syncCookies',
   'invoke',
   'sessions',
 ]);

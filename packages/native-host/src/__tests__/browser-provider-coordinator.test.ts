@@ -77,13 +77,11 @@ describe('BrowserProviderCoordinator', () => {
     await coordinator.launch({
       name: 'account-a',
       url: 'https://example.com',
-      copyCookieDomains: ['example.com'],
     });
     expect(local.launch).toHaveBeenCalledWith(
       {
         name: 'account-a',
         url: 'https://example.com',
-        copyCookieDomains: { domains: ['example.com'] },
       },
       { deadline: undefined },
     );
@@ -161,43 +159,32 @@ describe('BrowserProviderCoordinator', () => {
     expect(builtin.launch).not.toHaveBeenCalled();
   });
 
-  it('passes selected cookies and user agent to an external Provider as host context', async () => {
+  it('passes user agent to an external Provider as host context', async () => {
     mocks.externalProviders = [
       {
         provider: { id: 'fixture', name: 'Fixture', builtin: false },
         browserType: { name: 'Fixture', inputSchema: { type: 'object', properties: {} } },
       },
     ];
-    const exportCookies = vi.fn(async (domains: string[]) =>
-      [
-        { name: 'sid', value: 'secret', domain: '.example.test', path: '/' },
-        { name: 'other', value: 'ignored', domain: '.other.test', path: '/' },
-      ].filter(cookie => domains.some(domain => cookie.domain.endsWith(domain))),
-    );
     const getBrowserUserAgent = vi.fn(async () => 'Fixture/1.0');
     const coordinator = new BrowserProviderCoordinator([], {
-      exportCookies,
       getBrowserUserAgent,
     });
 
     await coordinator.launch({
       provider: 'fixture',
       providerOptions: {
-        copyCookieDomains: { domains: ['example.test'] },
         userAgentMode: 'desktop',
       },
     });
 
-    expect(exportCookies).toHaveBeenCalledWith(['example.test']);
     expect(mocks.launchExternal).toHaveBeenCalledWith({
       provider: 'fixture',
       operation: 'launch',
       providerOptions: {
-        copyCookieDomains: { domains: ['example.test'] },
         userAgentMode: 'desktop',
       },
       host: {
-        cookies: [{ name: 'sid', value: 'secret', domain: '.example.test', path: '/' }],
         userAgent: 'Fixture/1.0',
       },
     });
@@ -238,11 +225,6 @@ describe('BrowserProviderCoordinator', () => {
 
     await coordinator.start(browser.browserId);
     expect(fixture.start).toHaveBeenCalledWith({ browserId: browser.browserId });
-    await coordinator.syncCookies(browser.browserId, { domains: ['example.test'] });
-    expect(fixture.syncCookies).toHaveBeenCalledWith({
-      browserId: browser.browserId,
-      scope: { domains: ['example.test'] },
-    });
     expect(fixture.launch).not.toHaveBeenCalled();
 
     await coordinator.close(browser.browserId, true);
@@ -274,9 +256,7 @@ describe('BrowserProviderCoordinator', () => {
     mocks.externalBrowser = external;
     const coordinator = new BrowserProviderCoordinator([]);
     await coordinator.start(external.browserId);
-    await coordinator.syncCookies(external.browserId, { domains: ['example.test'] });
     expect(mocks.startExternal).toHaveBeenCalledWith(external);
-    expect(mocks.syncExternal).toHaveBeenCalledWith(external, { domains: ['example.test'] });
     expect(mocks.launchExternal).not.toHaveBeenCalled();
   });
 });

@@ -2,17 +2,8 @@ import { useState } from 'react';
 import { Check, LoaderCircle } from 'lucide-react';
 import type { ManagedBrowserInfo } from '@mearl/browser-core';
 import { clsx } from 'clsx';
-import { Modal, ModalContent, ModalFooter, ModalHeader } from '../host/Modal';
 import { t } from '../host/i18n';
 import { type LaunchIdentityOption } from '../host/launchIdentities';
-import {
-  CookieSyncScopeEditor,
-  isCookieSyncSelectionValid,
-  persistCookieSyncSelection,
-  readCookieSyncSelection,
-  requestCookieSyncPermissions,
-  type CookieSyncSelection,
-} from './CookieSyncScope';
 
 interface AccountPickerProps {
   accounts: LaunchIdentityOption[];
@@ -111,80 +102,5 @@ export function AccountPicker({
         </div>
       )}
     </div>
-  );
-}
-
-interface CookieSyncModalProps {
-  browser: ManagedBrowserInfo;
-  busy: boolean;
-  onCancel: () => void;
-  onSync: (selection: CookieSyncSelection) => Promise<void>;
-}
-
-export function CookieSyncModal({ browser, busy, onCancel, onSync }: CookieSyncModalProps) {
-  const [selection, setSelection] = useState(readCookieSyncSelection);
-  const [permissionError, setPermissionError] = useState(false);
-
-  const submit = async () => {
-    if (!(await requestCookieSyncPermissions(selection))) {
-      setPermissionError(true);
-      return;
-    }
-    setPermissionError(false);
-    persistCookieSyncSelection(selection);
-    await onSync(selection);
-  };
-
-  return (
-    <Modal
-      isOpen={true}
-      onClose={onCancel}
-      size="default"
-      contentStyle={{ maxWidth: 480, height: 'min(340px, calc(100vh - 24px))' }}
-    >
-      <ModalHeader
-        title={
-          <span className="flex min-w-0 items-baseline gap-2">
-            <span className="shrink-0">{t('browserManagerCookieScopeTitle')}</span>
-            <span
-              className="truncate text-3xs font-normal text-text-secondary"
-              title={browser.name}
-            >
-              {browser.name}
-            </span>
-          </span>
-        }
-        onClose={onCancel}
-      />
-      <ModalContent>
-        <CookieSyncScopeEditor value={selection} onChange={setSelection} />
-        {permissionError && (
-          <div className="mt-1.5 text-3xs text-red-500">
-            {t('browserManagerCookiePermissionDenied')}
-          </div>
-        )}
-      </ModalContent>
-      <ModalFooter>
-        <div className="flex w-full justify-end gap-1.5 px-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="cursor-pointer rounded border border-border bg-bg-primary px-2.5 py-1 text-2xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary disabled:cursor-wait disabled:opacity-50"
-          >
-            {t('browserManagerCancel')}
-          </button>
-          <button
-            type="button"
-            disabled={busy || !isCookieSyncSelectionValid(selection)}
-            onClick={() => void submit()}
-            className="flex cursor-pointer items-center gap-1 rounded bg-blue-600 px-2.5 py-1 text-2xs font-medium text-white transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {busy && <LoaderCircle className="h-3.5 w-3.5 animate-spin" />}
-            {t('browserManagerSyncLogin')}
-          </button>
-        </div>
-      </ModalFooter>
-    </Modal>
   );
 }

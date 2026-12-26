@@ -826,6 +826,17 @@ export function Toolbox({
             await cacheToolboxTool(tool.id, result);
             if (openSequenceRef.current !== sequence) return;
             setPendingToolUpdate({ id: tool.id, tool: result, html });
+          } else if (
+            JSON.stringify(result.permissions ?? null) !==
+            JSON.stringify(usableCache.tool.permissions ?? null)
+          ) {
+            await cacheToolboxTool(tool.id, result);
+            if (openSequenceRef.current !== sequence) return;
+            setSelectedTool(current =>
+              current && current.kind === 'plugin' && current.id === tool.id && current.tool
+                ? { ...current, tool: { ...current.tool, permissions: result.permissions } }
+                : current,
+            );
           }
           return;
         }
@@ -1080,6 +1091,7 @@ export function Toolbox({
             <SandboxToolPage
               key={`${selectedTool.id}:${selectedTool.tool.page.hash}:${selectedTool.revision ?? 0}`}
               agent={selectedTool.tool.agent}
+              permissions={selectedTool.tool.permissions}
               skillUpdate={selectedTool.tool.skillUpdate}
               embedded
               initialHtml={selectedTool.html}

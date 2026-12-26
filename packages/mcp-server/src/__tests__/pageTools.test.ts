@@ -737,15 +737,3 @@ describe('MCP consolidated tool contracts', () => {
     expect(JSON.parse(result.content[0].text)).toEqual({ result: 'business' });
   });
 });
-
-it.each(['sample-session', { presets: ['sample-session'], domains: ['site.example.com'] }])(
-  'forwards capability-provided Cookie scopes through the browser_manage tool',
-  async scope => {
-    const args = { operation: 'launch', name: 'fixture', copyCookieDomains: scope };
-    const result = await state.handlers.get(CallToolRequestSchema)!({
-      params: { name: 'browser_manage', arguments: args },
-    });
-    expect(state.invoke).toHaveBeenLastCalledWith('browser_manage', args, {});
-    expect(result.isError).toBeUndefined();
-  },
-);

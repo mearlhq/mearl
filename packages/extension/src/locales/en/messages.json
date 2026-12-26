@@ -3029,5 +3029,32 @@
   },
   "presetInstallPrefAllDomainsDesc": {
     "message": "Access all sites without per-domain prompts"
+  },
+  "toolboxPermissionsTitle": {
+    "message": "Tool Permissions"
+  },
+  "toolboxPermissionsHint": {
+    "message": "Host-managed privileged permissions; grant or revoke anytime"
+  },
+  "toolboxPermissionsGranted": {
+    "message": "Tool permissions granted"
+  },
+  "toolboxPermissionsPending": {
+    "message": "Tool permissions pending"
+  },
+  "toolboxPermissionCookiesReadTitle": {
+    "message": "Read full browser cookies"
+  },
+  "toolboxPermissionCookiesReadDesc": {
+    "message": "Allow this tool to read browser cookies (including HttpOnly) for target domains to reuse sign-in state"
+  },
+  "toolboxPermissionGrant": {
+    "message": "Grant"
+  },
+  "toolboxPermissionRevoke": {
+    "message": "Revoke"
+  },
+  "toolboxPermissionUpdated": {
+    "message": "Tool permissions updated"
   }
 }

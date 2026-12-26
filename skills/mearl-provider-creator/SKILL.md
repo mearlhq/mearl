@@ -31,7 +31,7 @@ metadata:
 ## 实现约束
 
 - `providerId` 使用稳定的 kebab-case 标识，不与内置 `local` 冲突；实例 `browserId` 在该 Provider 内稳定即可。
-- `operations` 只声明当前实例真实允许且 Provider 已实现的操作，并按 Runtime 映射到相应方法：`start`、`detach`、`syncCookies` 分别对应同名方法，`access` 对应 `getAccess`，`close` 与 `deleteData` 都由 `close` 处理。已停止的持久化实例可声明 `start`；临时实例不应伪装成可恢复资源。
+- `operations` 只声明当前实例真实允许且 Provider 已实现的操作，并按 Runtime 映射到相应方法：`start`、`detach` 分别对应同名方法，`access` 对应 `getAccess`，`close` 与 `deleteData` 都由 `close` 处理。已停止的持久化实例可声明 `start`；临时实例不应伪装成可恢复资源。
 - `details` 和 `references` 只返回可展示的非敏感 JSON。凭据不进入 Provider 列表；临时访问地址只通过 `getAccess` 返回，并标记 `sensitive: true`。
 - 关闭、释放、删除数据和同步 Cookie 是不同语义。根据用户请求和平台契约选择实现，不在普通关闭中顺带删除持久化数据。
 - 外部 CLI、系统服务或非 npm 运行环境由配套安装入口显式准备；Provider 的加载和帮助阶段不得静默安装。缺失时返回包含可执行修复命令的错误，配套 Skill 或 plugin 可提供幂等的 `setup` 与只读 `doctor`。

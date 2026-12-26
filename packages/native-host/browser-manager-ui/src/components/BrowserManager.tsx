@@ -21,11 +21,9 @@ import { useLaunchIdentities } from '../host/useLaunchIdentities';
 import { copyToClipboard } from '../host/clipboard';
 import { t } from '../host/i18n';
 import { showToast } from '../host/toast';
-import { cookieSyncSelectionToPayload, type CookieSyncSelection } from './CookieSyncScope';
 import { type BrowserRowAction, BrowserRow } from './BrowserRow';
 import { BrowserConsole } from './BrowserConsole';
 import { LaunchForm } from './BrowserLaunchForm';
-import { CookieSyncModal } from './BrowserAccountPicker';
 
 const PAIRING_REFRESH_INTERVAL_MS = 2_000;
 const BROWSER_MANAGER_PROVIDERS_CACHE_KEY = 'mearl.popup.browserManager.providers';
@@ -108,7 +106,6 @@ export function BrowserManager({
     action: BrowserRowAction | 'launch';
   } | null>(null);
   const [showLaunchForm, setShowLaunchForm] = useState(false);
-  const [syncTarget, setSyncTarget] = useState<ManagedBrowserInfo | null>(null);
   const [consoleBrowserId, setConsoleBrowserId] = useState<string | null>(null);
   const [warnings, setWarnings] = useState<string[]>([]);
 
@@ -164,11 +161,7 @@ export function BrowserManager({
       });
       setShowLaunchForm(false);
       showToast(
-        launchOptions.copyCookieDomains
-          ? t('browserManagerSyncLoginDone')
-          : operation === 'attach'
-            ? t('browserManagerAttached')
-            : t('browserManagerLaunchDone'),
+        operation === 'attach' ? t('browserManagerAttached') : t('browserManagerLaunchDone'),
         'success',
       );
       await refresh();
@@ -272,11 +265,6 @@ export function BrowserManager({
   }, []);
 
   const handleAction = async (action: BrowserRowAction, browser: BrowserInfo) => {
-    if (action === 'sync') {
-      if (browser.type === 'managed') setSyncTarget(browser);
-      return;
-    }
-
     setBusyAction({ browserId: browser.browserId, action });
     try {
       if (action === 'setDefault') {
@@ -309,24 +297,6 @@ export function BrowserManager({
         showToast(t('browserManagerLaunchDone'), 'success');
       }
       if (action !== 'access') await refresh();
-    } catch (cause) {
-      showToast(errorMessage(cause), 'error');
-    } finally {
-      setBusyAction(null);
-    }
-  };
-
-  const syncBrowser = async (selection: CookieSyncSelection) => {
-    if (!syncTarget) return;
-    setBusyAction({ browserId: syncTarget.browserId, action: 'sync' });
-    try {
-      await requestBrowserManager('syncCookies', {
-        browser: syncTarget.browserId,
-        scope: cookieSyncSelectionToPayload(selection),
-      });
-      showToast(t('browserManagerSyncLoginDone'), 'success');
-      setSyncTarget(null);
-      await refresh();
     } catch (cause) {
       showToast(errorMessage(cause), 'error');
     } finally {
@@ -429,14 +399,6 @@ export function BrowserManager({
           onCancel={() => setShowLaunchForm(false)}
           onLaunch={launch}
           onConfigure={configureProvider}
-        />
-      )}
-      {syncTarget && (
-        <CookieSyncModal
-          browser={syncTarget}
-          busy={busyAction?.browserId === syncTarget.browserId && busyAction.action === 'sync'}
-          onCancel={() => setSyncTarget(null)}
-          onSync={syncBrowser}
         />
       )}
     </div>

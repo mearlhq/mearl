@@ -4,7 +4,7 @@
 
 ## 包元数据
 
-Provider 包在 `package.json` 的 `mearl.provider` 中声明 `providerId`、名称、协议版本、构建入口和 `browserType`。manifest 和 runtime descriptor 的 ID、名称、版本与协议必须一致；`entry` 指向发布包内真实存在的产物。当前 Socket 协议为 3，SDK 请求携带 `protocolVersion`；管理消息按 `browser_providers`（`configure/launch_form`）和 `browser_instances`（`start/detach/sync_cookies`）分组。SDK 将它们映射到对应 TypeScript 方法；会话仍由 Mearl 控制进程管理。协议升级时，打包 SDK 的 Provider 需要重新构建并更新安装注册，随后重启进程；不保留旧消息别名。最小结构如下，省略的 scripts、files 和 dependencies 按实际工具链补充：
+Provider 包在 `package.json` 的 `mearl.provider` 中声明 `providerId`、名称、协议版本、构建入口和 `browserType`。manifest 和 runtime descriptor 的 ID、名称、版本与协议必须一致；`entry` 指向发布包内真实存在的产物。当前 Socket 协议为 3，SDK 请求携带 `protocolVersion`；管理消息按 `browser_providers`（`configure/launch_form`）和 `browser_instances`（`start/detach`）分组。SDK 将它们映射到对应 TypeScript 方法；会话仍由 Mearl 控制进程管理。协议升级时，打包 SDK 的 Provider 需要重新构建并更新安装注册，随后重启进程；不保留旧消息别名。最小结构如下，省略的 scripts、files 和 dependencies 按实际工具链补充：
 
 ```json
 {
@@ -61,13 +61,13 @@ runtime 应把 manifest 当作 Provider 元数据的单一事实源。可在一�
 
 `browserType.openOperations` 声明 Provider 提供的实例入口，默认只有 `launch`。用 `launch` 启动目标，用 `attach` 接入已在运行的目标。声明两种操作时，数组首项是默认操作，动态表单可用 `operation` 指定所选模式的入口。
 
-控制会话由 Mearl 统一管理，Provider 的 `handleAction` 接收目标实例、页面和普通动作，无需实现会话归属、排队或人工交接。会话释放结束 Mearl 任务控制；实例 `close`、`detach` 与 `syncCookies` 保持各自语义。上传与下载分别按 `capabilities.actions` 中的 `page_upload`、`page_download` 声明使用。
+控制会话由 Mearl 统一管理，Provider 的 `handleAction` 接收目标实例、页面和普通动作，无需实现会话归属、排队或人工交接。会话释放结束 Mearl 任务控制；实例 `close` 与 `detach` 保持各自语义。上传与下载分别按 `capabilities.actions` 中的 `page_upload`、`page_download` 声明使用。
 
 `page_upload` 接收执行宿主上的 `filePaths`，调用方文件与浏览器产物由 Mearl 中转。`page_download` 接收 `{ tabId, trigger, url?, timeout? }`，先监听下载再执行点击，完成后返回 `ProviderDownloadResult`：`{ filename, filePath, action, owned? }`。`filePath` 必须是本地 Provider 进程宿主上的绝对路径，云端文件由 Provider 取回；`action` 是点击结果，`owned:true` 允许 Mearl 在导入后删除中转文件。Mearl 负责生成统一产物、保存到调用方及会话清理。下载超时或来源不确定时返回错误，不重复点击。
 
 - `ownership`：`owned` 表示 Provider 负责资源生命周期；`attached` 表示接入已有资源。
 - `persistence`：`ephemeral` 随任务或关闭结束；`persistent` 可保留并继续使用。
-- `operations`：实例当前允许的 `start`、`close`、`detach`、`deleteData`、`access` 或 `syncCookies`。`start`、`detach`、`syncCookies` 分别要求同名实现，`access` 要求 `getAccess`，`close` 与 `deleteData` 使用必需的 `close` 实现，其中删除数据通过 `request.deleteData: true` 区分。
+- `operations`：实例当前允许的 `start`、`close`、`detach`、`deleteData` 或 `access`。`start`、`detach` 分别要求同名实现，`access` 要求 `getAccess`，`close` 与 `deleteData` 使用必需的 `close` 实现，其中删除数据通过 `request.deleteData: true` 区分。
 - `references` 是稳定的资源标识；`details` 是可展示的非敏感 JSON。临时访问地址只通过 `getAccess` 返回并标记 `sensitive: true`。
 
 `close` 表示关闭实例；`detach` 表示解除控制但保留外部资源；`deleteData` 允许删除持久化数据。三者不得互相代替。

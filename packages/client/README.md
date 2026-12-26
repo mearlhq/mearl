@@ -68,7 +68,6 @@ mearl set_mock --payload-file ./mock-data.json
 
 # 启动隔离的 headless Chrome
 mearl browser_manage --payload '{"operation":"launch","name":"browser-a","url":"https://example.com"}'
-mearl browser_manage --payload '{"operation":"launch","name":"cookie-copy","copyCookieDomains":["example.com"]}'
 mearl browser_manage --payload '{"operation":"release"}'
 ```
 

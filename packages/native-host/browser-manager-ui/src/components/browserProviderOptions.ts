@@ -7,11 +7,6 @@ import type {
 } from '@mearl/browser-core';
 import { type BrowserProviderSummary } from '../host/mearl';
 import { getCurrentLanguage } from '../host/i18n';
-import {
-  cookieSyncPayloadToSelection,
-  isCookieSyncSelectionValid,
-  type CookieSyncSelection,
-} from './CookieSyncScope';
 
 export function providerText<Field extends string>(
   metadata: (BrowserProviderLocales<Field> & Partial<Record<Field, string>>) | null | undefined,
@@ -232,37 +227,8 @@ export function providerOptionsAreValid(
   }
   try {
     const options = parseProviderOptions(fields, values);
-    return (
-      providerValueMatchesSchema(inputSchema, options, hostSuppliesTaskSession) &&
-      fields.every(([key, schema]) => {
-        if (schema.component !== 'cookie-sync' || values[key] === undefined) return true;
-        const selection = cookieSyncSelectionFromValue(values[key]);
-        return selection !== null && isCookieSyncSelectionValid(selection);
-      })
-    );
+    return providerValueMatchesSchema(inputSchema, options, hostSuppliesTaskSession);
   } catch {
     return false;
   }
-}
-
-export function cookieSyncSelectionFromValue(value: string): CookieSyncSelection | null {
-  try {
-    return cookieSyncPayloadToSelection(JSON.parse(value));
-  } catch {
-    return null;
-  }
-}
-
-export function selectedCookieSyncSelections(
-  fields: Array<[string, BrowserProviderInputSchema]>,
-  values: Record<string, string | undefined>,
-): CookieSyncSelection[] | null {
-  const selections: CookieSyncSelection[] = [];
-  for (const [key, schema] of fields) {
-    if (schema.component !== 'cookie-sync' || values[key] === undefined) continue;
-    const selection = cookieSyncSelectionFromValue(values[key]!);
-    if (!selection || !isCookieSyncSelectionValid(selection)) return null;
-    selections.push(selection);
-  }
-  return selections;
 }

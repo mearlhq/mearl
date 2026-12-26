@@ -1,5 +1,6 @@
 import { invokePageEvalWithArgs } from '@mearl/client/plugin';
 import {
+  DOMAIN_PERMISSION_ACTION_TIMEOUT_MS,
   EXTENSION_RPC_VERSION,
   ExtensionRpcError,
   extensionRpcErrorCode,
@@ -267,6 +268,20 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   async exportCookies(domains: string[]) {
     const result = await this.request('__export_cookies', { domains }, 20000, true);
     return result.cookies ?? [];
+  }
+
+  async requestPluginPermission(data: {
+    plugin: string;
+    title: string;
+    permission: string;
+  }): Promise<boolean> {
+    const result = await this.request(
+      'request_permission',
+      data,
+      DOMAIN_PERMISSION_ACTION_TIMEOUT_MS,
+      true,
+    );
+    return result?.granted === true;
   }
 
   async release(data: BrowserReleaseParams): Promise<BrowserReleaseResult | undefined> {

@@ -7,8 +7,6 @@ import type {
   SandboxBrowserAccessCapability,
   ResolvedSandboxBrowserAccess,
 } from './sandbox-browser-access.js';
-import type { CookieCopyPlan } from './browser-cookie-copy.js';
-import type { BuiltinBrowserLaunchOptions } from './builtin-provider-options.js';
 
 export interface AppCapabilityCatalog {
   namespace: string;
@@ -33,7 +31,6 @@ export interface NativeCapabilityHooks {
   'browser.control': () => BrowserSegmentedControl;
   'browser.access.capability': () => SandboxBrowserAccessCapability | null;
   'browser.access.resolve': () => Promise<ResolvedSandboxBrowserAccess>;
-  'cookie.copyPlan': (input: BuiltinBrowserLaunchOptions['copyCookieDomains']) => CookieCopyPlan;
   'plugins.catalog': () => unknown;
   'skills.manager': () => AgentSkillBackend | undefined;
   'analytics.endpoint': () => string;

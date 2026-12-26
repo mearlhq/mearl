@@ -102,6 +102,7 @@ export function ToolHost() {
     <SandboxToolPage
       agent={tool.agent}
       page={tool.page}
+      permissions={tool.permissions}
       skillUpdate={tool.skillUpdate}
       title={localizeToolboxMetadata(tool).title}
       toolId={toolId!}

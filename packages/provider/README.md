@@ -10,7 +10,7 @@ Provider 将实例状态与控制通道解耦：
 
 - **`status`**：`connected`、`pairing`（附带 `pairing` URL/配对码）、`running_disconnected` 或 `stopped`。
 - **`control`**：由 Provider 自己处理页面动作、由宿主 Extension/CDP 处理，或当前无控制通道（`{ kind: "none" }`）。
-- **元数据与操作**：每个实例声明 `ownership`、`persistence`、允许的 `operations`（如 `start`/`detach`/`close`/`getAccess`/`syncCookies`，须与实现对应）、稳定 `references`（`kind`/`id`/`label`，通用类别含 `profile/session/image/context/context-name`）与公开 `details`（通用键含 `headless`、`createdAt`、`cdpPort`、`account`、`copiedCookies`）。
+- **元数据与操作**：每个实例声明 `ownership`、`persistence`、允许的 `operations`（如 `start`/`detach`/`close`/`getAccess`，须与实现对应）、稳定 `references`（`kind`/`id`/`label`，通用类别含 `profile/session/image/context/context-name`）与公开 `details`（通用键含 `headless`、`createdAt`、`cdpPort`、`account`）。
 - **会话与文件归属**：默认由 Mearl 宿主管理控制会话、普通响应中的 `session` 字段及调用方文件中转。`page_snapshot` 的 `@eN` 映射保存在 Provider 内部运行时；`page_upload` 接收宿主本地 `filePaths`；`page_download` 先监听再触发点击并返回 `{ filename, filePath, action, owned? }`（超时或来源不明时直接报错，不重复点击）。
 
 ## 最小外部运行时
@@ -98,7 +98,7 @@ server.updateBrowsers([
 - **内置运行时**：Native Host 通过 `createProviderRuntime(definition)` 在进程内运行内置 Provider，与外部实现共享同一份 Schema 校验、状态机与生命周期派发，并通过 `ProviderContext.host` 按需注入宿主服务。
 - **Socket 协议（v3）**：请求 envelope 携带 `protocolVersion: 3`，安装元数据、运行时 descriptor、运行中进程与调用方必须版本一致（打包 SDK 的 Provider 升级后须重新构建并重启进程）。
   - `browser_providers`：`configure`、`launch_form`
-  - `browser_instances`：`start`、`detach`、`sync_cookies`
+  - `browser_instances`：`start`、`detach`
   - `browser_launch` / `browser_attach` / `browser_close` / `get_browser_access_url` / `browser_release`
   - `browser_sessions` 由 Mearl 控制宿主处理，不转交外部 Provider。
 - **按需启动与期限**：指定 Provider 的启动、配置和表单查询只启动该 Provider；控制宿主按调用方绝对期限管理排队与后续动作。

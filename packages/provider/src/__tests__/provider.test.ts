@@ -637,7 +637,6 @@ describe('@mearl/provider', () => {
   it('exposes serialized host launch data through ProviderContext', async () => {
     const providerId = uniqueId('host-context');
     const launch = vi.fn(async (options: Record<string, any>, context: any) => {
-      expect(await context.host.request('export_cookies')).toEqual([{ name: 'sid', value: 'x' }]);
       expect(await context.host.request('get_browser_user_agent')).toBe('Fixture/1.0');
       return fixtureDefinition(providerId).launch(options, context);
     });
@@ -653,7 +652,6 @@ describe('@mearl/provider', () => {
         action: 'browser_launch',
         data: { code: 'device-a' },
         host: {
-          cookies: [{ name: 'sid', value: 'x' }],
           userAgent: 'Fixture/1.0',
         },
       }),
@@ -665,7 +663,7 @@ describe('@mearl/provider', () => {
         id: 'invalid-host-context',
         action: 'browser_launch',
         data: { code: 'device-b' },
-        host: { cookies: 'secret' },
+        host: { userAgent: 123 },
       }),
     ).resolves.toEqual({
       id: 'invalid-host-context',
@@ -961,7 +959,6 @@ describe('@mearl/provider', () => {
       socketPath,
       definition: fixtureDefinition(providerId, {
         handleAction: async context => context,
-        syncCookies: async ({ browserId, scope }) => ({ browserId, scope }),
         launch: async options => {
           if (options.code === 'missing-pairing') {
             return {
@@ -993,7 +990,7 @@ describe('@mearl/provider', () => {
           capabilities: { actions: ['page_eval'], screenshot: 'none' },
         },
         persistence: 'ephemeral',
-        operations: ['close', 'syncCookies'],
+        operations: ['close'],
       },
       {
         browserId: 'device-pairing',
@@ -1032,7 +1029,7 @@ describe('@mearl/provider', () => {
           capabilities: { actions: ['page_eval'], screenshot: 'none' },
         },
         persistence: 'ephemeral',
-        operations: ['close', 'syncCookies'],
+        operations: ['close'],
         lastFocusedAt: 1,
       },
       {
@@ -1225,10 +1222,10 @@ describe('@mearl/provider', () => {
             capabilities: { actions: [], screenshot: 'none' },
           },
           persistence: 'ephemeral',
-          operations: ['close', 'syncCookies'],
+          operations: ['close', 'detach'],
         },
       ]),
-    ).toThrow('advertises syncCookies without implementing it');
+    ).toThrow('advertises detach without implementing it');
     await server.stop();
     expect(() => server.updateBrowsers([])).toThrow('Provider server is not running');
   });
@@ -1249,7 +1246,7 @@ describe('@mearl/provider', () => {
         kind: 'provider' as const,
         capabilities: { actions: ['page_eval' as const], screenshot: 'none' as const },
       },
-      operations: ['close', 'deleteData', 'syncCookies'] as const,
+      operations: ['close', 'deleteData'] as const,
     };
     const runtime = createProviderRuntime({
       descriptor: {
@@ -1277,7 +1274,6 @@ describe('@mearl/provider', () => {
       launch: async () => active,
       start: async () => active,
       close: async ({ deleteData }) => ({ deleteData }),
-      syncCookies: async ({ browserId, scope }) => ({ browserId, scope }),
       handleAction: async ({ action }) => ({ action }),
     });
     runtime.updateBrowsers([stopped]);
@@ -1289,10 +1285,6 @@ describe('@mearl/provider', () => {
       runtime.launch({ persistent: 'yes', cookieScope: { domains: [] } }),
     ).rejects.toThrow('persistent must be a boolean');
     await expect(runtime.start({ browserId: 'managed-1' })).resolves.toEqual(active);
-    runtime.updateBrowsers([active]);
-    await expect(
-      runtime.syncCookies({ browserId: 'managed-1', scope: { domains: ['example.com'] } }),
-    ).resolves.toEqual({ browserId: 'managed-1', scope: { domains: ['example.com'] } });
     runtime.updateBrowsers([stopped]);
     await expect(runtime.close({ browserId: 'managed-1' })).rejects.toThrow(
       'does not support close',
@@ -1338,7 +1330,7 @@ describe('@mearl/provider', () => {
         kind: 'provider' as const,
         capabilities: { actions: [], screenshot: 'none' as const },
       },
-      operations: ['close' as const, 'syncCookies' as const, 'access' as const, 'detach' as const],
+      operations: ['close' as const, 'access' as const, 'detach' as const],
     };
     const access = {
       kind: 'fixture',
@@ -1347,14 +1339,12 @@ describe('@mearl/provider', () => {
     };
     const launch = vi.fn();
     const start = vi.fn(async () => active);
-    const syncCookies = vi.fn(async () => ({ synced: true }));
     const detach = vi.fn(async () => ({ detached: true }));
     const server = createProviderServer({
       socketPath: join(directory, 'provider.sock'),
       definition: fixtureDefinition(uniqueId('lifecycle'), {
         launch,
         start,
-        syncCookies,
         detach,
         getAccess: async () => access,
       }),
@@ -1379,32 +1369,7 @@ describe('@mearl/provider', () => {
       { controlSource: 'local' },
     );
     expect(launch).not.toHaveBeenCalled();
-    await expect(
-      invoke('browser_instances', { operation: 'sync_cookies', scope: {} }),
-    ).resolves.toMatchObject({
-      success: false,
-      error: expect.stringContaining('does not support syncCookies'),
-    });
     server.updateBrowsers([active]);
-    await expect(
-      invoke('browser_instances', {
-        operation: 'sync_cookies',
-        scope: { domains: ['example.test'] },
-      }),
-    ).resolves.toMatchObject({ success: true, data: { synced: true } });
-    expect(syncCookies).toHaveBeenCalledWith(
-      {
-        browserId: browser.browserId,
-        scope: { domains: ['example.test'] },
-      },
-      { controlSource: 'local' },
-    );
-    await expect(
-      invoke('browser_instances', { operation: 'sync_cookies', scope: [] }),
-    ).resolves.toMatchObject({
-      success: false,
-      error: 'Cookie sync scope must be a JSON object',
-    });
     await expect(invoke('get_browser_access_url')).resolves.toMatchObject({
       success: true,
       data: { browserAccess: access },
@@ -1451,7 +1416,6 @@ describe('@mearl/provider', () => {
     ['invalid headless', { details: { headless: 'yes' } }],
     ['invalid creation date', { details: { createdAt: 'yesterday' } }],
     ['invalid port', { details: { cdpPort: 70000 } }],
-    ['invalid cookie count', { details: { copiedCookies: { count: -1, domains: [] } } }],
   ])('rejects %s before publishing a browser', (_name, overrides) => {
     expect(() =>
       validateProviderBrowser({

@@ -6,7 +6,6 @@ import {
   type ProviderBrowser,
   type ProviderRuntime,
 } from '@mearl/provider';
-import type { TransferableCookie } from '../browser-cookie-copy.js';
 import {
   closeManagedBrowser,
   launchManagedBrowser,
@@ -21,19 +20,10 @@ import { discoverTargets } from '../cdp-backend/discover.js';
 const commonLaunchProperties = {
   name: { type: 'string', minLength: 1 },
   persistent: { type: 'boolean', default: true },
-  copyCookieDomains: {
-    type: 'object',
-    component: 'cookie-sync',
-    properties: {
-      presets: { type: 'array', items: { type: 'string', enum: ['mearl-services'] } },
-      domains: { type: 'array', items: { type: 'string', minLength: 1 } },
-    },
-  },
 } as const;
 
 export interface LocalBrowserProviderDependencies {
   nativeHostScript: string;
-  exportCookies: (domains: string[]) => Promise<TransferableCookie[]>;
   log: (...args: any[]) => void;
 }
 
@@ -53,14 +43,6 @@ function commonDetails(browser: ManagedBrowserSummary): JsonObject {
   return {
     headless: browser.headless,
     createdAt: browser.createdAt,
-    ...(browser.copiedCookies
-      ? {
-          copiedCookies: {
-            domains: browser.copiedCookies.domains,
-            count: browser.copiedCookies.count,
-          },
-        }
-      : {}),
   };
 }
 
@@ -116,7 +98,6 @@ function localDefinition(deps: LocalBrowserProviderDependencies): BrowserProvide
     launch: async options => {
       const summary = await launchManagedBrowser(launchOptions(options), {
         nativeHostScript: deps.nativeHostScript,
-        exportCookies: deps.exportCookies,
         log: deps.log,
       });
       return localBrowser(summary as ManagedBrowserSummary, connectedBrowserIds());
@@ -128,7 +109,6 @@ function localDefinition(deps: LocalBrowserProviderDependencies): BrowserProvide
         { name: summary.name, persistent: summary.persistent, headless: summary.headless },
         {
           nativeHostScript: deps.nativeHostScript,
-          exportCookies: deps.exportCookies,
           log: deps.log,
         },
       );

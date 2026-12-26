@@ -49,6 +49,18 @@ export function isToolboxUiComponent(value: unknown): value is ToolboxUiComponen
   return typeof value === 'string' && (TOOLBOX_UI_COMPONENTS as readonly string[]).includes(value);
 }
 
+export const PLUGIN_PERMISSIONS = ['cookies.read'] as const;
+export type PluginPermission = (typeof PLUGIN_PERMISSIONS)[number];
+
+export function isPluginPermission(value: unknown): value is PluginPermission {
+  return typeof value === 'string' && (PLUGIN_PERMISSIONS as readonly string[]).includes(value);
+}
+
+export interface ToolboxPluginPermissions {
+  requested: PluginPermission[];
+  granted: PluginPermission[];
+}
+
 export interface ToolboxSandboxPage {
   type: 'sandbox';
   runtime?: 'preact';
@@ -76,6 +88,7 @@ export interface ToolboxToolOpenResult {
   locales?: Record<string, ToolboxPluginToolLocale>;
   agent?: ToolboxAgentConfig;
   skillUpdate?: ToolboxSkillUpdate;
+  permissions?: ToolboxPluginPermissions;
   page: ToolboxSandboxPage;
 }
 
@@ -182,6 +195,10 @@ export interface ToolboxServiceActionMap {
     request: { id: string; enabled: boolean };
     response: { enabled: boolean };
   };
+  toolbox_tool_permissions: {
+    request: { id: string; granted?: PluginPermission[] };
+    response: ToolboxPluginPermissions;
+  };
   toolbox_tool_page_chunk: {
     request: ToolboxPageChunkOptions;
     response: ToolboxPageChunkResult;
@@ -216,6 +233,7 @@ export const TOOLBOX_SERVICE_ACTIONS = {
   toolbox_tool_open: true,
   toolbox_plugin_uninstall: true,
   toolbox_skill_set_enabled: true,
+  toolbox_tool_permissions: true,
   toolbox_tool_page_chunk: true,
   toolbox_tool_invoke: true,
   toolbox_tool_result: true,

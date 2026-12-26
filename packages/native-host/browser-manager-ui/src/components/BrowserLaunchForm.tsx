@@ -18,7 +18,6 @@ import {
   withLaunchIdentityAutoLogin,
   type LaunchIdentityOption,
 } from '../host/launchIdentities';
-import { persistCookieSyncSelection, requestCookieSyncPermissions } from './CookieSyncScope';
 import {
   providerText,
   initialProviderLaunchForm,
@@ -28,7 +27,6 @@ import {
   parseProviderQueryOptions,
   providerValueMatchesSchema,
   providerOptionsAreValid,
-  selectedCookieSyncSelections,
 } from './browserProviderOptions';
 import { BrowserOptionSwitch, ProviderFields } from './BrowserProviderFields';
 import { AccountPicker } from './BrowserAccountPicker';
@@ -102,7 +100,6 @@ export function LaunchForm({
   const [accountId, setAccountId] = useState('');
   const [accountLoginBusy, setAccountLoginBusy] = useState(false);
   const [configurationRequired, setConfigurationRequired] = useState(false);
-  const [cookiePermissionError, setCookiePermissionError] = useState(false);
   const [launchError, setLaunchError] = useState<string | null>(null);
   const [providerOptions, setProviderOptions] = useState<Record<string, string | undefined>>(() =>
     initialProviderOptions(localProvider?.browserType.inputSchema),
@@ -228,7 +225,6 @@ export function LaunchForm({
 
   useEffect(() => {
     setConfigurationRequired(false);
-    setCookiePermissionError(false);
     setLaunchError(null);
     const initialForm = initialProviderLaunchForm(externalProvider);
     const initialSchema = initialForm?.inputSchema ?? selectedProvider?.browserType.inputSchema;
@@ -259,17 +255,6 @@ export function LaunchForm({
   }, [accountsEnabled]);
 
   const submit = async () => {
-    const launchFields = externalProvider ? externalFields : localComponentFields;
-    const cookieSelections = selectedCookieSyncSelections(launchFields, providerOptions);
-    if (!cookieSelections) return;
-    for (const selection of cookieSelections) {
-      if (!(await requestCookieSyncPermissions(selection))) {
-        setCookiePermissionError(true);
-        return;
-      }
-    }
-    setCookiePermissionError(false);
-    cookieSelections.forEach(persistCookieSyncSelection);
     setLaunchError(null);
     const effectiveAccountId = accountsEnabled ? accountId : '';
     setAccountLoginBusy(Boolean(effectiveAccountId));
@@ -361,7 +346,7 @@ export function LaunchForm({
             taskSessions,
           ),
         ))
-    : selectedCookieSyncSelections(localComponentFields, providerOptions) !== null;
+    : true;
   const configurationValid =
     !configurationRequired ||
     providerOptionsAreValid(configurationSchema, configurationFields, configurationOptions);
@@ -584,23 +569,18 @@ export function LaunchForm({
               onChange={(key, value) =>
                 setProviderOptions(current => ({ ...current, [key]: value }))
               }
-              cookieSyncFooter={
-                accountsEnabled ? (
-                  <AccountPicker
-                    accounts={accounts}
-                    initialized={accountsInitialized}
-                    loading={accountsLoading}
-                    error={accountsError}
-                    value={accountId}
-                    onChange={setAccountId}
-                    onRetry={() => retryAccounts()}
-                  />
-                ) : undefined
-              }
             />
           )}
-          {cookiePermissionError && (
-            <div className="text-3xs text-red-500">{t('browserManagerCookiePermissionDenied')}</div>
+          {!externalProvider && accountsEnabled && (
+            <AccountPicker
+              accounts={accounts}
+              initialized={accountsInitialized}
+              loading={accountsLoading}
+              error={accountsError}
+              value={accountId}
+              onChange={setAccountId}
+              onRetry={() => retryAccounts()}
+            />
           )}
           {launchError && <div className="text-3xs text-red-500">{launchError}</div>}
         </div>

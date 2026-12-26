@@ -28,7 +28,6 @@ const LIFECYCLE_OPERATIONS = new Set([
   'detach',
   'deleteData',
   'access',
-  'syncCookies',
   'handoff',
   'resume',
   'finish',
@@ -483,12 +482,7 @@ export function validateProviderBrowser(browser: ProviderBrowser): void {
         (typeof details.createdAt !== 'string' ||
           !Number.isFinite(Date.parse(details.createdAt)))) ||
       (details.cdpPort !== undefined &&
-        (!Number.isInteger(details.cdpPort) || details.cdpPort < 1 || details.cdpPort > 65535)) ||
-      (details.copiedCookies !== undefined &&
-        (!details.copiedCookies ||
-          !strings(details.copiedCookies.domains) ||
-          !Number.isInteger(details.copiedCookies.count) ||
-          details.copiedCookies.count < 0))
+        (!Number.isInteger(details.cdpPort) || details.cdpPort < 1 || details.cdpPort > 65535))
     ) {
       throw new Error(`Provider browser ${browser.browserId} has invalid common details`);
     }
@@ -638,7 +632,6 @@ export function createProviderRuntime(definition: BrowserProviderDefinition): Pr
       start: definition.start,
       detach: definition.detach,
       access: definition.getAccess,
-      syncCookies: definition.syncCookies,
       handoff: definition.control,
       resume: definition.control,
       finish: definition.control,
@@ -780,19 +773,6 @@ export function createProviderRuntime(definition: BrowserProviderDefinition): Pr
       await requireBrowser(request.browserId, 'detach', context);
       if (!definition.detach) throw new Error('Provider does not implement detach');
       return definition.detach(request, context);
-    },
-    async syncCookies(request, context = {}): Promise<unknown> {
-      await requireBrowser(request.browserId, 'syncCookies', context);
-      if (!definition.syncCookies) throw new Error('Provider does not implement cookie sync');
-      if (
-        !request.scope ||
-        typeof request.scope !== 'object' ||
-        Array.isArray(request.scope) ||
-        !isJsonValue(request.scope)
-      ) {
-        throw new Error('Cookie sync scope must be a JSON object');
-      }
-      return definition.syncCookies(request, context);
     },
     async getAccess(request, context = {}): Promise<ProviderAccess> {
       await requireBrowser(request.browserId, 'access', context);

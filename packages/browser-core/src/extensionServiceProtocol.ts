@@ -5,7 +5,6 @@ import type {
   BrowserProviderListResult,
   BrowserProviderLaunchForm,
   ControlSessionInfo,
-  CookieCopyScope,
   ManagedBrowserInfo,
   BrowserReleaseParams,
   BrowserReleaseResult,
@@ -122,7 +121,6 @@ export interface BrowserSessionOperations {
 export interface BrowserInstanceOperations {
   start: { request: { browser: string }; response: ManagedBrowserInfo };
   detach: { request: { browser: string }; response: unknown };
-  sync_cookies: { request: { browser: string; scope: CookieCopyScope }; response: unknown };
   invoke: {
     request: {
       browser: string;

@@ -32,8 +32,6 @@ import {
 import { CdpSession } from './cdp-backend/cdp-session.js';
 import { pruneCdpSessionStorage } from './cdp-backend/plugin-pages.js';
 import { readDevToolsActivePort } from './cdp-backend/discover.js';
-import { cdpImportCookies } from './cdp-backend/cookie-transfer.js';
-import { resolveCookieCopyPlan, type TransferableCookie } from './browser-cookie-copy.js';
 import type { BuiltinBrowserLaunchOptions } from './builtin-provider-options.js';
 import { stoppedPersistentBrowserRecord } from './persistent-browser-record.js';
 
@@ -56,10 +54,6 @@ interface ManagedBrowserRecord extends DaemonRecord {
   executablePath: string;
   cdpPort: number;
   createdAt: string;
-  copiedCookies?: {
-    domains: string[];
-    count: number;
-  };
 }
 
 export interface ManagedBrowserSummary {
@@ -70,13 +64,11 @@ export interface ManagedBrowserSummary {
   persistent: boolean;
   cdpPort: number;
   createdAt: string;
-  copiedCookies?: ManagedBrowserRecord['copiedCookies'];
   running: boolean;
 }
 
 export interface ManagedBrowserManagerDeps {
   nativeHostScript: string;
-  exportCookies: (domains: string[]) => Promise<TransferableCookie[]>;
   log: (...args: any[]) => void;
 }
 
@@ -192,7 +184,6 @@ function browserSummary(record: ManagedBrowserRecord, running: boolean): Managed
     persistent: record.persistent,
     cdpPort: record.cdpPort,
     createdAt: record.createdAt,
-    copiedCookies: record.copiedCookies,
     running,
   };
 }
@@ -446,8 +437,6 @@ export async function launchManagedBrowser(
 ): Promise<Record<string, any>> {
   const name = validateName(input.name);
   const browserId = managedBrowserId(name);
-  const cookieCopy = resolveCookieCopyPlan(input.copyCookieDomains);
-  const copyCookieDomains = cookieCopy.domains;
 
   const headless = input.headless !== false;
   const persistent = input.persistent === true;
@@ -477,11 +466,6 @@ export async function launchManagedBrowser(
       rotateLogIfNeeded(logPath);
       logFd = openSync(logPath, 'a', 0o600);
     }
-    const exportedCookies =
-      copyCookieDomains.length > 0
-        ? await deps.exportCookies(copyCookieDomains)
-        : ([] as TransferableCookie[]);
-    const cookies = cookieCopy.select(exportedCookies);
     const chromeArgs = buildManagedChromeArgs({ userDataDir, headless, userAgent });
     rmSync(join(userDataDir, 'DevToolsActivePort'), { force: true });
     const chrome = spawn(executablePath, chromeArgs, {
@@ -498,14 +482,13 @@ export async function launchManagedBrowser(
     chrome.unref();
 
     const cdpPort = await waitForActivePort(userDataDir);
-    session = new CdpSession({ port: cdpPort, userDataDir });
-    const copiedCookieCount = await cdpImportCookies(session, cookies);
     if (input.url) {
+      session = new CdpSession({ port: cdpPort, userDataDir });
       const browser = await session.getBrowserClient();
       await browser.sendCommand('Target.createTarget', { url: input.url, background: headless });
+      session.close();
+      session = null;
     }
-    session.close();
-    session = null;
 
     const host = spawn(
       process.execPath,
@@ -543,9 +526,6 @@ export async function launchManagedBrowser(
       executablePath,
       cdpPort,
       createdAt: new Date().toISOString(),
-      ...(copyCookieDomains.length > 0
-        ? { copiedCookies: { domains: copyCookieDomains, count: copiedCookieCount } }
-        : {}),
     };
     writeRecord(keyedConfigFile(MANAGED_BROWSERS_SUBDIR, browserId), record);
     recordWritten = true;

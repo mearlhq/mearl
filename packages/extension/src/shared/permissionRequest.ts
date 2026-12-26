@@ -1,6 +1,7 @@
 export const PERMISSION_REQUEST_PAGE = 'src/pages/permission-request/index.html';
 export const PRESET_PERMISSION_REVISION_PARAM = 'presetRevision';
 export const SIMULATION_PERMISSION_PARAM = 'simulationRequest';
+export const PLUGIN_PERMISSION_PARAM = 'pluginPermission';
 export const PERMISSION_REQUEST_DECISION = 'permission_decision';
 export const SIMULATION_PERMISSION_ACTION = 'simulationSitePermission';
 export const POPUP_PERMISSION_REQUEST = 'popup_permission_request';

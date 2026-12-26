@@ -20,7 +20,8 @@ export function sameToolboxToolMetadata(
   b: ToolboxToolOpenResult,
 ): boolean {
   // Chrome storage can reorder object keys, including nested page and locale metadata.
-  const serialize = (tool: ToolboxToolOpenResult) =>
+  // Live permission grants change independently of the cached page bundle.
+  const serialize = ({ permissions: _permissions, ...tool }: ToolboxToolOpenResult) =>
     JSON.stringify(tool, (_key, value) =>
       value && typeof value === 'object' && !Array.isArray(value)
         ? Object.fromEntries(

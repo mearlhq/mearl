@@ -18,7 +18,6 @@ import type {
   ProviderRuntime,
   ProviderLaunchFormRequest,
 } from '@mearl/provider';
-import { resolveCookieCopyPlan, type TransferableCookie } from './browser-cookie-copy.js';
 import {
   accessProviderBrowser,
   closeProviderBrowser,
@@ -29,7 +28,6 @@ import {
   launchProviderBrowser,
   listExternalBrowserProviders,
   startProviderBrowser,
-  syncProviderBrowserCookies,
 } from './browser-provider.js';
 
 interface RuntimeBrowser {
@@ -41,7 +39,6 @@ export class BrowserProviderCoordinator {
   constructor(
     private readonly runtimes: ProviderRuntime[],
     private readonly hostServices?: {
-      exportCookies: (domains: string[]) => Promise<TransferableCookie[]>;
       getBrowserUserAgent: () => Promise<string>;
     },
   ) {}
@@ -49,12 +46,6 @@ export class BrowserProviderCoordinator {
   private async hostContext(options: JsonObject): Promise<ProviderHostContextData | undefined> {
     if (!this.hostServices) return undefined;
     const result: ProviderHostContextData = {};
-    if (options.copyCookieDomains !== undefined) {
-      const plan = resolveCookieCopyPlan(options.copyCookieDomains as any);
-      result.cookies = plan.select(
-        await this.hostServices.exportCookies(plan.domains),
-      ) as unknown as JsonObject[];
-    }
     if (options.userAgentMode === 'desktop') {
       result.userAgent = await this.hostServices.getBrowserUserAgent();
     }
@@ -104,10 +95,6 @@ export class BrowserProviderCoordinator {
     if (runtime) {
       const descriptor = runtime.definition.descriptor;
       const options = { ...(input.providerOptions ?? builtinOptions) } as JsonObject;
-      if (Array.isArray(options.copyCookieDomains))
-        options.copyCookieDomains = { domains: options.copyCookieDomains };
-      if (options.copyCookieDomains === 'mearl-services')
-        options.copyCookieDomains = { presets: ['mearl-services'] };
       return providerBrowserInfo({
         provider: providerIdentity(descriptor),
         browser: await runtime[operation](options, { deadline }),
@@ -165,17 +152,6 @@ export class BrowserProviderCoordinator {
       provider: providerIdentity(descriptor),
       browser: await match.runtime.start({ browserId: match.browser.browserId }),
     });
-  }
-
-  async syncCookies(selector: string, scope: JsonObject): Promise<unknown> {
-    const match = await this.requireOne(selector);
-    if ('external' in match) {
-      const host = await this.hostContext({ copyCookieDomains: scope });
-      return host
-        ? syncProviderBrowserCookies(match.external, scope, host)
-        : syncProviderBrowserCookies(match.external, scope);
-    }
-    return match.runtime.syncCookies({ browserId: match.browser.browserId, scope });
   }
 
   async access(selector: string): Promise<BrowserAccessResult> {

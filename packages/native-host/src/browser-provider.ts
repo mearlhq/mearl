@@ -290,19 +290,6 @@ export async function startProviderBrowser(browser: BrowserRecord): Promise<Prov
   return { ...result, browserId: browser.browserId };
 }
 
-export function syncProviderBrowserCookies(
-  browser: BrowserRecord,
-  scope: JsonObject,
-  host?: ProviderHostContextData,
-): Promise<unknown> {
-  return requestControlledProvider(
-    browser,
-    'browser_instances',
-    { operation: 'sync_cookies', scope },
-    host,
-  );
-}
-
 export async function configureProvider(providerId: string, options: JsonObject): Promise<unknown> {
   const provider = listInstalledProviders().find(item => item.providerId === providerId);
   if (!provider?.browserType.configuration)

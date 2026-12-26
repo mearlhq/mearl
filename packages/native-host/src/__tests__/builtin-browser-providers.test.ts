@@ -19,7 +19,6 @@ import { createLocalBrowserProvider } from '../builtin-providers/local.js';
 function createRuntime() {
   return createLocalBrowserProvider({
     nativeHostScript: '/fixture/native-host.js',
-    exportCookies: vi.fn(),
     log: vi.fn(),
   });
 }
@@ -96,12 +95,6 @@ describe('built-in Provider lifecycle', () => {
     await expect(createRuntime().getAccess({ browserId: 'managed:profile' })).rejects.toThrow(
       'no inspectable page',
     );
-  });
-
-  it('declares the shared cookie-sync form component for local launches', () => {
-    expect(
-      createRuntime().definition.browserType.inputSchema.properties.copyCookieDomains,
-    ).toMatchObject({ type: 'object', component: 'cookie-sync' });
   });
 
   it('restarts the selected local profile with its stored launch settings', async () => {

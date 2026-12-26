@@ -12,7 +12,6 @@ import type { JsonObject } from './types.js';
 export const MULTI_PROVIDER_CAPABILITY_HOOKS: ReadonlySet<string> = new Set([
   'tracking.request',
   'request.protocol',
-  'cookie.copyPlan',
   'browser.access.capability',
   'browser.access.resolve',
 ]);

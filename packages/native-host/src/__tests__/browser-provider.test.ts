@@ -397,17 +397,6 @@ describe('external browser providers', () => {
       undefined,
       { providerTarget: browser.browserId },
     );
-    await syncProviderBrowserCookies(browser, { domains: ['example.test'] });
-    expect(mocks.request).toHaveBeenLastCalledWith(
-      '/tmp/provider-control.sock',
-      'browser_instances',
-      { operation: 'sync_cookies', scope: { domains: ['example.test'] } },
-      '1.0.0',
-      120_000,
-      undefined,
-      undefined,
-      { providerTarget: browser.browserId },
-    );
     const access = { kind: 'fixture', url: 'https://example.test/access', sensitive: true };
     mocks.request.mockResolvedValueOnce({ browserAccess: access });
     await expect(accessProviderBrowser(browser)).resolves.toEqual(access);

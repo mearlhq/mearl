@@ -10,7 +10,7 @@ Providers separate instance lifecycle status from control transport:
 
 - **`status`**: `connected`, `pairing` (with `pairing` URL/code), `running_disconnected`, or `stopped`.
 - **`control`**: handled directly by the Provider, handled by the host's Extension/CDP, or none (`{ kind: "none" }`).
-- **Metadata and operations**: Each instance declares `ownership`, `persistence`, supported `operations` (`start`, `detach`, `close`, `getAccess`, `syncCookies`, matching implemented methods), stable `references` (`kind`/`id`/`label`; common kinds include `profile`, `session`, `image`, `context`, `context-name`), and public `details` (typed common keys: `headless`, `createdAt`, `cdpPort`, `account`, `copiedCookies`).
+- **Metadata and operations**: Each instance declares `ownership`, `persistence`, supported `operations` (`start`, `detach`, `close`, `getAccess`, matching implemented methods), stable `references` (`kind`/`id`/`label`; common kinds include `profile`, `session`, `image`, `context`, `context-name`), and public `details` (typed common keys: `headless`, `createdAt`, `cdpPort`, `account`).
 - **Session and file ownership**: Mearl manages control sessions, `session` response metadata, and caller file staging by default. Keep `page_snapshot` `@eN` mappings inside Provider runtime memory; `page_upload` receives host-local `filePaths`; `page_download` listens before triggering the click and returns `{ filename, filePath, action, owned? }` (failing cleanly on timeout or ambiguous source without clicking twice).
 
 ## Minimal external runtime
@@ -98,7 +98,7 @@ server.updateBrowsers([
 - **Built-in runtime**: Native Host runs built-in Providers in-process via `createProviderRuntime(definition)`, sharing schema validation, state machines, and lifecycle dispatch with optional `ProviderContext.host` services.
 - **Socket protocol (v3)**: Request envelopes carry `protocolVersion: 3`. Metadata, descriptor, running process, and caller must match (rebuild and restart Providers that bundle the SDK after upgrading).
   - `browser_providers`: `configure`, `launch_form`
-  - `browser_instances`: `start`, `detach`, `sync_cookies`
+  - `browser_instances`: `start`, `detach`
   - `browser_launch` / `browser_attach` / `browser_close` / `get_browser_access_url` / `browser_release`
   - `browser_sessions` is handled by Mearl's control host, never forwarded to external Providers.
 - **On-demand startup and deadlines**: Targeting a specific Provider starts only that Provider; control hosts enforce callers' absolute deadlines across queueing and action forwarding.

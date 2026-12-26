@@ -1,10 +1,14 @@
 import {
+  isPluginPermission,
   isToolboxUiComponent,
   parseToolboxIcon,
+  PLUGIN_PERMISSIONS,
   TOOLBOX_UI_COMPONENTS,
   validateAppProfileContribution,
   type AppProfileContribution,
+  type PluginPermission,
   type ToolboxAgentConfig,
+  type ToolboxPluginPermissions,
   type ToolboxUiComponent,
 } from '@mearl/browser-core';
 import { randomUUID } from 'node:crypto';
@@ -86,6 +90,7 @@ export interface PluginToolboxContribution {
   icon?: string;
   locales?: Record<string, PluginToolboxLocale>;
   agent?: PluginToolboxAgentConfig;
+  permissions?: PluginPermission[];
   page: PluginToolboxSandboxPage;
   order?: number;
 }
@@ -436,6 +441,27 @@ export function normalizePluginToolboxContribution(
       ...(pageElementActions !== undefined ? { pageElementActions } : {}),
     };
   }
+  let permissions: PluginPermission[] | undefined;
+  if (candidate.permissions !== undefined) {
+    if (!Array.isArray(candidate.permissions) || candidate.permissions.length === 0) {
+      throw new Error(
+        `toolbox.permissions must be a non-empty array; supported: ${PLUGIN_PERMISSIONS.join(', ')}`,
+      );
+    }
+    const normalized: PluginPermission[] = [];
+    for (const item of candidate.permissions) {
+      if (!isPluginPermission(item)) {
+        throw new Error(
+          `toolbox.permissions contains an unsupported permission: ${String(item)} (supported: ${PLUGIN_PERMISSIONS.join(', ')})`,
+        );
+      }
+      if (normalized.includes(item)) {
+        throw new Error(`toolbox.permissions must not contain duplicates: ${item}`);
+      }
+      normalized.push(item);
+    }
+    permissions = normalized;
+  }
   if (
     candidate.order !== undefined &&
     (!Number.isInteger(candidate.order) || candidate.order < 0 || candidate.order > 10_000)
@@ -450,6 +476,7 @@ export function normalizePluginToolboxContribution(
     ...(icon ? { icon } : {}),
     ...(locales ? { locales } : {}),
     ...(agent ? { agent } : {}),
+    ...(permissions ? { permissions } : {}),
     page,
     ...(candidate.order !== undefined ? { order: candidate.order } : {}),
   };
@@ -539,11 +566,15 @@ export function registerPlugin(
       ? { pageBundle: { hash: builtPage.hash, size: builtPage.size, chunks: builtPage.chunks } }
       : {}),
   };
+  const previousEntry = findPluginRegistration(name)?.entry;
   try {
     writeFileSync(temporary, `${JSON.stringify(record)}\n`, { mode: 0o600, flag: 'wx' });
     renameSync(temporary, file);
   } finally {
     rmSync(temporary, { force: true });
+  }
+  if (previousEntry && previousEntry !== entry) {
+    clearPluginGrantedPermissions(name);
   }
   removePluginPageBundles(name, builtPage?.hash);
   return entry;
@@ -556,6 +587,7 @@ export function unregisterPlugin(name: string): boolean {
     rmSync(file);
     rmSync(join(pluginDirectory(), '.host', 'installations', `${name}.json`), { force: true });
     removePluginPageBundles(name);
+    clearPluginGrantedPermissions(name);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
@@ -703,5 +735,106 @@ export function listPluginNames(): string[] {
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return [];
     throw new PluginError('PLUGIN_REGISTRY_INVALID', 'Cannot read plugin directory');
+  }
+}
+
+interface StoredPluginPermissionRecord {
+  entry: string;
+  granted: PluginPermission[];
+  updatedAt: string;
+}
+
+function pluginPermissionsFilePath(): string {
+  return join(pluginDirectory(), '.permissions.json');
+}
+
+function readAllPluginPermissions(): Record<string, StoredPluginPermissionRecord> {
+  try {
+    const parsed = JSON.parse(readFileSync(pluginPermissionsFilePath(), 'utf8'));
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, StoredPluginPermissionRecord>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeAllPluginPermissions(records: Record<string, StoredPluginPermissionRecord>): void {
+  const dir = pluginDirectory();
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const file = pluginPermissionsFilePath();
+  const temporary = `${file}.${process.pid}.${randomUUID()}.tmp`;
+  try {
+    writeFileSync(temporary, `${JSON.stringify(records, null, 2)}\n`, { mode: 0o600, flag: 'wx' });
+    renameSync(temporary, file);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+export function clearPluginGrantedPermissions(name: string): void {
+  const records = readAllPluginPermissions();
+  if (!Object.hasOwn(records, name)) return;
+  delete records[name];
+  writeAllPluginPermissions(records);
+}
+
+export function getPluginPermissions(name: string): ToolboxPluginPermissions {
+  assertPluginName(name);
+  const registration = findPluginRegistration(name);
+  const requested = registration?.toolbox?.permissions ?? [];
+  if (!registration || requested.length === 0) return { requested: [], granted: [] };
+  const stored = readAllPluginPermissions()[name];
+  if (!stored || stored.entry !== registration.entry || !Array.isArray(stored.granted)) {
+    return { requested: [...requested], granted: [] };
+  }
+  const granted = stored.granted.filter(
+    permission => isPluginPermission(permission) && requested.includes(permission),
+  );
+  return { requested: [...requested], granted: [...new Set(granted)] };
+}
+
+export function setPluginGrantedPermissions(
+  name: string,
+  grantedInput: unknown,
+): ToolboxPluginPermissions {
+  assertPluginName(name);
+  const registration = findPluginRegistration(name);
+  if (!registration?.toolbox) {
+    throw new PluginError('PLUGIN_NOT_FOUND', `Plugin toolbox is not registered: ${name}`);
+  }
+  const requested = registration.toolbox.permissions ?? [];
+  if (!Array.isArray(grantedInput)) {
+    throw new Error('granted permissions must be an array');
+  }
+  const granted: PluginPermission[] = [];
+  for (const item of grantedInput) {
+    if (!isPluginPermission(item)) {
+      throw new Error(`Unsupported plugin permission: ${String(item)}`);
+    }
+    if (!requested.includes(item)) {
+      throw new Error(`Plugin "${name}" did not declare permission: ${item}`);
+    }
+    if (!granted.includes(item)) granted.push(item);
+  }
+  const records = readAllPluginPermissions();
+  if (granted.length === 0) {
+    delete records[name];
+  } else {
+    records[name] = {
+      entry: registration.entry,
+      granted,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+  writeAllPluginPermissions(records);
+  return { requested: [...requested], granted };
+}
+
+export function hasPluginPermission(name: string, permission: PluginPermission): boolean {
+  try {
+    return getPluginPermissions(name).granted.includes(permission);
+  } catch {
+    return false;
   }
 }

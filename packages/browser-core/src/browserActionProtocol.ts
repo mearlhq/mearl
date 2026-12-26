@@ -159,15 +159,7 @@ export type BrowserJsonValue =
   BrowserJsonPrimitive | BrowserJsonValue[] | { [key: string]: BrowserJsonValue };
 
 export type BrowserProviderOperation =
-  | 'start'
-  | 'close'
-  | 'detach'
-  | 'deleteData'
-  | 'access'
-  | 'syncCookies'
-  | 'handoff'
-  | 'resume'
-  | 'finish';
+  'start' | 'close' | 'detach' | 'deleteData' | 'access' | 'handoff' | 'resume' | 'finish';
 
 export interface BrowserProviderIdentity {
   id: string;
@@ -182,7 +174,6 @@ export type BrowserDetails = Record<string, BrowserJsonValue> & {
   headless?: boolean;
   createdAt?: string;
   cdpPort?: number;
-  copiedCookies?: { domains: string[]; count: number };
   /** A discoverable browser can open native tasks; a session target belongs to one Mearl session. */
   taskSessionScope?: 'browser' | 'session';
   taskSessionCreated?: true;
@@ -383,13 +374,6 @@ export interface PageDownloadResult {
   action: unknown;
 }
 
-export interface CookieCopyScope {
-  /** Named scopes supplied by installed capabilities. */
-  presets?: string[];
-  /** Additional domains or URLs to copy alongside the selected presets. */
-  domains?: string[];
-}
-
 export interface BrowserLaunchParams {
   /** Required by the built-in local Provider. */
   name?: string;
@@ -404,8 +388,6 @@ export interface BrowserLaunchParams {
   persistent?: boolean;
   executablePath?: string;
   url?: string;
-  /** Copy explicit domains, a capability-provided scope, or a combination of both. */
-  copyCookieDomains?: string[] | string | CookieCopyScope;
 }
 
 export interface BrowserCloseParams {
@@ -1043,9 +1025,8 @@ export interface SetCookieResult {
   reloaded: boolean;
 }
 
-export interface RequestPermissionParams {
-  domain: string;
-}
+export type RequestPermissionParams =
+  { domain: string } | { plugin: string; permission: string; title?: string };
 
 export type RunActionName = Exclude<ExtensionBrowserAction, 'run_actions' | 'get_capabilities'>;
 

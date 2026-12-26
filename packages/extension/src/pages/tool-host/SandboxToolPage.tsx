@@ -11,14 +11,26 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { ArrowLeft, Bot, LoaderCircle, Maximize2, Plus, RefreshCw } from 'lucide-react';
+import {
+  ArrowLeft,
+  Bot,
+  LoaderCircle,
+  Maximize2,
+  Plus,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from 'lucide-react';
 import {
   isToolboxUiComponent,
+  type PluginPermission,
   type ToolboxAgentConfig,
+  type ToolboxPluginPermissions,
   type ToolboxSandboxPage,
   type ToolboxSkillUpdate,
 } from '@mearl/browser-core';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
+import { Modal, ModalContent, ModalHeader } from '../panel/components/modal/Modal';
 import { showToast } from '../panel/utils/toast';
 import { requestToolbox } from '../popup/toolboxRequest';
 import { requestNativeHost } from '../sidepanel/nativeHostRequest';
@@ -66,6 +78,7 @@ interface SandboxToolPageProps {
   headerActions?: ReactNode;
   onQueryChange?: (query: Record<string, string>) => void;
   page: ToolboxSandboxPage;
+  permissions?: ToolboxPluginPermissions;
   initialHtml?: string;
   query?: Record<string, string>;
   skillUpdate?: ToolboxSkillUpdate;
@@ -455,6 +468,7 @@ export function SandboxToolPage({
   headerActions,
   onQueryChange,
   page,
+  permissions,
   initialHtml,
   query,
   skillUpdate,
@@ -495,6 +509,60 @@ export function SandboxToolPage({
   const [error, setError] = useState<string | null>(null);
   const [needsUserScripts, setNeedsUserScripts] = useState(false);
   const [pageRevision, setPageRevision] = useState(0);
+  const [toolPermissions, setToolPermissions] = useState<ToolboxPluginPermissions | undefined>(
+    permissions,
+  );
+  const [permissionsOpen, setPermissionsOpen] = useState(false);
+  const [updatingPermission, setUpdatingPermission] = useState<PluginPermission | null>(null);
+
+  const permissionsKey = permissions
+    ? `${permissions.requested.join(',')}|${permissions.granted.join(',')}`
+    : '';
+  useEffect(() => {
+    setToolPermissions(permissions);
+    setPermissionsOpen(false);
+  }, [toolId, permissionsKey]);
+
+  useEffect(() => {
+    if (!toolPermissions?.requested.length) return;
+    let active = true;
+    const syncPermissions = () => {
+      void requestToolbox('toolbox_tool_permissions', { id: toolId })
+        .then(updated => {
+          if (active) setToolPermissions(updated);
+        })
+        .catch(() => {});
+    };
+    window.addEventListener('focus', syncPermissions);
+    return () => {
+      active = false;
+      window.removeEventListener('focus', syncPermissions);
+    };
+  }, [toolId, toolPermissions?.requested.length]);
+
+  const togglePermission = async (permission: PluginPermission) => {
+    if (!toolPermissions || updatingPermission) return;
+    setUpdatingPermission(permission);
+    const has = toolPermissions.granted.includes(permission);
+    const nextGranted = has
+      ? toolPermissions.granted.filter(item => item !== permission)
+      : [...toolPermissions.granted, permission];
+    try {
+      const updated = await requestToolbox('toolbox_tool_permissions', {
+        id: toolId,
+        granted: nextGranted,
+      });
+      setToolPermissions(updated);
+      showToast(t('toolboxPermissionUpdated'), 'success');
+    } catch (permissionError) {
+      showToast(
+        permissionError instanceof Error ? permissionError.message : String(permissionError),
+        'error',
+      );
+    } finally {
+      setUpdatingPermission(null);
+    }
+  };
   const [showLoading, setShowLoading] = useState(false);
   const [agentPanelVisible, setAgentPanelVisible] = useState(false);
   const [pageModalOpen, setPageModalOpen] = useState(false);
@@ -1594,6 +1662,36 @@ export function SandboxToolPage({
                 <span>{t('agentChatTitle')}</span>
               </button>
             ) : null}
+            {toolPermissions && toolPermissions.requested.length > 0 ? (
+              <button
+                type="button"
+                aria-expanded={permissionsOpen}
+                onClick={() => setPermissionsOpen(open => !open)}
+                className={`cursor-pointer rounded p-1 transition-colors ${
+                  toolPermissions.requested.every(permission =>
+                    toolPermissions.granted.includes(permission),
+                  )
+                    ? 'text-emerald-600 hover:bg-emerald-500/10 dark:text-emerald-400'
+                    : 'text-amber-600 hover:bg-amber-500/10 dark:text-amber-400'
+                }`}
+                title={
+                  toolPermissions.requested.every(permission =>
+                    toolPermissions.granted.includes(permission),
+                  )
+                    ? t('toolboxPermissionsGranted')
+                    : t('toolboxPermissionsPending')
+                }
+                aria-label={t('toolboxPermissionsTitle')}
+              >
+                {toolPermissions.requested.every(permission =>
+                  toolPermissions.granted.includes(permission),
+                ) ? (
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
             {headerActions}
             {onOpenInTab ? (
               <button
@@ -1641,6 +1739,82 @@ export function SandboxToolPage({
               {t('toolboxToolOpening')}
             </div>
           )}
+          {toolPermissions && toolPermissions.requested.length > 0 ? (
+            <Modal
+              isOpen={permissionsOpen}
+              onClose={() => setPermissionsOpen(false)}
+              size="compact"
+              contentStyle={{ maxWidth: 400 }}
+              ariaLabel={t('toolboxPermissionsTitle')}
+            >
+              <ModalHeader
+                title={t('toolboxPermissionsTitle')}
+                onClose={() => setPermissionsOpen(false)}
+              />
+              <ModalContent>
+                <div className="space-y-3">
+                  <p className="text-2xs leading-relaxed text-text-secondary">
+                    {t('toolboxPermissionsHint')}
+                  </p>
+                  <div className="space-y-2">
+                    {toolPermissions.requested.map(permission => {
+                      const granted = toolPermissions.granted.includes(permission);
+                      const busy = updatingPermission === permission;
+                      return (
+                        <div
+                          key={permission}
+                          className="flex items-center justify-between gap-3 rounded-md border border-border bg-bg-secondary/60 px-3 py-2.5"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-xs font-medium text-text-primary">
+                              {granted ? (
+                                <ShieldCheck
+                                  className="h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                                  aria-hidden="true"
+                                />
+                              ) : (
+                                <ShieldAlert
+                                  className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400"
+                                  aria-hidden="true"
+                                />
+                              )}
+                              <span className="truncate">
+                                {permission === 'cookies.read'
+                                  ? t('toolboxPermissionCookiesReadTitle')
+                                  : permission}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-2xs leading-relaxed text-text-secondary">
+                              {permission === 'cookies.read'
+                                ? t('toolboxPermissionCookiesReadDesc')
+                                : permission}
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={busy}
+                            onClick={() => void togglePermission(permission)}
+                            className={`inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded px-2.5 text-2xs font-medium transition-colors disabled:cursor-wait disabled:opacity-50 ${
+                              granted
+                                ? 'border border-border bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                                : 'bg-blue-600 text-white hover:bg-blue-700'
+                            }`}
+                          >
+                            {busy ? (
+                              <LoaderCircle className="h-3 w-3 animate-spin" aria-hidden="true" />
+                            ) : null}
+                            <span>
+                              {granted ? t('toolboxPermissionRevoke') : t('toolboxPermissionGrant')}
+                            </span>
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </ModalContent>
+            </Modal>
+          ) : null}
           {needsUserScripts ? (
             <div className="absolute inset-0 z-30 flex items-center justify-center bg-bg-primary p-4">
               <section

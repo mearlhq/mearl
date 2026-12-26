@@ -58,14 +58,7 @@ function errorMessage(error: unknown): string {
 function isProviderHostContextData(value: unknown): value is ProviderHostContextData {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
   const host = value as Partial<ProviderHostContextData>;
-  return (
-    (host.userAgent === undefined || typeof host.userAgent === 'string') &&
-    (host.cookies === undefined ||
-      (Array.isArray(host.cookies) &&
-        host.cookies.every(
-          cookie => cookie && typeof cookie === 'object' && !Array.isArray(cookie),
-        )))
-  );
+  return host.userAgent === undefined || typeof host.userAgent === 'string';
 }
 
 function isProviderActionRequest(value: unknown): value is ProviderActionRequest {
@@ -99,7 +92,6 @@ function providerContext(request: ProviderActionRequest): ProviderContext {
       ? {
           host: {
             async request<T>(method: string): Promise<T> {
-              if (method === 'export_cookies') return (hostData.cookies ?? []) as T;
               if (method === 'get_browser_user_agent') {
                 if (!hostData.userAgent) throw new Error('Host browser user agent is unavailable');
                 return hostData.userAgent as T;
@@ -193,7 +185,7 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
       return browser;
     }
     if (request.action === 'browser_instances') {
-      if (!['start', 'detach', 'sync_cookies'].includes(String(request.data?.operation))) {
+      if (!['start', 'detach'].includes(String(request.data?.operation))) {
         throw new Error('Invalid browser instance operation');
       }
       const browserId = await providerBrowserId(request.browserId);
@@ -202,11 +194,6 @@ export function createProviderServer(options: ProviderServerOptions): ProviderSe
           return runtime.start({ browserId }, context);
         case 'detach':
           return runtime.detach({ browserId }, context);
-        case 'sync_cookies':
-          return runtime.syncCookies(
-            { browserId, scope: request.data!.scope as JsonObject },
-            context,
-          );
       }
     }
     if (request.action === 'browser_control') {

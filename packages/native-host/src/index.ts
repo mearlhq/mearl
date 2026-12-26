@@ -117,8 +117,16 @@ import {
   closeAppAuthorizations,
 } from './app-authorization.js';
 import {
+  findPluginRegistration,
+  getPluginPermissions,
+  hasPluginPermission,
+  setPluginGrantedPermissions,
+} from '@mearl/client/plugin';
+import { normalizeCookieDomains } from './browser-cookie-copy.js';
+import {
   invokeToolboxPluginTool,
   handleToolboxTask,
+  handleToolboxToolPermissions,
   listToolboxPluginTools,
   openToolboxPluginTool,
   readToolboxPluginPageChunk,
@@ -286,6 +294,76 @@ function extractChromeVersion(input: string): string | null {
   return parts.slice(0, 3).join('.');
 }
 
+const pendingPluginPermissions = new Map<string, Promise<boolean>>();
+
+async function requestPluginPermissionFromHost(
+  plugin: string,
+  permission: string,
+  interactive: boolean,
+): Promise<{ granted: boolean; plugin: string; permission: string }> {
+  const normalizedPlugin = plugin.trim();
+  const registration = normalizedPlugin ? findPluginRegistration(normalizedPlugin) : undefined;
+  if (!normalizedPlugin || !registration) {
+    throw new Error(`Plugin is not registered: ${normalizedPlugin || 'unknown'}`);
+  }
+  const declared = registration.toolbox?.permissions?.includes(permission as never) === true;
+  if (!declared) {
+    throw new Error(
+      `PLUGIN_PERMISSION_REQUIRED: Plugin "${normalizedPlugin}" did not declare permission "${permission}"`,
+    );
+  }
+  if (hasPluginPermission(normalizedPlugin, permission as never)) {
+    return { granted: true, plugin: normalizedPlugin, permission };
+  }
+  if (!interactive || !extensionProvider.connected) {
+    throw new Error(
+      `PLUGIN_PERMISSION_REQUIRED: Plugin "${normalizedPlugin}" requires user permission "${permission}"`,
+    );
+  }
+  const key = `${normalizedPlugin}:${permission}`;
+  let pending = pendingPluginPermissions.get(key);
+  if (!pending) {
+    pending = extensionProvider
+      .requestPluginPermission({
+        plugin: normalizedPlugin,
+        title: registration.toolbox?.title || normalizedPlugin,
+        permission,
+      })
+      .finally(() => pendingPluginPermissions.delete(key));
+    pendingPluginPermissions.set(key, pending);
+  }
+  const granted = await pending;
+  if (granted) {
+    const current = getPluginPermissions(normalizedPlugin).granted;
+    setPluginGrantedPermissions(normalizedPlugin, [...current, permission]);
+  }
+  return { granted, plugin: normalizedPlugin, permission };
+}
+
+async function readAuthorizedPluginCookies(
+  plugin: string,
+  payload: Record<string, any>,
+  interactive: boolean,
+): Promise<{ domains: string[]; cookies: unknown[] }> {
+  const decision = await requestPluginPermissionFromHost(plugin, 'cookies.read', interactive);
+  if (!decision.granted) {
+    throw new Error(
+      `PLUGIN_PERMISSION_DENIED: Permission "cookies.read" was denied for plugin "${decision.plugin}"`,
+    );
+  }
+  const rawDomains = Array.isArray(payload.domains)
+    ? payload.domains
+    : typeof payload.url === 'string' && payload.url.trim()
+      ? [payload.url.trim()]
+      : [];
+  const domains = normalizeCookieDomains(rawDomains);
+  if (domains.length === 0 || domains.length > 16) {
+    throw new Error('plugin_read_cookies requires 1-16 valid domains');
+  }
+  const cookies = await browserProvider().exportCookies(domains);
+  return { domains, cookies };
+}
+
 function createNativePluginContext(interactive: boolean, pluginScope?: string) {
   const invokeBrowser = extensionProvider.createPluginInvoker(interactive);
   return {
@@ -328,6 +406,9 @@ function createNativePluginContext(interactive: boolean, pluginScope?: string) {
           false,
           interactive,
         );
+      }
+      if (pluginAction === 'plugin_read_cookies') {
+        return readAuthorizedPluginCookies(pluginScope ?? '', payload, interactive);
       }
       if (pluginAction === 'agent_chat_run')
         return getAgentChatManager().runTask(payload as AgentChatRunOptions);
@@ -745,17 +826,14 @@ let browserProviderCoordinator: BrowserProviderCoordinator | null = null;
 
 function getBrowserProviderCoordinator(): BrowserProviderCoordinator {
   if (browserProviderCoordinator) return browserProviderCoordinator;
-  const exportCookies = (domains: string[]) => browserProvider().exportCookies(domains);
   const local = createLocalBrowserProvider({
     nativeHostScript: fileURLToPath(import.meta.url),
-    exportCookies,
     log,
   });
   const cdp = createCdpAttachProvider(fileURLToPath(import.meta.url), pid =>
     socketPathFor(`-${pid}`),
   );
   browserProviderCoordinator = new BrowserProviderCoordinator([local, cdp], {
-    exportCookies,
     getBrowserUserAgent: getCurrentBrowserUserAgent,
   });
   return browserProviderCoordinator;
@@ -936,11 +1014,6 @@ async function invokeBuiltinBrowserManagerCommand(
       const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
       if (!browser) throw new Error('browser is required');
       return getBrowserProviderCoordinator().start(browser);
-    }
-    case 'syncCookies': {
-      const browser = typeof input.browser === 'string' ? input.browser.trim() : '';
-      if (!browser) throw new Error('browser is required');
-      return getBrowserProviderCoordinator().syncCookies(browser, input.scope as never);
     }
     case 'access': {
       const browserAccess = await getManagedBrowserAccess(input as never);
@@ -1232,6 +1305,9 @@ async function handleExtensionControlMessage(
       case 'toolbox_skill_set_enabled':
         result = setToolboxSkillEnabled(data?.id, data?.enabled);
         break;
+      case 'toolbox_tool_permissions':
+        result = handleToolboxToolPermissions(data?.id, data?.granted);
+        break;
       case 'toolbox_tool_open':
         result = await openToolboxPluginTool(data?.id, context);
         break;
@@ -1329,7 +1405,7 @@ async function handleExtensionControlMessage(
       sendToExtension({ id, success: true, data: await handleBrowserInstanceInvoke(data) });
       return;
     }
-    if (!['start', 'detach', 'sync_cookies'].includes(data.operation))
+    if (!['start', 'detach'].includes(data.operation))
       throw new Error('Invalid browser instance operation');
     const selector = typeof data.browser === 'string' ? data.browser.trim() : '';
     if (!selector) throw new Error('browser is required');
@@ -1337,9 +1413,7 @@ async function handleExtensionControlMessage(
     const result =
       data.operation === 'start'
         ? await coordinator.start(selector)
-        : data.operation === 'detach'
-          ? await coordinator.detach(selector)
-          : await coordinator.syncCookies(selector, data.scope);
+        : await coordinator.detach(selector);
     sendToExtension({ id, success: true, data: result });
     return;
   }
@@ -1821,6 +1895,16 @@ async function dispatchHostRequest(
       throw error;
     }
   }
+  if (action === 'request_permission' && typeof data?.plugin === 'string' && data.plugin.trim()) {
+    const permission = typeof data?.permission === 'string' ? data.permission.trim() : '';
+    return {
+      data: await requestPluginPermissionFromHost(
+        data.plugin,
+        permission,
+        controlSource === 'local',
+      ),
+    };
+  }
   if (
     !managed &&
     (isExtensionBrowserAction(action) ||
@@ -1852,6 +1936,12 @@ async function dispatchHostRequest(
         },
         invokeAction,
       ),
+    };
+  }
+  if (action === 'plugin_read_cookies') {
+    const plugin = typeof data?.plugin === 'string' ? data.plugin : '';
+    return {
+      data: await readAuthorizedPluginCookies(plugin, data ?? {}, controlSource === 'local'),
     };
   }
   if (action === 'start_cloud_connector') {

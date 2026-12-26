@@ -229,9 +229,7 @@ export class ProviderControlService {
           : action === 'get_browser_access_url'
             ? 'access'
             : action === 'browser_instances'
-              ? data.operation === 'sync_cookies'
-                ? 'syncCookies'
-                : data.operation
+              ? data.operation
               : undefined;
     if (lifecycle && !browser.operations?.includes(lifecycle))
       throw new Error(`Provider browser does not support ${lifecycle}`);
@@ -352,7 +350,7 @@ export class ProviderControlService {
       if (action === 'get_versions' || action === 'get_browser_access_url')
         return this.request(browser, action, data, origin);
       if (action === 'browser_instances') {
-        if (!['start', 'detach', 'sync_cookies'].includes(data.operation))
+        if (!['start', 'detach'].includes(data.operation))
           throw new Error('Invalid browser instance operation');
         return manager.registry.releaseBrowser(() =>
           this.request(browser, action, data, origin, host),

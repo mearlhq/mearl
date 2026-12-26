@@ -1,41 +1,9 @@
-import { useId, type ReactNode } from 'react';
+import { useId } from 'react';
 import type { BrowserProviderInputSchema, BrowserProviderObjectSchema } from '@mearl/browser-core';
 import { clsx } from 'clsx';
 import { SearchableSelect } from '../host/SearchableSelect';
 import { t } from '../host/i18n';
-import {
-  CookieSyncOption,
-  cookieSyncSelectionToPayload,
-  readCookieSyncSelection,
-} from './CookieSyncScope';
-import { providerText, cookieSyncSelectionFromValue } from './browserProviderOptions';
-
-interface ProviderCookieSyncFieldProps {
-  value?: string;
-  onChange: (value: string | undefined) => void;
-  children?: ReactNode;
-}
-
-function ProviderCookieSyncField({ value, onChange, children }: ProviderCookieSyncFieldProps) {
-  const storedSelection = readCookieSyncSelection();
-  const selection = value === undefined ? storedSelection : cookieSyncSelectionFromValue(value);
-  const effectiveSelection = selection ?? storedSelection;
-
-  return (
-    <CookieSyncOption
-      enabled={value !== undefined}
-      value={effectiveSelection}
-      onEnabledChange={enabled =>
-        onChange(
-          enabled ? JSON.stringify(cookieSyncSelectionToPayload(effectiveSelection)) : undefined,
-        )
-      }
-      onChange={next => onChange(JSON.stringify(cookieSyncSelectionToPayload(next)))}
-    >
-      {children}
-    </CookieSyncOption>
-  );
-}
+import { providerText } from './browserProviderOptions';
 
 interface BrowserOptionSwitchProps {
   label: string;
@@ -102,7 +70,6 @@ interface ProviderFieldsProps {
   fields?: Array<[string, BrowserProviderInputSchema]>;
   values: Record<string, string | undefined>;
   onChange: (key: string, value: string | undefined) => void;
-  cookieSyncFooter?: ReactNode;
   loadingFields?: readonly string[];
 }
 
@@ -111,7 +78,6 @@ export function ProviderFields({
   fields: providedFields,
   values,
   onChange,
-  cookieSyncFooter,
   loadingFields = [],
 }: ProviderFieldsProps) {
   const required = new Set(objectSchema.required ?? []);
@@ -123,15 +89,6 @@ export function ProviderFields({
       {fields.map(([key, schema]) => {
         const fieldLoading = loadingFields.includes(key);
         const widthClass = schema.formWidth === 'half' ? 'col-span-1' : 'col-span-2';
-        if (schema.component === 'cookie-sync') {
-          return (
-            <fieldset key={key} disabled={fieldLoading} className={clsx(widthClass, 'self-end')}>
-              <ProviderCookieSyncField value={values[key]} onChange={value => onChange(key, value)}>
-                {cookieSyncFooter}
-              </ProviderCookieSyncField>
-            </fieldset>
-          );
-        }
         const label = providerText(schema, 'title') || key;
         const description = providerText(schema, 'description');
         if (schema.type === 'boolean') {

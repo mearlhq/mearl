@@ -1,6 +1,6 @@
 /** Domain requests prefer the open toolbar popup and fall back to a dedicated window. */
 
-import type { RequestPermissionParams } from '@mearl/browser-core';
+import { isPluginPermission, type RequestPermissionParams } from '@mearl/browser-core';
 import {
   enableAgentAllDomains,
   normalizeDomainInputToOrigin,
@@ -12,6 +12,7 @@ import {
   POPUP_PERMISSION_ALLOW,
   PERMISSION_REQUEST_PAGE,
   PERMISSION_REQUEST_TIMEOUT_MS,
+  PLUGIN_PERMISSION_PARAM,
   type DomainPermissionDecision,
 } from '../../../shared/permissionRequest';
 import { requestPermissionInWindow } from '../permissionRequestWindow';
@@ -91,8 +92,37 @@ function generateRequestId(): string {
 
 export async function handleRequestPermission(
   data: RequestPermissionParams,
-): Promise<{ granted: boolean; domain: string; origin?: string }> {
-  const { domain } = data;
+): Promise<{
+  granted: boolean;
+  domain?: string;
+  origin?: string;
+  plugin?: string;
+  permission?: string;
+}> {
+  if ('plugin' in data && data.plugin !== undefined) {
+    const plugin = typeof data.plugin === 'string' ? data.plugin.trim() : '';
+    const title = typeof data.title === 'string' ? data.title.trim() : plugin;
+    const permission = data.permission;
+    if (!plugin || !/^[a-z][a-z0-9_-]*$/.test(plugin)) {
+      throw new Error('Invalid plugin name');
+    }
+    if (!isPluginPermission(permission)) {
+      throw new Error(`Unsupported plugin permission: ${String(permission)}`);
+    }
+
+    const requestId = generateRequestId();
+    const popupUrl =
+      chrome.runtime.getURL(PERMISSION_REQUEST_PAGE) +
+      `?${PLUGIN_PERMISSION_PARAM}=${encodeURIComponent(permission)}` +
+      `&plugin=${encodeURIComponent(plugin)}` +
+      `&title=${encodeURIComponent(title)}` +
+      `&requestId=${encodeURIComponent(requestId)}`;
+
+    const response = await requestPermissionInWindow(popupUrl, requestId, 380, 300);
+    return { granted: response.granted === true, plugin, permission };
+  }
+
+  const domain = 'domain' in data ? data.domain : '';
 
   if (!domain || typeof domain !== 'string' || !domain.trim()) {
     throw new Error('Invalid domain: domain must be a non-empty string');

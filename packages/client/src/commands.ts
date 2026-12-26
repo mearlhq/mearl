@@ -587,12 +587,6 @@ export const COMMANDS = [
       },
       { name: 'url', type: 'string', description: 'Initial page to open after login' },
       { name: 'executablePath', type: 'string', description: 'Custom Chrome executable path' },
-      {
-        name: 'copyCookieDomains',
-        type: 'string[] | string | { presets?: string[]; domains?: string[] }',
-        description:
-          'Copy cookies from the controlling browser: pass a domain array, a scope name provided by an installed capability, or a scope plus extra domains',
-      },
     ],
     notes: [
       'close / detach take their target from --browser. detach keeps the browser process; release clears browser-level debugging state and keeps the attachment. End active sessions first with session_manage end.',
@@ -600,8 +594,7 @@ export const COMMANDS = [
     examples: [
       `browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"name":"Electron","port":9223}}'`,
       `browser_manage --payload '{"operation":"launch","provider":"example-device","providerOptions":{}}'`,
-      `browser_manage --payload '{"operation":"launch","name":"figma","userAgentMode":"desktop","copyCookieDomains":["figma.com"]}'`,
-      `browser_manage --payload '{"operation":"launch","name":"with-cookies","copyCookieDomains":["example.com","sub.example.org"]}'`,
+      `browser_manage --payload '{"operation":"launch","name":"figma","userAgentMode":"desktop"}'`,
     ],
   },
   {
@@ -1757,13 +1750,22 @@ export const COMMANDS = [
   {
     name: 'request_permission',
     description:
-      'Request access permission for a domain (prompting the user to authorize when needed)',
+      'Request access permission for a domain or a declared Skill plugin permission (prompting the user to authorize when needed)',
     params: [
       {
         name: 'domain',
         type: 'string',
-        required: true,
         description: 'Domain to authorize, e.g. example.com',
+      },
+      {
+        name: 'plugin',
+        type: 'string',
+        description: 'Registered Skill plugin name to authorize, e.g. video',
+      },
+      {
+        name: 'permission',
+        type: 'string',
+        description: 'Declared plugin permission to request, e.g. cookies.read',
       },
     ],
     notes: [

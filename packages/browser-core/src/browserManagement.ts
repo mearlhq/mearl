@@ -24,7 +24,6 @@ export function parseBrowserManageParams(value: unknown): BrowserManageParams {
         'persistent',
         'executablePath',
         'url',
-        'copyCookieDomains',
       ]);
       break;
     case 'attach':

@@ -70,14 +70,18 @@ export { PluginPageClient } from '../clients/pluginPages.js';
 
 export {
   assertPluginName,
+  clearPluginGrantedPermissions,
   findPluginDirectoryEntry,
   findPluginEntry,
   findPluginRegistration,
+  getPluginPermissions,
+  hasPluginPermission,
   pluginRegistrationNeedsRefresh,
   listPluginNames,
   pluginDirectory,
   registerPlugin,
   resolvePluginEntry,
+  setPluginGrantedPermissions,
   unregisterPlugin,
   PluginError,
   readPluginPageBundleChunk,
@@ -522,7 +526,9 @@ export async function loadPlugin(
     invoke(action: string, payload: Record<string, unknown> = {}, options = {}) {
       if (!executing) throw new Error('app.invoke can only be called while a command is running');
       context.signal?.throwIfAborted();
-      return context.invoke(action, payload, options);
+      const effectivePayload =
+        action === 'plugin_read_cookies' ? { ...payload, plugin: pluginName ?? name } : payload;
+      return context.invoke(action, effectivePayload, options);
     },
     progress(progress: PluginProgress) {
       if (!executing) throw new Error('app.progress can only be called while a command is running');

@@ -197,7 +197,6 @@ export type ProviderBrowserDetails = JsonObject & {
   headless?: boolean;
   createdAt?: string;
   cdpPort?: number;
-  copiedCookies?: { domains: string[]; count: number };
 };
 
 export type ProviderBrowserReference = BrowserReference;
@@ -277,7 +276,6 @@ export interface ProviderHostServices {
 
 /** Host-derived launch data carried over the local Provider protocol. */
 export interface ProviderHostContextData {
-  cookies?: JsonObject[];
   userAgent?: string;
 }
 
@@ -293,10 +291,6 @@ export interface ProviderInstanceRequest {
 
 export interface ProviderCloseRequest extends ProviderInstanceRequest {
   deleteData?: boolean;
-}
-
-export interface ProviderSyncCookiesRequest extends ProviderInstanceRequest {
-  scope: JsonObject;
 }
 
 export interface ProviderAccess {
@@ -319,7 +313,6 @@ export interface BrowserProviderDefinition {
     context: ProviderContext,
   ) => Promise<ExternalBrowserControlResult>;
   detach?: (request: ProviderInstanceRequest, context: ProviderContext) => Promise<unknown>;
-  syncCookies?: (request: ProviderSyncCookiesRequest, context: ProviderContext) => Promise<unknown>;
   getAccess?: (
     request: ProviderInstanceRequest,
     context: ProviderContext,
@@ -350,7 +343,6 @@ export interface ProviderRuntime {
     context?: ProviderContext,
   ): Promise<ExternalBrowserControlResult>;
   detach(request: ProviderInstanceRequest, context?: ProviderContext): Promise<unknown>;
-  syncCookies(request: ProviderSyncCookiesRequest, context?: ProviderContext): Promise<unknown>;
   getAccess(request: ProviderInstanceRequest, context?: ProviderContext): Promise<ProviderAccess>;
   configure(options: JsonObject, context?: ProviderContext): Promise<unknown>;
   getLaunchForm(

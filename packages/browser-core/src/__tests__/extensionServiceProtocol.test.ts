@@ -35,9 +35,6 @@ describe('extension RPC contracts', () => {
   it('preserves operation-specific long polling and mutation timeouts', () => {
     expect(getExtensionServiceTimeout('toolbox_task', { operation: 'events' })).toBe(40000);
     expect(getExtensionServiceTimeout('toolbox_task', { operation: 'get' })).toBe(15000);
-    expect(getExtensionServiceTimeout('browser_instances', { operation: 'sync_cookies' })).toBe(
-      120000,
-    );
     expect(getExtensionServiceTimeout('browser_instances', { operation: 'detach' })).toBe(60000);
     expect(getExtensionServiceTimeout('browser_providers', { operation: 'launch_form' })).toBe(
       120000,

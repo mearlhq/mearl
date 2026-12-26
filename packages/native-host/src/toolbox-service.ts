@@ -2,6 +2,7 @@ import { homedir } from 'node:os';
 import { basename, dirname, resolve } from 'node:path';
 import {
   findPluginRegistration,
+  getPluginPermissions,
   invokeRegisteredToolboxPlugin,
   PluginTaskClient,
   pluginDirectory,
@@ -9,6 +10,7 @@ import {
   readPluginPageBundleChunk,
   refreshRegisteredPlugin,
   getSkillEnabled,
+  setPluginGrantedPermissions,
   setSkillEnabled,
   type PluginExecutionContext,
 } from '@mearl/client/plugin';
@@ -247,6 +249,18 @@ export function setToolboxSkillEnabled(
   return { enabled };
 }
 
+export function handleToolboxToolPermissions(
+  id: unknown,
+  granted?: unknown,
+): ToolboxServiceResponse<'toolbox_tool_permissions'> {
+  if (id === BUILTIN_BROWSER_MANAGER_TOOL_ID) {
+    return { requested: [], granted: [] };
+  }
+  const plugin = pluginNameFromToolId(id);
+  if (granted === undefined) return getPluginPermissions(plugin);
+  return setPluginGrantedPermissions(plugin, granted);
+}
+
 export async function openToolboxPluginTool(
   id: unknown,
   _context: PluginExecutionContext,
@@ -266,6 +280,7 @@ export async function openToolboxPluginTool(
   if (!contribution || !bundle) throw new Error(`Tool is not registered: ${id}`);
   const { agent } = contribution;
   const skillUpdate = globalSkillUpdate(registration.entry);
+  const permissions = contribution.permissions?.length ? getPluginPermissions(plugin) : undefined;
   return {
     title: contribution.title,
     ...(contribution.displayMode ? { displayMode: contribution.displayMode } : {}),
@@ -283,6 +298,7 @@ export async function openToolboxPluginTool(
         }
       : {}),
     ...(skillUpdate ? { skillUpdate } : {}),
+    ...(permissions ? { permissions } : {}),
     page: {
       type: 'sandbox',
       ...(contribution.page.runtime ? { runtime: contribution.page.runtime } : {}),

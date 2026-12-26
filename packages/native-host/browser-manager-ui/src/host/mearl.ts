@@ -84,7 +84,6 @@ interface BrowserManagerRequestMap {
   launchForm: BrowserProviderOperations['launch_form'];
   start: BrowserInstanceOperations['start'];
   detach: BrowserInstanceOperations['detach'];
-  syncCookies: BrowserInstanceOperations['sync_cookies'];
   invoke: {
     request: BrowserInstanceOperations['invoke']['request'];
     response: unknown;

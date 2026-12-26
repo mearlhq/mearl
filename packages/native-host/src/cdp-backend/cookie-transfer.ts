@@ -50,21 +50,3 @@ export async function cdpExportCookies(
     )
     .map(toTransferableCookie);
 }
-
-export async function cdpImportCookies(
-  session: CdpSession,
-  cookies: TransferableCookie[],
-): Promise<number> {
-  if (cookies.length === 0) return 0;
-  const browser = await session.getBrowserClient();
-  return cdpImportCookiesWithClient(browser, cookies);
-}
-
-export async function cdpImportCookiesWithClient(
-  browser: CookieCommandClient,
-  cookies: TransferableCookie[],
-): Promise<number> {
-  if (cookies.length === 0) return 0;
-  await browser.sendCommand('Storage.setCookies', { cookies });
-  return cookies.length;
-}

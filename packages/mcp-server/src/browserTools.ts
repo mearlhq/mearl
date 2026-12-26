@@ -105,22 +105,6 @@ export function browserTools() {
             type: 'string',
             description: 'launch: custom Chrome executable path',
           },
-          copyCookieDomains: {
-            oneOf: [
-              { type: 'array', items: { type: 'string' } },
-              { type: 'string', minLength: 1 },
-              {
-                type: 'object',
-                properties: {
-                  presets: { type: 'array', items: { type: 'string', minLength: 1 } },
-                  domains: { type: 'array', items: { type: 'string' } },
-                },
-                additionalProperties: false,
-              },
-            ],
-            description:
-              'launch: copy cookies from the controlling browser: a domain array, a scope name from an installed capability, or { presets, domains }',
-          },
         },
         required: ['operation'],
       },
