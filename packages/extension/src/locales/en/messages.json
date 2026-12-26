@@ -1226,7 +1226,7 @@
     "message": "Drag up or down, or use arrow keys, to change the number of header tools"
   },
   "toolboxAllToolsInHeader": {
-    "message": "All tools are in the header. Move the divider to return tools to the toolbox."
+    "message": "All tools are in the header. Choose Install tools to add more, or open Reorder tools to move tools back to the toolbox."
   },
   "toolboxSortReset": {
     "message": "Reset tool order"

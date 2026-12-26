@@ -706,6 +706,9 @@ describe('Toolbox', () => {
     render(<Toolbox chatAvailable />);
 
     await screen.findByText('toolboxAllToolsInHeader');
+    expect(screen.getByRole('button', { name: 'toolboxInstallTools' })).toHaveTextContent(
+      'toolboxInstallTools',
+    );
     expect(screen.queryByRole('button', { name: /popupToolRules/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Workspace Notes/ })).toBeNull();
   });

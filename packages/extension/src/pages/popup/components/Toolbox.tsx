@@ -1162,7 +1162,7 @@ export function Toolbox({
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-primary">
-      <div className="flex shrink-0 items-center justify-between border-b border-border bg-toolbar px-2 py-1.5">
+      <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-toolbar px-2 py-1.5">
         <div className="flex min-w-0 items-baseline gap-2">
           <h2 className="shrink-0 text-xs font-medium text-text-primary">{t('toolboxTitle')}</h2>
           <p className="truncate text-3xs text-text-secondary">{t('toolboxDescription')}</p>
@@ -1176,7 +1176,9 @@ export function Toolbox({
             aria-label={t('toolboxInstallTools')}
           >
             <Plus className="w-3 h-3" aria-hidden="true" />
-            {toolsLoaded && tools.length === 0 && t('toolboxInstallTools')}
+            {toolsLoaded &&
+              (tools.length === 0 || sortedRows.length <= pinnedCount) &&
+              t('toolboxInstallTools')}
           </button>
           <button
             type="button"
