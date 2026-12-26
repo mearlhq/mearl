@@ -8,7 +8,7 @@ export const CUSTOM_INSTALL_PAGE_URL =
     ? new URL('installed.html', __MEARL_WEBSITE_URL__).href
     : undefined;
 export const CUSTOM_INSTALLATION_CATALOG_URL = CUSTOM_INSTALL_PAGE_URL
-  ? new URL('public-installation.json', CUSTOM_INSTALL_PAGE_URL).href
+  ? new URL('installation.json', CUSTOM_INSTALL_PAGE_URL).href
   : undefined;
 
 export async function openInstallPage(

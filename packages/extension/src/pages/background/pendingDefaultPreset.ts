@@ -21,7 +21,7 @@ export function resolvePendingCatalogUrl(guide: string): URL | null {
   try {
     const guideUrl = new URL(guide);
     if (guideUrl.protocol !== 'https:' || guideUrl.username || guideUrl.password) return null;
-    const catalog = new URL('public-installation.json', guideUrl);
+    const catalog = new URL('installation.json', guideUrl);
     if (catalog.origin !== guideUrl.origin) return null;
     return catalog;
   } catch {

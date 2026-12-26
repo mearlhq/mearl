@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { installationBridgeCopy } from '../../lib/installation-bridge-copy';
 import { initInstallationBridge } from '../installation-bridge';
-const catalogUrl = 'https://guide.example.test/public-installation.json';
+const catalogUrl = 'https://guide.example.test/installation.json';
 let send: ReturnType<typeof vi.fn>;
 let originalParent: PropertyDescriptor | undefined;
 const parent = { postMessage: vi.fn() };

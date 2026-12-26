@@ -87,13 +87,13 @@ npx @mearl/setup --preset https://example.com/presets/team.json
 
 命令先准备环境包及本机宿主，再在任何 Skill 操作前执行同一 `preset apply`。基础 Mearl Skill 使用该 preset 选定的管理器；若 preset 已托管同名 Skill，则核对其真实状态并保留声明的来源/ref。环境包失败不会应用 preset，preset 准备失败不会转用公共工具。结束时重新查询实际 preset 状态及确切安装身份，不能用先前的就绪结果覆盖期间的变化。
 
-团队官网的同源安装目录 `public-installation.json` 可在 `guide` 之外声明 `presets`，每项只有展示名称、HTTPS preset 清单地址和所需 Chrome 站点范围。范围允许明确的 HTTP、HTTPS 与 `*` 协议以及子域通配，不能声明全站权限；清单来源自身也计入最多 64 项范围。目录限制 32 套配置、64 KiB，不包含安装脚本、CLI 参数或任意命令。
+团队官网的同源安装目录 `installation.json` 可在 `guide` 之外声明 `presets`，每项只有展示名称、HTTPS preset 清单地址和所需 Chrome 站点范围。范围允许明确的 HTTP、HTTPS 与 `*` 协议以及子域通配，不能声明全站权限；清单来源自身也计入最多 64 项范围。目录限制 32 套配置、64 KiB，不包含安装脚本、CLI 参数或任意命令。
 
 引导页在直接子 iframe 中嵌入公共 `bridge.html`，并在 iframe 地址中指定 `#catalog=<编码后的同源 HTTPS 目录 URL>`。父页收到 `mearl-installation-ready` 后，通过 `mearl-installation-select` 发送 `schemaVersion: 1`、`presetId` 和可选主题。安装桥向目录所属源回传 `mearl-installation-status`，包含 `schemaVersion`、`presetId` 和提示文本 `text`。窄版 iframe 仅显示按钮，引导页可在按钮外显示提示。点击启用后，扩展从浏览器取得实际顶层页面，进入下文的同源目录确认流程。
 
 扩展打开安装弹窗并展示所选能力。已有站点访问权限时，弹窗可以读取同一许可范围内的 preset 清单和继承清单，并展示 `defaults.extension.messages.presetInstallPurpose` 提供的用途说明，格式为 `{ en, zh_CN? }`。未提供用途说明时，弹窗按清单展示实际声明的能力数量。预览只读取清单，不申请权限、携带 Cookie 或启用能力。
 
-扩展设置始终显示「Preset 管理」。链接框显示当前 Preset 清单的 HTTPS 地址，可直接编辑。更新当前来源时，点击「更新」即可。按钮显示进行中，完成后通过提示显示结果。首次安装、修改来源或补授权限时，在安装对话框中确认。将链接留空可从目录中选取，目录中仍有当前配置时默认选中它。对话框在工具栏 Popup 的顶层或独立设置标签页中居中显示。其他安装入口优先使用已打开的工具栏 Popup，无法在其中显示时打开独立窗口。团队构建读取配置官网（`MEARL_WEBSITE_URL`）的同源目录 `public-installation.json`；未配置团队官网时没有内置目录。弹窗读取目录后集中加载可访问的用途预览，改选时沿用会话内的目录和预览。点击启用前只在当前安装会话中保存选择。
+扩展设置始终显示「Preset 管理」。链接框显示当前 Preset 清单的 HTTPS 地址，可直接编辑。更新当前来源时，点击「更新」即可。按钮显示进行中，完成后通过提示显示结果。首次安装、修改来源或补授权限时，在安装对话框中确认。将链接留空可从目录中选取，目录中仍有当前配置时默认选中它。对话框在工具栏 Popup 的顶层或独立设置标签页中居中显示。其他安装入口优先使用已打开的工具栏 Popup，无法在其中显示时打开独立窗口。团队构建读取配置官网（`MEARL_WEBSITE_URL`）的同源目录 `installation.json`；未配置团队官网时没有内置目录。弹窗读取目录后集中加载可访问的用途预览，改选时沿用会话内的目录和预览。点击启用前只在当前安装会话中保存选择。
 
 通过链接读取 Preset 时，扩展可以读取同站点的继承清单，以及已获站点访问权限的跨站清单。
 
@@ -151,7 +151,7 @@ preset 的 `permissions.origins` 声明该配置所需的明确 HTTP/HTTPS 主�
 
 扩展启动后检查当前已安装的 preset，成功后每 12 小时检查一次；下载、同步失败或缺少权限时 1 小时后重试。Chrome alarm 与本地检查时间共同约束频率，Service Worker 重启不会重复下载。浏览器离线或资源、继承、版本/API、贡献校验失败时保留已接受的快照，查询目录和普通页面操作不需要等待更新。首次安装且团队欢迎页可访问时，扩展可从该团队官网的同源目录中安装第一项，详见 [定制扩展欢迎页](../website/README.md#定制扩展欢迎页)。
 
-信任由扩展构建时注入的团队官网（`MEARL_WEBSITE_URL`）同源目录 `public-installation.json` 决定，必须同时匹配已安装 Preset ID 与完整来源 URL。继承清单、包清单与资源的 HTTPS 来源受目录站点范围约束；自动流程拒绝新的本地来源、重定向和 URL 凭据。来源从目录删除或更换时停止自动更新；CLI 显式 apply/update 由调用者选择来源。
+信任由扩展构建时注入的团队官网（`MEARL_WEBSITE_URL`）同源目录 `installation.json` 决定，必须同时匹配已安装 Preset ID 与完整来源 URL。继承清单、包清单与资源的 HTTPS 来源受目录站点范围约束；自动流程拒绝新的本地来源、重定向和 URL 凭据。来源从目录删除或更换时停止自动更新；CLI 显式 apply/update 由调用者选择来源。
 
 新版本需要的 Chrome 站点权限或 Agent 域授权不齐全时，提交与本机代码执行之前停止更新，保留原能力，并只打开一次后台扩展授权页。权限请求由该页用户点击发起；授权后恢复更新。自动更新不会授予权限，也不会因为 Native Host 上线就把浏览器独立安装升级为整套本机安装。
 
@@ -164,7 +164,7 @@ Native/CDP 宿主启动 30 秒后检查，后续每小时唤醒并遵守相同�
 
 ## 部署信任目录
 
-受信 preset 目录由部署者在其团队官网维护，核心默认使用空目录。构建团队扩展时通过 `MEARL_WEBSITE_URL` 注入官网目录 URL，扩展的受信校验与自动更新读取该目录下的 `public-installation.json`。第三方发现目录不能直接用作自动安装目录。preset 自身不能声明其可信。受信安装与自动更新只接受目录中匹配 ID 和完整来源的条目。
+受信 preset 目录由部署者在其团队官网维护，核心默认使用空目录。构建团队扩展时通过 `MEARL_WEBSITE_URL` 注入官网目录 URL，扩展的受信校验与自动更新读取该目录下的 `installation.json`。第三方发现目录不能直接用作自动安装目录。preset 自身不能声明其可信。受信安装与自动更新只接受目录中匹配 ID 和完整来源的条目。
 
 默认安装站点与扩展 ID 共用 `@mearl/preset/installation-site.json`。本机 setup 与 Native 自动更新通过本机环境变量 `MEARL_INSTALLATION_CONFIG_URL` 指定受信目录 URL（未配置时默认空目录）；此环境变量不接受网页覆盖，也不改变浏览器的固定信任根。自动更新只接受 HTTPS；显式 CLI 迁移的本地验证允许回环 HTTP。目录中只能放可公开读取的地址与策略，不能放凭据。
 

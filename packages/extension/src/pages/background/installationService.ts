@@ -823,7 +823,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       throw new Error('INSTALLATION_SOURCE_DENIED');
     const skipSourceConfirmation =
       identity.requestingPage === CUSTOM_INSTALL_PAGE_URL &&
-      catalog.href === new URL('public-installation.json', identity.requestingPage).href &&
+      catalog.href === new URL('installation.json', identity.requestingPage).href &&
       (await chrome.permissions.contains({ origins: [`${catalog.origin}/*`] }));
     if (operation === 'status')
       return {

@@ -37,7 +37,7 @@ describe('installation welcome page', () => {
       vi.stubGlobal('__MEARL_WEBSITE_URL__', 'https://team.example.test/mearl/');
       const { CUSTOM_INSTALLATION_CATALOG_URL: customCatalog, openInstallPage: openCustomPage } =
         await import('../installPage');
-      expect(customCatalog).toBe('https://team.example.test/mearl/public-installation.json');
+      expect(customCatalog).toBe('https://team.example.test/mearl/installation.json');
       const reachable = result === 'opaque';
       if (reachable) fetchPage.mockResolvedValue({ type: 'opaque', status: 0, ok: false });
       else

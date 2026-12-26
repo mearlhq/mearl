@@ -38,7 +38,7 @@ vi.mock('../browserCapabilityRegistry', () => ({
 vi.mock('../utils/dnr', () => ({ withCookieInjection: vi.fn((_url, call) => call()) }));
 vi.mock('../installPage', () => ({
   CUSTOM_INSTALL_PAGE_URL: 'https://configured.example.test/installed.html',
-  CUSTOM_INSTALLATION_CATALOG_URL: 'https://configured.example.test/public-installation.json',
+  CUSTOM_INSTALLATION_CATALOG_URL: 'https://configured.example.test/installation.json',
 }));
 
 let records: Record<string, any>;
@@ -467,8 +467,8 @@ describe('website source confirmation', () => {
   };
   afterEach(() => vi.unstubAllGlobals());
   it.each([
-    { granted: true, catalogPath: 'public-installation.json', skips: true },
-    { granted: false, catalogPath: 'public-installation.json', skips: false },
+    { granted: true, catalogPath: 'installation.json', skips: true },
+    { granted: false, catalogPath: 'installation.json', skips: false },
     { granted: true, catalogPath: 'other.json', skips: false },
   ])(
     'skips source confirmation for the configured catalog with Chrome access ($granted, $catalogPath)',
@@ -1984,7 +1984,7 @@ describe('default preset on first install', () => {
 
     const preset = config.presets!.team;
     expect(fetch).toHaveBeenCalledExactlyOnceWith(
-      new URL('public-installation.json', topUrl).href,
+      new URL('installation.json', topUrl).href,
       expect.objectContaining({ credentials: 'omit', redirect: 'error' }),
     );
     expect(install).toHaveBeenCalledExactlyOnceWith(preset.source, 'team', preset.origins);
@@ -2010,7 +2010,7 @@ describe('default preset on first install', () => {
     );
     const [session] = Object.values(records);
     const sender = uiSender(session.id);
-    const catalogUrl = new URL('public-installation.json', topUrl).href;
+    const catalogUrl = new URL('installation.json', topUrl).href;
     await expect(service.internal(internal('inspect', session.id), sender)).resolves.toMatchObject({
       needsSourceConfirmation: true,
       missingOrigins: [`${new URL(topUrl).origin}/*`],
@@ -2042,7 +2042,7 @@ describe('default preset on first install', () => {
       'INSTALLATION_PRESET_UNAVAILABLE',
     );
 
-    const catalogUrl = new URL('public-installation.json', topUrl).href;
+    const catalogUrl = new URL('installation.json', topUrl).href;
     expect(vi.mocked(fetch).mock.calls.map(([url]) => url)).toEqual([catalogUrl, catalogUrl]);
     expect(install).not.toHaveBeenCalled();
     expect(chrome.tabs.create).not.toHaveBeenCalled();
@@ -2189,7 +2189,7 @@ describe('default preset on first install', () => {
       source: 'https://configured.example.test/presets/team.json',
     });
     expect(fetch).toHaveBeenCalledWith(
-      'https://configured.example.test/public-installation.json',
+      'https://configured.example.test/installation.json',
       expect.objectContaining({ cache: 'no-store', credentials: 'omit', redirect: 'error' }),
     );
   });
