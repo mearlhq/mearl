@@ -540,7 +540,9 @@ export function Toolbox({
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
   const [sortDialogOpen, setSortDialogOpen] = useState(false);
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
-  const catalog = useToolboxCatalog(installDialogOpen);
+  const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
+  const catalogEnabled = installDialogOpen && toolsLoaded && !nativeHostUpdate;
+  const catalog = useToolboxCatalog(catalogEnabled);
   const installableTools = catalog.tools ?? [];
   const issuesBySource = new Map<
     string,
@@ -623,7 +625,6 @@ export function Toolbox({
   }
   const [installQueue, setInstallQueue] = useState<ToolboxInstallQueueState | null>(null);
   const installPortRef = useRef<chrome.runtime.Port | null>(null);
-  const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [showLoading, setShowLoading] = useState(false);
   const [selectedTool, setSelectedTool] = useState<SelectedTool | null>(() => {
@@ -1302,7 +1303,7 @@ export function Toolbox({
             <span className="inline-flex items-center gap-2">
               {t('toolboxInstallTools')}
               <span className="inline-flex h-3.5 w-3.5 shrink-0 items-center justify-center">
-                {!nativeHostUpdate && catalog.tools !== null && catalog.loading && (
+                {catalogEnabled && catalog.tools !== null && catalog.loading && (
                   <span role="status" aria-label={t('toolboxCatalogRefreshing')}>
                     <LoaderCircle
                       className="h-3.5 w-3.5 animate-spin text-text-secondary"
@@ -1316,132 +1317,134 @@ export function Toolbox({
           onClose={() => setInstallDialogOpen(false)}
         />
         <ModalContent>
-          {!nativeHostUpdate && catalog.tools === null && catalog.loading && (
-            <p role="status" className="py-4 text-center text-xs text-text-secondary">
-              {t('toolboxLoading')}
-            </p>
-          )}
-          {!nativeHostUpdate &&
-            !loading &&
-            !catalog.loading &&
-            catalog.tools === null &&
-            catalog.failed && (
-              <div role="alert" className="py-4 text-center text-xs text-text-secondary">
-                <p>{t('toolboxCatalogLoadFailed')}</p>
-                <button
-                  type="button"
-                  onClick={catalog.retry}
-                  className="mt-2 cursor-pointer rounded border border-border px-3 py-1 hover:bg-bg-hover"
-                >
-                  {t('retry')}
-                </button>
-              </div>
-            )}
-          {!nativeHostUpdate &&
-            !catalog.loading &&
-            catalog.tools?.length === 0 &&
-            installableSections.length === 0 && (
-              <p className="py-4 text-center text-xs text-text-secondary">
-                {t('toolboxCatalogEmpty')}
-              </p>
-            )}
-          {catalog.tools !== null && (
-            <div className="space-y-3">
-              {installableSections.map(
-                ({
-                  key,
-                  title,
-                  tooltip,
-                  pendingPriority,
-                  tools: availableTools,
-                  unavailable,
-                  conflicts,
-                }) => {
-                  const showUnavailable = !nativeHostUpdate && Boolean(unavailable);
-                  const visibleConflicts = nativeHostUpdate ? [] : conflicts;
-                  if (
-                    availableTools.length === 0 &&
-                    !showUnavailable &&
-                    visibleConflicts.length === 0
-                  ) {
-                    return null;
-                  }
-                  return (
-                    <section key={key} aria-label={title}>
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <h3
-                          className="min-w-0 truncate text-3xs text-text-secondary"
-                          title={tooltip}
-                        >
-                          {title}
-                        </h3>
-                        {showUnavailable && unavailable && (
-                          <div
-                            role="alert"
-                            className="flex shrink-0 items-center gap-1.5 text-3xs text-text-secondary"
-                          >
-                            <span>
-                              {unavailable.usingCache
-                                ? t('toolboxCatalogSourceCached')
-                                : t('toolboxCatalogSourceFailed')}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={catalog.retry}
-                              className="cursor-pointer rounded border border-border px-1.5 py-0.5 leading-none hover:bg-bg-hover hover:text-text-primary"
-                            >
-                              {t('retry')}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                      {visibleConflicts.length > 0 && (
-                        <div
-                          role="alert"
-                          className="mb-1.5 space-y-0.5 text-3xs text-text-secondary"
-                        >
-                          {visibleConflicts.map((issue, index) => (
-                            <p key={`${issue.plugin ?? ''}:${index}`}>
-                              {t('toolboxCatalogConflict', issue.plugin ?? '')}
-                            </p>
-                          ))}
-                        </div>
-                      )}
-                      {availableTools.length > 0 && (
-                        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                          {availableTools.map(tool => (
-                            <InstallableToolRow
-                              key={tool.id}
-                              tool={tool}
-                              installed={tools.some(
-                                candidate =>
-                                  candidate.id === tool.id || candidate.plugin === tool.plugin,
-                              )}
-                              phase={
-                                installQueue?.installing === tool.id
-                                  ? 'installing'
-                                  : installQueue?.queued.includes(tool.id)
-                                    ? 'queued'
-                                    : undefined
-                              }
-                              disabled={loading || Boolean(nativeHostUpdate) || pendingPriority}
-                              onInstall={installTool}
-                            />
-                          ))}
-                        </ul>
-                      )}
-                    </section>
-                  );
-                },
-              )}
-            </div>
-          )}
-          {nativeHostUpdate && (
+          {nativeHostUpdate ? (
             <NativeHostUpdateGuide
               context="toolbox"
               update={nativeHostUpdate}
               retry={reconnectNativeHost}
             />
+          ) : (
+            <>
+              {(!toolsLoaded || (catalog.tools === null && catalog.loading)) && (
+                <p role="status" className="py-4 text-center text-xs text-text-secondary">
+                  {t('toolboxLoading')}
+                </p>
+              )}
+              {toolsLoaded &&
+                !loading &&
+                !catalog.loading &&
+                catalog.tools === null &&
+                catalog.failed && (
+                  <div role="alert" className="py-4 text-center text-xs text-text-secondary">
+                    <p>{t('toolboxCatalogLoadFailed')}</p>
+                    <button
+                      type="button"
+                      onClick={catalog.retry}
+                      className="mt-2 cursor-pointer rounded border border-border px-3 py-1 hover:bg-bg-hover"
+                    >
+                      {t('retry')}
+                    </button>
+                  </div>
+                )}
+              {toolsLoaded &&
+                !catalog.loading &&
+                catalog.tools?.length === 0 &&
+                installableSections.length === 0 && (
+                  <p className="py-4 text-center text-xs text-text-secondary">
+                    {t('toolboxCatalogEmpty')}
+                  </p>
+                )}
+              {toolsLoaded && catalog.tools !== null && (
+                <div className="space-y-3">
+                  {installableSections.map(
+                    ({
+                      key,
+                      title,
+                      tooltip,
+                      pendingPriority,
+                      tools: availableTools,
+                      unavailable,
+                      conflicts,
+                    }) => {
+                      const showUnavailable = Boolean(unavailable);
+                      if (
+                        availableTools.length === 0 &&
+                        !showUnavailable &&
+                        conflicts.length === 0
+                      ) {
+                        return null;
+                      }
+                      return (
+                        <section key={key} aria-label={title}>
+                          <div className="mb-1.5 flex items-center justify-between gap-2">
+                            <h3
+                              className="min-w-0 truncate text-3xs text-text-secondary"
+                              title={tooltip}
+                            >
+                              {title}
+                            </h3>
+                            {showUnavailable && unavailable && (
+                              <div
+                                role="alert"
+                                className="flex shrink-0 items-center gap-1.5 text-3xs text-text-secondary"
+                              >
+                                <span>
+                                  {unavailable.usingCache
+                                    ? t('toolboxCatalogSourceCached')
+                                    : t('toolboxCatalogSourceFailed')}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={catalog.retry}
+                                  className="cursor-pointer rounded border border-border px-1.5 py-0.5 leading-none hover:bg-bg-hover hover:text-text-primary"
+                                >
+                                  {t('retry')}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {conflicts.length > 0 && (
+                            <div
+                              role="alert"
+                              className="mb-1.5 space-y-0.5 text-3xs text-text-secondary"
+                            >
+                              {conflicts.map((issue, index) => (
+                                <p key={`${issue.plugin ?? ''}:${index}`}>
+                                  {t('toolboxCatalogConflict', issue.plugin ?? '')}
+                                </p>
+                              ))}
+                            </div>
+                          )}
+                          {availableTools.length > 0 && (
+                            <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                              {availableTools.map(tool => (
+                                <InstallableToolRow
+                                  key={tool.id}
+                                  tool={tool}
+                                  installed={tools.some(
+                                    candidate =>
+                                      candidate.id === tool.id || candidate.plugin === tool.plugin,
+                                  )}
+                                  phase={
+                                    installQueue?.installing === tool.id
+                                      ? 'installing'
+                                      : installQueue?.queued.includes(tool.id)
+                                        ? 'queued'
+                                        : undefined
+                                  }
+                                  disabled={loading || pendingPriority}
+                                  onInstall={installTool}
+                                />
+                              ))}
+                            </ul>
+                          )}
+                        </section>
+                      );
+                    },
+                  )}
+                </div>
+              )}
+            </>
           )}
         </ModalContent>
       </Modal>

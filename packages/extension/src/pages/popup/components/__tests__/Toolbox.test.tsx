@@ -525,7 +525,7 @@ describe('Toolbox', () => {
     },
   );
 
-  it('keeps the catalog visible and guides installation when the Native Host is missing', async () => {
+  it('hides the catalog and skips fetching it while the Native Host is missing', async () => {
     mocks.list.mockRejectedValue(new Error('Native Host not connected'));
     vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message: unknown) =>
       (message as { action?: string })?.action === 'getAgentStatus'
@@ -539,16 +539,11 @@ describe('Toolbox', () => {
     expect(screen.queryByText('toolboxNativeHostInstallDescription')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
-    expect(within(dialog).getByText('Image compression')).toBeInTheDocument();
     expect(within(dialog).getByText('npx @mearl/setup')).toBeInTheDocument();
-    expect(within(dialog).getAllByRole('button', { name: 'toolboxInstallTool' })).toHaveLength(
-      catalogFixture.tools.length,
-    );
-    expect(
-      within(dialog)
-        .getAllByRole('button', { name: 'toolboxInstallTool' })
-        .every(button => button.hasAttribute('disabled')),
-    ).toBe(true);
+    expect(within(dialog).queryByText('Image compression')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: 'toolboxInstallTool' })).toBeNull();
+    expect(mocks.catalog).not.toHaveBeenCalledWith(true);
+
     mocks.list.mockResolvedValue({ tools: [] });
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'agentChatNativeHostInstallReconnect' }),
@@ -557,6 +552,8 @@ describe('Toolbox', () => {
       expect(within(dialog).queryByText('toolboxNativeHostInstallDescription')).toBeNull(),
     );
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ action: 'resetAgentBridge' });
+    expect(mocks.catalog).toHaveBeenCalledWith(true);
+    expect(within(dialog).getByText('Image compression')).toBeInTheDocument();
     expect(
       within(dialog)
         .getAllByRole('button', { name: 'toolboxInstallTool' })
