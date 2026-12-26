@@ -12,8 +12,7 @@
 
 .docs-site a { text-decoration: none; }
 
-.docs-header,
-.custom-website-banner-content {
+.docs-header {
   max-width: var(--docs-content);
   margin-inline: auto;
   padding-inline: var(--docs-gutter);

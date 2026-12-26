@@ -37,7 +37,9 @@ let directory: string;
 
 describe('installation catalog URL', () => {
   it('accepts a deployment override and rejects credential-bearing or insecure trust roots', () => {
-    expect(resolveInstallationConfigUrl('https://example.com/catalog.json').href).toBe(
+    expect(resolveInstallationConfigUrl(undefined)).toBeUndefined();
+    expect(resolveInstallationConfigUrl('')).toBeUndefined();
+    expect(resolveInstallationConfigUrl('https://example.com/catalog.json')?.href).toBe(
       'https://example.com/catalog.json',
     );
     for (const value of [
@@ -49,9 +51,9 @@ describe('installation catalog URL', () => {
       expect(() => resolveInstallationConfigUrl(value)).toThrow();
     }
     expect(() => resolveInstallationConfigUrl('http://127.0.0.1:19340/catalog.json')).toThrow();
-    expect(resolveInstallationConfigUrl('http://127.0.0.1:19340/catalog.json', true).hostname).toBe(
-      '127.0.0.1',
-    );
+    expect(
+      resolveInstallationConfigUrl('http://127.0.0.1:19340/catalog.json', true)?.hostname,
+    ).toBe('127.0.0.1');
   });
 });
 beforeEach(async () => {

@@ -58,7 +58,6 @@ jobs:
       - run: pnpm build:website
         env:
           MEARL_EXTENSION_RELEASE_VERSION: ${{ inputs.release-version }}
-          MEARL_INSTALLATION_CONFIG: ${{ secrets.MEARL_INSTALLATION_CONFIG }}
       - run: pnpm --filter @mearl/website typecheck
       - run: pnpm --filter @mearl/website test
       - name: Prepare Chrome for Testing

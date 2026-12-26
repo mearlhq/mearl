@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { INSTALL_PAGE_URL, openInstallPage } from '../installPage';
+import { CUSTOM_INSTALLATION_CATALOG_URL, INSTALL_PAGE_URL, openInstallPage } from '../installPage';
 
 describe('installation welcome page', () => {
   const createTab = vi.fn();
@@ -14,6 +14,7 @@ describe('installation welcome page', () => {
     await expect(openInstallPage('install')).resolves.toBeUndefined();
     expect(createTab).toHaveBeenCalledExactlyOnceWith({ url: INSTALL_PAGE_URL });
     expect(INSTALL_PAGE_URL).toBe('https://mearlhq.github.io/mearl/installed.html');
+    expect(CUSTOM_INSTALLATION_CATALOG_URL).toBeUndefined();
     expect(fetchPage).not.toHaveBeenCalled();
   });
   it.each(['update', 'chrome_update', 'shared_module_update'] as const)(
@@ -34,7 +35,9 @@ describe('installation welcome page', () => {
     async result => {
       vi.resetModules();
       vi.stubGlobal('__MEARL_WEBSITE_URL__', 'https://team.example.test/mearl/');
-      const { openInstallPage: openCustomPage } = await import('../installPage');
+      const { CUSTOM_INSTALLATION_CATALOG_URL: customCatalog, openInstallPage: openCustomPage } =
+        await import('../installPage');
+      expect(customCatalog).toBe('https://team.example.test/mearl/public-installation.json');
       const reachable = result === 'opaque';
       if (reachable) fetchPage.mockResolvedValue({ type: 'opaque', status: 0, ok: false });
       else

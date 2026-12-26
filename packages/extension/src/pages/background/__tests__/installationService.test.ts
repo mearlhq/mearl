@@ -38,6 +38,7 @@ vi.mock('../browserCapabilityRegistry', () => ({
 vi.mock('../utils/dnr', () => ({ withCookieInjection: vi.fn((_url, call) => call()) }));
 vi.mock('../installPage', () => ({
   CUSTOM_INSTALL_PAGE_URL: 'https://configured.example.test/installed.html',
+  CUSTOM_INSTALLATION_CATALOG_URL: 'https://configured.example.test/public-installation.json',
 }));
 
 let records: Record<string, any>;
@@ -2145,5 +2146,51 @@ describe('default preset on first install', () => {
     });
     expect(install).toHaveBeenCalledOnce();
     expect(await service.pendingDefaultPreset()).toBeNull();
+  });
+
+  it('loads the trusted catalog from CUSTOM_INSTALLATION_CATALOG_URL by default during autoUpdate', async () => {
+    const configuredCatalog = {
+      schemaVersion: 1,
+      guide: { url: 'https://configured.example.test/installed.html' },
+      presets: {
+        team: {
+          label: 'Team',
+          source: 'https://configured.example.test/presets/team.json',
+          origins: ['https://configured.example.test/*'],
+        },
+      },
+    };
+    status = {
+      ...status,
+      presetId: 'team',
+      presetSource: 'https://configured.example.test/presets/team.json',
+      browserRevision: 'rev-1',
+      browserReady: true,
+    };
+    agent.all = true;
+    (chrome.permissions.contains as ReturnType<typeof vi.fn>).mockResolvedValue(true);
+    vi.mocked(fetch).mockImplementation(async () => Response.json(configuredCatalog));
+    const install = vi.fn(async () => {
+      selection.activeRevision = 'b'.repeat(64);
+    });
+    const service = createInstallationService({
+      registry: {
+        installationStatus: async () => status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      install,
+      now: () => now,
+    });
+
+    const result = await service.autoUpdate();
+    expect(result).toEqual({
+      status: 'updated',
+      id: 'team',
+      source: 'https://configured.example.test/presets/team.json',
+    });
+    expect(fetch).toHaveBeenCalledWith(
+      'https://configured.example.test/public-installation.json',
+      expect.objectContaining({ cache: 'no-store', credentials: 'omit', redirect: 'error' }),
+    );
   });
 });

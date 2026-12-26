@@ -53,7 +53,7 @@ npx @mearl/setup provider <install|update|uninstall> <package|id> [--skip-skill]
 ## Preset 与 Profile
 
 - **Preset 管理**：`preset apply [来源]` 接受 URL 或本地文件路径（省略时使用已保存快照重试），准备资源、激活本机选择并同步至已连接扩展；`preset update` 重新拉取当前来源并保留用户覆盖；`preset status` 输出 JSON 诊断；`preset uninstall` 清理 Preset 管理的 Profile、集成与托管插件注册（保留用户独立安装的资源与浏览器权限）。
-- **来源与冲突替换**：主动执行 setup 时优先级为「显式 `--preset` → 本机已选 → 已连接浏览器的受信 preset → 发行默认 `MEARL_SETUP_DEFAULT_PRESET`」。目录默认读取公共站点 `installation.json`（可用 `MEARL_INSTALLATION_CONFIG_URL` 覆盖）。重试遇到来源或同名插件冲突时，可显式重复传入 `--replace-skill <名称>` 授权本次替换（不持久化到后续普通更新）。完整流程见 [Preset 安装指南](../../docs/preset-installation.md)。
+- **来源与冲突替换**：主动执行 setup 时优先级为「显式 `--preset` → 本机已选 → 已连接浏览器的受信 preset → 发行默认 `MEARL_SETUP_DEFAULT_PRESET`」。本机受信目录通过 `MEARL_INSTALLATION_CONFIG_URL` 指定（未配置时默认空目录）。重试遇到来源或同名插件冲突时，可显式重复传入 `--replace-skill <名称>` 授权本次替换（不持久化到后续普通更新）。完整流程见 [Preset 安装指南](../../docs/preset-installation.md)。
 - **安装独立 Profile**：
 
 ```bash

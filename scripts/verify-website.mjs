@@ -105,7 +105,6 @@ try {
 
   await report.step('static-json-endpoints', async () => {
     for (const jsonPath of [
-      '/installation.json',
       '/config.json',
       '/toolbox.json',
       '/toolbox-community.json',

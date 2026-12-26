@@ -66,7 +66,7 @@ import {
 } from './browserCapabilityRegistry';
 import { withCookieInjection } from './utils/dnr';
 import { presetPermissionPromptActive, synchronizeBrowserPreset } from './browserPresetSync';
-import { CUSTOM_INSTALL_PAGE_URL } from './installPage';
+import { CUSTOM_INSTALL_PAGE_URL, CUSTOM_INSTALLATION_CATALOG_URL } from './installPage';
 import { openPermissionRequestWindow } from './permissionRequestWindow';
 
 const SESSION_PREFIX = 'mearl-installation:';
@@ -217,12 +217,14 @@ export function createInstallationService(dependencies: InstallationDependencies
   const registry = () => dependencies.registry ?? browserCapabilityRegistry();
   const configuration =
     dependencies.configuration ??
-    (() =>
-      loadInstallationConfig(
-        new URL('installation.json', INSTALLATION_SITE),
+    (async () => {
+      if (!CUSTOM_INSTALLATION_CATALOG_URL) return { schemaVersion: 1 };
+      return loadInstallationConfig(
+        CUSTOM_INSTALLATION_CATALOG_URL,
         INSTALLATION_SITE.origin,
         AbortSignal.timeout(5_000),
-      ));
+      );
+    });
   let opening: Promise<unknown> = Promise.resolve();
   const running = new Map<string, Promise<InstallationView>>();
   // Chrome requires the permission request to start synchronously on the click message.
@@ -1005,8 +1007,8 @@ export function createInstallationService(dependencies: InstallationDependencies
     };
     if (presetUrl)
       return { ...seed, kind: 'source-request', presetUrl } satisfies InstallationSourceRequest;
-    if (CUSTOM_INSTALL_PAGE_URL) {
-      const catalog = new URL('public-installation.json', CUSTOM_INSTALL_PAGE_URL);
+    if (CUSTOM_INSTALL_PAGE_URL && CUSTOM_INSTALLATION_CATALOG_URL) {
+      const catalog = new URL(CUSTOM_INSTALLATION_CATALOG_URL);
       const request: InstallationSourceRequest = {
         ...seed,
         kind: 'source-request',

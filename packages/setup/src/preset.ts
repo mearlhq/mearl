@@ -25,8 +25,7 @@ import { claimPresetInstallation } from './presetInstallationLease.js';
 const installationSite = createRequire(import.meta.url)('@mearl/preset/installation-site.json') as {
   url: string;
 };
-export const MEARL_INSTALLATION_CONFIG_URL = new URL('installation.json', installationSite.url)
-  .href;
+export const INSTALLATION_SITE_ORIGIN = new URL(installationSite.url).origin;
 export const MEARL_INSTALLATION_V2_CONFIG_URL = new URL(
   'installation-v2.json',
   installationSite.url,
@@ -36,8 +35,9 @@ export const MEARL_INSTALLATION_V2_CONFIG_URL = new URL(
 export function resolveInstallationConfigUrl(
   value = process.env.MEARL_INSTALLATION_CONFIG_URL,
   allowLoopback = false,
-): URL {
-  const url = new URL(value || MEARL_INSTALLATION_CONFIG_URL);
+): URL | undefined {
+  if (!value?.trim()) return undefined;
+  const url = new URL(value);
   if (
     url.username ||
     url.password ||
@@ -57,7 +57,10 @@ export function resolveInstallationV2ConfigUrl(
   value = process.env.MEARL_INSTALLATION_V2_CONFIG_URL,
   allowLoopback = false,
 ): URL {
-  return resolveInstallationConfigUrl(value || MEARL_INSTALLATION_V2_CONFIG_URL, allowLoopback);
+  return resolveInstallationConfigUrl(
+    value?.trim() || MEARL_INSTALLATION_V2_CONFIG_URL,
+    allowLoopback,
+  )!;
 }
 
 export { claimPresetInstallation } from './presetInstallationLease.js';

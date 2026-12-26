@@ -114,15 +114,6 @@ try {
             },
           }),
         );
-      } else if (url.href === new URL('installation.json', site.url).href) {
-        response.setHeader('content-type', 'application/json');
-        response.end(
-          JSON.stringify({
-            schemaVersion: 1,
-            guide: { url: 'https://api.github.com/mearl-smoke-guide.html' },
-            presets: { [presetId]: { label: 'UI verification', source: presetUrl, origins: [] } },
-          }),
-        );
       } else if (url.href === guideUrl.href) {
         response.end('Installation guide');
       } else if (!accountFixture.respond(url, response)) {
@@ -244,10 +235,11 @@ try {
   await report.step('background-messages-and-options-preset-install', async () => {
     await wait("Boolean(document.querySelector('#installed-presets input[type=url]'))", 'Preset settings');
     assert.deepEqual(await status(), { success: true, data: [] });
-    assert.deepEqual(await message('mearlPresetManagement', { operation: 'install-available' }), {
-      success: true,
-      data: true,
+    const installAvailable = await message('mearlPresetManagement', {
+      operation: 'install-available',
     });
+    assert.equal(installAvailable.success, true);
+    assert.equal(typeof installAvailable.data, 'boolean');
     const tabId = await evaluate('chrome.tabs.getCurrent().then(tab => tab.id)');
     assert.equal((await message('quickDeviceEmulationGet', { tabId })).success, true);
     assert.deepEqual(await message('appBridgeUpdateResponses'), {

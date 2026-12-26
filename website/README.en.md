@@ -11,7 +11,7 @@ pnpm dev:website
 pnpm build:website
 ```
 
-The static output is `website/dist/`. Astro uses the configured site URL path as its base. The default `installation.json` is `{"schemaVersion":1}`; without a guide configuration, the welcome page displays its local instructions.
+The static output is `website/dist/`. Astro uses the configured site URL path as its base.
 
 Illustrations, icons, and social previews are loaded directly from public TPS CDN URLs (defined in `src/lib/site-assets.ts` and the stylesheets) rather than bundled in the repository.
 
@@ -27,34 +27,7 @@ Position Mearl as a browser work environment for agents. Show a complete workflo
 
 ## Deployment configuration
 
-Set `MEARL_INSTALLATION_CONFIG` to the installation catalog JSON when building the website. To read it from a local file, run:
-
-```sh
-MEARL_INSTALLATION_CONFIG="$(cat /path/to/installation.json)" pnpm build:website
-```
-
-The catalog uses this format:
-
-```json
-{
-  "schemaVersion": 1,
-  "guide": {
-    "url": "https://guide.example.test/installed.html"
-  }
-}
-```
-
-The guide URL must use an HTTPS origin distinct from the public website. When the guide is reachable, the public site shows a banner below its navigation with a link to the custom website. Closing it hides the banner for the current tab session. “Don’t show again” remembers the choice in that browser.
-
-Set the Pages deployment source to GitHub Actions. The `Deploy installation website` workflow runs automatically when a push to `main` changes the website code, build dependencies, reference documents rendered on the site, or deployment configuration. Other pushes skip the website workflow. You can also run it manually after updating the repository secret.
-
-The workflow reads the optional repository secret `MEARL_INSTALLATION_CONFIG`, validates it during the website build, and uploads the configured output to GitHub Pages. An unset secret produces the default configuration. Deployment configuration becomes readable in the deployed `installation.json`. Keep credentials and confidential data out of it.
-
-## Environment detection
-
-The public site sends a cross-origin `HEAD` request to the guide. The probe uses `no-cors` mode, follows redirects, omits credentials, disables caching, and includes a fresh query value. The public site treats an opaque response as a signal of network reachability. The browser hides the HTTP status and response contents. The banner stays hidden if the probe fails, receives no final response within five seconds, or cannot run silently.
-
-The public site automatically probes the guide URL when Local Network Access is already granted. Without a grant, browsers that support Permissions Policy probe from a frame with local network access disabled. This also supports HTTPS guides reached through a proxy. Other browsers with address-space controls only probe public IP space. Leaving the page cancels the probe.
+Set the Pages deployment source to GitHub Actions. The `Deploy installation website` workflow runs automatically when a push to `main` changes the website code, build dependencies, or reference documents rendered on the site. Other pushes skip the website workflow. You can also run it manually.
 
 This website is an installation entry point. Installed capability packages must continue working without keeping the website open or online. The web-to-extension installation bridge is a separate integration step.
 
