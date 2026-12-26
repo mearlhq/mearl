@@ -46,7 +46,14 @@ import {
 import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
 import { GlobeCheck, ToolboxIcon } from '../../shared/toolboxIcons';
 import { ToolSwitcher } from './components/ToolSwitcher';
-import { readPinnedToolCount, readToolOrder, sortToolsByOrder } from './toolboxOrder';
+import {
+  readPinnedToolCount,
+  readToolOrder,
+  reorderToolIds,
+  sortToolsByOrder,
+  writeToolOrder,
+} from './toolboxOrder';
+import { ToolNavigationBar } from './components/ToolNavigationBar';
 import { togglePresetInQuery, type UrlQueryPreset } from '../panel/utils/urlQueryPresets';
 import { useSearchUI } from '../panel/hooks/useSearchUI';
 import { useJsonInput, type JsonInputSnapshot } from './hooks/useJsonInput';
@@ -638,6 +645,24 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     },
   ];
 
+  const updateToolOrder = useCallback((ids: string[]) => {
+    setToolOrder(ids);
+    writeToolOrder(ids);
+  }, []);
+
+  const reorderPinnedTool = useCallback(
+    (id: string, targetIndex: number) => {
+      const next = reorderToolIds(
+        navigationTools.map(tool => tool.id),
+        toolOrder,
+        id,
+        targetIndex,
+      );
+      if (next) updateToolOrder(next);
+    },
+    [navigationTools, toolOrder, updateToolOrder],
+  );
+
   const returnToToolbox = () => {
     setSelectedToolboxId(null);
     setToolboxEntryId(null);
@@ -788,8 +813,8 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         <Banner config={remoteConfig} />
         <div className="flex min-w-0 items-center justify-end gap-2">
           {!isSidePanel && (
-            <div className="flex h-6 min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg bg-bg-secondary p-px">
-              {navigationItems.map(tool => {
+            <ToolNavigationBar
+              items={navigationItems.map(tool => {
                 const isActive =
                   (tool.id === 'toolbox' && Boolean(unpinnedBuiltIn)) ||
                   (activeView === tool.view &&
@@ -801,40 +826,24 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
                   tool.id === 'toolbox'
                     ? unreadToolIds.some(id => !pinnedTools.some(pinned => pinned.id === id))
                     : unreadToolIds.includes(tool.id);
-                return (
-                  <button
-                    key={tool.id}
-                    type="button"
-                    onClick={() => openNavigationTool(tool)}
-                    className={clsx(
-                      'relative flex h-5 w-6 shrink-0 cursor-pointer items-center justify-center rounded-md border transition-colors',
-                      isActive
-                        ? 'border-border bg-bg-primary text-text-primary'
-                        : 'border-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary',
-                    )}
-                    title={
-                      tool.id === 'toolbox'
-                        ? (selectedToolboxTool?.label ?? tool.label)
-                        : tool.label
-                    }
-                    aria-label={tool.label}
-                    aria-pressed={isActive}
-                  >
-                    <ToolboxIcon
-                      icon={tool.icon}
-                      className={tool.icon === Bot ? 'h-4 w-4' : 'h-3.5 w-3.5'}
-                    />
-                    {hasUnreadDot ? (
-                      <span
-                        data-testid={tool.id === 'toolbox' ? 'toolbox-unread-dot' : undefined}
-                        className="pointer-events-none absolute right-[2px] bottom-[2px] h-1 w-1 rounded-full bg-blue-500 ring-1 ring-bg-primary"
-                        aria-hidden="true"
-                      />
-                    ) : null}
-                  </button>
-                );
+                return {
+                  id: tool.id,
+                  icon: tool.icon,
+                  label: tool.label,
+                  title:
+                    tool.id === 'toolbox' ? (selectedToolboxTool?.label ?? tool.label) : tool.label,
+                  isActive,
+                  hasUnreadDot,
+                  draggable: tool.id !== 'toolbox',
+                };
               })}
-            </div>
+              pinnedCount={pinnedTools.length}
+              onSelect={id => {
+                const target = navigationItems.find(tool => tool.id === id);
+                if (target) openNavigationTool(target);
+              }}
+              onReorderPinned={reorderPinnedTool}
+            />
           )}
           <HeaderWidgetBar surface="popup" />
           <QuickSettingsMenu
@@ -912,7 +921,8 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
             onToolsChange={handleToolboxToolsChange}
             onSelectionChange={handleToolboxSelectionChange}
             onSelectBuiltIn={handleViewChange}
-            onOrderChange={setToolOrder}
+            toolOrder={toolOrder}
+            onOrderChange={updateToolOrder}
             onPinnedCountChange={setPinnedCount}
             initialSelectionOverride={toolboxSelectionOverride}
             directEntry={toolboxSelectionOverride?.kind === 'plugin'}

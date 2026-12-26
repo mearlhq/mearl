@@ -34,6 +34,36 @@ export function readToolOrder(): string[] {
   }
 }
 
+export function writeToolOrder(ids: string[]): void {
+  try {
+    if (ids.length === 0) {
+      window.localStorage.removeItem(TOOLBOX_ORDER_STORAGE_KEY);
+    } else {
+      window.localStorage.setItem(TOOLBOX_ORDER_STORAGE_KEY, JSON.stringify(ids));
+    }
+  } catch {
+    // 存储不可用时保留当前 Popup 内的排序。
+  }
+}
+
+export function reorderToolIds(
+  visibleIds: string[],
+  persistedOrder: string[],
+  id: string,
+  targetIndex: number,
+): string[] | null {
+  const next = [...visibleIds];
+  const from = next.indexOf(id);
+  if (from < 0 || from === targetIndex) return null;
+  next.splice(from, 1);
+  next.splice(targetIndex, 0, id);
+  const visibleSet = new Set(next);
+  for (const hiddenId of persistedOrder) {
+    if (!visibleSet.has(hiddenId)) next.push(hiddenId);
+  }
+  return next;
+}
+
 export function sortToolsByOrder<T extends { id: string }>(tools: T[], order: string[]): T[] {
   const orderIndex = new Map(order.map((id, index) => [id, index]));
   return [...tools].sort((left, right) => {

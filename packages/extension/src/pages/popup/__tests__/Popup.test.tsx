@@ -212,6 +212,7 @@ vi.mock('../components/Toolbox', async importOriginal => ({
     directEntry,
     onSelectionChange,
     onSelectBuiltIn,
+    toolOrder,
     onPinnedCountChange,
     onToolsChange,
   }: {
@@ -219,11 +220,13 @@ vi.mock('../components/Toolbox', async importOriginal => ({
     directEntry?: boolean;
     onSelectionChange?: (toolId: string | null) => void;
     onSelectBuiltIn?: (view: 'chat' | 'rules') => void;
+    toolOrder?: string[];
     onPinnedCountChange?: (count: number) => void;
     onToolsChange?: (tools: ToolboxPluginTool[]) => void;
   }) => (
     <div
       data-selected-tool={initialSelectionOverride?.id ?? ''}
+      data-tool-order={JSON.stringify(toolOrder ?? [])}
       data-initial-selection={
         initialSelectionOverride === undefined
           ? 'stored'
@@ -640,6 +643,65 @@ describe('Popup Agent side panel shortcut', () => {
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-selected-tool', '');
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-direct-entry', 'false');
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-initial-selection', 'stored');
+  });
+
+  it('reorders pinned header tools by drag and drop, persists order, and syncs Toolbox', async () => {
+    toolboxMocks.list.mockResolvedValue({
+      tools: [
+        { id: 'plugin:notebook', plugin: 'notebook', title: 'Workspace Notes', order: 100 },
+        { id: 'plugin:extra', plugin: 'extra', title: 'Extra Tool', order: 200 },
+      ],
+    });
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '3');
+    window.localStorage.setItem(
+      'mearl.popup.toolbox.order',
+      JSON.stringify([
+        'builtin:formatter',
+        'builtin:chat',
+        'builtin:rules',
+        'plugin:notebook',
+        'plugin:extra',
+        'plugin:offline',
+      ]),
+    );
+    const { container } = render(<Popup bootstrapConfig={bootstrapConfig} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolToolbox' }));
+    await waitFor(() => expect(toolboxMocks.list).toHaveBeenCalled());
+    const formatterBtn = container.querySelector('[data-nav-tool-id="builtin:formatter"]')!;
+    const rulesBtn = container.querySelector('[data-nav-tool-id="builtin:rules"]')!;
+    vi.spyOn(rulesBtn, 'getBoundingClientRect').mockReturnValue({
+      left: 60,
+      width: 24,
+    } as DOMRect);
+
+    const transfer = { effectAllowed: '', dropEffect: '', setData: vi.fn() };
+    fireEvent.dragStart(formatterBtn, { dataTransfer: transfer });
+    const dragOverEvent = new Event('dragover', { bubbles: true, cancelable: true });
+    Object.assign(dragOverEvent, { dataTransfer: transfer, clientX: 80 });
+    fireEvent(rulesBtn, dragOverEvent);
+    fireEvent.drop(rulesBtn, { dataTransfer: transfer });
+    fireEvent.dragEnd(formatterBtn);
+
+    const navIds = Array.from(container.querySelectorAll('[data-nav-tool-id]')).map(el =>
+      el.getAttribute('data-nav-tool-id'),
+    );
+    expect(navIds).toEqual(['builtin:chat', 'builtin:rules', 'builtin:formatter', 'toolbox']);
+    const expectedOrder = [
+      'builtin:chat',
+      'builtin:rules',
+      'builtin:formatter',
+      'plugin:notebook',
+      'plugin:extra',
+      'plugin:offline',
+    ];
+    expect(JSON.parse(window.localStorage.getItem('mearl.popup.toolbox.order') || '[]')).toEqual(
+      expectedOrder,
+    );
+    expect(screen.getByText('toolbox content')).toHaveAttribute(
+      'data-tool-order',
+      JSON.stringify(expectedOrder),
+    );
   });
 
   it.each(['saved', 'direct', 'list'])(

@@ -50,8 +50,8 @@ import {
   readPinnedToolCount,
   readToolOrder,
   sortToolsByOrder,
-  TOOLBOX_ORDER_STORAGE_KEY,
   TOOLBOX_PINNED_COUNT_STORAGE_KEY,
+  writeToolOrder,
 } from '../toolboxOrder';
 import { ToolOrderList } from './ToolOrderList';
 import { useToolboxCatalog } from '../hooks/useToolboxCatalog';
@@ -110,6 +110,7 @@ interface ToolboxProps {
   onToolsChange?: (tools: ToolboxPluginTool[]) => void;
   onSelectionChange?: (toolId: string | null) => void;
   onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules') => void;
+  toolOrder?: string[];
   onOrderChange?: (order: string[]) => void;
   onPinnedCountChange?: (count: number) => void;
   initialSelectionOverride?: StoredToolboxSelection | null;
@@ -519,6 +520,7 @@ export function Toolbox({
   onToolsChange,
   onSelectionChange,
   onSelectBuiltIn,
+  toolOrder: controlledToolOrder,
   onOrderChange,
   onPinnedCountChange,
   initialSelectionOverride,
@@ -532,7 +534,8 @@ export function Toolbox({
   );
   const [tools, setTools] = useState<ToolboxPluginTool[]>([]);
   const [toolsLoaded, setToolsLoaded] = useState(false);
-  const [toolOrder, setToolOrder] = useState(readToolOrder);
+  const [internalToolOrder, setInternalToolOrder] = useState(readToolOrder);
+  const toolOrder = controlledToolOrder ?? internalToolOrder;
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
   const [sortDialogOpen, setSortDialogOpen] = useState(false);
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
@@ -1032,13 +1035,11 @@ export function Toolbox({
   );
 
   const updateToolOrder = (ids: string[]) => {
-    setToolOrder(ids);
-    onOrderChange?.(ids);
-    try {
-      window.localStorage.setItem(TOOLBOX_ORDER_STORAGE_KEY, JSON.stringify(ids));
-    } catch {
-      // 存储不可用时保留当前 Popup 内的排序。
+    if (controlledToolOrder === undefined) {
+      setInternalToolOrder(ids);
+      writeToolOrder(ids);
     }
+    onOrderChange?.(ids);
   };
 
   const updatePinnedCount = (count: number) => {
@@ -1052,12 +1053,14 @@ export function Toolbox({
   };
 
   const resetToolOrder = () => {
-    setToolOrder([]);
+    if (controlledToolOrder === undefined) {
+      setInternalToolOrder([]);
+      writeToolOrder([]);
+    }
     onOrderChange?.([]);
     setPinnedCount(DEFAULT_PINNED_TOOL_COUNT);
     onPinnedCountChange?.(DEFAULT_PINNED_TOOL_COUNT);
     try {
-      window.localStorage.removeItem(TOOLBOX_ORDER_STORAGE_KEY);
       window.localStorage.removeItem(TOOLBOX_PINNED_COUNT_STORAGE_KEY);
     } catch {
       // 存储不可用时仍恢复当前 Popup 内的默认顺序。

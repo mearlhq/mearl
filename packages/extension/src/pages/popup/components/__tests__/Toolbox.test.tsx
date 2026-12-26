@@ -768,6 +768,39 @@ describe('Toolbox', () => {
     expect(screen.getByText('toolboxAllToolsInHeader')).toBeInTheDocument();
   });
 
+  it('syncs controlled toolOrder updates and delegates persistence to the parent', async () => {
+    const onOrderChange = vi.fn();
+    const { rerender } = render(
+      <Toolbox
+        chatAvailable
+        toolOrder={['builtin:formatter', 'builtin:chat', 'builtin:rules', 'plugin:notebook']}
+        onOrderChange={onOrderChange}
+      />,
+    );
+    await screen.findByRole('button', { name: /Workspace Notes/ });
+    rerender(
+      <Toolbox
+        chatAvailable
+        toolOrder={['plugin:notebook', 'builtin:formatter', 'builtin:chat', 'builtin:rules']}
+        onOrderChange={onOrderChange}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'toolboxSort' }));
+    const items = [...document.querySelectorAll('[data-tool-id]')].map(el =>
+      el.getAttribute('data-tool-id'),
+    );
+    expect(items[0]).toBe('plugin:notebook');
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxMoveDown' })[0]);
+    expect(onOrderChange).toHaveBeenCalledWith([
+      'builtin:formatter',
+      'plugin:notebook',
+      'builtin:chat',
+      'builtin:rules',
+    ]);
+    expect(window.localStorage.getItem('mearl.popup.toolbox.order')).toBeNull();
+  });
+
   it('shows only tools after the direct navigation slots', async () => {
     const onSelectBuiltIn = vi.fn();
     render(<Toolbox onSelectBuiltIn={onSelectBuiltIn} />);
