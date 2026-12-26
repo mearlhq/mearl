@@ -1229,7 +1229,7 @@
     "message": "所有工具已在顶部展示"
   },
   "toolboxAllToolsInHeaderHint": {
-    "message": "可安装更多工具，或调整顺序将工具移回工具箱"
+    "message": "可调整顺序将工具移回工具箱，或安装更多工具"
   },
   "toolboxSortReset": {
     "message": "重置工具顺序"

@@ -1258,14 +1258,6 @@ export function Toolbox({
                 : t('toolboxAllToolsInHeaderHint')}
             </p>
             <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              <button
-                type="button"
-                onClick={() => setInstallDialogOpen(true)}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-accent-blue"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('toolboxInstallTools')}
-              </button>
               {tools.length > 0 && (
                 <button
                   type="button"
@@ -1276,6 +1268,14 @@ export function Toolbox({
                   {t('toolboxSort')}
                 </button>
               )}
+              <button
+                type="button"
+                onClick={() => setInstallDialogOpen(true)}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-accent-blue"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('toolboxInstallTools')}
+              </button>
             </div>
           </div>
         )}

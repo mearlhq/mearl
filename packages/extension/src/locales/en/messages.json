@@ -1232,7 +1232,7 @@
     "message": "All tools are in the header"
   },
   "toolboxAllToolsInHeaderHint": {
-    "message": "Install more tools or reorder tools to move them back here."
+    "message": "Reorder tools to move them back here, or install more tools."
   },
   "toolboxSortReset": {
     "message": "Reset tool order"
