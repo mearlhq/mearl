@@ -118,23 +118,9 @@ Commands capture their source and resources when accepted and execute in isolate
 
 ## Styling Guidelines
 
-- Use Tailwind CSS for extension UI. Standalone Skill tools use bundled HTML/CSS/JS and the host's `--mearl-*` variables.
-- Use semantic text, background and border tokens for light/dark themes. Reserve explicit colors for brand and status semantics.
-- Use `lucide-react` icons, normally `w-4 h-4` or `w-3 h-3`.
-- Preserve entry points, layout, density, available space, shortcuts, focus, loading/error states and performance.
-- Match comparable components in the same surface. Reuse their sizing, spacing and text hierarchy, and let shared layout rules govern alignment. Check the rendered result in its actual host and relevant states before handing it off.
-- For extension UI changes, read [the extension design guide](packages/extension/DESIGN.md) before editing. Use it to choose references, review the rendered result, and decide whether human feedback adds reusable guidance.
-
-### Skill Toolbox UI
-
-- Inspect a comparable toolbox page before implementing one. Match its density, typography, controls and interaction states.
-- Toolbox pages serve people; CLI commands serve agents. Reuse business operations while keeping drafts, selections, previews and other UI-only state in browser memory by default. Persist browser state only for a concrete reopening requirement. Sandbox pages use host-provided capabilities rather than direct storage access.
-- Use Node storage for a concrete requirement such as business records, background execution, retry receipts or transport staging, with explicit lifetime and cleanup rules.
-- Inherit the host root font size. Normally use `0.75rem` body text, `0.875rem` section headings, 28–32 px controls, 4–6 px radii and 8–12 px spacing. Use theme tokens for surfaces, text, borders, actions and states.
-- Prefer built-in icon names or monochrome SVG using `currentColor`. Use explicit-color images only when the tool needs a colored brand image. Follow the client README's `toolbox.icon` contract.
-- Provide descriptive placeholders, visible focus/selection, previews and removal, drag/paste feedback, pending progress, retained input on errors and a clear success result. Keep protocol details, request IDs and raw diagnostics out of the main workflow.
-- Design Popup and standalone layouts using actual available iframe width and height, including the host header. Short forms should fit one Popup screen: 12 px outer padding, 8–12 px gaps, no repeated host title, flexible internally scrolling content and a visible main action. Standalone tools can offer more editing space with a sensible maximum width.
-- Actual UI changes require screenshots at both sizes in light and dark themes. Resolve clipping, density and control-style issues; DOM tests alone do not validate appearance. See `skills/mearl-skill-creator/references/cli-plugin.md`.
+- **Before editing any Extension UI or Skill Toolbox UI, read [DESIGN.md](DESIGN.md).** It is the single source of truth for reusable components, real CSS/Tailwind tokens, layout density, Skill Toolbox rules, and visual verification.
+- Never hand-roll modals or toasts—reuse `Modal` / `showToast` in the extension and `host.toast` in sandboxed toolbox pages. Never invent color tokens that are not defined in `packages/extension/src/global.css`.
+- Actual UI changes require visual verification in both Popup and standalone sizes across light and dark themes; DOM tests alone do not validate appearance. See `skills/mearl-skill-creator/references/cli-plugin.md` for Skill toolbox authoring details.
 
 ## Internationalization
 
