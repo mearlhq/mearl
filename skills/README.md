@@ -58,6 +58,12 @@
 
   `agent-monkey`
 
+- [Host 管理](host-manager/SKILL.md)
+
+  分组管理本机 `/etc/hosts` 与 macOS `/etc/resolver`，支持远程订阅、一键切换与 DNS 缓存刷新。
+
+  `host-manager`
+
 ## 社区 Skills
 
 由社区维护的独立扩展 Skill，安装方式与官方 Skill 一致，也可直接在 Mearl 工具箱的「安装工具 → 社区」中一键安装。

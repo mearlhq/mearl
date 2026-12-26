@@ -58,6 +58,12 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `agent-monkey`
 
+- [Host Manager](host-manager/SKILL.md)
+
+  Manage local `/etc/hosts` profiles and macOS `/etc/resolver` DNS rules with remote subscriptions, one-click switching, and DNS cache flushing.
+
+  `host-manager`
+
 ## Community Skills
 
 Standalone Skills maintained by the community. Install them with the CLI below or in one click from **Mearl Toolbox → Install tools → Community**.

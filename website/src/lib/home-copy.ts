@@ -540,6 +540,11 @@ mearl browser_list`,
         summary: '兼容 Tampermonkey 的网页用户脚本管理器，支持 Agent 创建、调试与工具箱管理。',
       },
       {
+        id: 'host-manager',
+        name: 'Host 管理',
+        summary: '分组管理本机 /etc/hosts 与 macOS 单域名 DNS，支持远程订阅与一键切换。',
+      },
+      {
         id: 'format-converter',
         name: '格式转换',
         summary: '在本地转换时间戳，以及对 Base64、图片和 URL 编解码。',
@@ -1119,6 +1124,12 @@ mearl browser_list`,
         name: 'Agentmonkey',
         summary:
           'Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.',
+      },
+      {
+        id: 'host-manager',
+        name: 'Host Manager',
+        summary:
+          'Manage local /etc/hosts profiles and macOS per-domain DNS rules with remote subscriptions and quick switching.',
       },
       {
         id: 'format-converter',
