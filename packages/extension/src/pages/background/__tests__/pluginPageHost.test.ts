@@ -20,7 +20,11 @@ let session: Record<string, any>,
   api: any,
   native: ReturnType<typeof vi.fn<(action: string, data: Record<string, unknown>) => Promise<any>>>,
   host: PluginPageHost;
-let connected: ReturnType<typeof event>, committed: ReturnType<typeof event>;
+let connected: ReturnType<typeof event>,
+  committed: ReturnType<typeof event>,
+  installed: ReturnType<typeof event>,
+  startup: ReturnType<typeof event>;
+let registeredScripts: Map<string, any>;
 let documentId: string;
 const installationId = '00000000-0000-4000-8000-000000000003';
 let serviceOwner: { hostId: string; epoch: string }, lastReceived: number;
@@ -82,10 +86,12 @@ beforeEach(() => {
   documentId = 'document-one';
   connected = event();
   committed = event();
+  installed = event();
+  startup = event();
   serviceOwner = { hostId: 'execution-host', epoch: 'epoch-one' };
   lastReceived = 0;
   native = vi.fn(reply);
-  const registeredScripts = new Map<string, any>();
+  registeredScripts = new Map<string, any>();
   api = {
     configureWorld: vi.fn().mockResolvedValue(undefined),
     execute: vi.fn(async ({ target }: any) => [
@@ -104,7 +110,11 @@ beforeEach(() => {
   };
   vi.stubGlobal('crypto', webcrypto);
   vi.stubGlobal('chrome', {
-    runtime: { onUserScriptConnect: connected },
+    runtime: {
+      onUserScriptConnect: connected,
+      onInstalled: installed,
+      onStartup: startup,
+    },
     userScripts: api,
     storage: { session: storage(session), local: storage(local) },
     tabs: { query: vi.fn().mockResolvedValue([]), onRemoved: event() },
@@ -892,5 +902,145 @@ describe('browser document runtime host', () => {
     const lastCall = api.execute.mock.calls.at(-1)?.[0];
     expect(lastCall.world).toBe('MAIN');
     expect(lastCall.worldId).toBeUndefined();
+  });
+
+  it('persists declarative user scripts and restores them after extension reload/update or browser restart', async () => {
+    // Wait for the initial empty-storage recovery pass to settle before asserting no userScripts calls
+    await vi.waitFor(() =>
+      expect(chrome.storage.local.get).toHaveBeenCalledWith(['pluginPageUserScripts.v1']),
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.configureWorld).not.toHaveBeenCalled();
+    expect(api.getScripts).not.toHaveBeenCalled();
+
+    const installA = '11111111-1111-4111-8111-111111111111';
+    await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+      scripts: [
+        {
+          id: 'early',
+          matches: ['https://example.test/*'],
+          runAt: 'document_start',
+          world: 'MAIN',
+          allFrames: false,
+          code: 'window.__early = true;',
+        },
+        {
+          id: 'helper',
+          matches: ['https://another.test/*'],
+          runAt: 'document_idle',
+          world: 'USER_SCRIPT',
+          code: 'console.log("helper");',
+        },
+      ],
+    });
+    expect(local['pluginPageUserScripts.v1'][`monkey:${installA}`]?.scripts).toHaveLength(2);
+
+    // Simulate extension update/reload: Chrome clears registered user scripts while local storage survives
+    registeredScripts.clear();
+    api.configureWorld.mockClear();
+    api.register.mockClear();
+    api.update.mockClear();
+
+    host.dispose();
+    host = new PluginPageHost(native);
+
+    // getUserScripts is serialized behind startup recovery and sees restored scripts
+    const restored = await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+    });
+    expect(restored.scripts).toHaveLength(2);
+    expect(api.configureWorld).toHaveBeenCalledWith({
+      worldId: 'mearl-page-monkey',
+      messaging: true,
+    });
+    expect(api.register).toHaveBeenCalledTimes(1);
+    const reRegistered = api.register.mock.calls[0][0];
+    expect(reRegistered[0].world).toBe('MAIN');
+    expect(reRegistered[0].worldId).toBeUndefined();
+    expect(reRegistered[1].world).toBe('USER_SCRIPT');
+    expect(reRegistered[1].worldId).toBe('mearl-page-monkey');
+
+    // Simulate browser restart: registeredScripts remain intact, only configureWorld is needed
+    api.configureWorld.mockClear();
+    api.register.mockClear();
+    api.update.mockClear();
+    startup.fire();
+    await vi.waitFor(() =>
+      expect(api.configureWorld).toHaveBeenCalledWith({
+        worldId: 'mearl-page-monkey',
+        messaging: true,
+      }),
+    );
+    expect(api.register).not.toHaveBeenCalled();
+    expect(api.update).not.toHaveBeenCalled();
+
+    // Clearing all scripts removes the persisted namespace so it is not resurrected on next update
+    await host.handle({
+      operation: 'user_scripts',
+      plugin: 'monkey',
+      installationId: installA,
+      scripts: [],
+    });
+    expect(local['pluginPageUserScripts.v1'][`monkey:${installA}`]).toBeUndefined();
+
+    registeredScripts.clear();
+    api.configureWorld.mockClear();
+    api.register.mockClear();
+    vi.mocked(chrome.storage.local.get).mockClear();
+    installed.fire({ reason: 'update' });
+    await vi.waitFor(() =>
+      expect(chrome.storage.local.get).toHaveBeenCalledWith(['pluginPageUserScripts.v1']),
+    );
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.register).not.toHaveBeenCalled();
+    expect(api.configureWorld).not.toHaveBeenCalled();
+  });
+
+  it('skips startup user script recovery gracefully when Allow User Scripts is disabled and stops after dispose', async () => {
+    const installA = '11111111-1111-4111-8111-111111111111';
+    local['pluginPageUserScripts.v1'] = {
+      [`monkey:${installA}`]: {
+        plugin: 'monkey',
+        installationId: installA,
+        scripts: [
+          {
+            id: 'early',
+            matches: ['https://example.test/*'],
+            runAt: 'document_start',
+            world: 'MAIN',
+            allFrames: false,
+            code: 'window.__early = true;',
+          },
+        ],
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    api.configureWorld.mockRejectedValueOnce(new Error('not enabled'));
+
+    host.dispose();
+    host = new PluginPageHost(native);
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(api.register).not.toHaveBeenCalled();
+
+    // Queue remains healthy after the failed recovery once user enables the permission
+    installed.fire({ reason: 'update' });
+    await vi.waitFor(() => expect(api.register).toHaveBeenCalledTimes(1));
+
+    // After dispose(), lifecycle listeners are removed and do not trigger recovery
+    registeredScripts.clear();
+    api.configureWorld.mockClear();
+    api.register.mockClear();
+    host.dispose();
+    installed.fire({ reason: 'update' });
+    startup.fire();
+    await new Promise(resolve => setTimeout(resolve, 0));
+    expect(api.configureWorld).not.toHaveBeenCalled();
+    expect(api.register).not.toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
