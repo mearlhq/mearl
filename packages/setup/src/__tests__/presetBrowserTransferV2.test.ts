@@ -7,7 +7,7 @@ import { bundleDigest, preparePresetV2, receiveBrowserPresetV2 } from '@mearl/pr
 import type { BundleManifestV2 } from '@mearl/preset/capabilities';
 import { PresetInstallationStore } from '../presetStore.js';
 import { PresetBrowserTransfer } from '../presetBrowserTransfer.js';
-import { MEARL_INSTALLATION_V2_CONFIG_URL, resolveInstallationV2ConfigUrl } from '../preset.js';
+import { resolveInstallationV2ConfigUrl } from '../preset.js';
 
 const encoder = new TextEncoder();
 const tempDirs: string[] = [];
@@ -95,9 +95,9 @@ describe('PresetBrowserTransfer v2 end-to-end', () => {
     });
     await received.release();
 
-    expect(MEARL_INSTALLATION_V2_CONFIG_URL).toMatch(/\/installation-v2\.json$/);
+    expect(resolveInstallationV2ConfigUrl(undefined)).toBeUndefined();
     expect(
-      resolveInstallationV2ConfigUrl('http://127.0.0.1:8080/installation-v2.json', true).href,
+      resolveInstallationV2ConfigUrl('http://127.0.0.1:8080/installation-v2.json', true)?.href,
     ).toBe('http://127.0.0.1:8080/installation-v2.json');
   });
 });

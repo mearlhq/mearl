@@ -26,10 +26,6 @@ const installationSite = createRequire(import.meta.url)('@mearl/preset/installat
   url: string;
 };
 export const INSTALLATION_SITE_ORIGIN = new URL(installationSite.url).origin;
-export const MEARL_INSTALLATION_V2_CONFIG_URL = new URL(
-  'installation-v2.json',
-  installationSite.url,
-).href;
 
 /** Runtime overrides apply to this local process, never to browser-supplied install requests. */
 export function resolveInstallationConfigUrl(
@@ -56,11 +52,8 @@ export function resolveInstallationConfigUrl(
 export function resolveInstallationV2ConfigUrl(
   value = process.env.MEARL_INSTALLATION_V2_CONFIG_URL,
   allowLoopback = false,
-): URL {
-  return resolveInstallationConfigUrl(
-    value?.trim() || MEARL_INSTALLATION_V2_CONFIG_URL,
-    allowLoopback,
-  )!;
+): URL | undefined {
+  return resolveInstallationConfigUrl(value, allowLoopback);
 }
 
 export { claimPresetInstallation } from './presetInstallationLease.js';
