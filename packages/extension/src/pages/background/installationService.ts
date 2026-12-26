@@ -24,7 +24,6 @@ import {
   loadInstallationConfig,
   parseInstallationConfig,
   matchesInstallationOrigin,
-  trustedInstallationPreset,
   installationOriginCovered,
   validateInstallationOrigin,
   type InstallationConfig,
@@ -670,15 +669,20 @@ export function createInstallationService(dependencies: InstallationDependencies
   async function openManaged(
     presetId: string,
     preset: InstallationPreset,
-    config: InstallationConfig,
+    config?: InstallationConfig,
     reuseViewTabId?: number,
   ) {
+    const serializedConfig = config ? JSON.stringify(config) : undefined;
     const sessions = await availableSessions();
     const current = sessions.find(
       ([, value]) =>
         (reuseViewTabId === undefined || value.viewTabId === reuseViewTabId) &&
         value.presetId === presetId &&
-        value.configuration === JSON.stringify(config) &&
+        (serializedConfig
+          ? value.configuration === serializedConfig
+          : value.manualSource === true &&
+            value.preset.source === preset.source &&
+            JSON.stringify(value.preset.origins) === JSON.stringify(preset.origins)) &&
         !value.owner &&
         !value.catalogUrl &&
         !value.settingsViewKey,
@@ -688,7 +692,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       id: crypto.randomUUID(),
       presetId,
       preset,
-      configuration: JSON.stringify(config),
+      ...(serializedConfig ? { configuration: serializedConfig } : { manualSource: true }),
       expires: now() + SESSION_LIFETIME,
       selection: await registry().captureInstallationSelection(),
     };
@@ -1408,19 +1412,23 @@ export function createInstallationService(dependencies: InstallationDependencies
       }
       if (expected && (expected.id !== id || expected.source !== source))
         return { status: 'skipped' };
-      const config = expected ? undefined : await configuration();
-      let preset = config && trustedInstallationPreset(config, id, source);
-      if (expected) {
-        try {
-          preset = (await loadManualPreset(source)).presets?.[id];
-        } catch (error) {
-          if (
-            error instanceof Error &&
-            error.message.startsWith('INSTALLATION_MANIFEST_PERMISSION_REQUIRED')
-          )
-            return { status: 'permission-required', id, source };
-          throw error;
-        }
+      try {
+        presetSourceUrl(source);
+      } catch {
+        return { status: 'untrusted', id, source };
+      }
+      let preset: InstallationPreset | undefined;
+      try {
+        const manual = await loadManualPreset(source);
+        preset =
+          manual.presets && Object.hasOwn(manual.presets, id) ? manual.presets[id] : undefined;
+      } catch (error) {
+        if (
+          error instanceof Error &&
+          error.message.startsWith('INSTALLATION_MANIFEST_PERMISSION_REQUIRED')
+        )
+          return { status: 'permission-required', id, source };
+        throw error;
       }
       if (!preset) return { status: 'untrusted', id, source };
       const attached = native?.selection != null && native.id === id && native.source === source;
@@ -1442,11 +1450,11 @@ export function createInstallationService(dependencies: InstallationDependencies
           (await presetPermissionPromptActive(browser.installationRevision))
         )
           return { status: 'permission-required', id, source, origins };
-        if (!config) return { status: 'permission-required', id, source, origins };
+        if (expected) return { status: 'permission-required', id, source, origins };
         const notice = JSON.stringify({ id, source, origins });
         const key = 'presetAutoUpdatePermissionNotice';
         if ((await chrome.storage.local.get(key))[key] !== notice) {
-          await openManaged(id, preset, config);
+          await openManaged(id, preset);
           await chrome.storage.local.set({ [key]: notice });
         }
         return { status: 'permission-required', id, source, origins };
@@ -1455,7 +1463,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         id: crypto.randomUUID(),
         presetId: id,
         preset,
-        ...(config ? { configuration: JSON.stringify(config) } : { manualSource: true }),
+        manualSource: true,
         expires: now() + SESSION_LIFETIME,
         selection: accepted,
         automatic: true,
@@ -1716,12 +1724,26 @@ export function createInstallationService(dependencies: InstallationDependencies
         const native = await dependencies.native?.capture();
         const id = browser.presetId ?? (native?.selection ? native.id : undefined);
         const source = browser.presetSource ?? (native?.selection ? native.source : undefined);
-        const config = await configuration();
-        const preset = trustedInstallationPreset(config, id, source);
-        if (!id || !preset) throw new Error('INSTALLATION_PRESET_UNAVAILABLE');
+        if (!id || !source) throw new Error('INSTALLATION_PRESET_UNAVAILABLE');
+        const config = await configuration().catch((): InstallationConfig => ({
+          schemaVersion: 1,
+        }));
+        const catalogPreset =
+          config.presets && Object.hasOwn(config.presets, id) ? config.presets[id] : undefined;
+        if (catalogPreset && catalogPreset.source === source) {
+          const next = opening
+            .catch(() => {})
+            .then(() => openManaged(id, catalogPreset, config, sender.tab!.id));
+          opening = next;
+          return next;
+        }
+        const manual = await loadManualPreset(source);
+        const preset =
+          manual.presets && Object.hasOwn(manual.presets, id) ? manual.presets[id] : undefined;
+        if (!preset) throw new Error('INSTALLATION_PRESET_UNAVAILABLE');
         const next = opening
           .catch(() => {})
-          .then(() => openManaged(id, preset, config, sender.tab!.id));
+          .then(() => openManaged(id, preset, undefined, sender.tab!.id));
         opening = next;
         return next;
       }

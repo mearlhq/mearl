@@ -1,17 +1,5 @@
 import { invokeLocalHost, listLiveBrowsers } from '@mearl/client/local';
-import {
-  installationOriginCovered,
-  loadInstallationConfig,
-  matchesInstallationOrigin,
-  trustedInstallationPreset,
-} from '@mearl/preset/installation';
-import {
-  connectedPresetExtensions,
-  createNodePresetLoader,
-  INSTALLATION_SITE_ORIGIN,
-  PresetInstaller,
-  resolveInstallationConfigUrl,
-} from './preset.js';
+import { connectedPresetExtensions, createNodePresetLoader, PresetInstaller } from './preset.js';
 import type { StagedPresetInstallation } from './preset.js';
 
 interface BrowserSelection {
@@ -27,11 +15,20 @@ interface Options {
 interface Dependencies {
   browsers?: typeof listLiveBrowsers;
   invoke?: typeof invokeLocalHost;
-  configuration?: () => ReturnType<typeof loadInstallationConfig>;
   load?: ReturnType<typeof createNodePresetLoader>;
 }
 
-/** Explicit setup may complete a trusted browser selection before installing any Skills. */
+function parseHttpsBrowserPresetSource(source: string): URL | undefined {
+  try {
+    const url = new URL(source);
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash) return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Explicit setup may complete an installed HTTPS browser selection before installing any Skills. */
 export async function prepareBrowserSetupPreset(
   options: Options = {},
   dependencies: Dependencies = {},
@@ -42,13 +39,6 @@ export async function prepareBrowserSetupPreset(
   if (current.activation || current.receipt) return;
   const browsers = dependencies.browsers ?? listLiveBrowsers;
   const invoke = dependencies.invoke ?? invokeLocalHost;
-  const configuration =
-    dependencies.configuration ??
-    (async () => {
-      const url = resolveInstallationConfigUrl(env.MEARL_INSTALLATION_CONFIG_URL);
-      if (!url) return { schemaVersion: 1 as const };
-      return loadInstallationConfig(url, INSTALLATION_SITE_ORIGIN, AbortSignal.timeout(5_000));
-    });
   const connected = () => connectedPresetExtensions(browsers(), env.MEARL_SOCKET_PATH?.trim());
   const read = async (): Promise<BrowserSelection[] | undefined> => {
     const targets = connected();
@@ -132,15 +122,10 @@ export async function prepareBrowserSetupPreset(
     throw new Error(
       'Connected browsers use different presets. Select one explicitly with --preset <source>.',
     );
-  const trusted = trustedInstallationPreset(
-    await configuration(),
-    first.presetId,
-    first.presetSource,
-  );
-  if (!trusted) {
+  if (!parseHttpsBrowserPresetSource(first.presetSource)) {
     if (accepted.every(value => value.browserRevision === null)) return;
     throw new Error(
-      'The browser preset is not in the trusted installation catalog. Install it explicitly with --preset <source>.',
+      'The browser preset source must be an HTTPS URL without credentials. Install it explicitly with --preset <source>.',
     );
   }
   const load = dependencies.load ?? createNodePresetLoader();
@@ -149,36 +134,17 @@ export async function prepareBrowserSetupPreset(
     connectedExtensionsOnly: true,
     load: (source, resourceOptions) => {
       const url = new URL(source);
-      if (
-        url.protocol !== 'https:' ||
-        url.username ||
-        url.password ||
-        !trusted.origins.some(origin => matchesInstallationOrigin(origin, url))
-      )
-        throw new Error('Browser preset resource is outside the trusted installation catalog');
+      if (url.protocol !== 'https:' || url.username || url.password)
+        throw new Error('Browser preset resource must use an HTTPS URL without credentials');
       return load(source, resourceOptions);
     },
   });
-  options.writeLine?.(`Using the browser's trusted preset: ${first.presetId}`);
+  options.writeLine?.(`Using the browser's preset: ${first.presetId}`);
   return installer.stage(first.presetSource, {
     expectedId: first.presetId,
     expectedRevision: null,
     signal: AbortSignal.timeout(120_000),
-    validatePrepared: async prepared => {
-      if (
-        prepared.preset.permissions.origins.some(
-          origin => !installationOriginCovered(origin, trusted.origins),
-        )
-      )
-        throw new Error('Browser preset permissions exceed the trusted installation catalog');
-    },
     confirm: async () => {
-      if (
-        JSON.stringify(
-          trustedInstallationPreset(await configuration(), first.presetId, first.presetSource),
-        ) !== JSON.stringify(trusted)
-      )
-        throw new Error('Browser preset trust changed during setup');
       const latest = await read();
       if (
         !latest ||

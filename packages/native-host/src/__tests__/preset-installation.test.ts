@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile } from 'node:fs/promises';
+import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -285,10 +285,6 @@ describe('headless trusted preset updates', () => {
     const f = await fixture();
     const initial = (await f.apply()) as any;
     let now = 1000;
-    const configuration = vi.fn(async () => ({
-      schemaVersion: 1 as const,
-      presets: { team: { label: 'Team', source, origins: ['https://*.example.test/*'] } },
-    }));
     const load = vi.fn(async (url: string) => {
       const bytes = f.resources.get(url);
       if (!bytes) throw new Error('offline');
@@ -298,7 +294,6 @@ describe('headless trusted preset updates', () => {
       directory,
       invoke: f.invoke as any,
       extensionConnected: () => false,
-      configuration,
       load,
       now: () => now,
     };
@@ -323,7 +318,6 @@ describe('headless trusted preset updates', () => {
       change,
       dependencies,
       load,
-      configuration,
       advance: (ms: number) => {
         now += ms;
       },
@@ -363,22 +357,28 @@ describe('headless trusted preset updates', () => {
     await f.update();
     expect(f.registry.get('example.value')!()).toBe('updated');
   });
-  it('does not trust a matching ID whose catalog source changed, or race the attached browser updater', async () => {
+  it('skips non-HTTPS local sources and yields when the extension owns updates', async () => {
     const f = await automatic();
     f.change();
-    f.configuration.mockResolvedValue({
-      schemaVersion: 1,
-      presets: {
-        team: { label: 'Team', source: source + '?other', origins: ['https://*.example.test/*'] },
-      },
-    });
+    await createNativePresetAutoUpdater({ ...f.dependencies, extensionConnected: () => true })();
+    expect(f.started).not.toHaveBeenCalled();
+
+    const localFile = join(directory, 'local-preset.json');
+    await writeFile(
+      localFile,
+      JSON.stringify({ schemaVersion: 1, id: 'local-only', version: '1.0.0' }),
+    );
+    await new PresetInstaller({
+      directory,
+      hosts: () => [{ id: 'local' }],
+      invoke: f.dependencies.invoke,
+    }).apply(localFile);
+    f.load.mockClear();
     await f.update();
     expect((await f.state()).status).toBe('untrusted');
     expect(f.load).not.toHaveBeenCalled();
-    await createNativePresetAutoUpdater({ ...f.dependencies, extensionConnected: () => true })();
-    expect(f.started).not.toHaveBeenCalled();
   });
-  it('defers permission expansion and rejects graph resources outside the trusted catalog', async () => {
+  it('defers permission expansion and rejects graph resources outside existing allowed origins', async () => {
     const f = await automatic();
     f.change({ permissions: { origins: ['https://new.example.test/*'] } });
     await f.update();
@@ -445,10 +445,6 @@ it('keeps a distinct Node-only preset updating beside an independently selected 
     browserSelection: async () => ({
       presetId: 'browser-only',
       presetSource: 'https://different.example.test/preset.json',
-    }),
-    configuration: async () => ({
-      schemaVersion: 1,
-      presets: { team: { label: 'Team', source, origins: ['https://*.example.test/*'] } },
     }),
     load: async url => f.resources.get(url)!,
   });

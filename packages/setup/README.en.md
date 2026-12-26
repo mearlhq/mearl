@@ -53,7 +53,7 @@ Default `install` / `update` does not install or replace the browser extension. 
 ## Presets and Profiles
 
 - **Preset management**: `preset apply [source]` accepts a URL or local file path (omitting retries the saved snapshot), prepares resources, activates local selections, and syncs to connected extensions; `preset update` re-fetches the source while keeping user overrides; `preset status` prints JSON diagnostics; `preset uninstall` removes Preset-managed Profiles, integrations, and managed plugin registrations while keeping standalone installs and browser permissions.
-- **Precedence and conflict overrides**: Active selection order is explicit `--preset` → existing local choice → trusted connected browser preset → distribution default `MEARL_SETUP_DEFAULT_PRESET`. Set `MEARL_INSTALLATION_CONFIG_URL` to supply a local trusted catalog (defaults to an empty catalog when unset). Pass repeatable `--replace-skill <name>` during retry to authorize replacing conflicting Skill sources or same-name legacy registrations (one-shot, not persisted). See the [preset installation contract](../../docs/preset-installation.en.md).
+- **Precedence and conflict overrides**: Active selection order is explicit `--preset` → existing local choice → connected browser's HTTPS preset → distribution default `MEARL_SETUP_DEFAULT_PRESET`. Pass repeatable `--replace-skill <name>` during retry to authorize replacing conflicting Skill sources or same-name legacy registrations (one-shot, not persisted). See the [preset installation contract](../../docs/preset-installation.en.md).
 - **Install standalone Profiles**:
 
 ```bash

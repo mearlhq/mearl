@@ -1,6 +1,5 @@
 import { lstat, open } from 'node:fs/promises';
 import { constants } from 'node:fs';
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { invoke, invokeLocalHost, listLiveBrowsers, SOCKET_PATH } from '@mearl/client/local';
@@ -21,40 +20,6 @@ import {
 } from '@mearl/preset/bundles';
 import { PresetInstallationStore, presetSelectionRevision } from './presetStore.js';
 import { claimPresetInstallation } from './presetInstallationLease.js';
-
-const installationSite = createRequire(import.meta.url)('@mearl/preset/installation-site.json') as {
-  url: string;
-};
-export const INSTALLATION_SITE_ORIGIN = new URL(installationSite.url).origin;
-
-/** Runtime overrides apply to this local process, never to browser-supplied install requests. */
-export function resolveInstallationConfigUrl(
-  value = process.env.MEARL_INSTALLATION_CONFIG_URL,
-  allowLoopback = false,
-): URL | undefined {
-  if (!value?.trim()) return undefined;
-  const url = new URL(value);
-  if (
-    url.username ||
-    url.password ||
-    url.hash ||
-    (url.protocol !== 'https:' &&
-      !(
-        allowLoopback &&
-        url.protocol === 'http:' &&
-        ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-      ))
-  )
-    throw new Error('Invalid installation configuration URL');
-  return url;
-}
-
-export function resolveInstallationV2ConfigUrl(
-  value = process.env.MEARL_INSTALLATION_V2_CONFIG_URL,
-  allowLoopback = false,
-): URL | undefined {
-  return resolveInstallationConfigUrl(value, allowLoopback);
-}
 
 export { claimPresetInstallation } from './presetInstallationLease.js';
 export { PresetInstallationStore, presetSelectionRevision } from './presetStore.js';

@@ -109,9 +109,9 @@ Browser-only installation/persistence needs no Native Host. UI reports browser r
 
 During first local installation or manual update, explicit `--preset` wins, then existing local selection. With no local preset, after runtime initialization and before any Skill install, setup queries extensions that are already connected. It proceeds immediately when none are connected.
 
-If connected browsers share one ID/source, setup verifies full ID/URL against the deployment catalog, limits resources/inheritance to its HTTPS scopes, and forbids expanded domain declarations. After preparation, it rechecks catalog and browser selections; commit requires the local state still be unselected. Changes/conflicts reject overwrites. Unreadable browser state, untrusted sources, or differing selections fail explicitly with `--preset <source>` guidance. Setup reports missing Chrome or Agent grants in the extension status.
+If connected browsers share one ID and HTTPS source without credentials, setup adopts that selection to stage local components and limits resources/inheritance to credential-free HTTPS. After preparation, it rechecks browser selections; commit requires the local state still be unselected. Changes/conflicts reject overwrites. Unreadable browser state, non-HTTPS sources, or differing selections fail explicitly with `--preset <source>` guidance. Setup reports missing Chrome or Agent grants in the extension status.
 
-Local `MEARL_SETUP_DEFAULT_PRESET` supplies a default source when setup finds no explicit, local, or trusted browser selection. Setup activates local preset components and synchronizes the browser projection only to connected extensions. CLI readiness and exit codes track local components. Connected extension results appear in `browsers` and sync rejections also appear in `warnings`. Complete web installation requires extension confirmation. Ordinary Native Host connections and unattended updates never adopt an initial browser preset.
+Local `MEARL_SETUP_DEFAULT_PRESET` supplies a default source when setup finds no explicit, local, or browser selection. Setup activates local preset components and synchronizes the browser projection only to connected extensions. CLI readiness and exit codes track local components. Connected extension results appear in `browsers` and sync rejections also appear in `warnings`. Complete web installation requires extension confirmation. Ordinary Native Host connections and unattended updates never adopt an initial browser preset.
 
 ## Complete web installation with local services
 
@@ -151,7 +151,7 @@ On-demand installation reuses `setup plugin ensure`, the current manager, and re
 
 Extensions check installed presets at startup, then every 12 hours after success or one hour after download/sync/permission failure. Chrome alarms plus persisted check times prevent duplicate downloads on Service Worker restarts. Offline state and resource/inheritance/version/API/contribution failures retain accepted snapshots. Catalog queries and page actions do not wait for updates. On first installation with a reachable team welcome page, extensions can install the first entry in that team website's same-origin catalog. See [Custom extension welcome page](../website/README.en.md#custom-extension-welcome-page).
 
-Trust is defined by `installation.json` on the extension's configured team website (`MEARL_WEBSITE_URL`), and must match both installed Preset ID and complete source URL. Inherited manifests, package manifests, and resources must stay within catalog HTTPS scopes. Automatic flows reject new local sources, redirects, and URL credentials. Removing/changing catalog sources stops automatic updates; explicit CLI apply/update uses caller-selected sources.
+Automatic updates check the installed Preset's saved HTTPS source URL directly and require the manifest ID to match. Inherited manifests, package manifests, and resources must use credential-free HTTPS without redirects; local file sources do not auto-update. Explicit CLI apply/update uses caller-selected sources.
 
 Missing new Chrome/Agent permissions stop updates before commit or native execution, preserve existing capabilities, and open a background authorization page only once. Permission requests require user clicks; authorization resumes updates. Automatic updates do not grant access or upgrade browser-only installations into complete local installations merely because Native Host connects.
 
@@ -164,9 +164,7 @@ Automatic updates reuse exact records, source validation, overrides, and conflic
 
 ## Deployment trust catalogs
 
-Deployers maintain trusted preset catalogs on their team website; the core defaults to an empty catalog. Team extension builds inject the website URL via `MEARL_WEBSITE_URL`, and the extension reads `installation.json` alongside it for trust checks and automatic updates. Third-party discovery catalogs cannot directly become automatic-install catalogs. Presets cannot declare themselves trusted. Trusted installation and updates require the preset ID and full source to match the catalog.
-
-The default installation site and extension ID share `@mearl/preset/installation-site.json`. Local setup and Native updates read a trusted catalog URL from `MEARL_INSTALLATION_CONFIG_URL` (defaulting to an empty catalog when unset), which web pages cannot override and which does not change browser trust roots. Automatic updates require HTTPS; explicit CLI migration permits loopback HTTP for local validation. Catalog files must include only readable addresses and policy, never credentials.
+Deployers may maintain an optional Preset catalog (`installation.json`) on their team website; the core defaults to an empty catalog. Team extension builds inject the website URL via `MEARL_WEBSITE_URL`, which first-install setup and the extension settings catalog picker read. The default installation site and extension ID share `@mearl/preset/installation-site.json`. Catalog files must include only readable addresses and policy, never credentials.
 
 
 ## Website installation from a same-origin catalog

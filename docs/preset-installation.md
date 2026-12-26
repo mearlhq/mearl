@@ -109,7 +109,7 @@ npx @mearl/setup --preset https://example.com/presets/team.json
 
 本机首次安装或人工更新时，显式 `--preset` 优先，其次恢复本机已有选择。未选本机 preset 时，完成运行时初始化后、任何 Skill 安装前只读查询已连接的本机扩展。没有已连接扩展时，setup 立即继续本机安装。
 
-已连接浏览器只有一组相同 ID 与来源时，核对部署目录的完整 ID/URL 匹配，资源及继承来源限定为目录中的 HTTPS 范围，声明域名不得扩大。准备完成后再次核对目录和各浏览器选择，提交还要求本机保持未选择状态；变化或冲突不覆盖。已连接但状态不可读、来源不受信或多个浏览器选择不同，明确失败并提示 `--preset <source>`。缺少 Chrome 或 Agent 域权限时，setup 会在扩展状态中报告。
+已连接浏览器只有一组相同 ID 与 HTTPS 来源（无凭据）时，setup 沿用该选择准备本机组件；资源及继承来源同样限制为无凭据的 HTTPS。准备完成后再次核对各浏览器选择，提交还要求本机保持未选择状态；变化或冲突不覆盖。已连接但状态不可读、来源非 HTTPS 或多个浏览器选择不同，明确失败并提示 `--preset <source>`。缺少 Chrome 或 Agent 域权限时，setup 会在扩展状态中报告。
 
 本机环境变量 `MEARL_SETUP_DEFAULT_PRESET` 设置清单来源默认值，仅在显式来源、本机选择和受信浏览器选择均缺失时生效。setup 激活本机 preset 组件，并仅向已连接的扩展同步浏览器资源。CLI 就绪状态与退出码以本机组件为准。已连接扩展的结果显示在 `browsers` 中，同步被拒绝时也会出现在 `warnings` 中。网页整套安装要求扩展确认。普通 Native Host 连接和无人值守更新不会首次采用浏览器 preset。
 
@@ -151,7 +151,7 @@ preset 的 `permissions.origins` 声明该配置所需的明确 HTTP/HTTPS 主�
 
 扩展启动后检查当前已安装的 preset，成功后每 12 小时检查一次；下载、同步失败或缺少权限时 1 小时后重试。Chrome alarm 与本地检查时间共同约束频率，Service Worker 重启不会重复下载。浏览器离线或资源、继承、版本/API、贡献校验失败时保留已接受的快照，查询目录和普通页面操作不需要等待更新。首次安装且团队欢迎页可访问时，扩展可从该团队官网的同源目录中安装第一项，详见 [定制扩展欢迎页](../website/README.md#定制扩展欢迎页)。
 
-信任由扩展构建时注入的团队官网（`MEARL_WEBSITE_URL`）同源目录 `installation.json` 决定，必须同时匹配已安装 Preset ID 与完整来源 URL。继承清单、包清单与资源的 HTTPS 来源受目录站点范围约束；自动流程拒绝新的本地来源、重定向和 URL 凭据。来源从目录删除或更换时停止自动更新；CLI 显式 apply/update 由调用者选择来源。
+自动更新直接按已安装 Preset 的 HTTPS 来源 URL 检查更新，要求清单 ID 与当前安装一致。继承清单、包清单与资源均要求无凭据的 HTTPS 来源并禁止重定向；本地文件来源不参与自动更新。CLI 显式 apply/update 由调用者选择来源。
 
 新版本需要的 Chrome 站点权限或 Agent 域授权不齐全时，提交与本机代码执行之前停止更新，保留原能力，并只打开一次后台扩展授权页。权限请求由该页用户点击发起；授权后恢复更新。自动更新不会授予权限，也不会因为 Native Host 上线就把浏览器独立安装升级为整套本机安装。
 
@@ -164,9 +164,7 @@ Native/CDP 宿主启动 30 秒后检查，后续每小时唤醒并遵守相同�
 
 ## 部署信任目录
 
-受信 preset 目录由部署者在其团队官网维护，核心默认使用空目录。构建团队扩展时通过 `MEARL_WEBSITE_URL` 注入官网目录 URL，扩展的受信校验与自动更新读取该目录下的 `installation.json`。第三方发现目录不能直接用作自动安装目录。preset 自身不能声明其可信。受信安装与自动更新只接受目录中匹配 ID 和完整来源的条目。
-
-默认安装站点与扩展 ID 共用 `@mearl/preset/installation-site.json`。本机 setup 与 Native 自动更新通过本机环境变量 `MEARL_INSTALLATION_CONFIG_URL` 指定受信目录 URL（未配置时默认空目录）；此环境变量不接受网页覆盖，也不改变浏览器的固定信任根。自动更新只接受 HTTPS；显式 CLI 迁移的本地验证允许回环 HTTP。目录中只能放可公开读取的地址与策略，不能放凭据。
+团队官网可维护可选 Preset 目录 `installation.json`，核心默认使用空目录。构建团队扩展时通过 `MEARL_WEBSITE_URL` 注入官网目录 URL，扩展的首次安装与设置页目录选择器读取该目录下的 `installation.json`。默认安装站点与扩展 ID 共用 `@mearl/preset/installation-site.json`。目录中只能放可公开读取的地址与策略，不能放凭据。
 
 
 ## 网页同源目录安装

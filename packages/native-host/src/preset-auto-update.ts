@@ -3,15 +3,11 @@ import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'no
 import { join } from 'node:path';
 import { isAlive, withRecordLock } from '@mearl/daemon-core';
 import {
-  INSTALLATION_SITE_ORIGIN,
   PresetInstaller,
   createNodePresetLoader,
-  resolveInstallationConfigUrl,
   type PresetInstallerOptions,
 } from '@mearl/setup/preset';
 import {
-  loadInstallationConfig,
-  trustedInstallationPreset,
   installationOriginCovered,
   matchesInstallationOrigin,
   PRESET_UPDATE_INTERVAL_MS,
@@ -34,13 +30,22 @@ interface Dependencies {
   invoke: NonNullable<PresetInstallerOptions['invoke']>;
   extensionConnected: () => boolean;
   browserSelection?: () => Promise<{ presetId?: string; presetSource?: string }>;
-  configuration?: () => ReturnType<typeof loadInstallationConfig>;
   now?: () => number;
   load?: ReturnType<typeof createNodePresetLoader>;
   log?: (...values: unknown[]) => void;
 }
 
-/** Detached/CDP hosts update only an existing trusted selection; an attached extension owns its updates. */
+function parseHttpsUpdateSource(source: string): URL | undefined {
+  try {
+    const url = new URL(source);
+    if (url.protocol !== 'https:' || url.username || url.password || url.hash) return undefined;
+    return url;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Detached/CDP hosts update an installed HTTPS preset in place; an attached extension owns its updates. */
 export function createNativePresetAutoUpdater(dependencies: Dependencies) {
   const now = dependencies.now ?? Date.now;
   const statePath = join(dependencies.directory, 'auto-update.json');
@@ -56,13 +61,6 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
     writeFileSync(temporary, JSON.stringify(value), { mode: 0o600 });
     renameSync(temporary, statePath);
   };
-  const configuration =
-    dependencies.configuration ??
-    (async () => {
-      const url = resolveInstallationConfigUrl();
-      if (!url) return { schemaVersion: 1 as const };
-      return loadInstallationConfig(url, INSTALLATION_SITE_ORIGIN, AbortSignal.timeout(5000));
-    });
   let pending: Promise<void> | undefined;
   return () => {
     if (pending) return pending;
@@ -120,12 +118,28 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
       let status = 'failed';
       let error: string | undefined;
       try {
-        const config = await configuration();
-        const trusted = trustedInstallationPreset(config, id, source);
-        if (!trusted) {
+        const sourceUrl = parseHttpsUpdateSource(source);
+        if (!sourceUrl) {
           status = 'untrusted';
           return;
         }
+        const existingSourceOrigins = [
+          ...current.preset.chain.map(entry => parseHttpsUpdateSource(entry.source)),
+          ...Object.values(current.preset.packages).map(entry =>
+            entry.enabled !== false && entry.source
+              ? parseHttpsUpdateSource(entry.source)
+              : undefined,
+          ),
+        ]
+          .filter((url): url is URL => Boolean(url))
+          .map(url => `${url.origin}/*`);
+        const allowedOrigins = [
+          ...new Set([
+            `${sourceUrl.origin}/*`,
+            ...existingSourceOrigins,
+            ...current.preset.permissions.origins,
+          ]),
+        ];
         const load = dependencies.load ?? createNodePresetLoader();
         const updater = new PresetInstaller({
           directory: dependencies.directory,
@@ -137,7 +151,7 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
               url.protocol !== 'https:' ||
               url.username ||
               url.password ||
-              !trusted.origins.some(origin => matchesInstallationOrigin(origin, url))
+              !allowedOrigins.some(origin => matchesInstallationOrigin(origin, url))
             )
               throw new Error('PRESET_UPDATE_SOURCE_DENIED');
             return load(value, options);
@@ -150,15 +164,6 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
           signal: AbortSignal.timeout(120_000),
           validatePrepared: async prepared => {
             if (await extensionOwnsUpdate()) throw new Error('PRESET_UPDATE_EXTENSION_CONNECTED');
-            const latest = trustedInstallationPreset(await configuration(), id, source);
-            if (JSON.stringify(latest) !== JSON.stringify(trusted))
-              throw new Error('PRESET_UPDATE_TRUST_CHANGED');
-            if (
-              prepared.preset.permissions.origins.some(
-                origin => !installationOriginCovered(origin, trusted.origins),
-              )
-            )
-              throw new Error('PRESET_UPDATE_SOURCE_DENIED');
             if (
               prepared.preset.permissions.origins.some(
                 origin => !installationOriginCovered(origin, current.preset!.permissions.origins),

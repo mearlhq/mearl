@@ -800,9 +800,9 @@ describe('extension installation session', () => {
     await expect(service.internal(internal('restart', session), sender)).rejects.toThrow(
       'PRESET_UNAVAILABLE',
     );
-    status = { ...status, presetId: 'team', presetSource: 'https://attacker.test/team.json' };
+    status = { ...status, presetId: 'team', presetSource: 'http://attacker.test/team.json' };
     await expect(service.internal(internal('restart', session), sender)).rejects.toThrow(
-      'PRESET_UNAVAILABLE',
+      'INSTALLATION_SOURCE_DENIED',
     );
     await expect(
       service.internal({ ...internal('restart', session), presetId: 'team' }, sender),
@@ -1433,6 +1433,17 @@ describe('trusted automatic preset updates', () => {
         delete local[key];
       }),
     } as any;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({
+          schemaVersion: 1,
+          id: 'team',
+          version: '1.0.1',
+          permissions: { origins: ['*://*.example.test/*'] },
+        }),
+      ),
+    );
   });
   afterEach(() => vi.unstubAllGlobals());
   const installed = () => {
@@ -1473,11 +1484,16 @@ describe('trusted automatic preset updates', () => {
     expect(chrome.tabs.create).not.toHaveBeenCalled();
     expect(Object.keys(records)).toEqual([]);
   });
-  it('does not choose a recommended preset or trust a same-name arbitrary source', async () => {
+  it('skips when no preset is installed and rejects non-HTTPS or mismatched-ID sources', async () => {
     const f = make();
     expect(await f.service.autoUpdate()).toEqual({ status: 'skipped' });
     installed();
-    status.presetSource = 'https://other.example.test/presets/team.json';
+    status.presetSource = 'file:///tmp/team.json';
+    expect(await f.service.autoUpdate()).toMatchObject({ status: 'untrusted' });
+    status.presetSource = config.presets!.team.source;
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({ schemaVersion: 1, id: 'other', version: '1.0.1' }),
+    );
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'untrusted' });
     expect(f.install).not.toHaveBeenCalled();
     expect(chrome.tabs.create).not.toHaveBeenCalled();
@@ -1533,8 +1549,11 @@ describe('trusted automatic preset updates', () => {
     expect(f.install).not.toHaveBeenCalled();
   });
   it('lets the first Native sync prompt for the saved preset before checking updates', async () => {
-    grants = false;
     const { source, origins } = config.presets!.team;
+    const sourceOrigin = `${new URL(source).origin}/*`;
+    vi.mocked(chrome.permissions.contains).mockImplementation(async ({ origins: req }) =>
+      Boolean(req?.every(origin => origin === sourceOrigin)),
+    );
     const revision = 'c'.repeat(64);
     const native = {
       capture: vi.fn(async () => ({
@@ -1572,15 +1591,24 @@ describe('trusted automatic preset updates', () => {
         incognito: false,
       },
     ]);
-    expect(await service.autoUpdate()).toMatchObject({ status: 'permission-required', origins });
+    expect(await service.autoUpdate()).toMatchObject({
+      status: 'permission-required',
+      origins: ['*://*.example.test/*'],
+    });
     expect(chrome.tabs.create).not.toHaveBeenCalled();
-    expect(await service.autoUpdate()).toMatchObject({ status: 'permission-required', origins });
+    expect(await service.autoUpdate()).toMatchObject({
+      status: 'permission-required',
+      origins: ['*://*.example.test/*'],
+    });
     expect(chrome.tabs.create).toHaveBeenCalledOnce();
     expect(native.request).not.toHaveBeenCalled();
   });
   it('stops before installation for new grants and opens one background authorization view', async () => {
     installed();
-    grants = false;
+    const sourceOrigin = `${new URL(config.presets!.team.source).origin}/*`;
+    vi.mocked(chrome.permissions.contains).mockImplementation(async ({ origins: req }) =>
+      Boolean(req?.every(origin => origin === sourceOrigin)),
+    );
     const f = make();
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'permission-required' });
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'permission-required' });
@@ -1626,7 +1654,7 @@ describe('trusted automatic preset updates', () => {
   });
 });
 
-it('does not replace a newer browser selection accepted while loading the update catalog', async () => {
+it('does not replace a newer browser selection accepted while loading the update manifest', async () => {
   selection.activeRevision = 'a'.repeat(64);
   status = {
     ...status,
@@ -1634,20 +1662,27 @@ it('does not replace a newer browser selection accepted while loading the update
     presetSource: config.presets!.team.source,
     browserReady: true,
   };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      selection.activeRevision = 'b'.repeat(64);
+      return Response.json({ schemaVersion: 1, id: 'team', version: '1.0.1' });
+    }),
+  );
   const install = vi.fn();
   const service = createInstallationService({
-    configuration: async () => {
-      selection.activeRevision = 'b'.repeat(64);
-      return config;
-    },
     registry: {
       installationStatus: async () => status,
       captureInstallationSelection: async () => structuredClone(selection),
     } as any,
     install,
   });
-  expect(await service.autoUpdate()).toMatchObject({ status: 'skipped' });
-  expect(install).not.toHaveBeenCalled();
+  try {
+    expect(await service.autoUpdate()).toMatchObject({ status: 'skipped' });
+    expect(install).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
 
 describe('preset selection from settings', () => {
@@ -2148,28 +2183,25 @@ describe('default preset on first install', () => {
     expect(await service.pendingDefaultPreset()).toBeNull();
   });
 
-  it('loads the trusted catalog from CUSTOM_INSTALLATION_CATALOG_URL by default during autoUpdate', async () => {
-    const configuredCatalog = {
-      schemaVersion: 1,
-      guide: { url: 'https://configured.example.test/installed.html' },
-      presets: {
-        team: {
-          label: 'Team',
-          source: 'https://configured.example.test/presets/team.json',
-          origins: ['https://configured.example.test/*'],
-        },
-      },
-    };
+  it('checks the installed preset source directly during autoUpdate without loading installation.json', async () => {
+    const presetSource = 'https://configured.example.test/presets/team.json';
     status = {
       ...status,
       presetId: 'team',
-      presetSource: 'https://configured.example.test/presets/team.json',
+      presetSource,
       browserRevision: 'rev-1',
       browserReady: true,
     };
     agent.all = true;
     (chrome.permissions.contains as ReturnType<typeof vi.fn>).mockResolvedValue(true);
-    vi.mocked(fetch).mockImplementation(async () => Response.json(configuredCatalog));
+    vi.mocked(fetch).mockImplementation(async () =>
+      Response.json({
+        schemaVersion: 1,
+        id: 'team',
+        version: '1.0.1',
+        permissions: { origins: ['https://configured.example.test/*'] },
+      }),
+    );
     const install = vi.fn(async () => {
       selection.activeRevision = 'b'.repeat(64);
     });
@@ -2186,11 +2218,12 @@ describe('default preset on first install', () => {
     expect(result).toEqual({
       status: 'updated',
       id: 'team',
-      source: 'https://configured.example.test/presets/team.json',
+      source: presetSource,
     });
-    expect(fetch).toHaveBeenCalledWith(
-      'https://configured.example.test/installation.json',
-      expect.objectContaining({ cache: 'no-store', credentials: 'omit', redirect: 'error' }),
+    expect(fetch).toHaveBeenCalledWith(presetSource, expect.any(Object));
+    expect(fetch).not.toHaveBeenCalledWith(
+      expect.stringContaining('installation.json'),
+      expect.anything(),
     );
   });
 });

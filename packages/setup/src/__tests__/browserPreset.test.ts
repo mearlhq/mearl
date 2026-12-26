@@ -2,7 +2,6 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { parseInstallationConfig } from '@mearl/preset/installation';
 import { prepareBrowserSetupPreset } from '../browserPreset.js';
 import { PresetInstaller } from '../preset.js';
 
@@ -28,32 +27,21 @@ function fixture() {
     presetSource: source,
     browserRevision: 'a'.repeat(64),
   };
-  const config = parseInstallationConfig(
-    {
-      schemaVersion: 1,
-      guide: { url: 'https://guide.example.test/' },
-      presets: { team: { label: 'Team', source, origins: [] } },
-    },
-    'https://public.example.test',
-  );
   const sources = new Map([[source, encode({ schemaVersion: 1, id: 'team', version: '1.0.0' })]]);
   const load = vi.fn(async (url: string) => {
     const bytes = sources.get(url);
     if (!bytes) throw new Error('offline');
     return bytes;
   });
-  const configuration = vi.fn(async () => structuredClone(config));
   const invoke = vi.fn(async () => structuredClone(selection));
   const browsers = vi.fn(() => [browser]);
   const options = { env: { MEARL_CAPABILITY_DIR: directory } };
-  const dependencies = { browsers, invoke, configuration, load };
+  const dependencies = { browsers, invoke, load };
   return {
     browser,
     selection,
-    config,
     sources,
     load,
-    configuration,
     invoke,
     browsers,
     options,
@@ -61,7 +49,7 @@ function fixture() {
   };
 }
 
-it('stages one trusted browser preset and rechecks its identity and trust before committing', async () => {
+it('stages one browser preset and rechecks its selection before committing', async () => {
   const f = fixture();
   const plan = await prepareBrowserSetupPreset(f.options, f.dependencies);
   expect(plan?.revision).toBe(
@@ -73,16 +61,14 @@ it('stages one trusted browser preset and rechecks its identity and trust before
     {},
     { socketPath: f.browser.socketPath, timeoutSec: 5 },
   ]);
-  expect(f.configuration).toHaveBeenCalledTimes(2);
 });
-it('keeps a local selection without querying browsers or trust', async () => {
+it('keeps a local selection without querying browsers', async () => {
   const f = fixture();
   await new PresetInstaller({ directory, load: f.load }).stage(source, {
     overrides: { user: { value: true } },
   });
   expect(await prepareBrowserSetupPreset(f.options, f.dependencies)).toBeUndefined();
   expect(f.invoke).not.toHaveBeenCalled();
-  expect(f.configuration).not.toHaveBeenCalled();
 });
 it('ignores Provider and CDP targets and honors the explicit local socket', async () => {
   const f = fixture();
@@ -115,38 +101,30 @@ it('accepts matching selections across browsers but refuses conflicting presets'
   expect(f.load).not.toHaveBeenCalled();
   expect(await prepareBrowserSetupPreset(f.options, f.dependencies)).toBeDefined();
 });
-it.each(['source', 'id'])(
-  'requires exact trusted %s before downloading any resources',
-  async field => {
-    const f = fixture();
-    if (field === 'source') f.selection.presetSource = 'https://other.example.test/preset.json';
-    else f.selection.presetId = 'other';
-    await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow(
-      'not in the trusted',
-    );
-    expect(f.load).not.toHaveBeenCalled();
-  },
-);
-it.each(['trust', 'selection', 'local'])('rejects concurrent changes to %s', async kind => {
+it.each([
+  'http://assets.example.test/preset.json',
+  'https://user:secret@assets.example.test/preset.json',
+  'file:///tmp/preset.json',
+])('rejects non-HTTPS or credential-bearing browser source %s before downloading', async bad => {
+  const f = fixture();
+  f.selection.presetSource = bad;
+  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow('HTTPS URL');
+  expect(f.load).not.toHaveBeenCalled();
+});
+it.each(['selection', 'local'])('rejects concurrent changes to %s', async kind => {
   const f = fixture();
   const load = async (url: string) => {
-    if (kind === 'trust')
-      f.config.presets!.team.source = 'https://assets.example.test/changed.json';
     if (kind === 'selection') f.selection.browserRevision = 'b'.repeat(64);
     if (kind === 'local') await new PresetInstaller({ directory, load: f.load }).stage(source);
     return f.load(url);
   };
   await expect(prepareBrowserSetupPreset(f.options, { ...f.dependencies, load })).rejects.toThrow(
-    kind === 'trust'
-      ? 'trust changed'
-      : kind === 'selection'
-        ? 'browser preset changed'
-        : /changed|conflict/i,
+    kind === 'selection' ? 'browser preset changed' : /changed|conflict/i,
   );
   if (kind !== 'local')
     expect((await new PresetInstaller({ directory }).store.current()).activation).toBeUndefined();
 });
-it('restricts inherited resources and permissions to the catalog, and checks the downloaded ID', async () => {
+it('restricts inherited resources to credential-free HTTPS and checks the downloaded ID', async () => {
   const f = fixture();
   f.sources.set(
     source,
@@ -154,25 +132,11 @@ it('restricts inherited resources and permissions to the catalog, and checks the
       schemaVersion: 1,
       id: 'team',
       version: '1.0.0',
-      extends: { source: 'https://untrusted.example.test/base.json' },
+      extends: { source: 'http://insecure.example.test/base.json' },
     }),
   );
-  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow(
-    'outside the trusted',
-  );
+  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow('HTTPS URL');
   expect(f.load).toHaveBeenCalledTimes(1);
-  f.sources.set(
-    source,
-    encode({
-      schemaVersion: 1,
-      id: 'team',
-      version: '1.0.0',
-      permissions: { origins: ['https://untrusted.example.test/*'] },
-    }),
-  );
-  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow(
-    'permissions exceed',
-  );
   f.sources.set(source, encode({ schemaVersion: 1, id: 'other', version: '1.0.0' }));
   await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow(
     'preset identity',
@@ -192,7 +156,6 @@ it('continues without a browser preset if the extension is absent, disconnected 
   expect(await prepareBrowserSetupPreset(f.options, f.dependencies)).toBeUndefined();
   f.invoke.mockResolvedValue({ browserReady: false, browserRevision: null } as any);
   expect(await prepareBrowserSetupPreset(f.options, f.dependencies)).toBeUndefined();
-  expect(f.configuration).not.toHaveBeenCalled();
 });
 it('reports an unreadable or unsupported host when its connection state is unknown', async () => {
   const f = fixture();
@@ -219,7 +182,7 @@ it.each(['pairing', 'running_disconnected', 'stopped'])(
   },
 );
 
-it('recovers a trusted pending default preset reported by an extension without an accepted preset', async () => {
+it('recovers a pending default preset reported by an extension without an accepted preset', async () => {
   const f = fixture();
   f.invoke
     .mockResolvedValueOnce({
@@ -241,13 +204,13 @@ it('recovers a trusted pending default preset reported by an extension without a
   expect(f.load).toHaveBeenCalledWith(source, expect.any(Object));
 });
 
-it('ignores an untrusted pending-only preset so setup can fall back to its default preset', async () => {
+it('ignores a non-HTTPS pending-only preset so setup can fall back to its default preset', async () => {
   const f = fixture();
   f.invoke.mockResolvedValue({
     browserReady: false,
     browserRevision: null,
     pendingPresetId: 'custom',
-    pendingPresetSource: 'https://untrusted.example.test/preset.json',
+    pendingPresetSource: 'http://insecure.example.test/preset.json',
   });
 
   await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).resolves.toBeUndefined();
