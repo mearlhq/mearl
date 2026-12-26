@@ -869,12 +869,22 @@ describe('parseClientArgs', () => {
         responseType: 'json',
       },
     });
-    expect(() =>
+    expect(
       parseClientArgs(
         ['identity', 'request', 'https://api.example.com/v1/items', 'ata', '--auth'],
         true,
       ),
-    ).toThrow('argument missing');
+    ).toMatchObject({ pluginInput: { auth: true } });
+    expect(
+      parseClientArgs(
+        ['hosts', 'create', 'pre', '--enabled', '--content', '127.0.0.1 a.test'],
+        true,
+      ),
+    ).toMatchObject({
+      action: 'hosts',
+      pluginArgs: ['create', 'pre'],
+      pluginInput: { enabled: true, content: '127.0.0.1 a.test' },
+    });
     expect(
       parseClientArgs(
         [

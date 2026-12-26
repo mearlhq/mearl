@@ -187,7 +187,8 @@ const PLUGIN_HOST_OPTIONS = new Set([
 function findPluginInputOptionNames(args: string[]): string[] {
   const names = new Set<string>();
   for (const argument of args) {
-    if (!argument.startsWith('--') || argument === '--') continue;
+    if (argument === '--') break;
+    if (!argument.startsWith('--')) continue;
     const equals = argument.indexOf('=');
     const option = equals === -1 ? argument : argument.slice(0, equals);
     if (PLUGIN_HOST_OPTIONS.has(option)) continue;
@@ -678,7 +679,7 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
       .option('-h, --help')
       .option('-v, --version')
       .option('--verbose');
-  for (const name of pluginInputOptionNames) program.option(`--${name} <value>`);
+  for (const name of pluginInputOptionNames) program.option(`--${name} [value]`);
   try {
     program.parse(['node', 'mearl', ...args]);
   } catch (error) {
