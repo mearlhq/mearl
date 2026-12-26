@@ -313,6 +313,8 @@ try {
   const surfaces = [
     { name: 'options', url: optionsUrl, width: 1024, height: 768, readyExpr: "Boolean(document.querySelector('#installed-presets'))" },
     { name: 'popup', url: popupUrl, width: 680, height: 600, readyExpr: "document.querySelectorAll('button').length > 0" },
+    { name: 'popup-toolbox', url: `${popupUrl}?view=toolbox`, width: 680, height: 560, readyExpr: "Boolean(document.querySelector('[data-testid=\"toolbox-empty-state\"], ul > li'))" },
+    { name: 'popup-toolbox-standalone', url: `${popupUrl}?view=toolbox&standalone=1`, width: 1024, height: 768, readyExpr: "Boolean(document.querySelector('[data-testid=\"toolbox-empty-state\"], ul > li'))" },
     { name: 'sidepanel', url: sidepanelUrl, width: 420, height: 720, readyExpr: "document.body.innerText.trim().length > 0" },
   ];
 

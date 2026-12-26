@@ -1133,7 +1133,10 @@
     "message": "Community"
   },
   "toolboxNoInstalledTools": {
-    "message": "No additional tools installed. Choose Install tools to add one."
+    "message": "No additional tools installed"
+  },
+  "toolboxNoInstalledToolsHint": {
+    "message": "Install plugin tools to launch them from the toolbox or header."
   },
   "toolboxInstall": {
     "message": "Install"
@@ -1226,7 +1229,10 @@
     "message": "Drag up or down, or use arrow keys, to change the number of header tools"
   },
   "toolboxAllToolsInHeader": {
-    "message": "All tools are in the header. Choose Install tools to add more, or open Reorder tools to move tools back to the toolbox."
+    "message": "All tools are in the header"
+  },
+  "toolboxAllToolsInHeaderHint": {
+    "message": "Install more tools or reorder tools to move them back here."
   },
   "toolboxSortReset": {
     "message": "Reset tool order"

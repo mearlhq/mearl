@@ -405,7 +405,7 @@ describe('Toolbox', () => {
     mocks.catalog.mockReturnValue(catalog);
     mocks.list.mockResolvedValue({ tools: [] });
     const view = render(<Toolbox />);
-    fireEvent.click(await screen.findByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'toolboxInstallTools' }))[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     const status = within(dialog).getByRole('status', { name: 'toolboxCatalogRefreshing' });
     expect(status.closest('h2')).not.toBeNull();
@@ -441,9 +441,13 @@ describe('Toolbox', () => {
     const onToolsChange = vi.fn();
     render(<Toolbox onToolsChange={onToolsChange} />);
     await screen.findByText('toolboxNoInstalledTools');
-    const installButton = screen.getByRole('button', { name: 'toolboxInstallTools' });
+    expect(screen.getByText('toolboxNoInstalledToolsHint')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'toolboxSort' })).toHaveLength(1);
+    const installButtons = screen.getAllByRole('button', { name: 'toolboxInstallTools' });
+    expect(installButtons).toHaveLength(2);
+    const installButton = installButtons[0];
     expect(installButton).toHaveTextContent('toolboxInstallTools');
-    fireEvent.click(installButton);
+    fireEvent.click(installButtons[1]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     expect(
       within(dialog).getByRole('region', { name: 'toolboxOfficial · mearlhq/mearl' }),
@@ -475,7 +479,7 @@ describe('Toolbox', () => {
       expect(screen.getByRole('button', { name: 'toolboxRefresh' })).not.toBeDisabled(),
     );
     expect(screen.queryByText('toolboxNativeHostInstallDescription')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     expect(within(dialog).getByText('toolboxNativeHostInstallDescription')).toBeVisible();
     expect(within(dialog).queryByText('toolboxCatalogLoadFailed')).toBeNull();
@@ -506,7 +510,7 @@ describe('Toolbox', () => {
       expect(screen.queryByText('toolboxNativeHostUpdateDescription')).toBeNull();
       expect(screen.queryByText('npx @mearl/setup')).toBeNull();
       expect(screen.queryByText(/toolboxUnavailable/)).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
       const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
       expect(
         within(dialog).getByText(
@@ -533,7 +537,7 @@ describe('Toolbox', () => {
       expect(screen.getByRole('button', { name: 'toolboxRefresh' })).not.toBeDisabled(),
     );
     expect(screen.queryByText('toolboxNativeHostInstallDescription')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     expect(within(dialog).getByText('Image compression')).toBeInTheDocument();
     expect(within(dialog).getByText('npx @mearl/setup')).toBeInTheDocument();
@@ -565,7 +569,7 @@ describe('Toolbox', () => {
     mocks.native.mockRejectedValue(new Error('Network failure'));
     render(<Toolbox />);
     await screen.findByText('toolboxNoInstalledTools');
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     const row = within(dialog).getByText('Image compression').closest('li')!;
     fireEvent.click(within(row).getByRole('button'));
@@ -605,7 +609,7 @@ describe('Toolbox', () => {
     });
     render(<Toolbox />);
     await screen.findByText('toolboxNoInstalledTools');
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'toolboxInstallTool' }));
     await within(dialog).findByText('toolboxInstalled');
@@ -626,7 +630,7 @@ describe('Toolbox', () => {
     );
     render(<Toolbox />);
     await screen.findByText('toolboxNoInstalledTools');
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     const row = within(dialog).getByText('Image compression').closest('li')!;
     fireEvent.click(within(row).getByRole('button'));
@@ -665,7 +669,7 @@ describe('Toolbox', () => {
     const popup = render(<Toolbox />);
     const openCatalog = async () => {
       await screen.findByText('toolboxNoInstalledTools');
-      fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
       const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
       return (title: string) =>
         within(within(dialog).getByText(title).closest('li')!).getByRole('button');
@@ -693,7 +697,7 @@ describe('Toolbox', () => {
     await screen.findByText('toolboxNoInstalledTools');
     await act(async () => finishSecond());
     await screen.findByText('Format converter');
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     const reopenedButton = (title: string) =>
       within(within(dialog).getByText(title).closest('li')!).getByRole('button');
@@ -706,11 +710,15 @@ describe('Toolbox', () => {
     render(<Toolbox chatAvailable />);
 
     await screen.findByText('toolboxAllToolsInHeader');
-    expect(screen.getByRole('button', { name: 'toolboxInstallTools' })).toHaveTextContent(
-      'toolboxInstallTools',
-    );
+    expect(screen.getByText('toolboxAllToolsInHeaderHint')).toBeInTheDocument();
+    const installButtons = screen.getAllByRole('button', { name: 'toolboxInstallTools' });
+    expect(installButtons).toHaveLength(2);
+    expect(installButtons[0]).toHaveTextContent('toolboxInstallTools');
+    expect(screen.getAllByRole('button', { name: 'toolboxSort' })).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /popupToolRules/ })).toBeNull();
     expect(screen.queryByRole('button', { name: /Workspace Notes/ })).toBeNull();
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxSort' })[1]);
+    expect(screen.getByRole('dialog', { name: 'toolboxSort' })).toBeInTheDocument();
   });
 
   it('lists tools after the pinned slots and keeps all tools in the sort dialog', async () => {
@@ -1299,7 +1307,7 @@ describe('Toolbox', () => {
     await waitFor(() =>
       expect(screen.queryByRole('button', { name: /Workspace Notes/ })).not.toBeInTheDocument(),
     );
-    expect(screen.getByRole('button', { name: 'toolboxInstallTools' })).toHaveTextContent(
+    expect(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]).toHaveTextContent(
       'toolboxInstallTools',
     );
     expect(window.close).not.toHaveBeenCalled();
@@ -1607,7 +1615,7 @@ describe('Toolbox', () => {
       mocks.list.mockResolvedValue({ tools: [] });
       render(<Toolbox />);
       await screen.findByText('toolboxNoInstalledTools');
-      fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+      fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
       const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
       const teamRegion = within(dialog).getByRole('region', { name: 'Team · team/skills' });
       expect(teamRegion).toBeInTheDocument();
@@ -1724,7 +1732,7 @@ describe('Toolbox', () => {
     mocks.list.mockResolvedValue({ tools: [] });
     render(<Toolbox />);
     await screen.findByText('toolboxNoInstalledTools');
-    fireEvent.click(screen.getByRole('button', { name: 'toolboxInstallTools' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
 
     const headings = within(dialog)

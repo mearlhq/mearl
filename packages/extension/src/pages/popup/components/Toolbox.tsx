@@ -22,6 +22,7 @@ import {
   RefreshCw,
   RotateCcw,
   Trash2,
+  Wrench,
   X,
   Power,
   PowerOff,
@@ -1241,9 +1242,42 @@ export function Toolbox({
         </ul>
 
         {!loading && sortedRows.length <= pinnedCount && (
-          <p className="flex min-h-0 flex-1 items-center justify-center px-3 py-6 text-center text-xs text-text-secondary">
-            {tools.length === 0 ? t('toolboxNoInstalledTools') : t('toolboxAllToolsInHeader')}
-          </p>
+          <div
+            data-testid="toolbox-empty-state"
+            className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-6 text-center"
+          >
+            <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg-primary text-text-secondary">
+              <Wrench className="h-4 w-4" aria-hidden="true" />
+            </div>
+            <p className="text-xs font-medium text-text-primary">
+              {tools.length === 0 ? t('toolboxNoInstalledTools') : t('toolboxAllToolsInHeader')}
+            </p>
+            <p className="mt-1 max-w-xs text-2xs leading-relaxed text-text-secondary">
+              {tools.length === 0
+                ? t('toolboxNoInstalledToolsHint')
+                : t('toolboxAllToolsInHeaderHint')}
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setInstallDialogOpen(true)}
+                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-accent-blue"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                {t('toolboxInstallTools')}
+              </button>
+              {tools.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setSortDialogOpen(true)}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-bg-primary px-2.5 text-2xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-blue"
+                >
+                  <ListOrdered className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('toolboxSort')}
+                </button>
+              )}
+            </div>
+          </div>
         )}
 
         {showLoading && tools.length === 0 && (
