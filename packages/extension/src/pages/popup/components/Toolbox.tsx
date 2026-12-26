@@ -380,9 +380,9 @@ interface InstallableToolRowProps {
 }
 
 function catalogSourceLabel(source: { id: string; label: string; kind?: string }): string {
-  return source.kind === 'community' || source.id === 'community'
-    ? t('toolboxCommunity')
-    : source.label;
+  if (source.kind === 'official' || source.id === 'official') return t('toolboxOfficial');
+  if (source.kind === 'community' || source.id === 'community') return t('toolboxCommunity');
+  return source.label;
 }
 
 function InstallableToolRow({
@@ -420,11 +420,6 @@ function InstallableToolRow({
               localized.title
             )}
           </h4>
-          {tool.repository === 'mearlhq/mearl' && (
-            <span className="shrink-0 rounded bg-blue-500/8 px-1 py-0.5 text-3xs leading-none text-blue-600/80 dark:text-blue-400/80">
-              {t('toolboxOfficial')}
-            </span>
-          )}
         </div>
         <button
           type="button"
@@ -560,7 +555,7 @@ export function Toolbox({
   const installableSections = (
     catalog.groups ?? [
       {
-        source: { id: 'official', label: 'Mearl', kind: 'official' as const },
+        source: { id: 'official', label: 'Official', kind: 'official' as const },
         tools: installableTools,
         pendingPriority: false,
       },

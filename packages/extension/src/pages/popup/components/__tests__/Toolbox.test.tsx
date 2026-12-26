@@ -446,11 +446,8 @@ describe('Toolbox', () => {
     fireEvent.click(installButton);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
     expect(
-      within(dialog).getByRole('region', { name: 'Mearl · mearlhq/mearl' }),
+      within(dialog).getByRole('region', { name: 'toolboxOfficial · mearlhq/mearl' }),
     ).toBeInTheDocument();
-    expect(within(dialog).getAllByText('toolboxOfficial')).toHaveLength(
-      catalogFixture.tools.length,
-    );
     expect(within(dialog).queryByText('mearlhq/mearl')).toBeNull();
     expect(within(dialog).getByText('Format converter')).toBeInTheDocument();
     const row = within(dialog).getByText('Image compression').closest('li')!;
@@ -1666,7 +1663,7 @@ describe('Toolbox', () => {
           source: {
             id: 'official',
             url: 'https://mearlhq.github.io/mearl/toolbox.json',
-            label: 'Mearl',
+            label: 'Official',
             kind: 'official',
           },
           tools: [officialTool],
@@ -1697,7 +1694,11 @@ describe('Toolbox', () => {
     const headings = within(dialog)
       .getAllByRole('heading', { level: 3 })
       .map(heading => heading.textContent);
-    expect(headings).toEqual(['Team · trip/mearl', 'Mearl · mearlhq/mearl', 'toolboxCommunity']);
+    expect(headings).toEqual([
+      'Team · trip/mearl',
+      'toolboxOfficial · mearlhq/mearl',
+      'toolboxCommunity',
+    ]);
 
     const communityRegion = within(dialog).getByRole('region', { name: 'toolboxCommunity' });
     expect(within(communityRegion).getByRole('heading', { level: 3 })).not.toHaveAttribute('title');

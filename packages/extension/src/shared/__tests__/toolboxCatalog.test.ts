@@ -83,7 +83,7 @@ it('orders preset directories before official and community while deduplicating 
     }),
   ).toEqual([
     { id: 'team', url: 'https://team.example/tools.json', label: 'Team', kind: 'preset' },
-    { id: 'official', url: TOOLBOX_CATALOG_URL, label: 'Mearl', kind: 'official' },
+    { id: 'official', url: TOOLBOX_CATALOG_URL, label: 'Official', kind: 'official' },
     {
       id: 'community',
       url: COMMUNITY_TOOLBOX_CATALOG_URL,
