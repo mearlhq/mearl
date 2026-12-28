@@ -58,6 +58,18 @@ export function stripAnsi(value: string): string {
   return value.replace(ANSI_ESCAPE_PATTERN, '');
 }
 
+const NODE_VERSION_FOOTER_PATTERN = /\bNode\.js v(\d+\.\d+\.\d+)\b/;
+
+export function formatUnsupportedSkillNodeError(
+  detail: string,
+  runtimeNodeVersion: string = process.versions.node,
+): string | undefined {
+  const reportedVersion = detail.match(NODE_VERSION_FOOTER_PATTERN)?.[1];
+  const candidate = reportedVersion ?? runtimeNodeVersion;
+  if (!candidate || satisfies(candidate, SETUP_NODE_RANGE)) return undefined;
+  return `Node.js v${candidate} is unsupported (requires ${SETUP_NODE_RANGE}). Upgrade Node.js and rerun "npx @mearl/setup".`;
+}
+
 export function resolveSkillsExecutable(options: ResolveSkillsOptions = {}): string | null {
   const candidate = (options.env ?? process.env).MEARL_SKILLS_PATH;
   const exists =

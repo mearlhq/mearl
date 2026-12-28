@@ -10,7 +10,11 @@ import type {
   AgentSkillProviderId,
   AgentSkillScope,
 } from '@mearl/browser-core';
-import { resolveSkillsInvocation, stripAnsi } from '@mearl/setup/skills';
+import {
+  formatUnsupportedSkillNodeError,
+  resolveSkillsInvocation,
+  stripAnsi,
+} from '@mearl/setup/skills';
 import {
   checkTrackedSkillUpdates,
   readTrackedSkillSources,
@@ -194,8 +198,10 @@ export const runSkillCli: SkillCliRunner = async (executable, args, cwd) => {
     timeoutMs: 120_000,
   });
   const detail = stripAnsi(`${result.stdout}\n${result.stderr}`);
-  if (result.code !== 0 || /Failed to (?:update|remove)\s+[1-9]\d*\s+skills?/i.test(detail))
-    throw new Error(detail.trim() || 'Skills operation failed');
+  if (result.code !== 0 || /Failed to (?:update|remove)\s+[1-9]\d*\s+skills?/i.test(detail)) {
+    const unsupportedNodeError = formatUnsupportedSkillNodeError(detail);
+    throw new Error(unsupportedNodeError ?? (detail.trim() || 'Skills operation failed'));
+  }
   return { stdout: result.stdout, stderr: result.stderr };
 };
 function runResolvedSkillCli(run: SkillCliRunner, args: string[], cwd?: string) {

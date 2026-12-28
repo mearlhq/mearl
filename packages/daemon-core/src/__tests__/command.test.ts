@@ -174,6 +174,17 @@ describe('prependPathDirectory', () => {
     });
     expect(environment).toEqual({ PATH: '/usr/bin' });
   });
+
+  it('promotes an existing later directory to the front without duplicating it', () => {
+    const environment = {
+      PATH: ['/nvm/v18/bin', '/opt/homebrew/bin', '/usr/bin'].join(path.delimiter),
+    };
+
+    expect(prependPathDirectory('/opt/homebrew/bin', environment)).toEqual({
+      PATH: ['/opt/homebrew/bin', '/nvm/v18/bin', '/usr/bin'].join(path.delimiter),
+    });
+    expect(prependPathDirectory('/nvm/v18/bin', environment)).toBe(environment);
+  });
 });
 
 describe('versionManagerExecutableCandidates', () => {

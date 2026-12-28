@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  formatUnsupportedSkillNodeError,
   MEARL_SKILL_SOURCE,
   parseGlobalMearlSkillPaths,
   resolveSkillsInvocation,
@@ -30,6 +31,35 @@ it('clears the outer npm exec package selection before running the Skills CLI', 
   });
   expect(invocation?.env).not.toHaveProperty('npm_config_package');
   expect(environment.npm_config_package).toBe('@mearl/setup@3.0.0');
+});
+
+it('promotes the running Node directory ahead of earlier PATH entries when resolving npx', () => {
+  const invocation = resolveSkillsInvocation({
+    env: { PATH: '/nvm/v18/bin:/opt/homebrew/bin:/usr/bin' },
+    platform: 'darwin',
+    processExecPath: '/opt/homebrew/bin/node',
+    existsSync: candidate =>
+      candidate === '/opt/homebrew/bin/npx' || candidate === '/nvm/v18/bin/npx',
+  });
+
+  expect(invocation?.command).toBe('/opt/homebrew/bin/npx');
+  expect(invocation?.env.PATH).toBe('/opt/homebrew/bin:/nvm/v18/bin:/usr/bin');
+});
+
+describe('formatUnsupportedSkillNodeError', () => {
+  it('replaces a Node 18 stack trace with an actionable upgrade message', () => {
+    const detail =
+      "SyntaxError: The requested module 'node:zlib' does not provide an export named 'crc32'\nNode.js v18.20.2";
+    expect(formatUnsupportedSkillNodeError(detail, '22.23.4')).toBe(
+      'Node.js v18.20.2 is unsupported (requires >=20.18.0). Upgrade Node.js and rerun "npx @mearl/setup".',
+    );
+  });
+
+  it('returns undefined when both reported and runtime Node versions are supported', () => {
+    expect(
+      formatUnsupportedSkillNodeError('Error: network timeout\nNode.js v22.23.4', '22.23.4'),
+    ).toBeUndefined();
+  });
 });
 
 vi.mock('node:os', async original => {

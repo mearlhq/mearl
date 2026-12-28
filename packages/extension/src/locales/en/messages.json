@@ -1165,6 +1165,9 @@
   "toolboxInstallFailed": {
     "message": "Installation failed: $1"
   },
+  "toolboxInstallNodeUnsupported": {
+    "message": "Installation failed: Node.js $1 is unsupported (requires $2). Upgrade Node.js and rerun npx @mearl/setup."
+  },
   "toolboxInstallListFailed": {
     "message": "Tool installed, but the list could not refresh. Refresh the toolbox to try again."
   },

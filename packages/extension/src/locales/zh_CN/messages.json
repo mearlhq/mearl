@@ -1162,6 +1162,9 @@
   "toolboxInstallFailed": {
     "message": "安装失败：$1"
   },
+  "toolboxInstallNodeUnsupported": {
+    "message": "安装失败：当前 Node.js 版本（$1）过低，需要 $2。请升级 Node.js 后重新运行 npx @mearl/setup。"
+  },
   "toolboxInstallListFailed": {
     "message": "工具已安装，列表刷新失败，请刷新工具箱重试。"
   },

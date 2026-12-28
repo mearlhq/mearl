@@ -746,7 +746,17 @@ export function Toolbox({
       if (installPortRef.current !== port) return;
       if (update) setNativeHostUpdate(update);
       else if (event.stage === 'list') showToast(t('toolboxInstallListFailed'), 'error');
-      else showToast(t('toolboxInstallFailed', cause.message), 'error');
+      else {
+        const unsupportedNode = cause.message.match(
+          /^Node\.js (v\d+\.\d+\.\d+) is unsupported \(requires ([^)]+)\)\./,
+        );
+        showToast(
+          unsupportedNode
+            ? t('toolboxInstallNodeUnsupported', [unsupportedNode[1], unsupportedNode[2]])
+            : t('toolboxInstallFailed', cause.message),
+          'error',
+        );
+      }
     });
     port.onDisconnect.addListener(() => {
       if (installPortRef.current !== port) return;

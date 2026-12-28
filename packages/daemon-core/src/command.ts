@@ -217,8 +217,9 @@ export function prependPathDirectory(
   const pathKey = Object.keys(env).find(key => key.toLowerCase() === 'path') || 'PATH';
   const inherited = env[pathKey] || '';
   const entries = inherited.split(path.delimiter).filter(Boolean);
-  if (entries.includes(directory)) return env;
-  return { ...env, [pathKey]: [directory, ...entries].join(path.delimiter) };
+  if (entries[0] === directory) return env;
+  const remaining = entries.filter(entry => entry !== directory);
+  return { ...env, [pathKey]: [directory, ...remaining].join(path.delimiter) };
 }
 
 /** npm exec's package selector belongs to its invocation, not nested package runners. */
