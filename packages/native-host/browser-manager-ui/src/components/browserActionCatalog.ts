@@ -395,6 +395,7 @@ const RAW_BROWSER_ACTION_SPECS: readonly BrowserActionSpec[] = [
         name: 'url',
         label: { zh: '目标 URL', en: 'Target URL' },
         kind: 'text',
+        defaultValue: 'https://example.com',
         placeholder: { zh: 'https://example.com', en: 'https://example.com' },
       },
       {

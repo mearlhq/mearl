@@ -467,13 +467,30 @@ export function BrowserConsole({
 
   const handleChangeField = (name: string, value: string | boolean) => {
     setFormError(null);
-    setDrafts(previous => ({
-      ...previous,
-      [selectedSpec.id]: {
+    setDrafts(previous => {
+      const next: BrowserActionFormValues = {
         ...(previous[selectedSpec.id] ?? defaultFormValues(selectedSpec)),
         [name]: value,
-      },
-    }));
+      };
+      // Keep page_navigate modes mutually exclusive so toggling refresh or history
+      // clears the default or previously entered URL instead of failing validation.
+      if (selectedSpec.id === 'page_navigate') {
+        if (name === 'url' && typeof value === 'string' && value.trim() !== '') {
+          next.history = '';
+          next.refresh = false;
+        } else if (name === 'history' && typeof value === 'string' && value !== '') {
+          next.url = '';
+          next.refresh = false;
+        } else if (name === 'refresh' && value === true) {
+          next.url = '';
+          next.history = '';
+        }
+      }
+      return {
+        ...previous,
+        [selectedSpec.id]: next,
+      };
+    });
   };
 
   const handleResetForm = () => {
