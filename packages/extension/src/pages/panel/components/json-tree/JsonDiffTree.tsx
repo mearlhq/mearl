@@ -296,7 +296,10 @@ const DiffNodeRow: FC<DiffNodeRowProps> = ({ node, depth, onlyChanges, isRoot = 
               const isGroupOpen = !!expandedGroups[chunk.id];
               return (
                 <div key={`unchanged:${chunk.id}`}>
-                  <div style={{ paddingLeft: `${(depth + 1) * 12 + 16}px` }} className="py-0.5">
+                  <div
+                    style={{ paddingLeft: `${(depth + 1) * 12 + 30}px` }}
+                    className="flex items-center py-0.5"
+                  >
                     <button
                       type="button"
                       onClick={() =>
@@ -305,9 +308,9 @@ const DiffNodeRow: FC<DiffNodeRowProps> = ({ node, depth, onlyChanges, isRoot = 
                           [chunk.id]: !prev[chunk.id],
                         }))
                       }
-                      className="inline-flex cursor-pointer items-center gap-1 rounded border border-border bg-bg-secondary px-1.5 py-0 text-3xs font-sans text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                      className="inline-flex h-4 cursor-pointer items-center gap-1 rounded border border-border/60 bg-bg-secondary/70 px-1.5 text-3xs leading-none font-sans text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
                     >
-                      <MoreHorizontal className="h-3 w-3" />
+                      <MoreHorizontal className="h-2.5 w-2.5" />
                       <span>
                         {isGroupOpen
                           ? t('jsonDiffHideUnchanged')

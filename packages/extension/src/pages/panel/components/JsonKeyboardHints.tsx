@@ -1,4 +1,4 @@
-import { FC } from 'react';
+import { FC, ReactNode } from 'react';
 import { Command, Keyboard } from 'lucide-react';
 import { clsx } from 'clsx';
 import { t } from '../utils/i18n';
@@ -19,6 +19,7 @@ interface JsonKeyboardHintsProps {
   onUndo?: () => void;
   onEnterNavigate?: () => void;
   onDiff?: () => void;
+  rightSlot?: ReactNode;
 }
 
 export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
@@ -33,6 +34,7 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
   onUndo,
   onEnterNavigate,
   onDiff,
+  rightSlot,
 }) => {
   const [showShortcuts, setShowShortcuts] = useLocalStorage(storageKey, true);
 
@@ -102,13 +104,16 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
       >
         {showShortcuts && (mode === 'tree' ? treeHints : codeHints)}
       </div>
-      <button
-        onClick={() => setShowShortcuts(!showShortcuts)}
-        className="p-0.5 rounded transition-colors cursor-pointer hover:bg-bg-secondary text-text-secondary/60 hover:text-text-secondary"
-        title={showShortcuts ? t('hideShortcuts') : t('showShortcuts')}
-      >
-        <Keyboard className="w-3 h-3" />
-      </button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {rightSlot}
+        <button
+          onClick={() => setShowShortcuts(!showShortcuts)}
+          className="p-0.5 rounded transition-colors cursor-pointer hover:bg-bg-secondary text-text-secondary/60 hover:text-text-secondary"
+          title={showShortcuts ? t('hideShortcuts') : t('showShortcuts')}
+        >
+          <Keyboard className="w-3 h-3" />
+        </button>
+      </div>
     </div>
   );
 };

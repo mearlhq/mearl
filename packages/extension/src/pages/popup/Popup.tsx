@@ -1390,20 +1390,22 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
                   !isDiffActive && isUrlFormat && navigateUrl ? handleEnterNavigate : undefined
                 }
                 onDiff={!isDiffActive && !isUrlFormat && parsedData ? handlePinDiffBase : undefined}
+                rightSlot={
+                  i18nReady && canComparePrevious ? (
+                    <button
+                      type="button"
+                      onClick={handleComparePrevious}
+                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-border bg-bg-primary px-1.5 py-0.5 text-3xs leading-3 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                      title={t('jsonDiffComparePrevious')}
+                    >
+                      <GitCompareArrows className="h-2.5 w-2.5 text-accent-blue" />
+                      <span>{t('jsonDiffComparePrevious')}</span>
+                    </button>
+                  ) : undefined
+                }
               />
             </div>
           </div>
-          {i18nReady && canComparePrevious && (
-            <button
-              type="button"
-              onClick={handleComparePrevious}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-border bg-bg-primary px-1.5 py-0.5 text-3xs leading-3 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
-              title={t('jsonDiffComparePrevious')}
-            >
-              <GitCompareArrows className="h-2.5 w-2.5 text-accent-blue" />
-              <span>{t('jsonDiffComparePrevious')}</span>
-            </button>
-          )}
           {/* 识别为 URL（可生成二维码）时展示 query 快捷参数 */}
           {i18nReady && !isDiffComparing && isUrlFormat && parsedData && !isSidePanel && (
             <UrlQueryPresetButton

@@ -167,7 +167,7 @@ vi.mock('../../panel/components/json-tree/JsonTree', async () => {
 });
 vi.mock('../../panel/components/detail/SearchBar', () => ({ SearchBar: () => null }));
 vi.mock('../../panel/components/JsonKeyboardHints', () => ({
-  JsonKeyboardHints: () => null,
+  JsonKeyboardHints: ({ rightSlot }: { rightSlot?: ReactNode }) => <>{rightSlot ?? null}</>,
 }));
 vi.mock('../../sidepanel/SidepanelChat', () => ({
   SidepanelChat: ({
