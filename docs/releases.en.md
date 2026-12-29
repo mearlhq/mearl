@@ -6,9 +6,71 @@ The main repository is `mearlhq/mearl`, and release source is merged into `main`
 
 ## Release notes
 
-Before dispatching the workflow, prepare Simplified Chinese and English notes from the diff between the reviewed candidate and the preceding relevant release tag. Group concrete user-visible changes under level-three headings and include applicable upgrade, compatibility, and data-loss information.
+Before dispatching the workflow, review the diff against the channel's baseline tag and prepare Simplified Chinese (`notes_zh`) and English (`notes_en`) notes. The workflow writes both bodies into a single GitHub Release under `## 简体中文` and `## English` and appends a version comparison link (initial releases link to the tagged source). Therefore, do **not** include `#`/`##` headings, duplicate language headers, emojis, or manual comparison links—use plain `###` headings only.
 
-Enter the Markdown for each language in the Publish workflow's `notes_zh` and `notes_en` inputs. To submit multiline notes, run `gh workflow run publish.yml --ref main --json` and pass a JSON object with `channel`, `notes_zh`, and `notes_en` on standard input. The workflow writes both languages into a single GitHub Release under the headings “简体中文” and “English” and adds a version comparison link. An initial release links to its tagged source. Verify the tag and candidate commit, both sections, and the comparison link after publishing. Make corrections directly in the GitHub Release body.
+### Channel baselines and scope
+
+| Channel | Diff baseline (matches workflow compare link) | Scope & craft |
+| --- | --- | --- |
+| `stable` (`X.Y.0`) | Previous published `stable` tag | High-craft cumulative summary. Optional 1–2 sentence lead summary and `### Highlights`. Deduplicate beta iterations and **exclude** fixes for regressions introduced and resolved within the same beta cycle. |
+| `patch` (`X.Y.Z`) | Previous published `stable` tag on the same `X.Y` line | Concise and surgical (typically 1–5 bullets). No lead summary or `### Highlights`. State what broke, what is fixed, and any upgrade caveat. |
+| `beta` (`X.Y.Z-beta.N`) | Previous `X.Y.Z-beta.(N-1)` tag (or previous `stable` for `beta.0`) | Delta-only preview notes. No lead summary or `### Highlights`. Add `### Preview Notes` only when known limitations or verification focus apply. |
+
+### Fixed section order
+
+Use the same ordered sections across all channels and **omit any empty section** (never write placeholders like "No breaking changes"):
+
+1. `### Upgrade Notes` (**always first when applicable**): Breaking changes (prefixed with `**Breaking:**`), deprecations (prefixed with `**Deprecated:**`), CLI/SDK/MCP/Preset/Provider/Skill contract changes, Extension manifest permission changes, Node/OS requirement bumps, and config/data migrations or deletions. State **what changed**, **who is affected**, and the **exact migration action or doc link**.
+2. `### Highlights` (`stable` only, optional): 1–3 flagship capabilities, each in 2–3 crisp sentences explaining what it unlocks and how to use it. **Do not repeat** `Highlights` items under `### Added` or `### Improved`.
+3. `### Added`: User-visible new features, commands, APIs, or capabilities.
+4. `### Improved`: Non-breaking enhancements, UX/workflow improvements, and observable performance or reliability gains.
+5. `### Fixed`: User-facing bug fixes stating the broken symptom and scenario (for example, `Fixed <symptom> when <scenario>`).
+6. `### Preview Notes` (`beta` only, optional): Known preview limitations or specific workflows to verify.
+
+### Inclusion and exclusion rules
+
+- **Include**: Breaking changes, added/removed/renamed public exports, CLI command/flag/exit-code/output changes, MCP/Preset/Provider/Skill contract changes, extension permission or runtime requirement changes, config/data migrations or deletions, user-visible features/UX changes/bug fixes, and dependency updates that fix a security issue, resolve a user-visible bug, or change runtime requirements.
+- **Exclude**: Internal refactors with no observable behavior change, source-only tests/CI/harness/repo-internal guidance (`AGENTS.md`) updates, routine dependency or formatting bumps, micro-tweaks (trivial copy/punctuation edits or minor spacing nudges that do not fix a usability/layout defect), vague claims ("polished X") or marketing superlatives without concrete scope, and raw commit hashes, PR numbers, or internal filenames used in place of clear explanations.
+
+### Style and bilingual rules
+
+- **Surface prefixes and single-focus bullets**: When a section spans multiple surfaces, prefix each bullet with a bold canonical surface name (`Popup`, `DevTools`, `Toolbox`, `Extension`, `CLI`, `SDK`, `MCP`, `Native Host`, `Preset`, `Provider`, `Skills`, `Setup`, `Cloud`). Keep one change per bullet—do not combine unrelated changes with semicolons.
+- **Concise and concrete**: Keep bullets under `Added`, `Improved`, and `Fixed` to 1–2 crisp sentences (~≤30 words). Wrap exact commands, flags, packages, config keys, and public exports in backticks. Screenshots and media embeds are not required.
+- **Bilingual parity**: Keep `notes_zh` and `notes_en` identical in section order, technical scope, upgrade warnings, and code identifiers while phrasing each language naturally.
+
+### Submission and verification
+
+Enter the Markdown for each language in the Publish workflow's `notes_zh` and `notes_en` inputs. To submit multiline notes, run `gh workflow run publish.yml --ref main --json` and pass a JSON object with `channel`, `notes_zh`, and `notes_en` on standard input. Verify the tag and candidate commit, both language sections, and the comparison link after publishing. Make corrections directly in the GitHub Release body without retagging.
+
+<details>
+<summary>Template example (<code>notes_en</code>)</summary>
+
+```markdown
+One-to-two sentence overview of the release theme (optional, `stable` only).
+
+### Upgrade Notes
+
+- **Breaking:** Removed the `@mearl/native-host/external-page-host` public export. Callers importing the legacy path must switch to `@mearl/native-host/page-runtime` before upgrading; see the migration guide.
+
+### Highlights
+
+- **Popup Formatter:** Added inline structured JSON Diff. Press `D` to pin a baseline or compare against the previous result, with automatic expansion of nested JSON and URL query parameters and continuation in a standalone tab.
+
+### Added
+
+- **Popup:** Drag to reorder top-bar tools.
+
+### Improved
+
+- **Toolbox:** Confirm plugin permission prompts directly inside the Popup.
+- **Toolbox:** Hide the toolbox catalog and skip catalog fetches when Native Host is disconnected.
+
+### Fixed
+
+- **DevTools:** Fixed tracking parser errors interrupting network capture.
+```
+
+</details>
 
 ## Beta
 
