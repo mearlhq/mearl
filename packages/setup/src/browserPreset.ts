@@ -53,7 +53,7 @@ export async function prepareBrowserSetupPreset(
               {},
               { socketPath: browser.socketPath, timeoutSec: 5 },
             );
-          } catch {
+          } catch (error) {
             if (
               !connected().some(
                 target =>
@@ -62,8 +62,10 @@ export async function prepareBrowserSetupPreset(
               )
             )
               return [];
+            const detail =
+              error instanceof Error ? error.message.trim() : String(error ?? '').trim();
             throw new Error(
-              `Cannot read preset from ${browser.browserId}. Reconnect the extension and retry setup, or use --preset <source>.`,
+              `Cannot read preset from ${browser.browserId}${detail ? ` (${detail})` : ''}. Reconnect the extension and retry setup, or use --preset <source>.`,
             );
           }
           if (value?.error === 'EXTENSION_NOT_CONNECTED') return [];

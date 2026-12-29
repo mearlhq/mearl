@@ -1,8 +1,12 @@
-vi.mock('../../utils/apiNameExtractor', async () => { const { requestMetadataFixture } = await import('../../../../test/fixtures/requestMetadata'); return { inspectRequest: vi.fn(async (url: string) => requestMetadataFixture({ url })) }; });
+vi.mock('../../utils/apiNameExtractor', async () => {
+  const { requestMetadataFixture } = await import('../../../../test/fixtures/requestMetadata');
+  return { inspectRequest: vi.fn(async (url: string) => requestMetadataFixture({ url })) };
+});
 const decoder = vi.hoisted(() => ({ decode: vi.fn() }));
 vi.mock('../../utils/browserTracking', () => ({ decodeTrackingRequest: decoder.decode }));
 vi.mock('../../utils/i18n', () => ({ getCurrentLanguage: () => 'en' }));
-vi.mock('../../utils/toast', () => ({ showToast: vi.fn() }));
+const toast = vi.hoisted(() => ({ showToast: vi.fn() }));
+vi.mock('../../utils/toast', () => ({ showToast: toast.showToast }));
 import { act, renderHook } from '@testing-library/react';
 import { MutableRefObject, useRef, useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -51,7 +55,10 @@ function useHarness(captureStateRef: MutableRefObject<PanelRequestCaptureState>)
 }
 
 describe('useDevtoolsRequestHandler', () => {
-  beforeEach(() => decoder.decode.mockReset().mockResolvedValue({ available: true, tracking: false, events: [] }));
+  beforeEach(() => {
+    decoder.decode.mockReset().mockResolvedValue({ available: true, tracking: false, events: [] });
+    toast.showToast.mockReset();
+  });
   it('shows a finished request even when DevTools cannot return its body', async () => {
     const captureStateRef = {
       current: { source: 'devtools', debuggerSince: 0 },
@@ -59,7 +66,9 @@ describe('useDevtoolsRequestHandler', () => {
     const getContent = vi.fn();
     const { result } = renderHook(() => useHarness(captureStateRef));
 
-    await act(async () => { await result.current.handleRequest(makeRequest(getContent)); });
+    await act(async () => {
+      await result.current.handleRequest(makeRequest(getContent));
+    });
 
     expect(result.current.requests).toEqual([
       expect.objectContaining({
@@ -78,11 +87,48 @@ describe('useDevtoolsRequestHandler', () => {
     const { result } = renderHook(() => useHarness(captureStateRef));
 
     await act(async () => {
-      await Promise.all([result.current.handleRequest(makeRequest(vi.fn())), result.current.handleRequest(makeRequest(vi.fn()))]);
+      await Promise.all([
+        result.current.handleRequest(makeRequest(vi.fn())),
+        result.current.handleRequest(makeRequest(vi.fn())),
+      ]);
     });
 
     expect(result.current.requests).toHaveLength(2);
     expect(new Set(result.current.requests.map(request => request.id)).size).toBe(2);
+  });
+
+  it('captures normal requests and deduplicates error toasts when tracking decoding fails', async () => {
+    decoder.decode
+      .mockRejectedValueOnce(new Error('Tracking decoder unavailable'))
+      .mockRejectedValueOnce(new Error('Tracking decoder unavailable'))
+      .mockResolvedValueOnce({ available: true, tracking: false, events: [] })
+      .mockRejectedValueOnce(new Error('Tracking decoder unavailable'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const captureStateRef = {
+      current: { source: 'devtools', debuggerSince: 0 },
+    } as MutableRefObject<PanelRequestCaptureState>;
+    const { result } = renderHook(() => useHarness(captureStateRef));
+
+    try {
+      await act(async () => {
+        await result.current.handleRequest(makeRequest(vi.fn()));
+        await result.current.handleRequest(makeRequest(vi.fn()));
+      });
+
+      expect(result.current.requests).toHaveLength(2);
+      expect(toast.showToast).toHaveBeenCalledTimes(1);
+      expect(toast.showToast).toHaveBeenCalledWith('Tracking decoder unavailable', 'error');
+
+      await act(async () => {
+        await result.current.handleRequest(makeRequest(vi.fn()));
+        await result.current.handleRequest(makeRequest(vi.fn()));
+      });
+
+      expect(result.current.requests).toHaveLength(4);
+      expect(toast.showToast).toHaveBeenCalledTimes(2);
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('ignores DevTools events while debugger capture owns the request stream', () => {
@@ -102,33 +148,72 @@ describe('useDevtoolsRequestHandler', () => {
 it('commits events in request order even when a later decode finishes first', async () => {
   const { trackingEvent } = await import('../../../../test/fixtures/tracking');
   let finish!: (value: unknown) => void;
-  decoder.decode.mockReset().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
-    .mockResolvedValueOnce({ available: true, tracking: true, events: [trackingEvent({ id: 'second' })] });
-  const state = { current: { source: 'devtools', debuggerSince: 0 } } as MutableRefObject<PanelRequestCaptureState>;
+  decoder.decode
+    .mockReset()
+    .mockImplementationOnce(
+      () =>
+        new Promise(resolve => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({
+      available: true,
+      tracking: true,
+      events: [trackingEvent({ id: 'second' })],
+    });
+  const state = {
+    current: { source: 'devtools', debuggerSince: 0 },
+  } as MutableRefObject<PanelRequestCaptureState>;
   const { result } = renderHook(() => useHarness(state));
   let first: unknown, second: unknown;
-  act(() => { first = result.current.handleRequest(makeRequest(vi.fn())); second = result.current.handleRequest(makeRequest(vi.fn())); });
+  act(() => {
+    first = result.current.handleRequest(makeRequest(vi.fn()));
+    second = result.current.handleRequest(makeRequest(vi.fn()));
+  });
   expect(result.current.events).toEqual([]);
-  await act(async () => { finish({ available: true, tracking: true, events: [trackingEvent({ id: 'first' })] }); await Promise.all([first, second]); });
+  await act(async () => {
+    finish({ available: true, tracking: true, events: [trackingEvent({ id: 'first' })] });
+    await Promise.all([first, second]);
+  });
   expect(result.current.events.map(event => event.id)).toEqual(['first', 'second']);
 });
 it('ignores a late decode after its source or cleared document state changes', async () => {
   let finish!: (value: unknown) => void;
-  decoder.decode.mockReset().mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  const state = { current: { source: 'devtools', debuggerSince: 0 } } as MutableRefObject<PanelRequestCaptureState>;
+  decoder.decode.mockReset().mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        finish = resolve;
+      }),
+  );
+  const state = {
+    current: { source: 'devtools', debuggerSince: 0 },
+  } as MutableRefObject<PanelRequestCaptureState>;
   const { result } = renderHook(() => useHarness(state));
   let call: unknown;
-  act(() => { call = result.current.handleRequest(makeRequest(vi.fn())); });
+  act(() => {
+    call = result.current.handleRequest(makeRequest(vi.fn()));
+  });
   state.current = { source: 'devtools', debuggerSince: 0 };
-  await act(async () => { finish({ available: true, tracking: false, events: [] }); await call; });
+  await act(async () => {
+    finish({ available: true, tracking: false, events: [] });
+    await call;
+  });
   expect(result.current.requests).toEqual([]);
 });
 it('ignores a late response body after the capture source changes', async () => {
   decoder.decode.mockReset().mockResolvedValue({ available: true, tracking: false, events: [] });
   let body!: (value: string) => void;
-  const state = { current: { source: 'devtools', debuggerSince: 0 } } as MutableRefObject<PanelRequestCaptureState>;
+  const state = {
+    current: { source: 'devtools', debuggerSince: 0 },
+  } as MutableRefObject<PanelRequestCaptureState>;
   const { result } = renderHook(() => useHarness(state));
-  await act(async () => { await result.current.handleRequest(makeRequest(callback => { body = callback; })); });
+  await act(async () => {
+    await result.current.handleRequest(
+      makeRequest(callback => {
+        body = callback;
+      }),
+    );
+  });
   state.current = { source: 'debugger', debuggerSince: Date.now() };
   act(() => body('{"stale":true}'));
   expect(result.current.requests[0].responseBody).toBeNull();

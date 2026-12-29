@@ -230,7 +230,7 @@ export async function restartOutdatedExtensionNativeHosts(
       else result.skipped += 1;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      if (message.includes('Unsupported action')) {
+      if (message.includes('Unsupported action') || message.includes('Unknown action')) {
         try {
           await stopHost(record);
           result.restarted += 1;

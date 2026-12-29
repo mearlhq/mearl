@@ -958,6 +958,26 @@ async function executeLifecycle(
     }
   }
 
+  if (packagesOk && options.operation !== 'uninstall' && lifecycleSelected.includes('local')) {
+    const skipHostPid = Number(env.MEARL_SETUP_SKIP_HOST_PID);
+    try {
+      const restarted = await (
+        dependencies.restartNativeHosts ?? restartOutdatedExtensionNativeHosts
+      )({
+        targetVersion: updatedLocalVersion,
+        ...(Number.isInteger(skipHostPid) && skipHostPid > 0 ? { skipPids: [skipHostPid] } : {}),
+      });
+      if (restarted.restarted > 0 || restarted.deferred > 0) {
+        const parts: string[] = [];
+        if (restarted.restarted > 0) parts.push(`restarted ${restarted.restarted}`);
+        if (restarted.deferred > 0) parts.push(`deferred ${restarted.deferred} until idle`);
+        writeLine(`Native Host: ${parts.join(', ')}.`);
+      }
+    } catch (error) {
+      writeLine(`Native Host restart: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   if (
     packagesOk &&
     selectsInitialPreset &&
@@ -1119,26 +1139,6 @@ async function executeLifecycle(
     } catch (error) {
       writeLine(`Provider updates: ${error instanceof Error ? error.message : String(error)}`);
       providersOk = false;
-    }
-  }
-
-  if (packagesOk && options.operation === 'update' && lifecycleSelected.includes('local')) {
-    const skipHostPid = Number(env.MEARL_SETUP_SKIP_HOST_PID);
-    try {
-      const restarted = await (
-        dependencies.restartNativeHosts ?? restartOutdatedExtensionNativeHosts
-      )({
-        targetVersion: updatedLocalVersion,
-        ...(Number.isInteger(skipHostPid) && skipHostPid > 0 ? { skipPids: [skipHostPid] } : {}),
-      });
-      if (restarted.restarted > 0 || restarted.deferred > 0) {
-        const parts: string[] = [];
-        if (restarted.restarted > 0) parts.push(`restarted ${restarted.restarted}`);
-        if (restarted.deferred > 0) parts.push(`deferred ${restarted.deferred} until idle`);
-        writeLine(`Native Host: ${parts.join(', ')}.`);
-      }
-    } catch (error) {
-      writeLine(`Native Host restart: ${error instanceof Error ? error.message : String(error)}`);
     }
   }
 

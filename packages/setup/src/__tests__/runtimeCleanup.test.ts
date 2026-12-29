@@ -251,11 +251,11 @@ it('gracefully restarts outdated extension-mode Native Hosts and skips daemons a
         if (opts?.socketPath === join(home, `mearl-agent-${busyOld.child.pid}.sock`)) {
           return { status: 'deferred', version: '2.4.0' };
         }
-        if (
-          opts?.socketPath === join(home, `mearl-agent-${legacyOld.child.pid}.sock`) ||
-          opts?.socketPath === join(home, `mearl-agent-${legacyFailing.child.pid}.sock`)
-        ) {
+        if (opts?.socketPath === join(home, `mearl-agent-${legacyOld.child.pid}.sock`)) {
           throw new Error('Unsupported action: host_restart');
+        }
+        if (opts?.socketPath === join(home, `mearl-agent-${legacyFailing.child.pid}.sock`)) {
+          throw new Error('Unknown action: host_restart');
         }
         throw new Error(`Unexpected socket: ${opts?.socketPath}`);
       },

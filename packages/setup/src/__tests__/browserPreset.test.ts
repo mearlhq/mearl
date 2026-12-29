@@ -160,7 +160,9 @@ it('continues without a browser preset if the extension is absent, disconnected 
 it('reports an unreadable or unsupported host when its connection state is unknown', async () => {
   const f = fixture();
   f.invoke.mockRejectedValueOnce(new Error('disconnected'));
-  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow('Cannot read');
+  await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow(
+    'Cannot read preset from browser-1 (disconnected).',
+  );
   f.invoke.mockResolvedValue({} as any);
   await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow('unavailable');
   expect(f.load).not.toHaveBeenCalled();

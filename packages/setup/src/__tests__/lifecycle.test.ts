@@ -1847,6 +1847,29 @@ it('restarts outdated extension Native Hosts after updating local profile', asyn
   expect(deps.writeLine).toHaveBeenCalledWith('Native Host: restarted 1, deferred 1 until idle.');
 });
 
+it('restarts outdated extension Native Hosts before probing browser presets on install', async () => {
+  setupRelease.SETUP_VERSION = '3.0.0-beta.5';
+  const deps = dependencies(new Map());
+  deps.detectPackage = vi.fn(() => detectedPackage('local'));
+  deps.restartNativeHosts.mockResolvedValue({ restarted: 1, deferred: 0, skipped: 0, failed: 0 });
+
+  expect(
+    await runMearlLifecycle(
+      {
+        operation: 'install',
+        skipSkill: true,
+        defaultPresetSource: 'https://default.example.test/preset.json',
+      },
+      deps,
+    ),
+  ).toBe(true);
+  expect(deps.restartNativeHosts).toHaveBeenCalledOnce();
+  expect(deps.prepareBrowserPreset).toHaveBeenCalledOnce();
+  expect(deps.restartNativeHosts.mock.invocationCallOrder[0]).toBeLessThan(
+    deps.prepareBrowserPreset.mock.invocationCallOrder[0],
+  );
+});
+
 it('forwards MEARL_SETUP_SKIP_HOST_PID to restartNativeHosts', async () => {
   const deps = dependencies(new Map([['local', detectedPackage('local')]]));
 
