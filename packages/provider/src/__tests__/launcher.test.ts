@@ -23,6 +23,7 @@ import { MEARL_PROVIDER_PROTOCOL_VERSION } from '../types.js';
 import {
   listLiveProviders,
   liveProviderFile,
+  readProviderStart,
   reapOrphanedLiveProvider,
   stopProvider,
 } from '../registry.js';
@@ -460,6 +461,89 @@ describe('installed provider launcher', () => {
       );
       expect(reapOrphanedLiveProvider('orphan-eperm')).toBe(true);
       expect(existsSync(liveProviderFile('orphan-eperm'))).toBe(false);
+    } finally {
+      killSpy.mockRestore();
+    }
+  });
+
+  it('rejects a provider before spawning when host Node.js does not satisfy engines.node', async () => {
+    const packageRoot = join(testHome, 'engine-mismatch-package');
+    const entryPath = join(packageRoot, 'runtime.js');
+    mkdirSync(packageRoot, { recursive: true });
+    writeFileSync(entryPath, 'export {};');
+    writeFileSync(
+      join(packageRoot, 'package.json'),
+      JSON.stringify({ name: 'fixture-package', engines: { node: '>=99.0.0' } }),
+    );
+    writeFileSync(
+      join(installedDir, 'fixture.json'),
+      JSON.stringify({
+        providerId: 'fixture',
+        name: 'Fixture',
+        version: '1.0.0',
+        protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+        browserType: { name: 'Fixture', inputSchema: { type: 'object', properties: {} } },
+        packageName: 'fixture-package',
+        packageRoot,
+        entryPath,
+      }),
+    );
+
+    const warnings = await ensureInstalledProvidersRunning(['fixture']);
+    expect(warnings).toEqual([
+      expect.stringContaining(
+        `requires Node.js >=99.0.0, but host is running Node.js ${process.versions.node}`,
+      ),
+    ]);
+    expect(spawnMock).not.toHaveBeenCalled();
+
+    // When a compatible live provider is already running, skip the spawn-time engine warning.
+    writeFileSync(
+      liveProviderFile('fixture'),
+      JSON.stringify({
+        pid: process.pid,
+        providerId: 'fixture',
+        providerProtocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+      }),
+    );
+    await expect(ensureInstalledProvidersRunning(['fixture'])).resolves.toEqual([]);
+    expect(spawnMock).not.toHaveBeenCalled();
+  });
+
+  it('fails fast when a spawned provider process exits before becoming ready', async () => {
+    const packageRoot = join(testHome, 'early-exit-package');
+    const entryPath = join(packageRoot, 'runtime.js');
+    mkdirSync(packageRoot, { recursive: true });
+    writeFileSync(entryPath, 'export {};');
+    writeFileSync(
+      join(installedDir, 'fixture.json'),
+      JSON.stringify({
+        providerId: 'fixture',
+        name: 'Fixture',
+        version: '1.0.0',
+        protocolVersion: MEARL_PROVIDER_PROTOCOL_VERSION,
+        browserType: { name: 'Fixture', inputSchema: { type: 'object', properties: {} } },
+        packageName: 'fixture-package',
+        packageRoot,
+        entryPath,
+      }),
+    );
+    const deadPid = 999_999_999;
+    const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === deadPid && signal === 0)
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' });
+      return true;
+    });
+    spawnMock.mockImplementation(() => {
+      const child = Object.assign(new EventEmitter(), { pid: deadPid, unref: vi.fn() });
+      queueMicrotask(() => child.emit('spawn'));
+      return child;
+    });
+    try {
+      const result = ensureInstalledProvidersRunning(['fixture']);
+      await vi.advanceTimersByTimeAsync(250);
+      expect(await result).toEqual([expect.stringContaining('exited before becoming ready')]);
+      expect(readProviderStart('fixture')).toBeNull();
     } finally {
       killSpy.mockRestore();
     }

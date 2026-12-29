@@ -1,8 +1,9 @@
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
-import { closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, openSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { hashKey, keyedDir, pruneOrphanLogs, rotateLogIfNeeded } from '@mearl/daemon-core';
+import semver from 'semver';
+import { hashKey, isAlive, keyedDir, pruneOrphanLogs, rotateLogIfNeeded } from '@mearl/daemon-core';
 import {
   INSTALLED_PROVIDERS_SUBDIR,
   LIVE_PROVIDERS_SUBDIR,
@@ -76,6 +77,22 @@ async function spawnProvider(
   }
 }
 
+function checkProviderNodeEngine(manifest: InstalledProviderManifest): string | null {
+  const pkgPath = join(manifest.packageRoot, 'package.json');
+  if (!existsSync(pkgPath)) return null;
+  try {
+    const pkg = JSON.parse(readFileSync(pkgPath, 'utf8')) as { engines?: { node?: unknown } };
+    const range = typeof pkg.engines?.node === 'string' ? pkg.engines.node.trim() : '';
+    if (!range) return null;
+    if (!semver.satisfies(process.versions.node, range, { includePrerelease: true })) {
+      return `requires Node.js ${range}, but host is running Node.js ${process.versions.node}`;
+    }
+  } catch {
+    /* Ignore unreadable package.json; manifest validation handles package errors. */
+  }
+  return null;
+}
+
 /** Start explicitly installed on-demand providers before browser discovery. */
 export async function ensureInstalledProvidersRunning(
   providerIds?: readonly string[],
@@ -91,6 +108,7 @@ export async function ensureInstalledProvidersRunning(
     keyedDir(STARTING_PROVIDERS_SUBDIR),
   ]);
   const starting = new Map<string, string | null>();
+  const spawnedPids = new Map<string, number>();
 
   for (const manifest of installed) {
     const invalid = validateInstalledProviderManifest(manifest);
@@ -101,6 +119,11 @@ export async function ensureInstalledProvidersRunning(
     let startToken: string | undefined;
     try {
       if (hasCompatibleLiveProvider(manifest.providerId)) continue;
+      const engineError = checkProviderNodeEngine(manifest);
+      if (engineError) {
+        warnings.push(`provider ${manifest.providerId}: ${engineError}`);
+        continue;
+      }
       reapOrphanedLiveProvider(manifest.providerId);
       startToken = randomUUID();
       if (!claimProviderStart(manifest.providerId, startToken)) {
@@ -117,6 +140,7 @@ export async function ensureInstalledProvidersRunning(
       const childPid = await spawnProvider(manifest, logFile, startToken);
       transferProviderStart(manifest.providerId, startToken, childPid);
       starting.set(manifest.providerId, startToken);
+      spawnedPids.set(manifest.providerId, childPid);
     } catch (error) {
       if (startToken) releaseProviderStart(manifest.providerId, startToken);
       warnings.push(
@@ -135,6 +159,7 @@ export async function ensureInstalledProvidersRunning(
   const deadlines = new Map([...starting.keys()].map(id => [id, Date.now() + startupTimeout(id)]));
   const remaining = new Set(starting.keys());
   const waiting = new Set(starting.keys());
+  const exited = new Set<string>();
   while (waiting.size > 0) {
     await delay(100);
     const current = new Set(listLiveProviders().map(record => record.providerId));
@@ -142,13 +167,21 @@ export async function ensureInstalledProvidersRunning(
       if (current.has(providerId)) {
         waiting.delete(providerId);
         remaining.delete(providerId);
-      } else if (Date.now() >= deadlines.get(providerId)!) {
-        waiting.delete(providerId);
+      } else {
+        const pid = spawnedPids.get(providerId);
+        if (pid !== undefined && !isAlive(pid)) {
+          waiting.delete(providerId);
+          exited.add(providerId);
+        } else if (Date.now() >= deadlines.get(providerId)!) {
+          waiting.delete(providerId);
+        }
       }
     }
   }
   for (const [providerId, token] of starting) {
-    if (!remaining.has(providerId) && token) releaseProviderStart(providerId, token);
+    if ((!remaining.has(providerId) || exited.has(providerId)) && token) {
+      releaseProviderStart(providerId, token);
+    }
     if (!remaining.has(providerId)) {
       try {
         hasCompatibleLiveProvider(providerId);
@@ -161,6 +194,12 @@ export async function ensureInstalledProvidersRunning(
   }
   for (const providerId of remaining) {
     const logFile = providerLogFile(providerId);
+    if (exited.has(providerId)) {
+      warnings.push(
+        `provider ${providerId}: exited before becoming ready${process.env.MEARL_DEBUG === '1' && existsSync(logFile) ? `; see ${logFile}` : ' (set MEARL_DEBUG=1 for logs)'}`,
+      );
+      continue;
+    }
     warnings.push(
       `provider ${providerId}: did not become ready within ${startupTimeout(providerId) / 1000}s${process.env.MEARL_DEBUG === '1' && existsSync(logFile) ? `; see ${logFile}` : ''}`,
     );
