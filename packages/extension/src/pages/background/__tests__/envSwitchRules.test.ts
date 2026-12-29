@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SelectedBrowserControl } from '@mearl/preset/bundles';
+import type { SelectedControl } from '@mearl/preset/bundles';
 import { networkControlFixture } from '../../../test/fixtures/networkControl';
 vi.mock('../browserCapabilities', () => ({
   authorizeBrowserCapabilityUrl: async (value: string) => new URL(value),
@@ -7,7 +7,7 @@ vi.mock('../browserCapabilities', () => ({
 
 const selected = vi.hoisted(() => ({
   gateways: {} as Record<string, { prod: string; pre: string }>,
-  control: undefined as SelectedBrowserControl | undefined,
+  control: undefined as SelectedControl | undefined,
 }));
 vi.mock('../browserCapabilityRegistry', () => ({
   browserCapabilityRegistry: () => ({

@@ -1,8 +1,9 @@
 import {
   BrowserBundleStore,
-  selectBrowserRequestUi,
-  type BrowserRequestUi,
-  type SelectedBrowserRequestUi,
+  selectCapabilityPrimitives,
+  selectRequestUi,
+  type BrowserUiText,
+  type SelectedRequestUi,
 } from '@mearl/preset/bundles';
 import {
   BROWSER_REQUEST_UI_ACTION,
@@ -10,20 +11,49 @@ import {
 } from '../../../shared/browserRequestUi';
 import { validateRequestUiSetting } from '../../../shared/browserRequestUiValidation';
 
-interface RequestUiState {
-  selected: SelectedBrowserRequestUi | null;
-  definition: BrowserRequestUi | null;
+export interface RequestUiLogin {
+  url: string;
+  title: BrowserUiText;
+  requiredMessage: BrowserUiText;
+  errorIncludes: string[];
 }
-let snapshot: RequestUiState = { selected: null, definition: null };
-const store = new BrowserBundleStore({ mearlApiVersion: '1.0.0' });
+
+export interface RequestUiState {
+  selected: SelectedRequestUi | null;
+  revision: string | null;
+  settingKey: string | null;
+  primaryDetail: SelectedRequestUi['detailSections'][number] | null;
+  login: RequestUiLogin | null;
+}
+
+let snapshot: RequestUiState = {
+  selected: null,
+  revision: null,
+  settingKey: null,
+  primaryDetail: null,
+  login: null,
+};
+const store = new BrowserBundleStore({ mearlApiVersion: '2.0.0' });
 let inFlight: Promise<RequestUiState> | undefined;
 let listening = false;
 let loaded = false;
 let dirty = false;
 const listeners = new Set<() => void>();
+
+function requestUiRevision(selected: SelectedRequestUi | null): string | null {
+  if (!selected || (!selected.apiLink && !selected.detailSections.length && !selected.caseSaver))
+    return null;
+  return JSON.stringify([
+    selected.apiLink ? [selected.apiLink.bundleId, selected.apiLink.revision] : null,
+    selected.detailSections.map(section => [section.key, section.bundleId, section.revision]),
+    selected.caseSaver ? [selected.caseSaver.bundleId, selected.caseSaver.revision] : null,
+  ]);
+}
+
 export function getBrowserRequestUiState() {
   return snapshot;
 }
+
 export function refreshBrowserRequestUiState(): Promise<RequestUiState> {
   if (inFlight) {
     dirty = true;
@@ -39,11 +69,29 @@ export function refreshBrowserRequestUiState(): Promise<RequestUiState> {
         )
       )
         throw new Error('The selected browser UI is unavailable');
-      const selected = selectBrowserRequestUi(current.bundles, '1.0.0') ?? null;
-      if (selected) validateRequestUiSetting(selected.definition);
+      const raw = validateRequestUiSetting(selectRequestUi(current.bundles));
+      const hasAny = Boolean(raw.apiLink || raw.detailSections.length || raw.caseSaver);
+      const selected = hasAny ? raw : null;
+      const revision = requestUiRevision(selected);
+      const primaryDetail = selected?.detailSections[0] ?? null;
+      const settingKey = primaryDetail?.settingRef ?? selected?.apiLink?.settingRef ?? null;
+      let login: RequestUiLogin | null = null;
+      if (primaryDetail?.auth) {
+        const authEntry = selectCapabilityPrimitives(current.bundles).auth[
+          primaryDetail.auth.authRef
+        ];
+        if (authEntry) {
+          login = {
+            url: authEntry.url,
+            title: authEntry.title,
+            requiredMessage: primaryDetail.auth.requiredMessage,
+            errorIncludes: primaryDetail.auth.errorIncludes,
+          };
+        }
+      }
       loaded = true;
-      if (selected?.revision !== snapshot.selected?.revision) {
-        snapshot = { selected, definition: selected?.definition ?? null };
+      if (revision !== snapshot.revision) {
+        snapshot = { selected, revision, settingKey, primaryDetail, login };
         for (const listener of listeners) listener();
       }
     } catch {
@@ -62,9 +110,11 @@ export function refreshBrowserRequestUiState(): Promise<RequestUiState> {
   });
   return inFlight;
 }
+
 export function ensureBrowserRequestUiState() {
-  return loaded ? Promise.resolve(snapshot) : inFlight ?? refreshBrowserRequestUiState();
+  return loaded ? Promise.resolve(snapshot) : (inFlight ?? refreshBrowserRequestUiState());
 }
+
 export function subscribeBrowserRequestUi(listener: () => void) {
   listeners.add(listener);
   if (!listening) {
@@ -77,10 +127,11 @@ export function subscribeBrowserRequestUi(listener: () => void) {
     listeners.delete(listener);
   };
 }
+
 export async function updateBrowserRequestUiPreference(enabled: boolean): Promise<void> {
   const response = await chrome.runtime.sendMessage({
     action: BROWSER_REQUEST_UI_ACTION,
-    data: { operation: 'preference', revision: snapshot.selected?.revision ?? null, enabled },
+    data: { operation: 'preference', revision: snapshot.revision, enabled },
   });
   if (!response?.success) {
     await refreshBrowserRequestUiState();

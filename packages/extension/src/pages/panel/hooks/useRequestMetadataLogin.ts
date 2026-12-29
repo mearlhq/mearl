@@ -1,10 +1,7 @@
 import { browserDocumentToken, sendBrowserDocumentMessage } from '../../../shared/browserDocument';
 import { useState, useCallback, useEffect } from 'react';
-import {
-  browserRequestLoginError,
-  type BrowserRequestUi,
-} from '@mearl/preset/bundles';
-import { getBrowserRequestUiState } from '../utils/browserRequestUiState';
+import { browserRequestLoginError } from '@mearl/preset/bundles';
+import { getBrowserRequestUiState, type RequestUiLogin } from '../utils/browserRequestUiState';
 import {
   BROWSER_REQUEST_UI_ACTION,
   BROWSER_REQUEST_LOGIN_PORT,
@@ -12,11 +9,11 @@ import {
 import { showToast } from '../utils/toast';
 import { t } from '../utils/i18n';
 
-type LoginModalListener = (isOpen: boolean, definition: BrowserRequestUi | null) => void;
+type LoginModalListener = (isOpen: boolean, login: RequestUiLogin | null) => void;
 
 let sharedOpen = false;
 const listeners = new Set<LoginModalListener>();
-let loginDefinition = getBrowserRequestUiState().definition;
+let loginDefinition: RequestUiLogin | null = getBrowserRequestUiState().login;
 let loginLease: string | null = null;
 let loginPort: chrome.runtime.Port | null = null;
 let transition: Promise<unknown> = Promise.resolve();
@@ -34,7 +31,9 @@ function connectLogin(id: string): Promise<void> {
   return new Promise((resolve, reject) => {
     let port: chrome.runtime.Port;
     try {
-      port = chrome.runtime.connect({ name: BROWSER_REQUEST_LOGIN_PORT + id + ':' + browserDocumentToken });
+      port = chrome.runtime.connect({
+        name: BROWSER_REQUEST_LOGIN_PORT + id + ':' + browserDocumentToken,
+      });
     } catch (error) {
       reject(error);
       return;
@@ -83,18 +82,20 @@ async function changeOpen(isOpen: boolean) {
       await connectLogin(id);
       const response = await sendBrowserDocumentMessage({
         action: BROWSER_REQUEST_UI_ACTION,
-        data: { operation: 'loginOpen', id, revision: snapshot.selected?.revision ?? null },
+        data: { operation: 'loginOpen', id, revision: snapshot.revision },
       });
-      if (!response?.success || response.data?.id !== id || !response.data?.definition)
+      if (!response?.success || response.data?.id !== id || !response.data?.login)
         throw new Error(response?.error || 'Login preparation failed');
-      loginDefinition = response.data.definition;
+      loginDefinition = response.data.login;
     } catch (error) {
       loginLease = null;
       cancelReconnect();
       loginPort?.disconnect();
       loginPort = null;
-      void sendBrowserDocumentMessage({ action: BROWSER_REQUEST_UI_ACTION, data: { operation: 'loginClose', id } })
-        .catch(() => {});
+      void sendBrowserDocumentMessage({
+        action: BROWSER_REQUEST_UI_ACTION,
+        data: { operation: 'loginClose', id },
+      }).catch(() => {});
       throw error;
     }
   } else {
@@ -102,8 +103,10 @@ async function changeOpen(isOpen: boolean) {
     loginLease = null;
     cancelReconnect();
     if (id)
-      void sendBrowserDocumentMessage({ action: BROWSER_REQUEST_UI_ACTION, data: { operation: 'loginClose', id } })
-        .catch(() => {});
+      void sendBrowserDocumentMessage({
+        action: BROWSER_REQUEST_UI_ACTION,
+        data: { operation: 'loginClose', id },
+      }).catch(() => {});
     loginPort?.disconnect();
     loginPort = null;
   }
@@ -122,8 +125,8 @@ function setOpen(isOpen: boolean) {
 
 /** 判断错误信息是否为 请求元数据提供者 未登录 */
 export function isRequestMetadataLoginError(msg: string): boolean {
-  const definition = getBrowserRequestUiState().definition;
-  return definition ? browserRequestLoginError(definition, msg) : false;
+  const login = getBrowserRequestUiState().login;
+  return login ? browserRequestLoginError({ login }, msg) : false;
 }
 
 /**
@@ -139,7 +142,7 @@ export function useRequestMetadataLogin() {
   const [definition, setDefinition] = useState(loginDefinition);
 
   useEffect(() => {
-    const listener = (isOpen: boolean, nextDefinition: BrowserRequestUi | null) => {
+    const listener = (isOpen: boolean, nextDefinition: RequestUiLogin | null) => {
       setDefinition(nextDefinition);
       setLoginModalOpen(isOpen);
     };

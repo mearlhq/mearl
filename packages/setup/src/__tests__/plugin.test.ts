@@ -842,13 +842,13 @@ it('retains completed files but refuses registration when the accepted catalog c
 async function selectManagedIdentity(migrateFrom?: string[]) {
   const source = 'https://github.com/example/skills#stable';
   const prepared = await preparePreset('https://fixture.test/preset.json', {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: async () =>
       Buffer.from(
         JSON.stringify({
-          schemaVersion: 1,
+          schemaVersion: 2,
           id: 'team',
-          version: '1.0.0',
+          version: '2.0.0',
           skills: {
             'identity-request': { source, version: '^3', ...(migrateFrom ? { migrateFrom } : {}) },
           },

@@ -2,8 +2,9 @@ import {
   BundleError,
   browserTransportUrl,
   browserTransportPolicies,
-  type BrowserViewDefinition,
-  type HeaderWidgetPopoverDefinition,
+  type ControllerDefinition,
+  type HeaderWidgetPopover,
+  type ViewDefinition,
 } from '@mearl/preset/bundles';
 import { clonePresetDefaults } from '@mearl/preset';
 import type { JsonObject } from '@mearl/preset';
@@ -62,7 +63,7 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
       )
         throw new Error('Unknown browser view transport');
       const transport = selected.definition.transports![value.name];
-      if (!(await isExternalServiceEnabled(transport.setting)))
+      if (!(await isExternalServiceEnabled(transport.settingRef)))
         throw new Error('Browser view transport service is disabled');
       const target = browserTransportUrl(value.url, transport.kind);
       await authorizeBrowserCapabilityUrl(target.permissionUrl);
@@ -92,7 +93,7 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
       )
         throw new Error('Unknown browser view action');
       const action = selected.definition.actions[value.action];
-      if (action.setting && !(await isExternalServiceEnabled(action.setting)))
+      if (action.settingRef && !(await isExternalServiceEnabled(action.settingRef)))
         return { success: true, data: action.disabledResult };
       if (!instance.runtime || !Object.hasOwn(instance.handlers, value.action))
         throw new BundleError('BUNDLE_INVALID', 'Browser view action is unavailable');
@@ -111,7 +112,7 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
     }
     if (value.operation === 'permissionsCheck' || value.operation === 'permissionsGrant') {
       const origins =
-        (selected.definition as BrowserViewDefinition | HeaderWidgetPopoverDefinition)
+        (selected.definition as ViewDefinition | HeaderWidgetPopover | ControllerDefinition)
           .permissions ?? [];
       if (value.operation === 'permissionsCheck') {
         const missing = origins.length
@@ -186,8 +187,8 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
         throw new Error('Browser view selection changed');
       }
       if (
-        widget.definition.setting &&
-        !(await isExternalServiceEnabled(widget.definition.setting))
+        widget.definition.settingRef &&
+        !(await isExternalServiceEnabled(widget.definition.settingRef))
       ) {
         throw new Error('Header widget service is disabled');
       }
@@ -199,7 +200,7 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
         String(value.instanceId),
         tab.id,
         value.payload,
-        widget.definition.setting,
+        widget.definition.settingRef,
       );
       return { success: true, data: result };
     }
@@ -229,7 +230,8 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
       return { success: true, data: { navigated: true } };
     }
     if (value.operation === 'preferences') {
-      const declarations = selected.definition.preferences ?? {};
+      const declarations =
+        'preferences' in selected.definition ? (selected.definition.preferences ?? {}) : {};
       const keys = Object.keys(declarations).filter(key => declarations[key].area !== 'session');
       const keyFor = (key: string) => browserViewPreferenceKey(selected, key);
       if (value.key !== undefined) {
@@ -252,13 +254,17 @@ export async function handleBrowserView(input: unknown, sender: chrome.runtime.M
       return { success: true, data: result };
     }
     if (value.operation === 'loginOpen') {
+      const authRefs = 'authRefs' in selected.definition ? selected.definition.authRefs : undefined;
       if (
         typeof value.login !== 'string' ||
-        !Object.hasOwn(selected.definition.logins ?? {}, value.login) ||
+        !authRefs ||
+        !Object.hasOwn(authRefs, value.login) ||
         typeof value.id !== 'string'
       )
         throw new Error('Unknown browser view login');
-      const definition = selected.definition.logins![value.login];
+      const logins = (await browserCapabilityRegistry().settings()).extension?.logins;
+      const definition = logins?.[authRefs[value.login]];
+      if (!definition) throw new Error('Unknown browser view login');
       const id = await openBrowserRequestLogin(definition.url, sender, value.id);
       return { success: true, data: { id, definition } };
     }

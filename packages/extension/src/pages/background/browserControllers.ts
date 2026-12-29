@@ -255,7 +255,11 @@ export function initializeBrowserControllers(): void {
         .then(async instances => {
           for (const instance of instances) {
             const values: Record<string, unknown> = {};
-            for (const key of Object.keys(instance.selected.definition.preferences ?? {})) {
+            const declarations =
+              'preferences' in instance.selected.definition
+                ? (instance.selected.definition.preferences ?? {})
+                : {};
+            for (const key of Object.keys(declarations)) {
               const change = changes[browserViewPreferenceKey(instance.selected, key)];
               if (change) values[key] = change.newValue ?? null;
             }

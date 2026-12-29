@@ -48,9 +48,9 @@ async function fixture(
   const runtime = Buffer.from('module.exports=()=>({catalog:()=>({})})');
   const sha256 = createHash('sha256').update(runtime).digest('hex');
   const preset = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'sample',
-    version: '1.0.0',
+    version: '2.0.0',
     skills,
     providers,
     ...(catalog !== undefined
@@ -58,19 +58,20 @@ async function fixture(
       : {}),
   };
   const bundle = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'catalog',
-    version: '1.0.0',
+    version: '2.0.0',
     resources: { 'runtime.cjs': { sha256, byteLength: runtime.length } },
     contributions: {
-      appProfiles: [],
-      nodeRuntimes: {
-        'native-host': { entry: 'runtime.cjs', bindings: { 'plugins.catalog': 'catalog' } },
+      runtimes: {
+        node: {
+          'native-host': { entry: 'runtime.cjs', bindings: { 'plugins.catalog': 'catalog' } },
+        },
       },
     },
   };
   const prepared = await preparePreset('https://fixture.test/preset.json', {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: async source =>
       source.endsWith('.cjs')
         ? runtime
@@ -638,7 +639,7 @@ describe('accepted preset external component installation', () => {
       const result = await original(...args);
       await store.apply(prepared, {
         expectedRevision: receipt.revision,
-        overrides: { switched: true },
+        overrides: { host: { services: { switchedEnabled: true } } },
       });
       return result;
     });
@@ -720,7 +721,7 @@ it('publishes only enabled aliases using the resolved Skill source and binds the
   expect(f.run).toHaveBeenCalledOnce();
   await f.store.apply(f.prepared, {
     expectedRevision: f.receipt.revision,
-    overrides: { team: 'other' },
+    overrides: { host: { services: { otherEnabled: true } } },
   });
   expect(findOfficialPlugin('tool')).toBeUndefined();
 });

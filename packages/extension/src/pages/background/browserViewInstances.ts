@@ -1,11 +1,11 @@
 import { isBrowserDocumentAlive } from './browserDocuments';
 import {
   BundleError,
-  isResidentBrowserView,
   type BrowserCapabilityInvocation,
-  type BrowserViewDefinition,
+  type ControllerDefinition,
+  type HeaderWidgetPopover,
   type BrowserViewSlot,
-  type HeaderWidgetPopoverDefinition,
+  type ViewDefinition,
 } from '@mearl/preset/bundles';
 import { HEADER_WIDGET_POPOVER_SLOT } from '../../shared/headerWidgets';
 import { prepareBrowserCapabilities } from './browserCapabilities';
@@ -19,7 +19,7 @@ export interface BrowserViewInstanceSelected {
   revision: string;
   slot: BrowserViewSlot | typeof HEADER_WIDGET_POPOVER_SLOT;
   widgetId?: string;
-  definition: BrowserViewDefinition | HeaderWidgetPopoverDefinition;
+  definition: ViewDefinition | HeaderWidgetPopover | ControllerDefinition;
 }
 export interface BrowserViewInstance {
   documentId: string;
@@ -103,14 +103,28 @@ export function openBrowserViewInstance(
     } else {
       if (typeof input.slot !== 'string' || !viewSlotPattern.test(input.slot))
         throw new Error('Unsupported browser view position');
-      const selected = await browserCapabilityRegistry().view(input.slot);
-      if (!selected) throw new Error('The browser view is unavailable');
-      resident = isResidentBrowserView(selected.slot, selected.definition);
-      if (resident && !options.allowResident)
-        throw new Error('Browser controllers require their resident lifecycle');
-      const { html: selectedHtml, ...rest } = selected;
-      metadata = rest;
-      html = selectedHtml;
+      if (options.allowResident) {
+        const controller = await browserCapabilityRegistry().controller(input.slot);
+        if (!controller) throw new Error('The browser controller is unavailable');
+        resident = true;
+        metadata = {
+          bundleId: controller.bundleId,
+          revision: controller.revision,
+          slot: controller.id,
+          definition: controller.definition,
+        };
+        html = controller.html;
+      } else {
+        const selected = await browserCapabilityRegistry().view(input.slot);
+        if (!selected) {
+          const controller = await browserCapabilityRegistry().controller(input.slot);
+          if (controller) throw new Error('Browser controllers require their resident lifecycle');
+          throw new Error('The browser view is unavailable');
+        }
+        const { html: selectedHtml, ...rest } = selected;
+        metadata = rest;
+        html = selectedHtml;
+      }
     }
     matches({ documentId, selected: metadata, handlers: {} }, input);
     const hooks = [

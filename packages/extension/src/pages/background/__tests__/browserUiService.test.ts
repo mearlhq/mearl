@@ -66,7 +66,7 @@ it('includes the installed selection scope with settings without executing a cap
   expect(await handleBrowserUiService({ operation: 'settings' }, sender)).toEqual({
     success: true,
     data: {},
-    contributions: { schemaVersion: 1 },
+    contributions: {},
     cacheScope: 'installed-selection',
     appProfiles: [],
   });

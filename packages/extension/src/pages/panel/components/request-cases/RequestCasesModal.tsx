@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { MockConfigRef } from '../../../../shared/types';
-import { acceptCaptureIdentity, captureIdentitySelection, useCaptureIdentity } from '../../hooks/useCaptureIdentity';
+import {
+  acceptCaptureIdentity,
+  captureIdentitySelection,
+  useCaptureIdentity,
+} from '../../hooks/useCaptureIdentity';
 import { BrowserView } from '../browser-view/BrowserView';
 import { useBrowserView, refreshBrowserView } from '../browser-view/viewState';
-import type { SelectedBrowserView } from '@mearl/preset/bundles';
+import type { SelectedView } from '@mearl/preset/bundles';
 import { Modal, ModalContent, ModalHeader } from '../modal/Modal';
 import { t } from '../../utils/i18n';
 
@@ -12,17 +16,28 @@ export interface RequestCasesModalProps {
   onClose(): void;
   cachedAppList?: any[];
   onAppListFetched?(appList: any[]): void;
-  onImportMock?(override: { apiName: string; responseData: any; mockConfig?: MockConfigRef }): Promise<{ success: boolean }>;
+  onImportMock?(override: {
+    apiName: string;
+    responseData: any;
+    mockConfig?: MockConfigRef;
+  }): Promise<{ success: boolean }>;
 }
 
 export function RequestCasesModal(props: RequestCasesModalProps) {
   const view = useBrowserView('requestCases');
   const account = useCaptureIdentity({ source: 'full', lazy: true });
-  const [accepted, setAccepted] = useState<{ selected: SelectedBrowserView; identitySelection: number } | null>(null);
-  const identitySelection = useMemo(() => captureIdentitySelection(), [props.isOpen, view.selected?.bundleId, view.selected?.revision]);
+  const [accepted, setAccepted] = useState<{
+    selected: SelectedView;
+    identitySelection: number;
+  } | null>(null);
+  const identitySelection = useMemo(
+    () => captureIdentitySelection(),
+    [props.isOpen, view.selected?.bundleId, view.selected?.revision],
+  );
   const currentSelection = captureIdentitySelection();
   useEffect(() => {
-    if (!props.isOpen && accepted && accepted.identitySelection !== currentSelection) setAccepted(null);
+    if (!props.isOpen && accepted && accepted.identitySelection !== currentSelection)
+      setAccepted(null);
   }, [props.isOpen, accepted, currentSelection]);
   const context = useMemo(
     () => ({
@@ -45,7 +60,9 @@ export function RequestCasesModal(props: RequestCasesModalProps) {
       <Modal isOpen={props.isOpen} onClose={props.onClose}>
         <ModalHeader title={t('requestCasesTitle')} onClose={props.onClose} />
         <ModalContent>
-          <span aria-busy={!view.loaded}>{view.loaded ? t('browserViewUnavailable') : t('loading')}</span>
+          <span aria-busy={!view.loaded}>
+            {view.loaded ? t('browserViewUnavailable') : t('loading')}
+          </span>
         </ModalContent>
       </Modal>
     );
@@ -55,7 +72,9 @@ export function RequestCasesModal(props: RequestCasesModalProps) {
       selected={selected}
       isOpen={props.isOpen}
       context={context}
-      onAccepted={value => setAccepted(previous => previous ?? { selected: value, identitySelection })}
+      onAccepted={value =>
+        setAccepted(previous => previous ?? { selected: value, identitySelection })
+      }
       onRefresh={async () => {
         if (!accepted) await refreshBrowserView();
       }}
@@ -74,7 +93,11 @@ export function RequestCasesModal(props: RequestCasesModalProps) {
           return null;
         }
         if (method === 'identity') {
-          if (selected.bundleId !== view.selected?.bundleId || selected.revision !== view.selected?.revision) throw new Error('The identity provider changed');
+          if (
+            selected.bundleId !== view.selected?.bundleId ||
+            selected.revision !== view.selected?.revision
+          )
+            throw new Error('The identity provider changed');
           if (
             typeof input.loginRequired !== 'boolean' ||
             (input.userInfo !== null &&
@@ -83,7 +106,11 @@ export function RequestCasesModal(props: RequestCasesModalProps) {
                 Array.isArray(input.userInfo)))
           )
             throw new Error('Invalid user information');
-          acceptCaptureIdentity(input.userInfo, input.loginRequired, accepted?.identitySelection ?? identitySelection);
+          acceptCaptureIdentity(
+            input.userInfo,
+            input.loginRequired,
+            accepted?.identitySelection ?? identitySelection,
+          );
           return null;
         }
         if (method === 'import') {

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { requestUiFixture as legacyBrowserRequestUi } from '../../../../test/fixtures/requestUi';
+import { requestUiFixture, requestUiLoginFixture } from '../../../../test/fixtures/requestUi';
 import { useHsfState } from '../useHsfState';
 import type { CapturedRequest } from '../../types';
 
@@ -28,7 +28,13 @@ function deferred<T>() {
 }
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.state = { selected: { revision: 'old' }, definition: legacyBrowserRequestUi };
+  mocks.state = {
+    selected: requestUiFixture,
+    revision: 'old',
+    settingKey: 'requestMetadataEnabled',
+    primaryDetail: requestUiFixture.detailSections[0],
+    login: requestUiLoginFixture,
+  };
 });
 for (const failure of [false, true])
   it(`loads a replacement provider while an old request is pending and discards its stale ${failure ? 'error' : 'result'}`, async () => {
@@ -42,7 +48,7 @@ for (const failure of [false, true])
       void result.current.onToggleHsf();
     });
     await waitFor(() => expect(result.current.hsfLoading).toBe(true));
-    mocks.state = { ...mocks.state, selected: { revision: 'next' } };
+    mocks.state = { ...mocks.state, revision: 'next' };
     rerender();
     await waitFor(() => expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(2));
     await act(async () => {

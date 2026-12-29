@@ -2,37 +2,37 @@ import { describe, expect, it } from 'vitest';
 import {
   BundleError,
   bundleDigest,
-  bundleTargetsV2,
-  prepareBrowserBundleSnapshotV2,
-  prepareBundleV2,
-  prepareNodeBundleSnapshotV2,
-  selectCapabilityPrimitivesV2,
-  selectControllersV2,
-  selectControlsV2,
-  selectHeaderWidgetsV2,
-  selectRequestUiV2,
-  selectViewsV2,
-  validateBundleManifestV2,
-  verifyBundleV2,
-  type BundleManifestV2,
-  type PreparedBundleV2,
+  bundleTargets,
+  prepareBrowserBundleSnapshot,
+  prepareBundle,
+  prepareNodeBundleSnapshot,
+  selectCapabilityPrimitives,
+  selectControllers,
+  selectControls,
+  selectHeaderWidgets,
+  selectRequestUi,
+  selectViews,
+  validateBundleManifest,
+  verifyBundle,
+  type BundleManifest,
+  type PreparedBundle,
 } from '../capabilities.js';
 
 const encoder = new TextEncoder();
 
-async function buildPreparedV2(
+async function buildPrepared(
   id: string,
   files: Record<string, string | object>,
-  overrides: Partial<Omit<BundleManifestV2, 'schemaVersion' | 'id' | 'version' | 'resources'>> = {},
-): Promise<PreparedBundleV2> {
-  const resources: BundleManifestV2['resources'] = {};
+  overrides: Partial<Omit<BundleManifest, 'schemaVersion' | 'id' | 'version' | 'resources'>> = {},
+): Promise<PreparedBundle> {
+  const resources: BundleManifest['resources'] = {};
   const buffers: Record<string, Uint8Array> = {};
   for (const [path, content] of Object.entries(files)) {
     const bytes = encoder.encode(typeof content === 'string' ? content : JSON.stringify(content));
     resources[path] = { sha256: await bundleDigest(bytes), byteLength: bytes.byteLength };
     buffers[path] = bytes;
   }
-  const manifest: BundleManifestV2 = {
+  const manifest: BundleManifest = {
     schemaVersion: 2,
     id,
     version: '2.0.0',
@@ -43,7 +43,7 @@ async function buildPreparedV2(
   const baseUrl = `https://cdn.example.com/${id}/`;
   const manifestUrl = `${baseUrl}bundle.json`;
   const manifestBytes = encoder.encode(JSON.stringify(manifest));
-  return prepareBundleV2(manifestUrl, {
+  return prepareBundle(manifestUrl, {
     expectedId: id,
     mearlApiVersion: '2.0.0',
     load: async url => {
@@ -57,7 +57,7 @@ async function buildPreparedV2(
 
 describe('Capability Package v2', () => {
   it('prepares and verifies a minimal app-profile bundle without boilerplate', async () => {
-    const bundle = await buildPreparedV2(
+    const bundle = await buildPrepared(
       'profile-sample',
       {
         'profiles/app.json': { name: 'profile-sample/h5' },
@@ -71,19 +71,19 @@ describe('Capability Package v2', () => {
       },
     );
 
-    expect(bundleTargetsV2(bundle)).toEqual(['browser']);
-    const verified = await verifyBundleV2(bundle, '2.0.0');
+    expect(bundleTargets(bundle)).toEqual(['browser']);
+    const verified = await verifyBundle(bundle, '2.0.0');
     expect(verified.revision).toBe(bundle.revision);
 
-    const tampered: PreparedBundleV2 = {
+    const tampered: PreparedBundle = {
       ...verified,
       resources: { ...verified.resources, 'runtime.cjs': encoder.encode('tampered') },
     };
-    await expect(verifyBundleV2(tampered, '2.0.0')).rejects.toThrow(BundleError);
+    await expect(verifyBundle(tampered, '2.0.0')).rejects.toThrow(BundleError);
   });
 
   it('validates and selects full primitives, controllers, views, header widgets, controls, and request slots', async () => {
-    const bundle = await buildPreparedV2(
+    const bundle = await buildPrepared(
       'browser-sample',
       {
         'browser.cjs': 'module.exports = () => ({});',
@@ -259,9 +259,9 @@ describe('Capability Package v2', () => {
       },
     );
 
-    expect(bundleTargetsV2(bundle)).toEqual(['browser', 'node']);
+    expect(bundleTargets(bundle)).toEqual(['browser', 'node']);
 
-    const primitives = selectCapabilityPrimitivesV2([bundle]);
+    const primitives = selectCapabilityPrimitives([bundle]);
     expect(Object.keys(primitives.settings)).toHaveLength(4);
     expect(Object.keys(primitives.auth)).toEqual(['accountsAuth', 'casesAuth', 'docsAuth']);
     expect(Object.keys(primitives.operations)).toContain('loginAssist');
@@ -270,28 +270,28 @@ describe('Capability Package v2', () => {
       'https://accounts.example.com/*',
     ]);
 
-    const controllers = selectControllersV2([bundle]);
+    const controllers = selectControllers([bundle]);
     expect(controllers.captureController.html).toBe('<div>capture</div>');
 
-    const views = selectViewsV2([bundle]);
+    const views = selectViews([bundle]);
     expect(views.requestCases.definition.authRefs).toEqual({ portal: 'casesAuth' });
 
-    const widgets = selectHeaderWidgetsV2([bundle]);
+    const widgets = selectHeaderWidgets([bundle]);
     expect(widgets).toHaveLength(1);
     expect(widgets[0].key).toBe('browser-sample:account');
     expect(widgets[0].definition.capabilities).toEqual(['pageOverlay']);
 
-    const controls = selectControlsV2([bundle]);
+    const controls = selectControls([bundle]);
     expect(controls).toHaveLength(1);
     expect(controls[0].definition.id).toBe('environment');
 
-    const requestUi = selectRequestUiV2([bundle]);
+    const requestUi = selectRequestUi([bundle]);
     expect(requestUi.apiLink?.apiParameter).toBe('name');
     expect(requestUi.detailSections).toHaveLength(1);
     expect(requestUi.actions).toHaveLength(1);
     expect(requestUi.caseSaver?.identityOperation).toBe('capture.identity');
 
-    const nodeSnap = await prepareNodeBundleSnapshotV2([bundle], 'native-host', '2.0.0', {
+    const nodeSnap = await prepareNodeBundleSnapshot([bundle], 'native-host', '2.0.0', {
       'browser-sample': { timeout: 60 },
     });
     expect(nodeSnap.snapshot.bindings['sample.node']).toEqual({
@@ -300,7 +300,7 @@ describe('Capability Package v2', () => {
     });
     expect(nodeSnap.snapshot.modules['browser-sample'].config).toEqual({ timeout: 60 });
 
-    const browserSnap = await prepareBrowserBundleSnapshotV2([bundle], 'extension', '2.0.0');
+    const browserSnap = await prepareBrowserBundleSnapshot([bundle], 'extension', '2.0.0');
     expect(browserSnap.snapshot.bindings['request.meta']).toEqual({
       module: 'browser-sample',
       handler: 'meta',
@@ -309,7 +309,7 @@ describe('Capability Package v2', () => {
 
   it('rejects reserved setting keys and dangling settingRef/authRef references', async () => {
     expect(() =>
-      validateBundleManifestV2(
+      validateBundleManifest(
         {
           schemaVersion: 2,
           id: 'bad-setting',
@@ -325,7 +325,7 @@ describe('Capability Package v2', () => {
       ),
     ).toThrow(/Invalid setting key/);
 
-    const badWidgetBundle = await buildPreparedV2(
+    const badWidgetBundle = await buildPrepared(
       'bad-widget',
       {
         'browser.cjs': 'module.exports = () => ({});',
@@ -349,11 +349,11 @@ describe('Capability Package v2', () => {
         },
       },
     );
-    expect(() => selectHeaderWidgetsV2([badWidgetBundle])).toThrow(/declared bundle auth entry/);
+    expect(() => selectHeaderWidgets([badWidgetBundle])).toThrow(/declared bundle auth entry/);
   });
 
   it('rejects shared preferences in header widgets and non-whitelisted view slots', async () => {
-    const widgetWithShared = await buildPreparedV2(
+    const widgetWithShared = await buildPrepared(
       'bad-shared-widget',
       {
         'browser.cjs': 'module.exports = () => ({});',
@@ -377,9 +377,9 @@ describe('Capability Package v2', () => {
         },
       },
     );
-    expect(() => selectHeaderWidgetsV2([widgetWithShared])).toThrow(/Invalid headerWidget/);
+    expect(() => selectHeaderWidgets([widgetWithShared])).toThrow(/Invalid headerWidget/);
 
-    const launcherWithShared = await buildPreparedV2(
+    const launcherWithShared = await buildPrepared(
       'bad-shared-view',
       {
         'browser.cjs': 'module.exports = () => ({});',
@@ -398,12 +398,12 @@ describe('Capability Package v2', () => {
         },
       },
     );
-    expect(() => selectViewsV2([launcherWithShared])).toThrow(/Invalid view\(captureLauncher\)/);
+    expect(() => selectViews([launcherWithShared])).toThrow(/Invalid view\(captureLauncher\)/);
   });
 
   it('enforces exclusive networkRoutes lock across bundles and rejects colliding fieldDecorators while allowing multi-bundle detailSections', async () => {
     const makeEnvBundle = (id: string, controlId: string) =>
-      buildPreparedV2(
+      buildPrepared(
         id,
         {
           'ctrl.json': {
@@ -437,9 +437,9 @@ describe('Capability Package v2', () => {
 
     const envA = await makeEnvBundle('pkg-a', 'env-a');
     const envB = await makeEnvBundle('pkg-b', 'env-b');
-    expect(() => selectControlsV2([envA, envB])).toThrow(/BUNDLE_CONFLICT/);
+    expect(() => selectControls([envA, envB])).toThrow(/BUNDLE_CONFLICT/);
 
-    const reqA = await buildPreparedV2(
+    const reqA = await buildPrepared(
       'req-a',
       {
         'b.cjs': 'module.exports = () => ({});',
@@ -465,7 +465,7 @@ describe('Capability Package v2', () => {
       },
     );
 
-    const reqB = await buildPreparedV2(
+    const reqB = await buildPrepared(
       'req-b',
       {
         'b.cjs': 'module.exports = () => ({});',
@@ -490,10 +490,10 @@ describe('Capability Package v2', () => {
       },
     );
 
-    const combined = selectRequestUiV2([reqA, reqB]);
+    const combined = selectRequestUi([reqA, reqB]);
     expect(combined.detailSections.map(s => s.key)).toEqual(['req-a:sec', 'req-b:sec']);
 
-    const reqConflict = await buildPreparedV2(
+    const reqConflict = await buildPrepared(
       'req-c',
       {
         'req.json': {
@@ -503,11 +503,11 @@ describe('Capability Package v2', () => {
       },
       { contributions: { ui: { request: 'req.json' } } },
     );
-    expect(() => selectRequestUiV2([reqA, reqConflict])).toThrow(/BUNDLE_CONFLICT/);
+    expect(() => selectRequestUi([reqA, reqConflict])).toThrow(/BUNDLE_CONFLICT/);
   });
 
   it('enforces bundle origin fence on view/controller permissions, control kind fields, BundleError wrapping, and primitive conflicts', async () => {
-    const leakyView = await buildPreparedV2(
+    const leakyView = await buildPrepared(
       'leaky-view',
       {
         'b.cjs': 'module.exports = () => ({});',
@@ -527,9 +527,9 @@ describe('Capability Package v2', () => {
         },
       },
     );
-    expect(() => selectViewsV2([leakyView])).toThrow(/bundle permissions\.origins/);
+    expect(() => selectViews([leakyView])).toThrow(/bundle permissions\.origins/);
 
-    const badActionCtrl = await buildPreparedV2(
+    const badActionCtrl = await buildPrepared(
       'bad-ctrl',
       {
         'b.cjs': 'module.exports = () => ({});',
@@ -550,30 +550,30 @@ describe('Capability Package v2', () => {
         },
       },
     );
-    expect(() => selectControlsV2([badActionCtrl])).toThrow(/Action control cannot declare/);
+    expect(() => selectControls([badActionCtrl])).toThrow(/Action control cannot declare/);
 
-    const nonObjectView = await buildPreparedV2(
+    const nonObjectView = await buildPrepared(
       'non-obj-view',
       { 'v.json': '[]', 'v.html': '<div/>' },
       { contributions: { ui: { views: { captureLauncher: 'v.json' } } } },
     );
     try {
-      selectViewsV2([nonObjectView]);
+      selectViews([nonObjectView]);
       expect.unreachable();
     } catch (error) {
       expect(error).toBeInstanceOf(BundleError);
     }
 
-    const primA = await buildPreparedV2(
+    const primA = await buildPrepared(
       'prim-a',
       { 'a.txt': 'ok' },
       { contributions: { settings: { sharedEnabled: { type: 'boolean', label: { en: 'A' } } } } },
     );
-    const primB = await buildPreparedV2(
+    const primB = await buildPrepared(
       'prim-b',
       { 'b.txt': 'ok' },
       { contributions: { settings: { sharedEnabled: { type: 'boolean', label: { en: 'B' } } } } },
     );
-    expect(() => selectCapabilityPrimitivesV2([primA, primB])).toThrow(/BUNDLE_CONFLICT/);
+    expect(() => selectCapabilityPrimitives([primA, primB])).toThrow(/BUNDLE_CONFLICT/);
   });
 });

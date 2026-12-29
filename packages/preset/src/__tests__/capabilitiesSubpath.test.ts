@@ -18,10 +18,10 @@ describe('@mearl/preset/capabilities subpath boundary', () => {
     expect(typeof capabilities.verifyBundle).toBe('function');
     expect(typeof capabilities.prepareNodeBundleSnapshot).toBe('function');
     expect(typeof capabilities.prepareBrowserBundleSnapshot).toBe('function');
-    expect(typeof capabilities.validateExtensionContributions).toBe('function');
-    expect(typeof capabilities.validateBrowserRequestUi).toBe('function');
-    expect(typeof capabilities.validateBrowserView).toBe('function');
-    expect(typeof capabilities.validateBrowserControl).toBe('function');
+    expect(typeof capabilities.selectCapabilityPrimitives).toBe('function');
+    expect(typeof capabilities.validateRequestUi).toBe('function');
+    expect(typeof capabilities.validateViewDefinition).toBe('function');
+    expect(typeof capabilities.validateControl).toBe('function');
     expect(typeof capabilities.validateHeaderWidget).toBe('function');
     expect(typeof capabilities.parseToolboxCatalogs).toBe('function');
     expect(typeof capabilities.parseNetworkRoutePlan).toBe('function');

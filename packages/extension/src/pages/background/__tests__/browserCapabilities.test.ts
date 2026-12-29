@@ -50,7 +50,11 @@ beforeEach(() => {
   operation = async id => dispatch(id);
   vi.stubGlobal('chrome', {
     permissions: { contains: vi.fn(async () => true) },
-    cookies: { getAll: vi.fn(async () => [{ name: 'tenant', value: 'fixture', domain: 'identity.example.com' }]) },
+    cookies: {
+      getAll: vi.fn(async () => [
+        { name: 'tenant', value: 'fixture', domain: 'identity.example.com' },
+      ]),
+    },
     declarativeNetRequest: { HeaderOperation: { SET: 'set' } },
     runtime: {
       id: extensionId,
@@ -76,27 +80,27 @@ afterEach(() => {
 async function fixture() {
   const bytes = new TextEncoder().encode('module.exports=()=>({schema:()=>1});');
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'service',
-    version: '1.0.0',
+    version: '2.0.0',
     resources: { 'main.cjs': { byteLength: bytes.byteLength, sha256: await bundleDigest(bytes) } },
     contributions: {
-      appProfiles: [],
-      browserRuntimes: {
-        extension: { entry: 'main.cjs', bindings: { 'request.apiSchema': 'schema' } },
+      runtimes: {
+        browser: {
+          extension: { entry: 'main.cjs', bindings: { 'request.apiSchema': 'schema' } },
+        },
       },
     },
   };
   const bundle = await prepareBundle('https://example.com/bundle.json', {
     expectedId: 'service',
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: async source =>
       source.endsWith('bundle.json') ? new TextEncoder().encode(JSON.stringify(manifest)) : bytes,
   });
   // Import after resetModules so the store used by the dispatcher shares this prototype.
   const api = await import('../browserCapabilities');
-  const { BrowserBundleStore: CurrentStore } =
-    await import('@mearl/preset/bundles');
+  const { BrowserBundleStore: CurrentStore } = await import('@mearl/preset/bundles');
   const list = vi.spyOn(CurrentStore.prototype, 'list').mockResolvedValue({
     bundles: [bundle],
     errors: [],
@@ -108,19 +112,41 @@ async function fixture() {
 
 it('pins accepted config and changes the callable provider revision when only config changes', async () => {
   const { bundle, list, prepareBrowserCapabilities } = await fixture();
-  const state = { bundles: [bundle], errors: [], revisions: { service: bundle.revision }, activation: { preset: { defaults: { capabilities: { service: { manager: 'first' } } } }, snapshot: { bundleRevisions: { service: bundle.revision } } }, installation: { overrides: {} } };
+  const state = {
+    bundles: [bundle],
+    errors: [],
+    revisions: { service: bundle.revision },
+    activation: {
+      preset: { defaults: { host: {}, packages: { service: { manager: 'first' } } } },
+      snapshot: { bundleRevisions: { service: bundle.revision } },
+    },
+    installation: { overrides: {} },
+  };
   list.mockImplementation(async () => structuredClone(state) as never);
   const first = (await prepareBrowserCapabilities(['request.apiSchema']))['request.apiSchema'];
   expect(first.invocation.config).toEqual({ manager: 'first' });
-  state.activation.preset.defaults.capabilities.service.manager = 'second';
+  state.activation.preset.defaults.packages.service.manager = 'second';
   const second = (await prepareBrowserCapabilities(['request.apiSchema']))['request.apiSchema'];
   expect(second.revision).not.toBe(first.revision);
   expect(second.invocation.config).toEqual({ manager: 'second' });
   expect(first.invocation.config).toEqual({ manager: 'first' });
-  await expect(prepareBrowserCapabilities(['request.apiSchema'], { bundleId: 'service', revision: first.revision })).rejects.toMatchObject({ code: 'BUNDLE_CONFLICT' });
-  await expect(prepareBrowserCapabilities(['request.apiSchema'], { bundleId: 'service', bundleRevision: bundle.revision })).resolves.toMatchObject({ 'request.apiSchema': { revision: second.revision } });
-  state.installation.overrides = { capabilities: { service: { manager: 'user-choice' } } };
-  expect((await prepareBrowserCapabilities(['request.apiSchema']))['request.apiSchema'].invocation.config).toEqual({ manager: 'user-choice' });
+  await expect(
+    prepareBrowserCapabilities(['request.apiSchema'], {
+      bundleId: 'service',
+      revision: first.revision,
+    }),
+  ).rejects.toMatchObject({ code: 'BUNDLE_CONFLICT' });
+  await expect(
+    prepareBrowserCapabilities(['request.apiSchema'], {
+      bundleId: 'service',
+      bundleRevision: bundle.revision,
+    }),
+  ).resolves.toMatchObject({ 'request.apiSchema': { revision: second.revision } });
+  state.installation.overrides = { packages: { service: { manager: 'user-choice' } } };
+  expect(
+    (await prepareBrowserCapabilities(['request.apiSchema']))['request.apiSchema'].invocation
+      .config,
+  ).toEqual({ manager: 'user-choice' });
 });
 
 it('uses the captured selection without rereading a replacement installation', async () => {
@@ -131,7 +157,13 @@ it('uses the captured selection without rereading a replacement installation', a
   const accepted = await prepareBrowserCapability('request.apiSchema', undefined, captured);
   expect(accepted).toMatchObject({ bundleId: 'service', revision: bundle.revision });
   expect(list).not.toHaveBeenCalled();
-  await expect(prepareBrowserCapability('request.apiSchema', { bundleId: 'service', revision: '0'.repeat(64) }, captured)).rejects.toThrow('handler changed');
+  await expect(
+    prepareBrowserCapability(
+      'request.apiSchema',
+      { bundleId: 'service', revision: '0'.repeat(64) },
+      captured,
+    ),
+  ).rejects.toThrow('handler changed');
   operation = id => dispatch(id, 'request', { url: 'https://example.com/api' });
   vi.mocked(isAgentDomainAuthorized).mockResolvedValue(false);
   expect(await accepted!.invoke({})).toMatchObject({ success: false });
@@ -146,8 +178,20 @@ it('passes the selected config to pre-activation factory validation', async () =
 
 it('rejects a corrupt installation association without falling back to default config', async () => {
   const { bundle, list, prepareBrowserCapabilities } = await fixture();
-  list.mockResolvedValue({ bundles: [bundle], errors: [], revisions: { service: bundle.revision }, activation: { preset: { defaults: { capabilities: { service: { manager: 'default' } } } }, snapshot: { bundleRevisions: { service: bundle.revision } } }, installationError: 'Corrupt association', installation: undefined } as never);
-  await expect(prepareBrowserCapabilities(['request.apiSchema'])).rejects.toMatchObject({ code: 'BUNDLE_INTEGRITY' });
+  list.mockResolvedValue({
+    bundles: [bundle],
+    errors: [],
+    revisions: { service: bundle.revision },
+    activation: {
+      preset: { defaults: { host: {}, packages: { service: { manager: 'default' } } } },
+      snapshot: { bundleRevisions: { service: bundle.revision } },
+    },
+    installationError: 'Corrupt association',
+    installation: undefined,
+  } as never);
+  await expect(prepareBrowserCapabilities(['request.apiSchema'])).rejects.toMatchObject({
+    code: 'BUNDLE_INTEGRITY',
+  });
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });
 it('delegates a verified module through offscreen and applies cookie/DNR headers using existing host APIs', async () => {
@@ -277,19 +321,39 @@ it('rejects a handler invocation after its accepted provider revision changes', 
 });
 it('preserves source headers and sends URL-matched ordinary and first-party partition Cookies in path order', async () => {
   const { invokeBrowserCapability } = await fixture();
-  vi.mocked(chrome.cookies.getAll).mockImplementation(async details => (
-    details.partitionKey ? [
-      { name: 'session', value: 'partition', domain: 'sub.example.com', path: '/', partitionKey: details.partitionKey },
-      { name: 'SSO', value: 'shared', domain: '.example.com', path: '/', partitionKey: details.partitionKey },
-    ] : [
-      { name: 'session', value: 'target', domain: 'sub.example.com', path: '/api' },
-      { name: 'XSRF-TOKEN', value: 'target%2Fcsrf', domain: 'sub.example.com', path: '/api' },
-    ]
-  ) as never);
-  operation = id => dispatch(id, 'request', {
-    url: 'https://sub.example.com/api', withCookies: true, withSourceHeaders: true,
+  vi.mocked(chrome.cookies.getAll).mockImplementation(
+    async details =>
+      (details.partitionKey
+        ? [
+            {
+              name: 'session',
+              value: 'partition',
+              domain: 'sub.example.com',
+              path: '/',
+              partitionKey: details.partitionKey,
+            },
+            {
+              name: 'SSO',
+              value: 'shared',
+              domain: '.example.com',
+              path: '/',
+              partitionKey: details.partitionKey,
+            },
+          ]
+        : [
+            { name: 'session', value: 'target', domain: 'sub.example.com', path: '/api' },
+            { name: 'XSRF-TOKEN', value: 'target%2Fcsrf', domain: 'sub.example.com', path: '/api' },
+          ]) as never,
+  );
+  operation = id =>
+    dispatch(id, 'request', {
+      url: 'https://sub.example.com/api',
+      withCookies: true,
+      withSourceHeaders: true,
+    });
+  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({
+    value: { success: true },
   });
-  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({ value: { success: true } });
   expect(buildCookieHeader).not.toHaveBeenCalled();
   expect(chrome.cookies.getAll).toHaveBeenCalledTimes(2);
   expect(chrome.cookies.getAll).toHaveBeenCalledWith({ url: 'https://sub.example.com/api' });
@@ -300,7 +364,11 @@ it('preserves source headers and sends URL-matched ordinary and first-party part
   expect(vi.mocked(fetchWithDnr).mock.calls[0][1]).toEqual([
     { header: 'Referer', operation: 'set', value: 'https://sub.example.com/mearl' },
     { header: 'Origin', operation: 'set', value: 'https://sub.example.com' },
-    { header: 'Cookie', operation: 'set', value: 'session=target; XSRF-TOKEN=target%2Fcsrf; session=partition; SSO=shared' },
+    {
+      header: 'Cookie',
+      operation: 'set',
+      value: 'session=target; XSRF-TOKEN=target%2Fcsrf; session=partition; SSO=shared',
+    },
     { header: 'X-XSRF-TOKEN', operation: 'set', value: 'target%2Fcsrf' },
   ]);
 });
@@ -418,7 +486,15 @@ it('collects related cookies only when requested and allows the source policy to
   vi.mocked(chrome.cookies.getAll).mockImplementation(
     async details =>
       (details.partitionKey
-        ? [{ name: 'csrfToken', value: 'partition%2Fcsrf', domain: 'example.com', path: '/', partitionKey: details.partitionKey }]
+        ? [
+            {
+              name: 'csrfToken',
+              value: 'partition%2Fcsrf',
+              domain: 'example.com',
+              path: '/',
+              partitionKey: details.partitionKey,
+            },
+          ]
         : [{ name: 'XSRF-TOKEN', value: 'xsrf', domain: 'example.com', path: '/' }]) as never,
   );
   operation = async id => {
@@ -471,7 +547,12 @@ it('pairs Cookie and derived CSRF from one collection across deterministic Cooki
     details.partitionKey
       ? []
       : ([
-          { name: 'csrfToken', value: ++generation === 1 ? 'original%2FA' : 'rotated%2FB', domain: 'example.com', path: '/' },
+          {
+            name: 'csrfToken',
+            value: ++generation === 1 ? 'original%2FA' : 'rotated%2FB',
+            domain: 'example.com',
+            path: '/',
+          },
         ] as never),
   );
   operation = id =>
@@ -498,9 +579,12 @@ it('pairs Cookie and derived CSRF from one collection across deterministic Cooki
 });
 it('lets explicit injected headers override Cookie mappings without duplicate headers', async () => {
   const { invokeBrowserCapability } = await fixture();
-  vi.mocked(chrome.cookies.getAll).mockImplementation(async details => (details.partitionKey ? [] : [
-    { name: 'csrfToken', value: 'cookie', domain: 'example.com', path: '/' },
-  ]) as never);
+  vi.mocked(chrome.cookies.getAll).mockImplementation(
+    async details =>
+      (details.partitionKey
+        ? []
+        : [{ name: 'csrfToken', value: 'cookie', domain: 'example.com', path: '/' }]) as never,
+  );
   operation = id =>
     dispatch(id, 'request', {
       url: 'https://example.com/',
@@ -534,56 +618,103 @@ it('requires Cookie collection for Cookie mappings', async () => {
 
 it('authorizes both origins and keeps the exact domain/partition Cookie scope', async () => {
   const { invokeBrowserCapability } = await fixture();
-  operation = id => dispatch(id, 'cookie', { url: 'https://identity.example.com/', name: 'tenant', domain: true, partitionKey: { topLevelSite: 'https://example.com' } });
-  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({ value: { success: true, value: 'fixture' } });
+  operation = id =>
+    dispatch(id, 'cookie', {
+      url: 'https://identity.example.com/',
+      name: 'tenant',
+      domain: true,
+      partitionKey: { topLevelSite: 'https://example.com' },
+    });
+  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({
+    value: { success: true, value: 'fixture' },
+  });
   expect(isAgentDomainAuthorized).toHaveBeenCalledWith('identity.example.com');
   expect(isAgentDomainAuthorized).toHaveBeenCalledWith('example.com');
-  expect(chrome.cookies.getAll).toHaveBeenCalledWith({ domain: 'identity.example.com', partitionKey: { topLevelSite: 'https://example.com' } });
+  expect(chrome.cookies.getAll).toHaveBeenCalledWith({
+    domain: 'identity.example.com',
+    partitionKey: { topLevelSite: 'https://example.com' },
+  });
 });
 it('does not read a partition whose origin is not authorized', async () => {
   const { invokeBrowserCapability } = await fixture();
-  vi.mocked(isAgentDomainAuthorized).mockImplementation(async name => name !== 'denied.example.com');
-  operation = id => dispatch(id, 'cookie', { url: 'https://identity.example.com/', name: 'tenant', domain: true, partitionKey: { topLevelSite: 'https://denied.example.com' } });
-  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({ value: { success: false } });
+  vi.mocked(isAgentDomainAuthorized).mockImplementation(
+    async name => name !== 'denied.example.com',
+  );
+  operation = id =>
+    dispatch(id, 'cookie', {
+      url: 'https://identity.example.com/',
+      name: 'tenant',
+      domain: true,
+      partitionKey: { topLevelSite: 'https://denied.example.com' },
+    });
+  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({
+    value: { success: false },
+  });
   expect(chrome.cookies.getAll).not.toHaveBeenCalled();
 });
 it('reports scoped Cookie errors instead of silently changing identity sources', async () => {
   const { invokeBrowserCapability } = await fixture();
   vi.mocked(chrome.cookies.getAll).mockRejectedValue(new Error('cookie lookup failed'));
-  operation = id => dispatch(id, 'cookie', { url: 'https://identity.example.com/', name: 'tenant', domain: true });
-  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({ value: { success: false, error: 'cookie lookup failed' } });
+  operation = id =>
+    dispatch(id, 'cookie', { url: 'https://identity.example.com/', name: 'tenant', domain: true });
+  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({
+    value: { success: false, error: 'cookie lookup failed' },
+  });
 });
 
 it('filters child-domain Cookies by Agent grants without changing native query order', async () => {
   const { invokeBrowserCapability } = await fixture();
-  vi.mocked(isAgentDomainAuthorized).mockImplementation(async domain => domain === 'identity.example.com');
+  vi.mocked(isAgentDomainAuthorized).mockImplementation(
+    async domain => domain === 'identity.example.com',
+  );
   vi.mocked(chrome.cookies.getAll).mockResolvedValue([
     { name: 'tenant', value: 'denied', domain: 'denied.identity.example.com' },
     { name: 'tenant', value: 'allowed', domain: '.identity.example.com' },
     { name: 'tenant', value: 'later', domain: 'identity.example.com' },
   ] as never);
-  operation = id => dispatch(id, 'cookie', { url: 'https://identity.example.com/', name: 'tenant', domain: true });
-  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({ value: { success: true, value: 'allowed' } });
+  operation = id =>
+    dispatch(id, 'cookie', { url: 'https://identity.example.com/', name: 'tenant', domain: true });
+  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({
+    value: { success: true, value: 'allowed' },
+  });
   expect(chrome.cookies.getAll).toHaveBeenCalledWith({ domain: 'identity.example.com' });
   expect(isAgentDomainAuthorized).toHaveBeenCalledWith('denied.identity.example.com');
-  vi.mocked(chrome.cookies.getAll).mockResolvedValue([{ name: 'tenant', value: 'denied', domain: 'denied.identity.example.com' }] as never);
-  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({ value: { success: true, value: undefined } });
+  vi.mocked(chrome.cookies.getAll).mockResolvedValue([
+    { name: 'tenant', value: 'denied', domain: 'denied.identity.example.com' },
+  ] as never);
+  expect(await invokeBrowserCapability('request.apiSchema', {})).toMatchObject({
+    value: { success: true, value: undefined },
+  });
 });
 
 it('cancels the host and sandbox owner when its UI request disconnects', async () => {
   const { prepareBrowserCapability } = await fixture();
   let owner: any;
   operation = async id => {
-    owner = { name: 'mearl-browser-capability-owner:' + id, sender, disconnect: vi.fn(), postMessage: vi.fn(), onMessage: { addListener: vi.fn() }, onDisconnect: { addListener: vi.fn() } };
+    owner = {
+      name: 'mearl-browser-capability-owner:' + id,
+      sender,
+      disconnect: vi.fn(),
+      postMessage: vi.fn(),
+      onMessage: { addListener: vi.fn() },
+      onDisconnect: { addListener: vi.fn() },
+    };
     const connect = vi.mocked(chrome.runtime.onConnect.addListener).mock.calls[0][0];
-    for (const source of [{ ...sender, id: 'foreign' }, { ...sender, url: 'https://page.example.test/' }, { ...sender, tab: { id: 1 } }]) {
+    for (const source of [
+      { ...sender, id: 'foreign' },
+      { ...sender, url: 'https://page.example.test/' },
+      { ...sender, tab: { id: 1 } },
+    ]) {
       const forged = { ...owner, sender: source, disconnect: vi.fn(), postMessage: vi.fn() };
       connect(forged);
-      expect(forged.disconnect).toHaveBeenCalledOnce(); expect(forged.postMessage).not.toHaveBeenCalled();
+      expect(forged.disconnect).toHaveBeenCalledOnce();
+      expect(forged.postMessage).not.toHaveBeenCalled();
     }
     connect(owner);
     const duplicate = { ...owner, disconnect: vi.fn(), postMessage: vi.fn() };
-    connect(duplicate); expect(duplicate.disconnect).toHaveBeenCalledOnce(); expect(duplicate.postMessage).not.toHaveBeenCalled();
+    connect(duplicate);
+    expect(duplicate.disconnect).toHaveBeenCalledOnce();
+    expect(duplicate.postMessage).not.toHaveBeenCalled();
     return new Promise(() => {});
   };
   const accepted = await prepareBrowserCapability('request.apiSchema');
@@ -591,14 +722,16 @@ it('cancels the host and sandbox owner when its UI request disconnects', async (
   const result = accepted!.invoke({}, controller.signal);
   const rejected = expect(result).rejects.toThrow('aborted');
   await vi.waitFor(() => expect(owner?.postMessage).toHaveBeenCalled());
-  controller.abort(); await rejected;
+  controller.abort();
+  await rejected;
   expect(owner.disconnect).toHaveBeenCalledOnce();
   expect(await dispatch(message.id)).toMatchObject({ success: false });
 });
 it('does not start a canceled browser invocation', async () => {
   const { prepareBrowserCapability } = await fixture();
   const accepted = await prepareBrowserCapability('request.apiSchema');
-  const controller = new AbortController(); controller.abort();
+  const controller = new AbortController();
+  controller.abort();
   await expect(accepted!.invoke({}, controller.signal)).rejects.toThrow();
   expect(chrome.runtime.sendMessage).not.toHaveBeenCalled();
 });

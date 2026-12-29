@@ -122,7 +122,10 @@ export async function handleHeaderWidgetBadge(
     const selection = await registry.captureSelection();
     const widget = await registry.headerWidget(bundleId, widgetId, selection);
     if (!widget || widget.revision !== revision) throw new Error('Header widget selection changed');
-    if (widget.definition.setting && !(await isExternalServiceEnabled(widget.definition.setting))) {
+    if (
+      widget.definition.settingRef &&
+      !(await isExternalServiceEnabled(widget.definition.settingRef))
+    ) {
       watchedCookiesByWidget.delete(widget.key);
       persistWatchMap();
       return { success: true, data: { disabled: true } };

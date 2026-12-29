@@ -6,7 +6,7 @@ vi.mock('@mearl/preset/bundles', async original => ({
   BrowserBundleStore: class {
     list = mocks.list;
   },
-  selectBrowserViews: mocks.selectAll,
+  selectViews: mocks.selectAll,
 }));
 beforeEach(() => {
   vi.resetModules();
@@ -21,14 +21,14 @@ it('rereads a changed graph after an in-flight read instead of retaining an obso
       }),
     )
     .mockResolvedValue({ bundles: ['new'], errors: [] });
-  mocks.selectAll.mockImplementation((bundles: string[]) => [
-    {
+  mocks.selectAll.mockImplementation((bundles: string[]) => ({
+    requestImport: {
       bundleId: 'example',
       revision: bundles[0],
       slot: 'requestImport',
       definition: { preferences: {} },
     },
-  ]);
+  }));
   const state = await import('../viewState');
   const hook = renderHook(() => state.useBrowserView());
   const changed = state.refreshBrowserView();
@@ -41,20 +41,20 @@ it('rereads a changed graph after an in-flight read instead of retaining an obso
 });
 it('keeps selections independent when two views share one installed bundle', async () => {
   mocks.list.mockResolvedValue({ bundles: [], errors: [] });
-  mocks.selectAll.mockImplementation(() => [
-    {
+  mocks.selectAll.mockImplementation(() => ({
+    requestImport: {
       bundleId: 'example',
       revision: 'requestImport',
       slot: 'requestImport',
       definition: { preferences: {} },
     },
-    {
+    requestCases: {
       bundleId: 'example',
       revision: 'requestCases',
       slot: 'requestCases',
       definition: { preferences: {} },
     },
-  ]);
+  }));
   const state = await import('../viewState');
   await state.refreshBrowserView();
   const hook = renderHook(() => ({

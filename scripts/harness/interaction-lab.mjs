@@ -58,12 +58,12 @@ export function createAccountMenuFixture(origin) {
     })();
   </script>`;
   const widgetDefinition = JSON.stringify({
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'accounts',
     title: { en: 'Test Accounts', zh_CN: '测试账号' },
     icon: 'user',
     surfaces: ['popup', 'panel'],
-    setting: 'accountsEnabled',
+    settingRef: 'accountsEnabled',
     badge: {
       hook: 'widget.badge',
       placeholder: { en: 'Accounts', zh_CN: '账号' },
@@ -72,15 +72,15 @@ export function createAccountMenuFixture(origin) {
     popover: {
       entry: 'views/header-widget.bin',
       actions: {
-        read: { hook: 'widget.read', setting: 'accountsEnabled', disabledResult: { active: '', saves: 0 } },
-        activate: { hook: 'widget.activate', setting: 'accountsEnabled', disabledResult: { active: '', saves: 0 } },
+        read: { hook: 'widget.read', settingRef: 'accountsEnabled', disabledResult: { active: '', saves: 0 } },
+        activate: { hook: 'widget.activate', settingRef: 'accountsEnabled', disabledResult: { active: '', saves: 0 } },
       },
       width: 280,
       maxHeight: 360,
     },
   });
   const secondWidgetDefinition = JSON.stringify({
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'env-status',
     title: { en: 'Env Status', zh_CN: '环境状态' },
     icon: 'globe',
@@ -123,22 +123,29 @@ export function createAccountMenuFixture(origin) {
     });`,
   };
   const manifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: packageId,
-    version: '1.0.0',
+    version: '2.0.0',
     resources: Object.fromEntries(Object.entries(resources).map(([name, bytes]) => [
       name, { sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: Buffer.byteLength(bytes) },
     ])),
     contributions: {
-      headerWidgets: ['widgets/accounts.json', 'widgets/env.json'],
-      browserRuntimes: {
-        extension: {
-          entry: 'runtime.cjs',
-          bindings: {
-            'widget.badge': 'badge',
-            'widget.envBadge': 'envBadge',
-            'widget.read': 'read',
-            'widget.activate': 'activate',
+      settings: {
+        accountsEnabled: { type: 'boolean', label: { en: 'Accounts', zh_CN: '账号' }, default: true },
+      },
+      ui: {
+        headerWidgets: ['widgets/accounts.json', 'widgets/env.json'],
+      },
+      runtimes: {
+        browser: {
+          extension: {
+            entry: 'runtime.cjs',
+            bindings: {
+              'widget.badge': 'badge',
+              'widget.envBadge': 'envBadge',
+              'widget.read': 'read',
+              'widget.activate': 'activate',
+            },
           },
         },
       },

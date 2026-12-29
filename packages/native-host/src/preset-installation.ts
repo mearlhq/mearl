@@ -134,14 +134,18 @@ export class NativePresetInstallation {
     if (input.operation === 'inspect') {
       if (Object.keys(input).length !== 1) throw new Error('INVALID_PRESET_INSTALLATION_REQUEST');
       const current = await this.installer().store.current({ verifyResources: false });
-      const componentSelection = readComponentSelection(current.receipt?.overrides);
+      const componentSelection = readComponentSelection(
+        current.receipt?.overrides ?? current.legacy?.overrides,
+      );
       return {
         protocol: PRESET_INSTALLATION_PROTOCOL,
         selection: presetSelectionRevision(current),
         id: current.preset?.id,
         version: current.preset?.version,
-        source: current.receipt?.snapshot.source,
-        browserRequired: current.receipt?.browserSyncRequired,
+        source: current.receipt?.snapshot.source ?? current.legacy?.source,
+        browserRequired:
+          current.receipt?.browserSyncRequired ?? current.legacy?.browserSyncRequired,
+        ...(!current.receipt && current.legacy ? { legacy: true } : {}),
         ...(componentSelection ? { componentSelection } : {}),
         uninstallSupported: true,
       };
@@ -270,7 +274,7 @@ export class NativePresetInstallation {
                   {
                     operation: 'permissions',
                     session,
-                    origins: prepared.preset.permissions.origins,
+                    origins: prepared.resolvedOrigins,
                     browserRevision: prepared.browser.snapshot.revision,
                     browserRequired: presetRequiresBrowser(prepared.preset),
                   },

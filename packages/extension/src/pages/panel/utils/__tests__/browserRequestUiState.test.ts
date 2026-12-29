@@ -1,20 +1,33 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { requestUiFixture as legacyBrowserRequestUi } from '../../../../test/fixtures/requestUi';
-const mocks = vi.hoisted(() => ({ list: vi.fn(), select: vi.fn() }));
+import { requestUiFixture, requestUiLoginFixture } from '../../../../test/fixtures/requestUi';
+
+const mocks = vi.hoisted(() => ({ list: vi.fn(), select: vi.fn(), primitives: vi.fn() }));
 vi.mock('@mearl/preset/bundles', async original => ({
   ...(await original<any>()),
   BrowserBundleStore: class {
     list = mocks.list;
   },
-  selectBrowserRequestUi: mocks.select,
+  selectRequestUi: mocks.select,
+  selectCapabilityPrimitives: mocks.primitives,
 }));
+
+const emptySelected = () => ({ fieldDecorators: [], detailSections: [], actions: [] });
+
 beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
+  mocks.primitives.mockReturnValue({
+    settings: {},
+    operations: {},
+    auth: {
+      metadata: { url: requestUiLoginFixture.url, title: requestUiLoginFixture.title },
+    },
+  });
 });
+
 it('shares the initial bundle read across concurrent consumers', async () => {
   mocks.list.mockResolvedValue({ bundles: [], errors: [] });
-  mocks.select.mockReturnValue(undefined);
+  mocks.select.mockReturnValue(emptySelected());
   const state = await import('../browserRequestUiState');
   await Promise.all([state.ensureBrowserRequestUiState(), state.ensureBrowserRequestUiState()]);
   expect(mocks.list).toHaveBeenCalledOnce();
@@ -30,9 +43,13 @@ it('rereads when a change arrives while an older verified snapshot is loading', 
     )
     .mockResolvedValue({ bundles: ['new'], errors: [] });
   mocks.select.mockImplementation((bundles: string[]) => ({
-    bundleId: 'test',
-    revision: bundles[0],
-    definition: legacyBrowserRequestUi,
+    ...requestUiFixture,
+    apiLink: { ...requestUiFixture.apiLink!, revision: bundles[0] },
+    detailSections: requestUiFixture.detailSections.map(section => ({
+      ...section,
+      revision: bundles[0],
+    })),
+    caseSaver: { ...requestUiFixture.caseSaver!, revision: bundles[0] },
   }));
   const state = await import('../browserRequestUiState');
   const first = state.refreshBrowserRequestUiState();
@@ -40,19 +57,16 @@ it('rereads when a change arrives while an older verified snapshot is loading', 
   finish({ bundles: ['old'], errors: [] });
   await Promise.all([first, changed]);
   expect(mocks.list).toHaveBeenCalledTimes(2);
-  expect(state.getBrowserRequestUiState().selected?.revision).toBe('new');
+  expect(state.getBrowserRequestUiState().primaryDetail?.revision).toBe('new');
   await state.ensureBrowserRequestUiState();
   expect(mocks.list).toHaveBeenCalledTimes(2);
 });
+
 it('rejects definitions that occupy another existing service setting and retains the current rendered definition', async () => {
   mocks.list.mockResolvedValue({ bundles: [], errors: [] });
   mocks.select.mockReturnValue({
-    bundleId: 'test',
-    revision: 'bad',
-    definition: {
-      ...legacyBrowserRequestUi,
-      setting: { ...legacyBrowserRequestUi.setting, key: 'requestCasesEnabled' },
-    },
+    ...requestUiFixture,
+    detailSections: [{ ...requestUiFixture.detailSections[0], settingRef: 'requestCasesEnabled' }],
   });
   const state = await import('../browserRequestUiState');
   await state.refreshBrowserRequestUiState();
@@ -61,11 +75,18 @@ it('rejects definitions that occupy another existing service setting and retains
 
 it('clears selected metadata on uninstall instead of substituting a built-in service', async () => {
   mocks.list.mockResolvedValue({ bundles: [], errors: [] });
-  mocks.select.mockReturnValue({ bundleId: 'test', revision: 'installed', definition: legacyBrowserRequestUi });
+  mocks.select.mockReturnValue(requestUiFixture);
   const state = await import('../browserRequestUiState');
   await state.refreshBrowserRequestUiState();
-  expect(state.getBrowserRequestUiState().definition).toEqual(legacyBrowserRequestUi);
-  mocks.select.mockReturnValue(undefined);
+  expect(state.getBrowserRequestUiState().selected).toEqual(requestUiFixture);
+  expect(state.getBrowserRequestUiState().login).toEqual(requestUiLoginFixture);
+  mocks.select.mockReturnValue(emptySelected());
   await state.refreshBrowserRequestUiState();
-  expect(state.getBrowserRequestUiState()).toEqual({ selected: null, definition: null });
+  expect(state.getBrowserRequestUiState()).toEqual({
+    selected: null,
+    revision: null,
+    settingKey: null,
+    primaryDetail: null,
+    login: null,
+  });
 });

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { BrowserView } from '../BrowserView';
 import { showToast } from '../../../utils/toast';
 import { trackEvent } from '../../../../../shared/analytics';
-import type { SelectedBrowserView } from '@mearl/preset/bundles';
+import type { SelectedView } from '@mearl/preset/bundles';
 vi.mock('../../../utils/i18n', () => ({
   t: (key: string) => key,
   getCurrentLanguage: () => 'zh_CN',
@@ -23,16 +23,16 @@ type Port = {
 };
 let channels: Array<{ port1: Port; port2: Port }>;
 let ready: () => void;
-const selected: SelectedBrowserView = {
+const selected: SelectedView = {
   bundleId: 'example',
   revision: 'accepted',
   slot: 'requestImport',
   html: '<main/>',
   definition: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     entry: 'view.html',
     actions: {},
-    logins: { example: { url: 'https://example.com/login', title: { en: 'Login' } } },
+    authRefs: { example: 'example' },
   },
 };
 beforeEach(() => {
@@ -65,9 +65,15 @@ beforeEach(() => {
       disconnect: () => disconnected(),
     } as any;
   });
-  vi.mocked(chrome.runtime.sendMessage).mockImplementation(async () => ({
+  vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message: any) => ({
     success: true,
-    data: {},
+    data:
+      message?.data?.operation === 'loginOpen'
+        ? {
+            id: message.data.id,
+            definition: { url: 'https://example.com/login', title: { en: 'Login' } },
+          }
+        : {},
   }));
 });
 afterEach(() => {
@@ -225,7 +231,7 @@ it('cannot override transport authorization and releases connections when the vi
     ...selected,
     definition: {
       ...selected.definition,
-      transports: { events: { kind: 'eventSource' as const, setting: 'exampleEnabled' } },
+      transports: { events: { kind: 'eventSource' as const, settingRef: 'exampleEnabled' } },
     },
   };
   vi.mocked(chrome.runtime.sendMessage).mockImplementation(async () => ({
@@ -299,7 +305,7 @@ it('does not append a native transport after the view closes during authorizatio
     ...selected,
     definition: {
       ...selected.definition,
-      transports: { events: { kind: 'eventSource' as const, setting: 'exampleEnabled' } },
+      transports: { events: { kind: 'eventSource' as const, settingRef: 'exampleEnabled' } },
     },
   };
   const props = {
@@ -351,7 +357,7 @@ it('releases native transports on Chrome permission removal and unregisters the 
       ...selected,
       definition: {
         ...selected.definition,
-        transports: { events: { kind: 'eventSource' as const, setting: 'exampleEnabled' } },
+        transports: { events: { kind: 'eventSource' as const, settingRef: 'exampleEnabled' } },
       },
     };
     const view = render(

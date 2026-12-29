@@ -1,13 +1,16 @@
 export interface InstallationGuide {
   url: string;
 }
+
 export interface InstallationPreset {
   label: string;
   source: string;
-  origins: string[];
+  /** Deployment-level trust fence; resolved preset + package origins must be a subset. */
+  allowedOrigins: string[];
 }
+
 export interface InstallationConfig {
-  schemaVersion: 1;
+  schemaVersion: 2;
   guide?: InstallationGuide;
   presets?: Record<string, InstallationPreset>;
 }
@@ -41,23 +44,11 @@ function httpsUrl(value: unknown): URL {
   return url;
 }
 
-function parseInstallationCatalogEntries<OriginField extends 'origins' | 'allowedOrigins'>(
-  value: unknown,
-  publicOrigin: string,
-  expectedVersion: 1 | 2,
-  originField: OriginField,
-): {
-  schemaVersion: 1 | 2;
-  guide?: InstallationGuide;
-  presets?: Record<string, { label: string; source: string } & Record<OriginField, string[]>>;
-} {
+/** One validated catalog is used by the website and extension; parameters cannot add install sources. */
+export function parseInstallationConfig(value: unknown, publicOrigin: string): InstallationConfig {
   const input = record(value, ['schemaVersion', 'guide', 'presets']);
-  if (input.schemaVersion !== expectedVersion) throw new Error('Invalid installation schema');
-  const result: {
-    schemaVersion: 1 | 2;
-    guide?: InstallationGuide;
-    presets?: Record<string, { label: string; source: string } & Record<OriginField, string[]>>;
-  } = { schemaVersion: expectedVersion };
+  if (input.schemaVersion !== 2) throw new Error('Invalid installation schema');
+  const result: InstallationConfig = { schemaVersion: 2 };
   if (input.guide !== undefined) {
     const guide = record(input.guide, ['url']);
     const url = httpsUrl(guide.url);
@@ -77,7 +68,7 @@ function parseInstallationCatalogEntries<OriginField extends 'origins' | 'allowe
     result.presets = Object.fromEntries(
       entries.map(([id, raw]) => {
         if (!/^[a-z][a-z0-9-]{0,79}$/.test(id)) throw new Error('Invalid installation preset ID');
-        const entry = record(raw, ['label', 'source', originField]);
+        const entry = record(raw, ['label', 'source', 'allowedOrigins']);
         if (
           typeof entry.label !== 'string' ||
           !entry.label.trim() ||
@@ -86,32 +77,21 @@ function parseInstallationCatalogEntries<OriginField extends 'origins' | 'allowe
         )
           throw new Error('Invalid preset label');
         const source = httpsUrl(entry.source).href;
-        const rawOrigins = entry[originField];
+        const rawOrigins = entry.allowedOrigins;
         if (!Array.isArray(rawOrigins) || rawOrigins.length > 64)
-          throw new Error(`Expected preset ${originField}`);
+          throw new Error('Expected preset allowedOrigins');
         const normalized = [
           ...new Set([
             `${new URL(source).origin}/*`,
             ...rawOrigins.map(validateInstallationOrigin),
           ]),
         ];
-        if (normalized.length > 64) throw new Error(`Installation ${originField} exceed 64 scopes`);
-        return [
-          id,
-          { label: entry.label, source, [originField]: normalized } as {
-            label: string;
-            source: string;
-          } & Record<OriginField, string[]>,
-        ];
+        if (normalized.length > 64) throw new Error('Installation allowedOrigins exceed 64 scopes');
+        return [id, { label: entry.label, source, allowedOrigins: normalized }];
       }),
     );
   }
   return result;
-}
-
-/** One validated catalog is used by the website and extension; parameters cannot add install sources. */
-export function parseInstallationConfig(value: unknown, publicOrigin: string): InstallationConfig {
-  return parseInstallationCatalogEntries(value, publicOrigin, 1, 'origins') as InstallationConfig;
 }
 
 /** Explicit host scopes retain their selected schemes; download sources remain HTTPS. */
@@ -242,63 +222,6 @@ export function installationOriginCovered(origin: string, scopes: readonly strin
       return matchesInstallationOrigin(candidate, url);
     });
   });
-}
-
-export interface InstallationPresetV2 {
-  label: string;
-  source: string;
-  /** Deployment-level trust fence; resolved preset + package origins must be a subset. */
-  allowedOrigins: string[];
-}
-
-export interface InstallationConfigV2 {
-  schemaVersion: 2;
-  guide?: InstallationGuide;
-  presets?: Record<string, InstallationPresetV2>;
-}
-
-export function parseInstallationConfigV2(
-  value: unknown,
-  publicOrigin: string,
-): InstallationConfigV2 {
-  return parseInstallationCatalogEntries(
-    value,
-    publicOrigin,
-    2,
-    'allowedOrigins',
-  ) as InstallationConfigV2;
-}
-
-export async function loadInstallationConfigV2(
-  url: string | URL,
-  publicOrigin: string,
-  signal?: AbortSignal,
-): Promise<InstallationConfigV2> {
-  const response = await fetch(url, {
-    cache: 'no-store',
-    credentials: 'omit',
-    redirect: 'error',
-    signal,
-  });
-  if (!response.ok || !response.headers.get('content-type')?.includes('application/json'))
-    throw new Error('Installation v2 configuration unavailable');
-  return parseInstallationConfigV2(
-    await readInstallationJson(response, INSTALLATION_CONFIG_MAX_BYTES),
-    publicOrigin,
-  );
-}
-
-export function trustedInstallationPresetV2(
-  config: InstallationConfigV2,
-  id: string | undefined,
-  source: string | undefined,
-): InstallationPresetV2 | undefined {
-  return id &&
-    source &&
-    Object.hasOwn(config.presets ?? {}, id) &&
-    config.presets![id].source === source
-    ? config.presets![id]
-    : undefined;
 }
 
 /** Verifies every resolved preset/package origin is covered by the catalog trust fence. */

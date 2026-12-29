@@ -1,6 +1,6 @@
 import type { RequestCookie, AppProfileDefinition } from '@mearl/browser-core';
 import type { AgentProvider } from '@mearl/agent-runtime';
-import type { BrowserSegmentedControl, PageRuntimeBinding } from '@mearl/preset/bundles';
+import type { ControlDefinition, PageRuntimeBinding } from '@mearl/preset/bundles';
 import type { RequestProtocolCapability, TrackingCapability } from './capability-contracts.js';
 import type { AgentSkillBackend } from './agent/skill-manager.js';
 import type {
@@ -28,7 +28,7 @@ export interface NativeCapabilityHooks {
   'app.pageRuntime': (binding: PageRuntimeBinding) => string | undefined;
   'app.defaultPageRuntime': () => PageRuntimeBinding;
   'app.userInfo': (url: string, cookies: RequestCookie[]) => { userId?: string; userName?: string };
-  'browser.control': () => BrowserSegmentedControl;
+  'browser.control': () => ControlDefinition;
   'browser.access.capability': () => SandboxBrowserAccessCapability | null;
   'browser.access.resolve': () => Promise<ResolvedSandboxBrowserAccess>;
   'plugins.catalog': () => unknown;

@@ -71,20 +71,29 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
         invoke: dependencies.invoke,
       });
       const current = await installer.store.current({ verifyResources: false });
-      if (!current.receipt || !current.preset) return;
+      const activeReceipt = current.receipt;
+      const activePreset = current.preset;
+      const legacy = !activeReceipt ? current.legacy : undefined;
+      const source = activeReceipt?.snapshot.source ?? legacy?.source;
+      const id = activePreset?.id ?? source ?? '';
+      if (!source || (!activeReceipt && !legacy)) return;
       const extensionOwnsUpdate = async () => {
         if (!dependencies.extensionConnected()) return false;
-        if (current.receipt!.browserSyncRequired || !dependencies.browserSelection) return true;
+        if (
+          activeReceipt?.browserSyncRequired ||
+          legacy?.browserSyncRequired ||
+          !dependencies.browserSelection
+        )
+          return true;
         const browser = await dependencies.browserSelection();
+        if (legacy) return !browser.presetId || browser.presetSource === legacy.source;
         return (
           !browser.presetId ||
-          (browser.presetId === current.preset!.id &&
-            browser.presetSource === current.receipt!.snapshot.source)
+          (browser.presetId === activePreset!.id &&
+            browser.presetSource === activeReceipt!.snapshot.source)
         );
       };
       if (await extensionOwnsUpdate()) return;
-      const id = current.preset.id;
-      const source = current.receipt.snapshot.source;
       const checkedAt = now();
       const token = randomUUID();
       mkdirSync(dependencies.directory, { recursive: true, mode: 0o700 });
@@ -98,7 +107,8 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
         )
           return false;
         if (
-          previous?.id === id &&
+          previous &&
+          previous.id === id &&
           previous.source === source &&
           previous.checkedAt <= checkedAt &&
           previous.nextCheckAt > checkedAt
@@ -123,22 +133,21 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
           status = 'untrusted';
           return;
         }
-        const existingSourceOrigins = [
-          ...current.preset.chain.map(entry => parseHttpsUpdateSource(entry.source)),
-          ...Object.values(current.preset.packages).map(entry =>
-            entry.enabled !== false && entry.source
-              ? parseHttpsUpdateSource(entry.source)
-              : undefined,
-          ),
-        ]
-          .filter((url): url is URL => Boolean(url))
-          .map(url => `${url.origin}/*`);
+        const existingSourceOrigins = activePreset
+          ? [
+              ...activePreset.chain.map(entry => parseHttpsUpdateSource(entry.source)),
+              ...Object.values(activePreset.packages).map(entry =>
+                entry.enabled !== false && entry.source
+                  ? parseHttpsUpdateSource(entry.source)
+                  : undefined,
+              ),
+            ]
+              .filter((url): url is URL => Boolean(url))
+              .map(url => `${url.origin}/*`)
+          : [];
+        const existingOrigins = activeReceipt?.resolvedOrigins ?? [];
         const allowedOrigins = [
-          ...new Set([
-            `${sourceUrl.origin}/*`,
-            ...existingSourceOrigins,
-            ...current.preset.permissions.origins,
-          ]),
+          ...new Set([`${sourceUrl.origin}/*`, ...existingSourceOrigins, ...existingOrigins]),
         ];
         const load = dependencies.load ?? createNodePresetLoader();
         const updater = new PresetInstaller({
@@ -158,22 +167,26 @@ export function createNativePresetAutoUpdater(dependencies: Dependencies) {
           },
         });
         const result = await updater.apply(source, {
-          expectedId: id,
-          expectedRevision: current.receipt.revision,
-          skipUnchanged: true,
+          ...(activePreset ? { expectedId: activePreset.id } : {}),
+          expectedRevision: activeReceipt?.revision ?? legacy?.revision ?? null,
+          skipUnchanged: Boolean(activeReceipt),
           signal: AbortSignal.timeout(120_000),
           validatePrepared: async prepared => {
             if (await extensionOwnsUpdate()) throw new Error('PRESET_UPDATE_EXTENSION_CONNECTED');
+            const baselineOrigins = activeReceipt ? activeReceipt.resolvedOrigins : allowedOrigins;
+            const previousBrowserRequired =
+              activeReceipt?.browserSyncRequired ?? legacy?.browserSyncRequired ?? false;
             if (
-              prepared.preset.permissions.origins.some(
-                origin => !installationOriginCovered(origin, current.preset!.permissions.origins),
+              prepared.resolvedOrigins.some(
+                origin => !installationOriginCovered(origin, baselineOrigins),
               ) ||
-              (!current.receipt!.browserSyncRequired && presetRequiresBrowser(prepared.preset))
+              (!previousBrowserRequired && presetRequiresBrowser(prepared.preset))
             )
               throw new Error('PRESET_UPDATE_PERMISSION_REQUIRED');
           },
         });
-        status = result.revision === current.receipt.revision ? 'current' : 'updated';
+        status =
+          activeReceipt && result.revision === activeReceipt.revision ? 'current' : 'updated';
         if (!result.ready) error = 'INSTALLATION_SYNC_PENDING';
       } catch (failure) {
         error = failure instanceof Error ? failure.message : String(failure);

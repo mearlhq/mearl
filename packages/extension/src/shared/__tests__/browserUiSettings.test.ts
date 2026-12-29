@@ -1,12 +1,29 @@
 import { expect, it } from 'vitest';
+import type { ResolvedPreset } from '@mearl/preset';
 import { parseBrowserUiSettings } from '../browserUiSettings';
 import { resolveBrowserPresetSettings } from '../browserPresetSettings';
+
+function makePreset(host: ResolvedPreset['defaults']['host']): ResolvedPreset {
+  return {
+    schemaVersion: 2,
+    id: 'test',
+    version: '2.0.0',
+    chain: [],
+    packages: {},
+    skills: {},
+    providers: {},
+    bindings: { appProfiles: {} },
+    defaults: { host, packages: {} },
+    permissions: { origins: [] },
+  };
+}
+
 it('keeps configuration overrides separate from package-owned operations and logins', () => {
-  const defaults = { extension: { links: { docs: 'https://docs.example.test/' } } };
+  const preset = makePreset({ links: { docs: 'https://docs.example.test/' } });
   expect(
     resolveBrowserPresetSettings(
-      defaults,
-      { extension: { links: { docs: 'https://team.example.test/' } } },
+      preset,
+      { host: { links: { docs: 'https://team.example.test/' } } },
       new Set(),
     ).extension?.links?.docs,
   ).toBe('https://team.example.test/');
@@ -16,7 +33,7 @@ it('keeps configuration overrides separate from package-owned operations and log
     { services: {} },
     { preferenceAliases: {} },
   ])
-    expect(() => resolveBrowserPresetSettings({ extension } as never, {}, new Set())).toThrow(
+    expect(() => parseBrowserUiSettings(extension)).toThrow(
       'Settings cannot declare operations, logins, services, or preference aliases',
     );
 });
@@ -47,7 +64,7 @@ it('inherits fixed-destination link templates and encodes only supplied data', a
   const template =
     'https://trace.example.test/#/query?id={traceId}&start={startTime}&end={endTime}';
   const result = resolveBrowserPresetSettings(
-    { extension: { linkTemplates: { trace: { template, title: { en: 'View trace' } } } } },
+    makePreset({ linkTemplates: { trace: { template, title: { en: 'View trace' } } } }),
     {},
     new Set(),
   );
@@ -85,21 +102,12 @@ it('inherits template and message dictionaries while allowing focused preset ove
     initiatorDomains: '',
     resourceTypes: ['main_frame'],
   };
-  const defaults = {
-    extension: {
-      messages: { accountTitle: { en: 'Accounts', zh_CN: '账号' } },
-      rulePresets: {
-        redirect: {
-          name: 'Development',
-          description: { en: 'Use development assets' },
-          rules: [rule],
-        },
-      },
-    },
-  };
+  const preset = makePreset({
+    messages: { accountTitle: { en: 'Accounts', zh_CN: '账号' } },
+  });
   const settings = resolveBrowserPresetSettings(
-    defaults,
-    { extension: { messages: { accountTitle: { en: 'Team accounts' } } } },
+    preset,
+    { host: { messages: { accountTitle: { en: 'Team accounts' } } } },
     new Set(),
   );
   expect(settings.pending).toEqual([]);
@@ -107,8 +115,7 @@ it('inherits template and message dictionaries while allowing focused preset ove
     en: 'Team accounts',
     zh_CN: '账号',
   });
-  expect(settings.extension?.rulePresets?.redirect.rules).toEqual([rule]);
-  expect(defaults.extension.messages.accountTitle.en).toBe('Accounts');
+  expect(preset.defaults.host.messages?.accountTitle.en).toBe('Accounts');
   for (const patch of [
     { actionType: 'arbitrary' },
     { requestHeaders: [{ header: 'x-test', operation: 'arbitrary', value: '' }] },
@@ -119,7 +126,11 @@ it('inherits template and message dictionaries while allowing focused preset ove
     expect(() =>
       parseBrowserUiSettings({
         rulePresets: {
-          redirect: { ...defaults.extension.rulePresets.redirect, rules: [{ ...rule, ...patch }] },
+          redirect: {
+            name: 'Development',
+            description: { en: 'Use development assets' },
+            rules: [{ ...rule, ...patch }],
+          },
         },
       }),
     ).toThrow();
@@ -145,12 +156,10 @@ it('accepts legacy extension.captureState without leaving pending settings', () 
 
 it('projects inherited tool directories as browser-only settings without pending fields', () => {
   const result = resolveBrowserPresetSettings(
-    {
-      extension: {
-        toolCatalogs: { team: { url: 'https://example.com/tools.json', label: 'Team' } },
-      },
-    },
-    { extension: { toolCatalogs: { team: { label: 'Local team' } } } },
+    makePreset({
+      toolCatalogs: { team: { url: 'https://example.com/tools.json', label: 'Team' } },
+    }),
+    { host: { toolCatalogs: { team: { label: 'Local team' } } } },
     new Set(),
   );
   expect(result.extension?.toolCatalogs).toEqual({

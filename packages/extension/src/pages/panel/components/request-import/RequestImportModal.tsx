@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { SelectedBrowserView } from '@mearl/preset/bundles';
+import type { SelectedView } from '@mearl/preset/bundles';
 import { BrowserView } from '../browser-view/BrowserView';
 import { useBrowserView, refreshBrowserView } from '../browser-view/viewState';
 import { Modal, ModalContent, ModalHeader } from '../modal/Modal';
@@ -10,7 +10,7 @@ import type { RequestImportModalProps } from './requestImportTypes';
 export function RequestImportModal(props: RequestImportModalProps) {
   const view = useBrowserView();
   // The accepted UI keeps its drafts and matching runtime until this document closes.
-  const [accepted, setAccepted] = useState<{ selected: SelectedBrowserView } | null>(null);
+  const [accepted, setAccepted] = useState<{ selected: SelectedView } | null>(null);
   const context = useMemo(
     () => ({
       isOpen: props.isOpen,
@@ -26,13 +26,15 @@ export function RequestImportModal(props: RequestImportModalProps) {
     if (!props.isOpen) setBuiltinPinned(false);
     else if (view.loaded && !selected) setBuiltinPinned(true);
   }, [props.isOpen, view.loaded, selected]);
-  if (builtinPinned || view.loaded && !selected) return <JsonImportModal {...props} />;
+  if (builtinPinned || (view.loaded && !selected)) return <JsonImportModal {...props} />;
   if (!view.loaded)
     return (
       <Modal isOpen={props.isOpen} onClose={props.onClose}>
         <ModalHeader title={t('importData')} onClose={props.onClose} />
         <ModalContent>
-          <span aria-busy={!view.loaded}>{view.loaded ? t('browserViewUnavailable') : t('loading')}</span>
+          <span aria-busy={!view.loaded}>
+            {view.loaded ? t('browserViewUnavailable') : t('loading')}
+          </span>
         </ModalContent>
       </Modal>
     );

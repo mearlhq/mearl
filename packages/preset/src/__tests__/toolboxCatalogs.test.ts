@@ -3,11 +3,11 @@ import { parseToolboxCatalogs, resolvePreset } from '../index.js';
 it('inherits, overrides and disables directories by stable key', async () => {
   const documents = {
     'https://example.com/base.json': {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'base',
-      version: '1.0.0',
+      version: '2.0.0',
       defaults: {
-        extension: {
+        host: {
           toolCatalogs: {
             team: { url: 'https://example.com/team.json', label: 'Team' },
             obsolete: { url: 'https://example.com/old.json' },
@@ -16,12 +16,12 @@ it('inherits, overrides and disables directories by stable key', async () => {
       },
     },
     'https://example.com/child.json': {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'child',
-      version: '1.0.0',
+      version: '2.0.0',
       extends: { source: './base.json' },
       defaults: {
-        extension: {
+        host: {
           toolCatalogs: {
             team: { label: 'Child team' },
             obsolete: { enabled: false },
@@ -32,10 +32,10 @@ it('inherits, overrides and disables directories by stable key', async () => {
     },
   };
   const result = await resolvePreset('https://example.com/child.json', {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: async url => documents[url as keyof typeof documents],
   });
-  expect(parseToolboxCatalogs((result.defaults.extension as any).toolCatalogs)).toEqual({
+  expect(parseToolboxCatalogs(result.defaults.host.toolCatalogs)).toEqual({
     team: { url: 'https://example.com/team.json', label: 'Child team' },
     obsolete: { url: 'https://example.com/old.json', enabled: false },
     extra: { url: 'https://example.com/extra.json' },
@@ -66,12 +66,12 @@ it('permits disabling a missing parent entry and development loopback URLs', () 
 it('validates catalog configuration during Node and browser preset resolution', async () => {
   await expect(
     resolvePreset('https://example.com/preset.json', {
-      mearlApiVersion: '1.0.0',
+      mearlApiVersion: '2.0.0',
       load: async () => ({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'team',
-        version: '1.0.0',
-        defaults: { extension: { toolCatalogs: { team: { url: 'file:///tmp/tools.json' } } } },
+        version: '2.0.0',
+        defaults: { host: { toolCatalogs: { team: { url: 'file:///tmp/tools.json' } } } },
       }),
     }),
   ).rejects.toThrow('toolCatalogs');

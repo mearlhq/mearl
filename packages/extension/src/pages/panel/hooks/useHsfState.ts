@@ -22,8 +22,8 @@ function getHsfCacheKey(req: CapturedRequest | null, revision: string): string |
 }
 
 export function useHsfState(request: CapturedRequest | null, enabled = true) {
-  const { selected, definition } = useBrowserRequestUi();
-  const revision = selected?.revision ?? 'builtin';
+  const { selected, revision: uiRevision, primaryDetail, login } = useBrowserRequestUi();
+  const revision = uiRevision ?? 'builtin';
   const [hsfEnabled, setHsfEnabled] = useState(false);
   const [hsfLoading, setHsfLoading] = useState(false);
   const [hsfInfo, setHsfInfo] = useState<HsfInfo | null>(null);
@@ -36,7 +36,7 @@ export function useHsfState(request: CapturedRequest | null, enabled = true) {
 
   const fetchHsfInfo = useCallback(
     async (req: CapturedRequest): Promise<HsfInfo> => {
-      if (!definition || !selected) throw new Error('CAPABILITY_NOT_INSTALLED');
+      if (!primaryDetail || !selected) throw new Error('CAPABILITY_NOT_INSTALLED');
       const version = resolveRequestVersion(req);
       const result: any = await chrome.runtime.sendMessage({
         action: BROWSER_REQUEST_UI_ACTION,
@@ -44,23 +44,23 @@ export function useHsfState(request: CapturedRequest | null, enabled = true) {
           operation: 'details',
           api: req.apiName,
           version,
-          revision: selected?.revision ?? null,
+          revision: uiRevision,
         },
       });
       if (!result?.success || !result?.data) {
         throw new Error(
-          result?.error || browserUiText(definition.details.notFound, getCurrentLanguage()),
+          result?.error || browserUiText(primaryDetail.notFound, getCurrentLanguage()),
         );
       }
       return result.data;
     },
-    [selected?.revision, definition],
+    [uiRevision, primaryDetail, selected],
   );
 
   const ensureHsfLoaded = useCallback(
     async (req: CapturedRequest) => {
       const cacheKey = getHsfCacheKey(req, revision);
-      if (!definition || !selected || !cacheKey || hsfLoadingRef.current) return;
+      if (!primaryDetail || !selected || !cacheKey || hsfLoadingRef.current) return;
 
       const cached = hsfInfoCacheRef.current.get(cacheKey);
       if (cached) {
@@ -84,14 +84,11 @@ export function useHsfState(request: CapturedRequest | null, enabled = true) {
         setHsfEnabled(false);
         console.error('[HSF] Failed to get HSF info:', err);
         const msg = err instanceof Error ? err.message : String(err);
-        if (isRequestMetadataLoginError(msg)) {
-          showToast(browserUiText(definition.login.requiredMessage, getCurrentLanguage()), 'error');
+        if (login && isRequestMetadataLoginError(msg)) {
+          showToast(browserUiText(login.requiredMessage, getCurrentLanguage()), 'error');
           openRequestMetadataLogin();
         } else {
-          showToast(
-            msg || browserUiText(definition.details.notFound, getCurrentLanguage()),
-            'error',
-          );
+          showToast(msg || browserUiText(primaryDetail.notFound, getCurrentLanguage()), 'error');
         }
       } finally {
         if (activeRequestKeyRef.current === cacheKey && hsfFetchSeqRef.current === fetchSeq) {
@@ -100,7 +97,7 @@ export function useHsfState(request: CapturedRequest | null, enabled = true) {
         }
       }
     },
-    [fetchHsfInfo, openRequestMetadataLogin, revision, definition],
+    [fetchHsfInfo, openRequestMetadataLogin, revision, primaryDetail, login, selected],
   );
 
   useEffect(() => {

@@ -104,7 +104,6 @@ export async function handleBrowserUiService(
         success: true,
         data,
         contributions: {
-          schemaVersion: 1,
           ...(operations ? { operations } : {}),
           ...(logins ? { logins } : {}),
           ...(services ? { services } : {}),

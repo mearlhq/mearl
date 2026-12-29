@@ -1,14 +1,14 @@
 import {
   BrowserBundleStore,
-  selectBrowserViews,
-  type SelectedBrowserView,
+  selectViews,
+  type SelectedView,
   type BrowserViewSlot,
 } from '@mearl/preset/bundles';
 import { BROWSER_REQUEST_UI_CHANGED } from '../../../../shared/browserRequestUi';
 import { useEffect, useState } from 'react';
 import { validateBrowserViewPreferences } from '../../../../shared/browserViewPreferences';
 
-type ViewState = { loaded: boolean; selected?: SelectedBrowserView };
+type ViewState = { loaded: boolean; selected?: SelectedView };
 const DEFAULT_SLOTS = ['requestImport', 'requestCases'] as const;
 let current: Record<string, ViewState> = {};
 const empty: ViewState = { loaded: false };
@@ -25,7 +25,7 @@ export async function refreshBrowserView() {
     do {
       dirty = false;
       try {
-        const stored = await new BrowserBundleStore({ mearlApiVersion: '1.0.0' }).list();
+        const stored = await new BrowserBundleStore({ mearlApiVersion: '2.0.0' }).list();
         if (
           stored.activationError ||
           stored.errors.some(error =>
@@ -36,7 +36,7 @@ export async function refreshBrowserView() {
         const next: Record<string, ViewState> = Object.fromEntries(
           DEFAULT_SLOTS.map(slot => [slot, { loaded: true, selected: undefined }]),
         );
-        for (const view of selectBrowserViews(stored.bundles, '1.0.0')) {
+        for (const view of Object.values(selectViews(stored.bundles))) {
           next[view.slot] = { loaded: true, selected: validateBrowserViewPreferences(view) };
         }
         current = next;

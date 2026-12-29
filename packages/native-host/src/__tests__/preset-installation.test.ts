@@ -33,11 +33,11 @@ async function fixture(withSkill = false) {
     [
       source,
       encode({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'team',
-        version: '1.0.0',
+        version: '2.0.0',
         packages: { sample: { source: '../sample/bundle.json', targets: ['node'] } },
-        defaults: { capabilities: { sample: { manager: 'initial' } } },
+        defaults: { packages: { sample: { manager: 'initial' } } },
         ...(withSkill ? { skills: { helper: { source: 'example/skills' } } } : {}),
       }),
     ],
@@ -45,16 +45,17 @@ async function fixture(withSkill = false) {
     [
       'https://assets.example.test/sample/bundle.json',
       encode({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'sample',
-        version: '1.0.0',
+        version: '2.0.0',
         resources: {
           'runtime.cjs': { sha256: await bundleDigest(code), byteLength: code.byteLength },
         },
         contributions: {
-          appProfiles: [],
-          nodeRuntimes: {
-            'native-host': { entry: 'runtime.cjs', bindings: { 'example.value': 'value' } },
+          runtimes: {
+            node: {
+              'native-host': { entry: 'runtime.cjs', bindings: { 'example.value': 'value' } },
+            },
           },
         },
       }),
@@ -153,7 +154,7 @@ it('preserves explicit user overrides and refuses stale native selections before
   const current = await store.current();
   const accepted = await store.apply(current.prepared!, {
     expectedRevision: initial.revision,
-    overrides: { capabilities: { sample: { manager: 'custom' } } },
+    overrides: { packages: { sample: { manager: 'custom' } } },
   });
   f.request.mockClear();
   await expect(f.apply({ expectedRevision: initial.revision })).rejects.toThrow(
@@ -304,8 +305,8 @@ describe('headless trusted preset updates', () => {
         source,
         encode({
           ...manifest,
-          version: '1.0.1',
-          defaults: { capabilities: { sample: { manager: 'updated' } } },
+          version: '2.0.1',
+          defaults: { packages: { sample: { manager: 'updated' } } },
           ...extra,
         }),
       );
@@ -366,7 +367,7 @@ describe('headless trusted preset updates', () => {
     const localFile = join(directory, 'local-preset.json');
     await writeFile(
       localFile,
-      JSON.stringify({ schemaVersion: 1, id: 'local-only', version: '1.0.0' }),
+      JSON.stringify({ schemaVersion: 2, id: 'local-only', version: '2.0.0' }),
     );
     await new PresetInstaller({
       directory,
@@ -433,8 +434,8 @@ it('keeps a distinct Node-only preset updating beside an independently selected 
     source,
     encode({
       ...manifest,
-      version: '1.0.1',
-      defaults: { capabilities: { sample: { manager: 'independent' } } },
+      version: '2.0.1',
+      defaults: { packages: { sample: { manager: 'independent' } } },
     }),
   );
   f.invoke.mockClear();
@@ -466,7 +467,7 @@ it('persists component selection overrides on apply, preserves other overrides, 
     hosts: () => [{ id: 'attached' }],
     load: async url => f.resources.get(url)!,
     invoke: f.invoke as any,
-  }).apply(source, { overrides: { capabilities: { sample: { manager: 'custom' } } } });
+  }).apply(source, { overrides: { packages: { sample: { manager: 'custom' } } } });
 
   f.invoke.mockClear();
   const installed = (await f.apply({
@@ -481,7 +482,7 @@ it('persists component selection overrides on apply, preserves other overrides, 
     componentSelection: { skills: { helper: false } },
   });
   expect((await new PresetInstallationStore({ directory }).current()).receipt?.overrides).toEqual({
-    capabilities: { sample: { manager: 'custom' } },
+    packages: { sample: { manager: 'custom' } },
     components: { skills: { helper: false } },
   });
 
@@ -493,6 +494,6 @@ it('persists component selection overrides on apply, preserves other overrides, 
   expect(f.invoke.mock.calls.some(([action]) => action === 'preset_components_install')).toBe(true);
   expect(await f.service.handle({ operation: 'inspect' })).not.toHaveProperty('componentSelection');
   expect((await new PresetInstallationStore({ directory }).current()).receipt?.overrides).toEqual({
-    capabilities: { sample: { manager: 'custom' } },
+    packages: { sample: { manager: 'custom' } },
   });
 });

@@ -16,14 +16,15 @@ for (const platform of ['browser', 'node']) {
   await writeFile(`dist/capability/${name}`, bytes);
 }
 const manifest = {
-  schemaVersion: 1, id: 'tracking', version: '1.0.0', requires: { mearlApi: '^1' }, resources,
+  schemaVersion: 2, id: 'tracking', version: '2.0.0', requires: { mearlApi: '^2' }, resources,
   contributions: {
-    appProfiles: [],
-    nodeRuntimes: { 'native-host': { entry: 'node.cjs', bindings: { 'tracking.request': 'tracking' } } },
-    browserRuntimes: { extension: { entry: 'browser.cjs', bindings: { 'tracking.decode': 'decode', 'tracking.spm': 'spm' } } },
+    runtimes: {
+      node: { 'native-host': { entry: 'node.cjs', bindings: { 'tracking.request': 'tracking' } } },
+      browser: { extension: { entry: 'browser.cjs', bindings: { 'tracking.decode': 'decode', 'tracking.spm': 'spm' } } },
+    },
   },
 };
 await writeFile('dist/capability/bundle.json', JSON.stringify(manifest, null, 2) + '\n');
 await writeFile('dist/capability/preset.json', JSON.stringify({
-  schemaVersion: 1, id: 'tracking', version: '1.0.0', packages: { tracking: { source: './bundle.json', version: '^1', targets: ['node', 'browser'] } },
+  schemaVersion: 2, id: 'tracking', version: '2.0.0', packages: { tracking: { source: './bundle.json', version: '^2', targets: ['node', 'browser'] } },
 }, null, 2) + '\n');

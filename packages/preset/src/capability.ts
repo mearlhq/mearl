@@ -49,33 +49,33 @@ export interface OperationDefinition {
   settingRef?: string;
 }
 
-export interface BundleRuntimesV2 {
+export interface BundleRuntimes {
   browser?: Record<string, CapabilityRuntimeDeclaration>;
   node?: Record<string, CapabilityRuntimeDeclaration>;
   page?: Record<string, string>;
 }
 
-export interface BundleUiContributionsV2 {
+export interface BundleUiContributions {
   views?: Record<string, string>;
   headerWidgets?: string[];
   controls?: string[];
   request?: string;
 }
 
-export interface BundleContributionsV2 {
-  runtimes?: BundleRuntimesV2;
+export interface BundleContributions {
+  runtimes?: BundleRuntimes;
   settings?: Record<string, SettingDefinition>;
   auth?: Record<string, AuthEntryDefinition>;
   operations?: Record<string, OperationDefinition>;
   controllers?: Record<string, string>;
-  ui?: BundleUiContributionsV2;
+  ui?: BundleUiContributions;
   appProfiles?: string[];
   toolCatalogs?: ToolboxCatalogConfigs;
   rulePresets?: string;
   queryPresets?: string;
 }
 
-export interface BundleManifestV2 {
+export interface BundleManifest {
   schemaVersion: 2;
   id: string;
   version: string;
@@ -83,13 +83,13 @@ export interface BundleManifestV2 {
   permissions?: { origins?: string[] };
   defaults?: JsonObject;
   resources: Record<string, { sha256: string; byteLength: number }>;
-  contributions?: BundleContributionsV2;
+  contributions?: BundleContributions;
 }
 
-export interface PreparedBundleV2 {
+export interface PreparedBundle {
   source: string;
   revision: BundleRevision;
-  manifest: BundleManifestV2;
+  manifest: BundleManifest;
   resources: Record<string, Uint8Array>;
 }
 
@@ -126,7 +126,7 @@ function validateResourcePath(value: string): void {
 }
 
 function requireDeclaredResource(
-  resources: BundleManifestV2['resources'],
+  resources: BundleManifest['resources'],
   value: unknown,
   maxBytes: number,
   label: string,
@@ -227,7 +227,7 @@ function validateOperations(
 
 function validateRuntimeDeclarations(
   value: unknown,
-  resources: BundleManifestV2['resources'],
+  resources: BundleManifest['resources'],
   label: 'Browser' | 'Node',
 ): Record<string, CapabilityRuntimeDeclaration> {
   if (!isJsonObject(value) || Object.keys(value).length > 16)
@@ -259,10 +259,7 @@ function validateRuntimeDeclarations(
   return result;
 }
 
-export function validateBundleManifestV2(
-  value: unknown,
-  mearlApiVersion: string,
-): BundleManifestV2 {
+export function validateBundleManifest(value: unknown, mearlApiVersion: string): BundleManifest {
   let json: Record<string, unknown>;
   try {
     json = clonePresetDefaults(value);
@@ -340,7 +337,7 @@ export function validateBundleManifestV2(
     if (total > MAX_BUNDLE_BYTES)
       throw new BundleError('BUNDLE_QUOTA', 'Bundle resources exceed 16 MiB');
   }
-  const resources = json.resources as BundleManifestV2['resources'];
+  const resources = json.resources as BundleManifest['resources'];
 
   if (json.contributions !== undefined) {
     fields(json.contributions, 'contributions', [
@@ -507,17 +504,14 @@ export function validateBundleManifestV2(
 
   if (new TextEncoder().encode(JSON.stringify(json)).byteLength > MAX_BUNDLE_MANIFEST_BYTES)
     throw new BundleError('BUNDLE_QUOTA', 'Manifest exceeds 64 KiB');
-  return json as unknown as BundleManifestV2;
+  return json as unknown as BundleManifest;
 }
 
-async function manifestRevisionV2(
-  source: string,
-  manifest: BundleManifestV2,
-): Promise<BundleRevision> {
+async function manifestRevision(source: string, manifest: BundleManifest): Promise<BundleRevision> {
   return bundleDigest(new TextEncoder().encode(JSON.stringify({ source, manifest })));
 }
 
-export function bundleTargetsV2(bundle: Pick<PreparedBundleV2, 'manifest'>): PresetRuntime[] {
+export function bundleTargets(bundle: Pick<PreparedBundle, 'manifest'>): PresetRuntime[] {
   const contributions = bundle.manifest.contributions;
   const targets: PresetRuntime[] = [];
   if (
@@ -545,7 +539,7 @@ export function bundleTargetsV2(bundle: Pick<PreparedBundleV2, 'manifest'>): Pre
   return targets.length ? targets : ['browser', 'node'];
 }
 
-export function readBundleJsonV2(bundle: PreparedBundleV2, name: string): unknown {
+export function readBundleJson(bundle: PreparedBundle, name: string): unknown {
   if (!Object.hasOwn(bundle.resources, name)) invalid('Bundle resource is unavailable');
   try {
     return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bundle.resources[name]));
@@ -554,7 +548,7 @@ export function readBundleJsonV2(bundle: PreparedBundleV2, name: string): unknow
   }
 }
 
-export function readBundleTextV2(bundle: PreparedBundleV2, name: string): string {
+export function readBundleText(bundle: PreparedBundle, name: string): string {
   if (!Object.hasOwn(bundle.resources, name)) invalid('Bundle resource is unavailable');
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(bundle.resources[name]);
@@ -563,11 +557,11 @@ export function readBundleTextV2(bundle: PreparedBundleV2, name: string): string
   }
 }
 
-export async function loadBundleResourcesV2(
+export async function loadBundleResources(
   source: string,
-  manifest: BundleManifestV2,
+  manifest: BundleManifest,
   options: { load: BundleLoader; signal?: AbortSignal },
-): Promise<PreparedBundleV2> {
+): Promise<PreparedBundle> {
   const resources: Record<string, Uint8Array> = {};
   for (const [name, expected] of Object.entries(manifest.resources)) {
     options.signal?.throwIfAborted();
@@ -590,15 +584,15 @@ export async function loadBundleResourcesV2(
   return {
     source,
     manifest,
-    revision: await manifestRevisionV2(source, manifest),
+    revision: await manifestRevision(source, manifest),
     resources,
   };
 }
 
-export async function prepareBundleV2(
+export async function prepareBundle(
   source: string,
   options: PrepareBundleOptions,
-): Promise<PreparedBundleV2> {
+): Promise<PreparedBundle> {
   options.signal?.throwIfAborted();
   source = bundleSourceUrl(source);
   if (
@@ -618,7 +612,7 @@ export async function prepareBundleV2(
   } catch {
     invalid('Expected a UTF-8 JSON manifest');
   }
-  const manifest = validateBundleManifestV2(value, options.mearlApiVersion);
+  const manifest = validateBundleManifest(value, options.mearlApiVersion);
   if (options.expectedId !== undefined && manifest.id !== options.expectedId)
     invalid('Bundle identity does not match the requested package');
   if (options.version && !satisfies(manifest.version, options.version))
@@ -626,15 +620,15 @@ export async function prepareBundleV2(
       'BUNDLE_INCOMPATIBLE',
       'Bundle version does not satisfy the requested range',
     );
-  return loadBundleResourcesV2(source, manifest, options);
+  return loadBundleResources(source, manifest, options);
 }
 
-export async function verifyBundleV2(
-  bundle: PreparedBundleV2,
+export async function verifyBundle(
+  bundle: PreparedBundle,
   mearlApiVersion: string,
-): Promise<PreparedBundleV2> {
+): Promise<PreparedBundle> {
   const source = bundleSourceUrl(bundle.source);
-  const manifest = validateBundleManifestV2(bundle.manifest, mearlApiVersion);
+  const manifest = validateBundleManifest(bundle.manifest, mearlApiVersion);
   const revision = bundle.revision;
   if (
     !bundle.resources ||
@@ -653,7 +647,7 @@ export async function verifyBundleV2(
       throw new BundleError('BUNDLE_INTEGRITY', `Stored resource integrity check failed: ${name}`);
     resources[name] = bytes;
   }
-  if ((await manifestRevisionV2(source, manifest)) !== revision)
+  if ((await manifestRevision(source, manifest)) !== revision)
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored manifest revision does not match');
   for (const [name, expected] of Object.entries(manifest.resources)) {
     if ((await bundleDigest(resources[name])) !== expected.sha256)
@@ -662,8 +656,8 @@ export async function verifyBundleV2(
   return { source, manifest, revision, resources };
 }
 
-async function prepareRuntimeBundleSnapshotV2(
-  bundles: PreparedBundleV2[],
+async function prepareRuntimeBundleSnapshot(
+  bundles: PreparedBundle[],
   kind: 'node' | 'browser',
   host: string,
   mearlApiVersion: string,
@@ -678,7 +672,7 @@ async function prepareRuntimeBundleSnapshotV2(
   const pending: Array<{ id: string; bytes: Uint8Array; sha256: string }> = [];
   let total = 0;
   for (const bundle of bundles) {
-    const manifest = validateBundleManifestV2(bundle.manifest, mearlApiVersion);
+    const manifest = validateBundleManifest(bundle.manifest, mearlApiVersion);
     const runtime = manifest.contributions?.runtimes?.[kind]?.[host];
     if (!runtime) continue;
     if (Object.hasOwn(modules, manifest.id)) invalid('Duplicate Capability module ID');
@@ -740,25 +734,25 @@ async function prepareRuntimeBundleSnapshotV2(
   };
 }
 
-export function prepareNodeBundleSnapshotV2(
-  bundles: PreparedBundleV2[],
+export function prepareNodeBundleSnapshot(
+  bundles: PreparedBundle[],
   host: string,
   mearlApiVersion: string,
   config: Record<string, JsonObject> = {},
 ) {
-  return prepareRuntimeBundleSnapshotV2(bundles, 'node', host, mearlApiVersion, config);
+  return prepareRuntimeBundleSnapshot(bundles, 'node', host, mearlApiVersion, config);
 }
 
-export function prepareBrowserBundleSnapshotV2(
-  bundles: PreparedBundleV2[],
+export function prepareBrowserBundleSnapshot(
+  bundles: PreparedBundle[],
   host: string,
   mearlApiVersion: string,
   config: Record<string, JsonObject> = {},
 ) {
-  return prepareRuntimeBundleSnapshotV2(bundles, 'browser', host, mearlApiVersion, config);
+  return prepareRuntimeBundleSnapshot(bundles, 'browser', host, mearlApiVersion, config);
 }
 
-export interface SelectedCapabilityPrimitivesV2 {
+export interface SelectedCapabilityPrimitives {
   settings: Record<string, SettingDefinition & { bundleId: string }>;
   auth: Record<string, AuthEntryDefinition & { bundleId: string }>;
   operations: Record<string, OperationDefinition & { bundleId: string; revision: BundleRevision }>;
@@ -766,12 +760,12 @@ export interface SelectedCapabilityPrimitivesV2 {
 }
 
 /** Aggregates bundle-declared primitives and rejects cross-bundle identity conflicts. */
-export function selectCapabilityPrimitivesV2(
-  bundles: PreparedBundleV2[],
-): SelectedCapabilityPrimitivesV2 {
-  const settings: SelectedCapabilityPrimitivesV2['settings'] = {};
-  const auth: SelectedCapabilityPrimitivesV2['auth'] = {};
-  const operations: SelectedCapabilityPrimitivesV2['operations'] = {};
+export function selectCapabilityPrimitives(
+  bundles: PreparedBundle[],
+): SelectedCapabilityPrimitives {
+  const settings: SelectedCapabilityPrimitives['settings'] = {};
+  const auth: SelectedCapabilityPrimitives['auth'] = {};
+  const operations: SelectedCapabilityPrimitives['operations'] = {};
   const origins = new Set<string>();
 
   for (const bundle of bundles) {

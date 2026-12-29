@@ -5,7 +5,7 @@ import {
   type AppProfileDefinition,
 } from '@mearl/browser-core';
 import { PresetInstallationStore } from '@mearl/daemon-core/installation';
-import { mergePresetDefaults } from '@mearl/preset';
+import { mergePresetDefaults, type JsonObject } from '@mearl/preset';
 import {
   readBundleJson,
   readBundleText,
@@ -60,12 +60,15 @@ export async function loadPresetAppResources(directory: string): Promise<PresetA
     if (!prepared || !preset) return EMPTY_RESOURCES;
 
     const installationRevision = current.receipt?.revision ?? null;
-    const defaults = mergePresetDefaults(preset.defaults, current.receipt?.overrides ?? {});
+    const hostDefaults = mergePresetDefaults(
+      preset.defaults.host as unknown as JsonObject,
+      (current.receipt?.overrides?.host ?? {}) as unknown as JsonObject,
+    );
     const appVersions =
-      defaults.appVersions &&
-      typeof defaults.appVersions === 'object' &&
-      !Array.isArray(defaults.appVersions)
-        ? (defaults.appVersions as Record<string, unknown>)
+      hostDefaults.appVersions &&
+      typeof hostDefaults.appVersions === 'object' &&
+      !Array.isArray(hostDefaults.appVersions)
+        ? (hostDefaults.appVersions as Record<string, unknown>)
         : undefined;
 
     const runtimeSources = new Map<string, string>();
@@ -73,7 +76,7 @@ export async function loadPresetAppResources(directory: string): Promise<PresetA
     const rawProfiles: AppProfileCatalogEntry[] = [];
 
     for (const bundle of prepared.bundles) {
-      const pageRuntimes = bundle.manifest.contributions?.pageRuntimes ?? {};
+      const pageRuntimes = bundle.manifest.contributions?.runtimes?.page ?? {};
       for (const [runtimeKey, resourceName] of Object.entries(pageRuntimes)) {
         const sha256 = bundle.manifest.resources[resourceName]?.sha256;
         if (!sha256) continue;
@@ -92,7 +95,7 @@ export async function loadPresetAppResources(directory: string): Promise<PresetA
     const boundTargets = new Set<string>();
     const profiles: AppProfileCatalogEntry[] = [];
 
-    for (const [id, target] of Object.entries(preset.appProfiles ?? {})) {
+    for (const [id, target] of Object.entries(preset.bindings.appProfiles ?? {})) {
       const entry = byId.get(target);
       if (!entry) continue;
       boundTargets.add(target);

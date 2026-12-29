@@ -1,7 +1,7 @@
 import { parseToolboxCatalogs, type ToolboxCatalogConfigs } from '@mearl/preset';
 import {
   BundleError,
-  type ExtensionContributions,
+  type ExtensionFieldDecorator,
   type BrowserUiText,
 } from '@mearl/preset/bundles';
 import {
@@ -10,7 +10,20 @@ import {
   type BrowserRulePreset,
 } from './browserRulePresets';
 
-export interface BrowserUiSettings extends Omit<ExtensionContributions, 'schemaVersion'> {
+export interface BrowserUiServiceDefinition {
+  label: BrowserUiText;
+  description?: BrowserUiText;
+  default?: boolean;
+}
+
+export interface BrowserUiContributions {
+  operations?: Record<string, { hook: string; setting?: string }>;
+  logins?: Record<string, { url: string; title: BrowserUiText; size?: 'default' | 'fullscreen' }>;
+  services?: Record<string, BrowserUiServiceDefinition>;
+  fieldDecorators?: ExtensionFieldDecorator[];
+}
+
+export interface BrowserUiSettings extends BrowserUiContributions {
   toolCatalogs?: ToolboxCatalogConfigs;
   messages?: Record<string, BrowserUiText>;
   queryPresets?: Record<

@@ -1016,8 +1016,8 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
           <LoginModal
             isOpen={requestMetadataEnabled && requestMetadataLoginModalOpen}
             onClose={closeRequestMetadataLogin}
-            url={metadataLoginDefinition.login.url}
-            title={browserUiText(metadataLoginDefinition.login.title, getCurrentLanguage())}
+            url={metadataLoginDefinition.url}
+            title={browserUiText(metadataLoginDefinition.title, getCurrentLanguage())}
           />
         )}
       </Suspense>

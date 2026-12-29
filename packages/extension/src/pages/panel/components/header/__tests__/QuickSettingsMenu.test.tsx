@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { QuickSettingsMenu } from '../QuickSettingsMenu';
 import { networkControlFixture } from '../../../../../test/fixtures/networkControl';
-import type { SelectedBrowserControl } from '@mearl/preset/bundles';
+import type { SelectedControl } from '@mearl/preset/bundles';
 import { BROWSER_EXTENSION_UPDATE_VERSION_KEY } from '../../../../../shared/extensionUpdate';
 import { SERVICE_DEFAULTS_CACHE_KEY } from '../../../../../shared/externalServices';
 import { listBuiltinAppProfiles } from '../../../../../../../app-profiles/src/__tests__/fixtures';
@@ -13,7 +13,7 @@ const configMocks = vi.hoisted(() => ({
 }));
 const browserUiMocks = vi.hoisted(() => ({
   appProfiles: [] as Array<{ id: string; label: string; available?: boolean }>,
-  control: undefined as SelectedBrowserControl | undefined,
+  control: undefined as SelectedControl | undefined,
   settings: {} as { mtopGateways?: Record<string, { prod: string; pre: string }> },
 }));
 const permissionPromptMocks = vi.hoisted(() => ({
@@ -266,8 +266,8 @@ describe('QuickSettingsMenu', () => {
         ...control.definition,
         label: { en: 'Request target' },
         options: [
-          control.definition.options[0],
-          { ...control.definition.options[1], value: 'qa', label: { en: 'QA' } },
+          control.definition.options![0],
+          { ...control.definition.options![1], value: 'qa', label: { en: 'QA' } },
         ],
       },
     };

@@ -8,8 +8,8 @@ import { NodeCapabilityRegistry } from '../../packages/daemon-core/dist/node-cap
 
 it.each(['tracking', 'qoder'])('installs the actual %s npm bundle through the shared verified registry', async name => {
   const source = new URL(`../../plugins/${name}/dist/capability/preset.json`, import.meta.url);
-  const prepared = await preparePreset(source.href, { mearlApiVersion: '1.0.0', load: url => readFile(new URL(url)) });
-  const node = await prepareNodeBundleSnapshot(prepared.bundles, 'native-host', '1.0.0');
+  const prepared = await preparePreset(source.href, { mearlApiVersion: '2.0.0', load: url => readFile(new URL(url)) });
+  const node = await prepareNodeBundleSnapshot(prepared.bundles, 'native-host', '2.0.0');
   const directory = await mkdtemp(join(tmpdir(), 'mearl-optional-'));
   try {
     await mkdir(join(directory, 'objects'));
@@ -19,7 +19,7 @@ it.each(['tracking', 'qoder'])('installs the actual %s npm bundle through the sh
     await registry.refresh();
     if (name === 'tracking') {
       expect(registry.require('tracking.request')().matches('https://gm.mmstat.com/report')).toBe(true);
-      const browser = await prepareBrowserBundleSnapshot(prepared.bundles, 'extension', '1.0.0');
+      const browser = await prepareBrowserBundleSnapshot(prepared.bundles, 'extension', '2.0.0');
       expect(Object.keys(browser.snapshot.bindings).sort()).toEqual(['tracking.decode', 'tracking.spm']);
     } else {
       expect(registry.entries('agent.provider.').map(([id]) => id)).toEqual(['agent.provider.qoder']);

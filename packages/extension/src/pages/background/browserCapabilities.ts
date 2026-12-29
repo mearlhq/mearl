@@ -1,5 +1,9 @@
 import { fetchWithBrowserRedirects } from './browserFollowFetch';
-import { browserCapabilityCatalog, type BrowserBundleSelection } from './browserCapabilityCatalog';
+import {
+  BROWSER_BUNDLE_API_VERSION,
+  browserCapabilityCatalog,
+  type BrowserBundleSelection,
+} from './browserCapabilityCatalog';
 export type { BrowserBundleSelection } from './browserCapabilityCatalog';
 import { clonePresetDefaults, type JsonObject, type JsonValue } from '@mearl/preset';
 import {
@@ -27,7 +31,7 @@ import {
 import { withOffscreenDocument } from './offscreenDocument';
 import { buildCookieHeader, buildDnrHeaders, collectCookies, fetchWithDnr } from './utils/dnr';
 
-const store = new BrowserBundleStore({ mearlApiVersion: '1.0.0' });
+const store = new BrowserBundleStore({ mearlApiVersion: BROWSER_BUNDLE_API_VERSION });
 const calls = new Map<string, BrowserCapabilityHost>();
 const owners = new Map<string, { controller: AbortController; port?: chrome.runtime.Port }>();
 const storageQueues = new Map<string, Promise<unknown>>();

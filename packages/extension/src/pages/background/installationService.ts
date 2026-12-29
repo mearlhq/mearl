@@ -56,7 +56,6 @@ import {
   type InstallationPreviewItem,
   type InstallationView,
 } from '../../shared/installation';
-import { parseBrowserUiSettings } from '../../shared/browserUiSettings';
 import { isExtensionUiSender } from './extensionMessageTrust';
 import {
   BROWSER_BUNDLE_API_VERSION,
@@ -152,7 +151,7 @@ function validateSiteGrant(
   const sourceRequest = 'kind' in stored;
   const scopes = sourceRequest
     ? [`${new URL(stored.presetUrl ?? stored.catalogUrl).origin}/*`]
-    : stored.preset.origins;
+    : stored.preset.allowedOrigins;
   if (
     (sourceRequest ? presetId !== undefined : stored.completed || presetId !== stored.presetId) ||
     origins.some(origin => !scopes.includes(origin))
@@ -217,7 +216,7 @@ export function createInstallationService(dependencies: InstallationDependencies
   const configuration =
     dependencies.configuration ??
     (async () => {
-      if (!CUSTOM_INSTALLATION_CATALOG_URL) return { schemaVersion: 1 };
+      if (!CUSTOM_INSTALLATION_CATALOG_URL) return { schemaVersion: 2 };
       return loadInstallationConfig(
         CUSTOM_INSTALLATION_CATALOG_URL,
         INSTALLATION_SITE.origin,
@@ -273,9 +272,11 @@ export function createInstallationService(dependencies: InstallationDependencies
   async function validatePermissions(session: InstallationSession, value: unknown) {
     if (!Array.isArray(value) || value.length > 64) throw new Error('INSTALLATION_RESOURCE_DENIED');
     const origins = value.map(validateInstallationOrigin);
-    if (origins.some(origin => !installationOriginCovered(origin, session.preset.origins)))
+    if (origins.some(origin => !installationOriginCovered(origin, session.preset.allowedOrigins)))
       throw new Error('INSTALLATION_RESOURCE_DENIED');
-    const missing = await missingPermissions([...new Set([...session.preset.origins, ...origins])]);
+    const missing = await missingPermissions([
+      ...new Set([...session.preset.allowedOrigins, ...origins]),
+    ]);
     if (missing.missingOrigins.length || missing.missingAuthorization.length)
       throw new Error('INSTALLATION_PERMISSION_REQUIRED');
   }
@@ -286,7 +287,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       throw new Error('INSTALLATION_SELECTION_CHANGED');
     if (!sameSelection(session.selection, await registry().captureInstallationSelection()))
       throw new Error('INSTALLATION_SELECTION_CHANGED');
-    const missing = await missingPermissions(session.preset.origins);
+    const missing = await missingPermissions(session.preset.allowedOrigins);
     if (missing.missingOrigins.length || missing.missingAuthorization.length)
       throw new Error('INSTALLATION_PERMISSION_CHANGED');
   }
@@ -296,7 +297,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       url.protocol !== 'https:' ||
       url.username ||
       url.password ||
-      !preset.origins.some(origin => matchesInstallationOrigin(origin, url)) ||
+      !preset.allowedOrigins.some(origin => matchesInstallationOrigin(origin, url)) ||
       !(await chrome.permissions.contains({ origins: [`${url.origin}/*`] }))
     )
       throw new Error('INSTALLATION_RESOURCE_DENIED');
@@ -307,7 +308,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       fetch: async (input, init) => {
         const url = new URL(String(input));
         await checkResourceAccess(session.preset, url);
-        if ((await missingPermissions(session.preset.origins)).missingAuthorization.length)
+        if ((await missingPermissions(session.preset.allowedOrigins)).missingAuthorization.length)
           throw new Error('INSTALLATION_AUTHORIZATION_REQUIRED');
         return withCookieInjection(url, () =>
           fetch(url, {
@@ -347,15 +348,17 @@ export function createInstallationService(dependencies: InstallationDependencies
       });
       if (
         preset.id !== id ||
-        preset.permissions.origins.some(origin => !installationOriginCovered(origin, entry.origins))
+        preset.permissions.origins.some(
+          origin => !installationOriginCovered(origin, entry.allowedOrigins),
+        )
       )
         throw new Error('INSTALLATION_RESOURCE_DENIED');
-      const extension = preset.defaults.extension;
+      const hostDefaults = preset.defaults.host;
       const skillCatalog =
-        preset.defaults.skillCatalog &&
-        typeof preset.defaults.skillCatalog === 'object' &&
-        !Array.isArray(preset.defaults.skillCatalog)
-          ? (preset.defaults.skillCatalog as Record<string, unknown>)
+        hostDefaults.skillCatalog &&
+        typeof hostDefaults.skillCatalog === 'object' &&
+        !Array.isArray(hostDefaults.skillCatalog)
+          ? (hostDefaults.skillCatalog as Record<string, unknown>)
           : undefined;
       const previewItems = (
         kind: 'skills' | 'providers',
@@ -401,11 +404,8 @@ export function createInstallationService(dependencies: InstallationDependencies
         ...previewItems('skills', preset.skills),
       ];
       return {
-        purpose:
-          extension === undefined
-            ? undefined
-            : parseBrowserUiSettings(extension).settings.messages?.presetInstallPurpose,
-        appProfileCount: Object.keys(preset.appProfiles).length,
+        purpose: hostDefaults.messages?.presetInstallPurpose ?? preset.description,
+        appProfileCount: Object.keys(preset.bindings.appProfiles).length,
         packageCount: enabled(preset.packages),
         skillCount: enabled(preset.skills),
         providerCount: enabled(preset.providers),
@@ -461,7 +461,7 @@ export function createInstallationService(dependencies: InstallationDependencies
   function sessionCatalog(session: InstallationSession) {
     if (session.manualSource)
       return {
-        schemaVersion: 1,
+        schemaVersion: 2,
         presets: { [session.presetId]: session.preset },
       } satisfies InstallationConfig;
     return parseInstallationConfig(JSON.parse(session.configuration), INSTALLATION_SITE.origin);
@@ -487,8 +487,8 @@ export function createInstallationService(dependencies: InstallationDependencies
       !Object.hasOwn(config.presets ?? {}, value.presetId) ||
       config.presets![value.presetId].source !== value.preset.source ||
       config.presets![value.presetId].label !== value.preset.label ||
-      JSON.stringify(config.presets![value.presetId].origins) !==
-        JSON.stringify(value.preset.origins)
+      JSON.stringify(config.presets![value.presetId].allowedOrigins) !==
+        JSON.stringify(value.preset.allowedOrigins)
     )
       throw new Error('INSTALLATION_CATALOG_CHANGED');
     return value;
@@ -532,7 +532,7 @@ export function createInstallationService(dependencies: InstallationDependencies
 
   async function readiness(presetId: string, preset: InstallationPreset) {
     const status = await registry().installationStatus();
-    const missing = await missingPermissions(preset.origins);
+    const missing = await missingPermissions(preset.allowedOrigins);
     const selected = status.presetSource === preset.source && status.presetId === presetId;
     return {
       ...missing,
@@ -613,7 +613,7 @@ export function createInstallationService(dependencies: InstallationDependencies
       presetId: session.presetId,
       label: session.preset.label,
       source: session.preset.source,
-      origins: session.preset.origins,
+      origins: session.preset.allowedOrigins,
       ...(session.manualSource
         ? { sourceRequest: { presetUrl: session.preset.source } }
         : session.catalogUrl
@@ -682,7 +682,8 @@ export function createInstallationService(dependencies: InstallationDependencies
           ? value.configuration === serializedConfig
           : value.manualSource === true &&
             value.preset.source === preset.source &&
-            JSON.stringify(value.preset.origins) === JSON.stringify(preset.origins)) &&
+            JSON.stringify(value.preset.allowedOrigins) ===
+              JSON.stringify(preset.allowedOrigins)) &&
         !value.owner &&
         !value.catalogUrl &&
         !value.settingsViewKey,
@@ -922,9 +923,12 @@ export function createInstallationService(dependencies: InstallationDependencies
       ]),
     ];
     if (origins.length > 64) throw new Error('INSTALLATION_RESOURCE_DENIED');
+    const resolvedSource = preset.chain.at(-1)?.source ?? source;
     return {
-      schemaVersion: 1,
-      presets: { [preset.id]: { label: preset.id, source, origins } },
+      schemaVersion: 2,
+      presets: {
+        [preset.id]: { label: preset.id, source: resolvedSource, allowedOrigins: origins },
+      },
     };
   }
 
@@ -1066,14 +1070,18 @@ export function createInstallationService(dependencies: InstallationDependencies
     if (session.completed) return view(session);
     if (!sameSelection(session.selection, await registry().captureInstallationSelection()))
       throw new Error('INSTALLATION_SELECTION_CHANGED');
-    const missing = await missingPermissions(session.preset.origins);
+    const missing = await missingPermissions(session.preset.allowedOrigins);
     if (missing.missingOrigins.length) throw new Error('INSTALLATION_PERMISSION_REQUIRED');
     if (missing.missingAuthorization.length) {
       if (!authorize) throw new Error('INSTALLATION_AUTHORIZATION_REQUIRED');
-      await grantPresetOrigins(session.preset.origins);
+      await grantPresetOrigins(session.preset.allowedOrigins);
     }
     if (dependencies.install)
-      await dependencies.install(session.preset.source, session.presetId, session.preset.origins);
+      await dependencies.install(
+        session.preset.source,
+        session.presetId,
+        session.preset.allowedOrigins,
+      );
     else {
       const controller = new AbortController();
       const load = resourceLoader(
@@ -1089,8 +1097,7 @@ export function createInstallationService(dependencies: InstallationDependencies
           const result = await target.applyPreset({
             keepIndependentBrowser: true,
             skipUnchanged: session.automatic,
-            validatePrepared: prepared =>
-              validatePermissions(session, prepared.preset.permissions.origins),
+            validatePrepared: prepared => validatePermissions(session, prepared.resolvedOrigins),
             source: session.preset.source,
             expectedRevision: session.selection.activeRevision,
             expectedSelection: session.selection,
@@ -1230,7 +1237,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         now(),
       );
 
-      const missing = await missingPermissions(session.preset.origins);
+      const missing = await missingPermissions(session.preset.allowedOrigins);
       if (missing.missingOrigins.length || missing.missingAuthorization.length) {
         const origins = [...new Set([...missing.missingOrigins, ...missing.missingAuthorization])];
         await updatePendingDefaultPreset({ status: 'permission-required' }, now());
@@ -1402,9 +1409,16 @@ export function createInstallationService(dependencies: InstallationDependencies
       const accepted = await registry().captureInstallationSelection();
       const browser = await registry().installationStatus();
       const native = await dependencies.native?.capture();
-      const id = browser.presetId ?? (native?.selection ? native.id : undefined);
-      const source = browser.presetSource ?? (native?.selection ? native.source : undefined);
-      if (!id || !source) {
+      let id = browser.presetId ?? (native?.selection ? native.id : undefined);
+      const initialSource =
+        browser.presetSource ??
+        (native?.selection ? native.source : undefined) ??
+        browser.legacySource;
+      let source = initialSource;
+      if (
+        !source ||
+        (!id && !browser.legacySource && !(native as { legacy?: boolean } | undefined)?.legacy)
+      ) {
         if (expected) return { status: 'skipped' };
         const pending = await readPendingDefaultPreset();
         if (!pending || isPendingDefaultPresetExpired(pending, now())) return { status: 'skipped' };
@@ -1415,23 +1429,35 @@ export function createInstallationService(dependencies: InstallationDependencies
       try {
         presetSourceUrl(source);
       } catch {
-        return { status: 'untrusted', id, source };
+        return { status: 'untrusted', ...(id ? { id } : {}), source };
       }
       let preset: InstallationPreset | undefined;
       try {
         const manual = await loadManualPreset(source);
-        preset =
-          manual.presets && Object.hasOwn(manual.presets, id) ? manual.presets[id] : undefined;
+        if (!id) {
+          const entries = Object.entries(manual.presets ?? {});
+          if (entries.length === 1) {
+            [id, preset] = entries[0];
+            source = preset.source;
+          }
+        } else {
+          preset =
+            manual.presets && Object.hasOwn(manual.presets, id) ? manual.presets[id] : undefined;
+        }
       } catch (error) {
         if (
           error instanceof Error &&
           error.message.startsWith('INSTALLATION_MANIFEST_PERMISSION_REQUIRED')
         )
-          return { status: 'permission-required', id, source };
+          return { status: 'permission-required', ...(id ? { id } : {}), source };
         throw error;
       }
-      if (!preset) return { status: 'untrusted', id, source };
-      const attached = native?.selection != null && native.id === id && native.source === source;
+      if (!id || !preset) return { status: 'untrusted', ...(id ? { id } : {}), source };
+      const nativeLegacy = Boolean((native as { legacy?: boolean } | undefined)?.legacy);
+      const attached =
+        native?.selection != null &&
+        ((native.id === id && native.source === source) ||
+          (nativeLegacy && native.source === initialSource));
       if (
         (browser.installationRevision && !attached) ||
         (attached && native.browserRequired === true && !browser.browserRevision)
@@ -1439,7 +1465,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         return { status: 'waiting-native', id, source };
       if (!sameSelection(accepted, await registry().captureInstallationSelection()))
         return { status: 'skipped' };
-      const missing = await missingPermissions(preset.origins);
+      const missing = await missingPermissions(preset.allowedOrigins);
       if (missing.missingOrigins.length || missing.missingAuthorization.length) {
         const origins = [...new Set([...missing.missingOrigins, ...missing.missingAuthorization])];
         if (
@@ -1587,7 +1613,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         (offset >= bytes.byteLength && !(offset === 0 && bytes.byteLength === 0))
       )
         throw new Error('INVALID_INSTALLATION_RESOURCE_REQUEST');
-      const missing = await missingPermissions(session.preset.origins);
+      const missing = await missingPermissions(session.preset.allowedOrigins);
       if (missing.missingOrigins.length || missing.missingAuthorization.length)
         throw new Error('INSTALLATION_PERMISSION_CHANGED');
       const chunk = bytes.subarray(offset, offset + PRESET_TRANSFER_CHUNK_BYTES);
@@ -1726,7 +1752,7 @@ export function createInstallationService(dependencies: InstallationDependencies
         const source = browser.presetSource ?? (native?.selection ? native.source : undefined);
         if (!id || !source) throw new Error('INSTALLATION_PRESET_UNAVAILABLE');
         const config = await configuration().catch((): InstallationConfig => ({
-          schemaVersion: 1,
+          schemaVersion: 2,
         }));
         const catalogPreset =
           config.presets && Object.hasOwn(config.presets, id) ? config.presets[id] : undefined;
@@ -1832,7 +1858,7 @@ export function createInstallationService(dependencies: InstallationDependencies
           else await captureNative(session);
           await saveSession(session);
         }
-        const missing = await missingPermissions(session.preset.origins);
+        const missing = await missingPermissions(session.preset.allowedOrigins);
         if (missing.missingAuthorization.length && !authorize)
           throw new Error('INSTALLATION_AUTHORIZATION_REQUIRED');
         return perform(

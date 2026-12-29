@@ -1,4 +1,4 @@
-import { BundleError, type SelectedBrowserView } from '@mearl/preset/bundles';
+import { BundleError, type SelectedView } from '@mearl/preset/bundles';
 
 const sharedPreferences = {
   'editor.highlight': { key: 'code-editor-highlight-enabled', area: 'session' },
@@ -11,12 +11,14 @@ export interface BrowserViewPreferenceOwner {
   bundleId: string;
   slot: string;
   widgetId?: string;
-  definition: {
-    preferences?: Record<
-      string,
-      { shared?: keyof typeof sharedPreferences; area?: 'local' | 'session' }
-    >;
-  };
+  definition:
+    | {
+        preferences?: Record<
+          string,
+          { shared?: keyof typeof sharedPreferences; area?: 'local' | 'session' }
+        >;
+      }
+    | object;
 }
 
 /** Bundle preferences are namespaced; shared editor preferences have explicit host contracts. */
@@ -24,7 +26,13 @@ export function browserViewPreferenceKey(
   selected: BrowserViewPreferenceOwner,
   key: string,
 ): string {
-  const preference = selected.definition.preferences?.[key];
+  const preferences =
+    'preferences' in selected.definition
+      ? (selected.definition.preferences as
+          | Record<string, { shared?: keyof typeof sharedPreferences; area?: 'local' | 'session' }>
+          | undefined)
+      : undefined;
+  const preference = preferences?.[key];
   if (!preference) throw new BundleError('BUNDLE_INVALID', 'Unknown browser view preference');
   if (preference.shared) {
     const definition = Object.hasOwn(sharedPreferences, preference.shared)
@@ -49,7 +57,7 @@ export function browserViewPreferenceKey(
   return `browser-view:${selected.bundleId}:${selected.slot}:${key}`;
 }
 
-export function validateBrowserViewPreferences(selected: SelectedBrowserView | undefined) {
+export function validateBrowserViewPreferences(selected: SelectedView | undefined) {
   if (selected)
     for (const key of Object.keys(selected.definition.preferences ?? {}))
       browserViewPreferenceKey(selected, key);

@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { requestUiFixture as legacyBrowserRequestUi } from '../../../../test/fixtures/requestUi';
+import { requestUiFixture, requestUiLoginFixture } from '../../../../test/fixtures/requestUi';
 const mocks = vi.hoisted(() => ({ state: null as any, toast: vi.fn() }));
 vi.mock('../../utils/browserRequestUiState', () => ({
   getBrowserRequestUiState: () => mocks.state,
@@ -17,7 +17,13 @@ beforeEach(() => {
   vi.resetModules();
   vi.clearAllMocks();
   ports = [];
-  mocks.state = { selected: { revision: 'old' }, definition: legacyBrowserRequestUi };
+  mocks.state = {
+    selected: requestUiFixture,
+    revision: 'old',
+    settingKey: 'requestMetadataEnabled',
+    primaryDetail: requestUiFixture.detailSections[0],
+    login: requestUiLoginFixture,
+  };
   chrome.runtime.connect = vi.fn(({ name }) => {
     let onMessage!: (message: unknown) => void, onDisconnect!: () => void;
     const port = {
@@ -44,7 +50,7 @@ beforeEach(() => {
   });
   vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message: any) => ({
     success: true,
-    data: { id: message.data.id, definition: legacyBrowserRequestUi },
+    data: { id: message.data.id, login: requestUiLoginFixture },
   }));
 });
 afterEach(() => vi.useRealTimers());
@@ -67,11 +73,11 @@ it('opens only after the lifetime port is ready, retains accepted metadata and r
     expect.objectContaining({ data: { operation: 'loginOpen', revision: 'old', id } }),
   );
   mocks.state = {
-    selected: { revision: 'new' },
-    definition: {
-      ...legacyBrowserRequestUi,
-      login: { ...legacyBrowserRequestUi.login, url: 'https://new.example.com/' },
-    },
+    selected: requestUiFixture,
+    revision: 'new',
+    settingKey: 'requestMetadataEnabled',
+    primaryDetail: requestUiFixture.detailSections[0],
+    login: { ...requestUiLoginFixture, url: 'https://new.example.com/' },
   };
   vi.useFakeTimers();
   act(() => ports[0].closed());
@@ -80,7 +86,7 @@ it('opens only after the lifetime port is ready, retains accepted metadata and r
     ports[1].ready();
   });
   expect(ports[1].name).toBe(ports[0].name);
-  expect(result.current.loginDefinition?.login.url).toBe(legacyBrowserRequestUi.login.url);
+  expect(result.current.loginDefinition?.url).toBe(requestUiLoginFixture.url);
   expect(chrome.runtime.sendMessage).toHaveBeenCalledTimes(1);
   await act(async () => result.current.closeLoginModal());
   expect(result.current.loginModalOpen).toBe(false);

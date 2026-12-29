@@ -8,14 +8,14 @@ import {
 } from '../../../../shared/externalServices';
 
 vi.mock('../browserRequestUiState', async () => {
-  const { requestUiFixture } = await import('../../../../test/fixtures/requestUi');
+  const { requestUiFixture, requestUiLoginFixture } =
+    await import('../../../../test/fixtures/requestUi');
   const state = {
-    selected: {
-      bundleId: 'metadata-fixture',
-      revision: 'a'.repeat(64),
-      definition: requestUiFixture,
-    },
-    definition: requestUiFixture,
+    selected: requestUiFixture,
+    revision: 'a'.repeat(64),
+    settingKey: 'requestMetadataEnabled',
+    primaryDetail: requestUiFixture.detailSections[0],
+    login: requestUiLoginFixture,
   };
   return {
     getBrowserRequestUiState: () => state,

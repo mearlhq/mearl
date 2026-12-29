@@ -99,18 +99,20 @@ try {
         response.setHeader('content-type', 'application/json');
         response.end(
           JSON.stringify({
-            schemaVersion: 1,
+            schemaVersion: 2,
             id: presetId,
-            version: url.href === editedUrl ? '1.1.0' : '1.0.0',
+            version: url.href === editedUrl ? '2.1.0' : '2.0.0',
             ...(url.href === editedUrl ? {
               packages: accountFixture.packages,
               permissions: { origins: ['https://api.github.com/*'] },
             } : {}),
             defaults: {
-              extension: { messages: { presetInstallPurpose: { en: 'Chrome UI verification' } } },
-              ...(url.href === editedUrl ? { services: { accountsEnabled: true } } : {}),
-              skillCatalogSource: 'example/skills',
-              skillCatalog: { helper: { description: 'Local helper' } },
+              host: {
+                messages: { presetInstallPurpose: { en: 'Chrome UI verification' } },
+                ...(url.href === editedUrl ? { services: { accountsEnabled: true } } : {}),
+                skillCatalogSource: 'example/skills',
+                skillCatalog: { helper: { description: 'Local helper' } },
+              },
             },
           }),
         );

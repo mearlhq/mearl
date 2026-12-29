@@ -1,7 +1,6 @@
 export { PresetInstallationStore, presetSelectionRevision } from '@mearl/daemon-core/installation';
 export type {
-  LegacyV1ReceiptSummary,
+  LegacyReceiptSummary,
   PresetInstallReceipt,
-  PresetInstallReceiptV2,
-  SelectionStateV2,
+  SelectionState,
 } from '@mearl/daemon-core/installation';

@@ -44,8 +44,22 @@ vi.mock('../../hooks/useCaptureIdentity', () => ({
   withCaptureAutoLogin: mocks.autoLogin,
 }));
 const state = (revision: string) => ({
-  selected: { bundleId: 'browser-internal', revision },
-  definition: { save: { hook: 'request.example.save', setting: 'requestCasesEnabled' } },
+  selected: {
+    fieldDecorators: [],
+    detailSections: [],
+    actions: [],
+    caseSaver: {
+      bundleId: 'browser-internal',
+      revision,
+      listHook: 'request.example.save',
+      saveHook: 'request.example.save',
+      settingRef: 'requestCasesEnabled',
+    },
+  },
+  revision,
+  settingKey: 'requestMetadataEnabled',
+  primaryDetail: null,
+  login: null,
 });
 const props = { apiName: 'mtop.demo', mockBody: { ok: true }, onMockConfigChange: vi.fn() };
 const choice = { id: 7, label: 'Suite', value: { id: 7, appname: 'demo' } };
@@ -102,8 +116,8 @@ it('retains each list response identity when A completes after B', async () => {
   const second = await mocks.props.loadChoices('new');
   finish({ success: true, data: { success: true, data: [choice] } });
   const late = await first;
-  expect(late.data[0].value.provider.selected.revision).toBe('A');
-  expect(second.data[0].value.provider.selected.revision).toBe('B');
+  expect(late.data[0].value.provider.revision).toBe('A');
+  expect(second.data[0].value.provider.revision).toBe('B');
 });
 it('refreshes partial identity before saving and keeps automatic-login wrapping', async () => {
   mocks.user = { subject: 'member-1', complete: false };

@@ -6,7 +6,7 @@ import {
 import {
   buildBrowserViewPage,
   type BrowserViewBootstrap,
-  type SelectedBrowserView,
+  type SelectedController,
 } from '@mearl/preset/bundles';
 import {
   BROWSER_CONTROLLER_HOST_TARGET,
@@ -19,7 +19,7 @@ import { hasOffscreenWork, holdOffscreenDocument } from './offscreenLeases';
 interface ControllerInput {
   id: string;
   token: string;
-  selected: SelectedBrowserView;
+  selected: SelectedController;
   bootstrap: BrowserViewBootstrap;
   ownerDocumentId: string;
 }
@@ -248,7 +248,7 @@ function createController(input: ControllerInput): ResidentController {
           ].includes(key),
         ) ||
         Object.values(input.selected.definition.transports ?? {}).some(value =>
-          keys.includes(value.setting),
+          keys.includes(value.settingRef),
         )
       )
         transports.invalidate();

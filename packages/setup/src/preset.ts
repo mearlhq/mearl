@@ -9,6 +9,7 @@ import {
   mergePresetDefaults,
   resolveEnabledPresetComponents,
   type JsonObject,
+  type PresetDefaults,
 } from '@mearl/preset';
 import type { PresetUninstallBlocker } from '@mearl/preset/installation';
 import {
@@ -72,8 +73,8 @@ export interface PresetInstallStatus {
   id?: string;
   version?: string;
   ready: boolean;
-  settings?: JsonObject;
-  overrides?: JsonObject;
+  settings?: PresetDefaults;
+  overrides?: PresetDefaults;
   nodeRevision?: string;
   browserRevision?: string;
   browserSyncRequired?: boolean;
@@ -393,7 +394,10 @@ export class PresetInstaller {
     result.id = preset.id;
     result.version = preset.version;
     result.overrides = receipt.overrides;
-    result.settings = mergePresetDefaults(preset.defaults, receipt.overrides);
+    result.settings = mergePresetDefaults(
+      preset.defaults as unknown as JsonObject,
+      receipt.overrides as unknown as JsonObject,
+    ) as unknown as PresetDefaults;
     result.nodeRevision = receipt.nodeRevision;
     result.browserRevision = receipt.browserRevision;
     const browserSyncRequired =
@@ -432,7 +436,7 @@ export class PresetInstaller {
           !receipt.managedModules.includes(id) &&
           Object.keys(
             current.prepared.bundles.find(bundle => bundle.manifest.id === id)?.manifest
-              .contributions?.nodeRuntimes ?? {},
+              .contributions?.runtimes?.node ?? {},
           ).length
         )
           result.pending.push({ kind: 'packages', id, runtime, reason: 'NODE_HOST_NOT_SUPPORTED' });
@@ -669,9 +673,12 @@ export class PresetInstaller {
     options: Pick<PresetApplyOptions, 'validatePrepared' | 'skipUnchanged' | 'signal'> = {},
   ): Promise<PresetInstallStatus> {
     const current = await this.store.current({ verifyResources: false, verifyPreset: false });
-    if (!current.receipt) throw new Error('No preset is installed');
-    return this.apply(current.receipt.snapshot.source, {
+    const source = current.receipt?.snapshot.source ?? current.legacy?.source;
+    if (!source) throw new Error('No preset is installed');
+    const existingId = current.receipt?.snapshot.manifests[source]?.id;
+    return this.apply(source, {
       ...options,
+      ...(existingId ? { expectedId: existingId } : {}),
       expectedRevision: presetSelectionRevision(current),
     });
   }

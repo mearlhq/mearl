@@ -400,7 +400,7 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
           setControlState({
             key: controlKey,
             tabId,
-            value: response.value ?? control.definition.defaultValue,
+            value: response.value ?? control.definition.defaultValue ?? '',
           });
       } catch {
         // Keep a confirmed selection for the same tab during a transient read failure.
@@ -724,9 +724,13 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
         throw new Error(response?.error || 'Failed to change browser control');
       if (revision === controlRevisionRef.current)
         setControlState({ key: controlKey, tabId, value: response.value ?? value });
-      showToast(browserUiText(control.definition.messages.changed, getCurrentLanguage()), 'info');
+      if (control.definition.messages?.changed) {
+        showToast(browserUiText(control.definition.messages.changed, getCurrentLanguage()), 'info');
+      }
     } catch {
-      showToast(browserUiText(control.definition.messages.failed, getCurrentLanguage()), 'error');
+      if (control.definition.messages?.failed) {
+        showToast(browserUiText(control.definition.messages.failed, getCurrentLanguage()), 'error');
+      }
     }
   };
 
@@ -1267,12 +1271,16 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
               <div>
                 <div
                   className="text-2xs text-text-secondary mb-1"
-                  title={browserUiText(control.definition.description, getCurrentLanguage())}
+                  title={
+                    control.definition.description
+                      ? browserUiText(control.definition.description, getCurrentLanguage())
+                      : undefined
+                  }
                 >
                   {browserUiText(control.definition.label, getCurrentLanguage())}
                 </div>
                 <div className="flex gap-1">
-                  {control.definition.options.map(option => (
+                  {(control.definition.options ?? []).map(option => (
                     <button
                       key={option.value}
                       onClick={() => handleControlChange(option.value)}

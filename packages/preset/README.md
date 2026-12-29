@@ -4,9 +4,9 @@
 
 用 Preset 将一组配置好的 Mearl 能力、Skills 和 Providers 一起分发。本包负责解析清单，并为浏览器与 Node 宿主准备资源：
 
-- **主入口 (`@mearl/preset`)**：在浏览器和 Node 中共享 v1/v2 清单校验、继承解析与 `migrateV1OverridesToV2`，无文件系统、网络、凭据或权限副作用（清单加载由调用方提供）。
-- **能力底座 (`@mearl/preset/capabilities`)**：提供 Capability Package v2 校验、共享原语（`runtimes`/`settings`/`auth`/`operations`）、控制器与 UI 范式选择器以及运行时能力快照。
-- **资源包与激活 (`@mearl/preset/bundles`)**：提供资源校验、受限下载、浏览器本地存储、v1/v2 整套原子激活与分片传输（`preparePreset` / `preparePresetV2` 共享一次继承解析与下载，不执行代码或安装外部环境）。
+- **主入口 (`@mearl/preset`)**：在浏览器和 Node 中共享 Preset 清单校验、继承解析、旧版 v1 `upgrade` URL 自动升级与 `migrateLegacyOverrides`，无文件系统、网络、凭据或权限副作用（清单加载由调用方提供）。
+- **能力底座 (`@mearl/preset/capabilities`)**：提供 Capability Package 校验、共享原语（`runtimes`/`settings`/`auth`/`operations`）、控制器与 UI 范式选择器以及运行时能力快照。
+- **资源包与激活 (`@mearl/preset/bundles`)**：提供资源校验、受限下载、浏览器本地存储、整套原子激活与分片传输（`preparePreset` 共享一次继承解析与下载，不执行代码或安装外部环境）。
 - **页面运行时 (`@mearl/preset/pageRuntime`)**：为独立页面注入脚本提供页面运行时宿主与注入源码生成函数。
 
 相关设计文档：[能力包模型](../../docs/capability-model.md) · [浏览器能力包](../../docs/browser-bundles.md) · [浏览器 Preset](../../docs/browser-presets.md) · [整套资源准备](../../docs/preset-preparation.md) · [Node 能力包](../../docs/node-capabilities.md)。
@@ -15,7 +15,7 @@
 import { resolvePreset, mergePresetDefaults } from '@mearl/preset';
 
 const preset = await resolvePreset('https://example.com/presets/team.json', {
-  mearlApiVersion: '1.0.0',
+  mearlApiVersion: '2.0.0',
   async load(source) {
     const response = await fetch(source);
     if (!response.ok) throw new Error(`Preset load failed: ${response.status}`);
@@ -32,21 +32,27 @@ const effectiveSettings = mergePresetDefaults(preset.defaults, userSettings);
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "team",
-  "version": "1.0.0",
-  "extends": { "source": "../base/preset.json", "version": "^1" },
-  "requires": { "mearlApi": "^1" },
+  "version": "2.0.0",
+  "extends": { "source": "../base/preset.json", "version": "^2" },
+  "requires": { "mearlApi": "^2" },
   "packages": {
-    "capture": { "source": "./capture/package.json", "targets": ["browser"] },
+    "capture": { "source": "./capture/bundle.json", "targets": ["browser"] },
     "unused": { "enabled": false }
   },
   "skills": {},
   "providers": {},
-  "defaults": { "simulation": { "app": "sample" } },
+  "bindings": { "appProfiles": { "sample": "capture/sample" } },
+  "defaults": {
+    "host": { "simulation": { "app": "sample" } },
+    "packages": {}
+  },
   "permissions": { "origins": ["https://*.example.com/*"] }
 }
 ```
+
+- 遇到旧版 `schemaVersion: 1` 清单时，若其声明了 `upgrade` 字符串字段（相对或绝对 URL），解析器会自动跳转到该地址加载 `schemaVersion: 2` 清单，否则报错 `PRESET_INCOMPATIBLE`。
 
 - 单继承，最多 32 层；拒绝循环和不满足的父版本/API 要求。`version` 是确切 semver，组件 `version` 是版本要求，具体安装版本留给安装器解析。
 - packages、skills、providers 按 ID 合并，子级字段覆盖同 ID 声明；数组整体替换。启用项最终必须存在 source，`enabled:false` 保留停用声明。
@@ -65,12 +71,12 @@ Skill manager 的可选 `readSources(scope, cwd)` 返回该管理器核验过的
 
 ## 工具目录
 
-Preset 可通过 `defaults.extension.toolCatalogs` 注册额外的可安装工具目录：
+Preset 可通过 `defaults.host.toolCatalogs` 注册额外的可安装工具目录：
 
 ```json
 {
   "defaults": {
-    "extension": {
+    "host": {
       "toolCatalogs": {
         "team": {
           "url": "https://tools.example.com/toolbox.json",

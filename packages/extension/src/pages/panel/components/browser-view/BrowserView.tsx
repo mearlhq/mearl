@@ -11,11 +11,12 @@ import {
   buildBrowserViewPage,
   browserUiText,
   validateBrowserViewOpenUrl,
-  type BrowserViewDefinition,
+  type BrowserUiText,
   type BrowserViewSlot,
-  type HeaderWidgetPopoverDefinition,
+  type HeaderWidgetPopover,
   type HeaderWidgetTone,
-  type SelectedBrowserView,
+  type SelectedView,
+  type ViewDefinition,
 } from '@mearl/preset/bundles';
 import type { JsonObject } from '@mearl/preset';
 import { HEADER_WIDGET_POPOVER_SLOT } from '../../../../shared/headerWidgets';
@@ -33,13 +34,11 @@ export interface BrowserViewSelection {
   revision: string;
   slot: BrowserViewSlot | typeof HEADER_WIDGET_POPOVER_SLOT;
   widgetId?: string;
-  definition: BrowserViewDefinition | HeaderWidgetPopoverDefinition;
+  definition: ViewDefinition | HeaderWidgetPopover;
   html: string;
 }
 
-interface BrowserViewProps<
-  T extends SelectedBrowserView | BrowserViewSelection = SelectedBrowserView,
-> {
+interface BrowserViewProps<T extends SelectedView | BrowserViewSelection = SelectedView> {
   selected: T;
   isOpen: boolean;
   context: JsonObject;
@@ -58,7 +57,7 @@ interface BrowserViewProps<
 interface LoginLease {
   id: string;
   close(): Promise<void>;
-  definition: NonNullable<SelectedBrowserView['definition']['logins']>[string];
+  definition: { url: string; title: BrowserUiText; size?: 'default' | 'fullscreen' };
 }
 interface LoginBounds {
   left: number;
@@ -100,9 +99,7 @@ function browserViewAppearance() {
   };
 }
 
-export function BrowserView<
-  T extends SelectedBrowserView | BrowserViewSelection = SelectedBrowserView,
->({
+export function BrowserView<T extends SelectedView | BrowserViewSelection = SelectedView>({
   selected,
   isOpen,
   context,
@@ -258,7 +255,7 @@ export function BrowserView<
     const invalidateTransports = () => transports.invalidate();
     cleanupTransportsRef.current = invalidateTransports;
     const transportSettings = new Set(
-      Object.values(selected.definition.transports ?? {}).map(value => value.setting),
+      Object.values(selected.definition.transports ?? {}).map(value => value.settingRef),
     );
     const onTransportSettings = (
       changes: Record<string, chrome.storage.StorageChange>,
@@ -299,30 +296,41 @@ export function BrowserView<
       if (inFlight) return inFlight;
       const existing = activeLogins.current.get(name);
       if (existing) return existing;
-      const definition = selected.definition.logins?.[name];
-      if (!definition || disposed || contextRef.current.isOpen !== true)
+      const authRef = selected.definition.authRefs?.[name];
+      if (!authRef || disposed || contextRef.current.isOpen !== true)
         throw new Error('Browser view login is unavailable');
       const opening = (async () => {
         const id = crypto.randomUUID();
+        let resolvedDefinition: LoginLease['definition'] | undefined;
         const connection = createBrowserLoginLease(
           id,
           async () => {
-            await request('loginOpen', { login: name, id });
+            const opened = (await request('loginOpen', { login: name, id })) as {
+              id: string;
+              definition: LoginLease['definition'];
+            };
+            resolvedDefinition = opened.definition;
           },
           async () => {
             await request('loginClose', { id });
           },
         );
-        const lease = { id, close: connection.close, definition };
+        const lease: LoginLease = {
+          id,
+          close: connection.close,
+          definition: { url: '', title: { en: '' } },
+        };
         activeLogins.current.set(name, lease);
         try {
           await connection.connect();
           if (
+            !resolvedDefinition ||
             disposed ||
             activeLogins.current.get(name) !== lease ||
             contextRef.current.isOpen !== true
           )
             throw new Error('Browser view closed');
+          lease.definition = resolvedDefinition;
           return lease;
         } catch (error) {
           if (activeLogins.current.get(name) === lease) activeLogins.current.delete(name);
@@ -559,7 +567,7 @@ export function BrowserView<
         const bounds = loginBounds(input.bounds);
         if (
           typeof input.name !== 'string' ||
-          !Object.hasOwn(selected.definition.logins ?? {}, input.name)
+          !Object.hasOwn(selected.definition.authRefs ?? {}, input.name)
         )
           throw new Error('Unknown browser view login');
         loginPlacements.set(input.name, bounds);
@@ -579,7 +587,7 @@ export function BrowserView<
         const bounds = loginBounds(input.bounds);
         if (
           typeof input.name !== 'string' ||
-          !Object.hasOwn(selected.definition.logins ?? {}, input.name)
+          !Object.hasOwn(selected.definition.authRefs ?? {}, input.name)
         )
           throw new Error('Unknown browser view login');
         loginPlacements.set(input.name, bounds);

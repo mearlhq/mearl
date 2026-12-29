@@ -1,13 +1,13 @@
-import type { BrowserViewTransport } from '@mearl/preset/bundles';
+import type { SandboxViewTransport } from '@mearl/preset/bundles';
 
 interface TransportPolicy {
   url: string;
-  kind: BrowserViewTransport['kind'];
+  kind: SandboxViewTransport['kind'];
   policies: string[];
 }
 interface Connection {
   dispose(): void;
-  kind?: BrowserViewTransport['kind'];
+  kind?: SandboxViewTransport['kind'];
 }
 export interface BrowserViewTransportEvent {
   id: string;
@@ -20,7 +20,7 @@ export interface BrowserViewTransportEvent {
 export function createBrowserViewTransports(
   authorize: (input: { name: string; url: string }) => Promise<TransportPolicy>,
   emit: (event: BrowserViewTransportEvent) => void,
-  declarations: Record<string, BrowserViewTransport>,
+  declarations: Record<string, SandboxViewTransport>,
 ) {
   const connections = new Map<string, Connection>();
   let disposed = false;

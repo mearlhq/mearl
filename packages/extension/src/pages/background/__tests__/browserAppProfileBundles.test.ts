@@ -29,24 +29,17 @@ it('publishes package-owned operations and keeps catalog configuration fixed to 
   const runtime = await import('../browserCapabilities');
   vi.spyOn(runtime, 'validateBrowserCapabilities').mockResolvedValue(undefined);
   const factory = new IDBFactory();
-  const store = new BrowserBundleStore({ indexedDB: factory, mearlApiVersion: '1.0.0' });
+  const store = new BrowserBundleStore({ indexedDB: factory, mearlApiVersion: '2.0.0' });
   stores.push(store);
   const files = {
     'runtime.cjs': new TextEncoder().encode(
       'module.exports = (_, config) => ({ identity: () => config })',
     ),
-    'extension.json': new TextEncoder().encode(
-      JSON.stringify({
-        schemaVersion: 1,
-        operations: { identity: { hook: 'identity.panel' } },
-        logins: { accounts: { url: 'https://example.com/login', title: { en: 'Accounts' } } },
-      }),
-    ),
   };
   const manifest: BundleManifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'identity',
-    version: '1.0.0',
+    version: '2.0.0',
     defaults: { tenant: 'first' },
     resources: Object.fromEntries(
       await Promise.all(
@@ -57,9 +50,12 @@ it('publishes package-owned operations and keeps catalog configuration fixed to 
       ),
     ),
     contributions: {
-      extension: 'extension.json',
-      browserRuntimes: {
-        extension: { entry: 'runtime.cjs', bindings: { 'identity.panel': 'identity' } },
+      operations: { identity: { hook: 'identity.panel' } },
+      auth: { accounts: { url: 'https://example.com/login', title: { en: 'Accounts' } } },
+      runtimes: {
+        browser: {
+          extension: { entry: 'runtime.cjs', bindings: { 'identity.panel': 'identity' } },
+        },
       },
     },
   };
@@ -100,7 +96,7 @@ async function transfer(
 ) {
   const header = new TextEncoder().encode(
     JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       installationRevision: revision,
       snapshot: prepared.snapshot,
       bundles: prepared.bundles.map(({ source, manifest, revision }) => ({
@@ -167,7 +163,7 @@ afterEach(async () => {
 async function registryFixture(name = 'simulation/reader', withRuntime = false) {
   vi.stubGlobal('crypto', webcrypto);
   const factory = new IDBFactory();
-  const store = new BrowserBundleStore({ mearlApiVersion: '1.0.0', indexedDB: factory });
+  const store = new BrowserBundleStore({ mearlApiVersion: '2.0.0', indexedDB: factory });
   stores.push(store);
   const runtimeBytes = new TextEncoder().encode(
     'module.exports.install=config=>{window.__testRuntime=config.profile;};',
@@ -181,9 +177,9 @@ async function registryFixture(name = 'simulation/reader', withRuntime = false) 
   };
   const body = new TextEncoder().encode(JSON.stringify(definition));
   const manifest: BundleManifest = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'simulation',
-    version: '1.0.0',
+    version: '2.0.0',
     resources: { 'reader.json': { sha256: await bundleDigest(body), byteLength: body.byteLength } },
     contributions: { appProfiles: ['reader.json'] },
   };
@@ -192,19 +188,19 @@ async function registryFixture(name = 'simulation/reader', withRuntime = false) 
       sha256: definition.pageRuntime!.sha256,
       byteLength: runtimeBytes.byteLength,
     };
-    manifest.contributions!.pageRuntimes = { main: 'runtime.cjs' };
+    manifest.contributions!.runtimes = { page: { main: 'runtime.cjs' } };
   }
   const preset = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'reader',
-    version: '1.0.0',
+    version: '2.0.0',
     extends: { source: './organization.json' },
-    appProfiles: { reader: name },
+    bindings: { appProfiles: { reader: name } },
   };
   const parent = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     id: 'organization',
-    version: '1.0.0',
+    version: '2.0.0',
     packages: {
       simulation: { source, targets: ['browser'] },
       'example-device': { source: 'https://example.com/example-device.json', targets: ['node'] },
@@ -236,19 +232,9 @@ describe('browser app profile bundles', () => {
     Object.assign(f.preset, {
       permissions: { origins: [...accountOrigins, 'https://other.example.test/*'] },
     });
-    const bytes = new TextEncoder().encode(
-      JSON.stringify({
-        schemaVersion: 1,
-        logins: { accounts: { url: 'https://accounts.example.com/', title: { en: 'Accounts' } } },
-      }),
-    );
-    f.manifest.resources['extension.json'] = {
-      sha256: await bundleDigest(bytes),
-      byteLength: bytes.byteLength,
+    f.manifest.contributions!.auth = {
+      accounts: { url: 'https://accounts.example.com/', title: { en: 'Accounts' } },
     };
-    f.manifest.contributions!.extension = 'extension.json';
-    const load = f.load.getMockImplementation()!;
-    f.load.mockImplementation(async url => (url.endsWith('/extension.json') ? bytes : load(url)));
     await f.registry.applyPreset({ source: presetSource, expectedRevision: null });
     expect((await f.registry.settings()).extension?.logins?.accounts?.url).toBe(
       'https://accounts.example.com/',
@@ -280,9 +266,9 @@ describe('browser app profile bundles', () => {
       profilesSource,
       new TextEncoder().encode(
         JSON.stringify({
-          schemaVersion: 1,
+          schemaVersion: 2,
           id: 'portable',
-          version: '1.0.0',
+          version: '2.0.0',
           resources,
           contributions: { appProfiles: profilePaths },
         }),
@@ -311,8 +297,11 @@ describe('browser app profile bundles', () => {
     const f = await registryFixture('simulation/reader', true);
     await f.registry.applyPreset({ source: presetSource, expectedRevision: null });
     const previous = (await f.store.list()).activeRevision;
-    f.manifest.contributions!.browserRuntimes = {
-      extension: { entry: 'runtime.cjs', bindings: { 'request.apiSchema': 'schema' } },
+    f.manifest.contributions!.runtimes = {
+      ...f.manifest.contributions!.runtimes,
+      browser: {
+        extension: { entry: 'runtime.cjs', bindings: { 'request.apiSchema': 'schema' } },
+      },
     };
     const prepared = await prepareBrowserPreset(presetSource, {
       mearlApiVersion: '1.0.0',
@@ -568,7 +557,7 @@ describe('browser app profile bundles', () => {
   });
   it('rejects a runtime resource that disagrees with its profile digest before activation', async () => {
     const { registry, manifest, store } = await registryFixture('simulation/reader', true);
-    manifest.contributions!.pageRuntimes = { main: 'reader.json' };
+    manifest.contributions!.runtimes = { page: { main: 'reader.json' } };
     await expect(
       registry.applyPreset({ source: presetSource, expectedRevision: null }),
     ).rejects.toThrow('verified installer');
@@ -603,7 +592,7 @@ describe('browser app profile bundles', () => {
 
   it('checks all UI contributions on install but reads request UI independently of other views', async () => {
     const { registry, manifest, store, load } = await registryFixture();
-    manifest.contributions!.browserViews = { requestCases: 'reader.json' };
+    manifest.contributions!.ui = { views: { requestCases: 'reader.json' } };
     await expect(
       registry.install({ id: 'simulation', source, expectedRevision: null }),
     ).rejects.toThrow();
@@ -612,10 +601,14 @@ describe('browser app profile bundles', () => {
     const bundle = await prepareBundle(source, {
       load,
       expectedId: 'simulation',
-      mearlApiVersion: '1.0.0',
+      mearlApiVersion: '2.0.0',
     });
     await store.install(bundle, null);
-    await expect(registry.requestUi()).resolves.toBeUndefined();
+    await expect(registry.requestUi()).resolves.toEqual({
+      fieldDecorators: [],
+      detailSections: [],
+      actions: [],
+    });
     await expect(registry.view('requestCases')).rejects.toThrow();
   });
 
@@ -648,7 +641,7 @@ describe('browser app profile bundles', () => {
   });
   it('validates the selected implementation before writing any package or preset pointer', async () => {
     const { registry, store, preset } = await registryFixture();
-    preset.appProfiles.reader = 'simulation/missing';
+    preset.bindings.appProfiles.reader = 'simulation/missing';
     await expect(
       registry.applyPreset({ source: presetSource, expectedRevision: null }),
     ).rejects.toThrow('not provided');
@@ -787,21 +780,35 @@ it.each([
   const f = await registryFixture('simulation/reader', true);
   const bytes = new TextEncoder().encode(
     JSON.stringify({
-      ...legacyBrowserRequestUi,
-      setting: { ...legacyBrowserRequestUi.setting, key },
+      schemaVersion: 2,
+      detailSections: [
+        {
+          id: 'hsf',
+          title: { en: 'HSF' },
+          toggleLabel: { en: 'HSF' },
+          notFound: { en: 'Not found' },
+          hook: legacyBrowserRequestUi.detailSections[0].hook,
+          settingRef: key,
+        },
+      ],
     }),
   );
   f.manifest.resources['ui.json'] = {
     sha256: await bundleDigest(bytes),
     byteLength: bytes.length,
   };
-  f.manifest.contributions!.requestUi = 'ui.json';
-  f.manifest.contributions!.browserRuntimes = {
-    extension: {
-      entry: 'runtime.cjs',
-      bindings: {
-        [legacyBrowserRequestUi.details.hook]: 'details',
-        ...(legacyBrowserRequestUi.save ? { [legacyBrowserRequestUi.save.hook]: 'save' } : {}),
+  f.manifest.contributions!.settings = {
+    [key]: { type: 'boolean', label: { en: 'Service' }, default: true },
+  };
+  f.manifest.contributions!.ui = { request: 'ui.json' };
+  f.manifest.contributions!.runtimes = {
+    ...f.manifest.contributions!.runtimes,
+    browser: {
+      extension: {
+        entry: 'runtime.cjs',
+        bindings: {
+          [legacyBrowserRequestUi.detailSections[0].hook]: 'details',
+        },
       },
     },
   };
@@ -815,26 +822,30 @@ it.each([
 
 it('applies inherited simulation defaults and installer overrides from the accepted browser installation, including offline reopen', async () => {
   const f = await registryFixture('simulation/reader', true);
-  Object.assign(f.preset.appProfiles, { shop: 'simulation/reader' });
+  Object.assign(f.preset.bindings.appProfiles, { shop: 'simulation/reader' });
   Object.assign(f.preset, {
     defaults: {
-      simulation: {
-        app: 'reader',
-        deviceSelection: {
-          preset: 'iphone-17-pro',
-          orientation: 'portrait',
-          fitToWindow: true,
-          deviceShell: true,
+      host: {
+        simulation: {
+          app: 'reader',
+          deviceSelection: {
+            preset: 'iphone-17-pro',
+            orientation: 'portrait',
+            fitToWindow: true,
+            deviceShell: true,
+          },
         },
       },
     },
   });
   const prepared = await prepareBrowserPreset(presetSource, {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: f.load,
   });
   const overrides = {
-    simulation: { app: 'shop', deviceSelection: { orientation: 'landscape' } },
+    host: {
+      simulation: { app: 'shop', deviceSelection: { orientation: 'landscape' } },
+    },
   };
   const transport = await transfer(prepared, 'a'.repeat(64), overrides);
   expect(
@@ -853,7 +864,7 @@ it('applies inherited simulation defaults and installer overrides from the accep
   });
   expect((await f.registry.settings()).appProfiles).toEqual((await f.registry.catalog()).profiles);
   await f.store.close();
-  const reopened = new BrowserBundleStore({ mearlApiVersion: '1.0.0', indexedDB: f.factory });
+  const reopened = new BrowserBundleStore({ mearlApiVersion: '2.0.0', indexedDB: f.factory });
   stores.push(reopened);
   f.load.mockRejectedValue(new Error('Offline'));
   expect(await createBrowserCapabilityRegistry(reopened, f.load).settings()).toMatchObject({
@@ -863,13 +874,13 @@ it('applies inherited simulation defaults and installer overrides from the accep
 });
 it('retains Native association and user overrides on an unchanged browser update', async () => {
   const f = await registryFixture('simulation/reader', true);
-  Object.assign(f.preset.appProfiles, { shop: 'simulation/reader' });
-  Object.assign(f.preset, { defaults: { simulation: { app: 'reader' } } });
+  Object.assign(f.preset.bindings.appProfiles, { shop: 'simulation/reader' });
+  Object.assign(f.preset, { defaults: { host: { simulation: { app: 'reader' } } } });
   const prepared = await prepareBrowserPreset(presetSource, {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: f.load,
   });
-  const overrides = { simulation: { app: 'shop' } };
+  const overrides = { host: { simulation: { app: 'shop' } } };
   await synchronizeBrowserPreset(
     { operation: 'sync', installationRevision: 'a'.repeat(64) },
     await transfer(prepared, 'a'.repeat(64), overrides),
@@ -888,7 +899,7 @@ it('retains Native association and user overrides on an unchanged browser update
   });
   expect(await f.registry.settings()).toMatchObject({ simulation: { app: 'shop' } });
   const accepted = await f.store.list();
-  f.preset.version = '2.0.0';
+  f.preset.version = '3.0.0';
   await expect(
     f.registry.applyPreset({ source: presetSource, expectedRevision: accepted.activeRevision }),
   ).rejects.toThrow('NATIVE_SYNC_REQUIRED');
@@ -938,9 +949,9 @@ it('rejects an unavailable default app before confirmation and retains the previ
   const f = await registryFixture();
   await f.registry.applyPreset({ source: presetSource, expectedRevision: null });
   const previous = await f.store.list();
-  Object.assign(f.preset, { defaults: { simulation: { app: 'absent/app' } } });
+  Object.assign(f.preset, { defaults: { host: { simulation: { app: 'absent/app' } } } });
   const prepared = await prepareBrowserPreset(presetSource, {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: f.load,
   });
   const transport = await transfer(prepared);
@@ -959,13 +970,13 @@ it('rejects an unavailable default app before confirmation and retains the previ
   );
   expect((await f.store.list()).activeRevision).toBe(previous.activeRevision);
 });
-it('keeps unknown settings pending while accepting the supported browser defaults', async () => {
+it('keeps unknown simulation settings pending while accepting the supported browser defaults', async () => {
   const f = await registryFixture();
   Object.assign(f.preset, {
-    defaults: { simulation: { app: 'reader', timezone: 'UTC' }, extension: { language: 'en' } },
+    defaults: { host: { simulation: { app: 'reader', timezone: 'UTC' } } },
   });
   const prepared = await prepareBrowserPreset(presetSource, {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: f.load,
   });
   const transport = await transfer(prepared);
@@ -978,14 +989,14 @@ it('keeps unknown settings pending while accepting the supported browser default
   ).toMatchObject({
     ready: true,
     settingsReady: false,
-    settingsPending: ['extension.language', 'simulation.timezone'],
+    settingsPending: ['simulation.timezone'],
   });
   expect((await f.registry.settings()).simulation.app).toBe('reader');
 });
 
 it.each([{ services: { exampleEnabled: false } }])(
   'keeps independent Node-only state and applies core browser defaults without extra packages %j',
-  async defaults => {
+  async hostDefaults => {
     const f = await registryFixture();
     await f.registry.applyPreset({ source: presetSource, expectedRevision: null });
     const before = await f.store.list();
@@ -996,9 +1007,9 @@ it.each([{ services: { exampleEnabled: false } }])(
       url === nodeOnly
         ? new TextEncoder().encode(
             JSON.stringify({
-              schemaVersion: 1,
+              schemaVersion: 2,
               id: 'node-only',
-              version: '1.0.0',
+              version: '2.0.0',
               packages: {
                 'example-device': { source: '../example-device.json', targets: ['node'] },
               },
@@ -1006,7 +1017,12 @@ it.each([{ services: { exampleEnabled: false } }])(
           )
         : url === coreDefaults
           ? new TextEncoder().encode(
-              JSON.stringify({ schemaVersion: 1, id: 'core-defaults', version: '1.0.0', defaults }),
+              JSON.stringify({
+                schemaVersion: 2,
+                id: 'core-defaults',
+                version: '2.0.0',
+                defaults: { host: hostDefaults },
+              }),
             )
           : original(url),
     );
@@ -1028,7 +1044,7 @@ it.each([{ services: { exampleEnabled: false } }])(
       keepIndependentBrowser: true,
     });
     expect((await f.store.list()).activation?.snapshot.source).toBe(coreDefaults);
-    expect(await f.registry.settings()).toMatchObject({ ...defaults, pending: [] });
+    expect(await f.registry.settings()).toMatchObject({ ...hostDefaults, pending: [] });
   },
 );
 
@@ -1060,10 +1076,10 @@ it('captures only the browser selection associated with the accepted Native revi
 
 it('prompts for pending domains on first Native sync and on explicit request', async () => {
   const f = await registryFixture('simulation/reader', true);
-  Object.assign(f.preset.appProfiles, { shop: 'simulation/reader' });
+  Object.assign(f.preset.bindings.appProfiles, { shop: 'simulation/reader' });
   Object.assign(f.preset, { permissions: { origins: ['https://accounts.example.test/*'] } });
   const prepared = await prepareBrowserPreset(presetSource, {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: f.load,
   });
   const transport = await transfer(prepared);
@@ -1132,10 +1148,10 @@ it('validates browser contributions before cross-host activation without changin
   });
   await f.registry.validatePreparedPreset(prepared);
   expect(await f.registry.captureInstallationSelection()).toEqual(before);
-  f.preset.appProfiles.reader = 'simulation/missing';
+  f.preset.bindings.appProfiles.reader = 'simulation/missing';
   const invalid = await prepareBrowserPreset(presetSource, {
     load: f.load,
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
   });
   await expect(f.registry.validatePreparedPreset(invalid)).rejects.toThrow('not provided');
   expect(await f.registry.captureInstallationSelection()).toEqual(before);

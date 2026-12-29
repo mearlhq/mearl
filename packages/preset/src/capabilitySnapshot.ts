@@ -3,10 +3,8 @@ import {
   MAX_BROWSER_STORAGE_BYTES,
   MAX_BUNDLE_BYTES,
   bundleDigest,
-  validateBundleManifest,
 } from './bundle.js';
 import { clonePresetDefaults, isJsonObject } from './manifest.js';
-import { mergePresetDefaults } from './resolve.js';
 import type { JsonObject } from './types.js';
 
 export const MULTI_PROVIDER_CAPABILITY_HOOKS: ReadonlySet<string> = new Set([
@@ -60,22 +58,6 @@ export function validateCapabilityConfig(
     if (!identifier.test(id) || !isJsonObject(config))
       invalid('Capability module configuration must map IDs to JSON objects');
   return configs as Record<string, JsonObject>;
-}
-
-/** Preset defaults are inherited; explicit host configuration stays a separate override. */
-export function resolveCapabilityConfig(
-  defaults: JsonObject,
-  overrides: Record<string, JsonObject> = {},
-): Record<string, JsonObject> {
-  const value = defaults.capabilities === undefined ? {} : defaults.capabilities;
-  if (!isJsonObject(value))
-    invalid('Capability defaults must map module IDs to configuration objects');
-  return validateCapabilityConfig(
-    mergePresetDefaults(
-      validateCapabilityConfig(value as Record<string, JsonObject>),
-      validateCapabilityConfig(overrides),
-    ) as Record<string, JsonObject>,
-  );
 }
 
 /** Exact content and bindings are selected together; filesystem and code loading belong to hosts. */
@@ -210,99 +192,4 @@ export async function verifyCapabilityActivation(
       ? {}
       : { installationRevision: installationRevision as string }),
   };
-}
-
-async function prepareRuntimeBundleSnapshot(
-  bundles: import('./bundle.js').PreparedBundle[],
-  kind: 'nodeRuntimes' | 'browserRuntimes',
-  host: string,
-  mearlApiVersion: string,
-  config: Record<string, JsonObject>,
-): Promise<{ snapshot: CapabilitySnapshot; resources: Record<string, Uint8Array> }> {
-  if (!identifier.test(host)) invalid('Invalid capability runtime host');
-  const configs = validateCapabilityConfig(config);
-  const modules: CapabilitySelection['modules'] = {};
-  const bindings: CapabilitySelection['bindings'] = {};
-  const multiBindings: Record<string, CapabilityBindingRef[]> = {};
-  const resources: Record<string, Uint8Array> = {};
-  const pending: Array<{ id: string; bytes: Uint8Array; sha256: string }> = [];
-  let total = 0;
-  for (const bundle of bundles) {
-    const manifest = validateBundleManifest(bundle.manifest, mearlApiVersion);
-    const runtime = manifest.contributions?.[kind]?.[host];
-    if (!runtime) continue;
-    if (Object.hasOwn(modules, manifest.id)) invalid('Duplicate Capability module ID');
-    const metadata = manifest.resources[runtime.entry];
-    if (!Object.hasOwn(bundle.resources, runtime.entry))
-      invalid('Capability module resource is missing');
-    total += metadata.byteLength;
-    if (pending.length >= 64 || total > MAX_BROWSER_STORAGE_BYTES)
-      throw new BundleError('BUNDLE_QUOTA', 'Capability resources exceed the selection limit');
-    pending.push({
-      id: manifest.id,
-      bytes: bundle.resources[runtime.entry],
-      sha256: metadata.sha256,
-    });
-    if (pending[pending.length - 1].bytes.byteLength !== metadata.byteLength)
-      invalid('Capability module length does not match');
-    const effectiveConfig = mergePresetDefaults(
-      manifest.defaults ?? {},
-      configs[manifest.id] ?? {},
-    );
-    modules[manifest.id] = {
-      ...metadata,
-      ...(Object.keys(effectiveConfig).length ? { config: effectiveConfig } : {}),
-    };
-    for (const [name, handler] of Object.entries(runtime.bindings)) {
-      if (Object.hasOwn(bindings, name)) {
-        if (kind !== 'nodeRuntimes' || !MULTI_PROVIDER_CAPABILITY_HOOKS.has(name))
-          invalid('Capability hook has multiple providers');
-        multiBindings[name] ??= [bindings[name]];
-        multiBindings[name].push({ module: manifest.id, handler });
-      } else {
-        bindings[name] = { module: manifest.id, handler };
-      }
-    }
-  }
-  // Capture the complete accepted batch before the first asynchronous digest.
-  const captured = pending.map(resource => ({
-    ...resource,
-    bytes: Uint8Array.from(resource.bytes),
-  }));
-  for (const resource of captured) {
-    if ((await bundleDigest(resource.bytes)) !== resource.sha256)
-      throw new BundleError(
-        'BUNDLE_INTEGRITY',
-        `Capability module digest does not match: ${resource.id}`,
-      );
-    resources[resource.sha256] = resource.bytes;
-  }
-  return {
-    snapshot: await prepareCapabilitySnapshot({
-      schemaVersion: 1,
-      modules,
-      bindings,
-      ...(Object.keys(multiBindings).length ? { multiBindings } : {}),
-    }),
-    resources,
-  };
-}
-
-export function prepareNodeBundleSnapshot(
-  bundles: import('./bundle.js').PreparedBundle[],
-  host: string,
-  mearlApiVersion: string,
-  config: Record<string, JsonObject> = {},
-) {
-  return prepareRuntimeBundleSnapshot(bundles, 'nodeRuntimes', host, mearlApiVersion, config);
-}
-
-/** Browser factories use the same exact module/configuration selection without a Node loader. */
-export function prepareBrowserBundleSnapshot(
-  bundles: import('./bundle.js').PreparedBundle[],
-  host: string,
-  mearlApiVersion: string,
-  config: Record<string, JsonObject> = {},
-) {
-  return prepareRuntimeBundleSnapshot(bundles, 'browserRuntimes', host, mearlApiVersion, config);
 }

@@ -160,27 +160,28 @@ it('retains a preset-managed Mearl Skill at its declared source and ref', async 
   const sha256 = createHash('sha256').update(code).digest('hex');
   const sources: Record<string, unknown> = {
     'https://example.test/preset.json': {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'team',
-      version: '1.0.0',
+      version: '2.0.0',
       packages: { manager: { source: './bundle.json', targets: ['node'] } },
       skills: { mearl: { source: 'https://github.com/example/skills#stable', version: '^3' } },
     },
     'https://example.test/bundle.json': {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'manager',
-      version: '1.0.0',
+      version: '2.0.0',
       resources: { 'manager.cjs': { sha256, byteLength: Buffer.byteLength(code) } },
       contributions: {
-        appProfiles: [],
-        nodeRuntimes: {
-          'native-host': { entry: 'manager.cjs', bindings: { 'skills.manager': 'manager' } },
+        runtimes: {
+          node: {
+            'native-host': { entry: 'manager.cjs', bindings: { 'skills.manager': 'manager' } },
+          },
         },
       },
     },
   };
   const prepared = await preparePreset('https://example.test/preset.json', {
-    mearlApiVersion: '1.0.0',
+    mearlApiVersion: '2.0.0',
     load: async source =>
       new TextEncoder().encode(source.endsWith('.cjs') ? code : JSON.stringify(sources[source])),
   });

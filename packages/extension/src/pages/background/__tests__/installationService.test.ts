@@ -31,7 +31,7 @@ vi.mock('../../../shared/proxyPermissions', () => ({
   }),
 }));
 vi.mock('../browserCapabilityRegistry', () => ({
-  BROWSER_BUNDLE_API_VERSION: '1.0.0',
+  BROWSER_BUNDLE_API_VERSION: '2.0.0',
   browserCapabilityRegistry: vi.fn(),
   createBrowserCapabilityRegistry: vi.fn(),
 }));
@@ -160,7 +160,7 @@ beforeEach(() => {
   agent.all = false;
   config = parseInstallationConfig(
     {
-      schemaVersion: 1,
+      schemaVersion: 2,
       guide: {
         url: 'https://guide.example.test/installed.html',
       },
@@ -168,7 +168,7 @@ beforeEach(() => {
         team: {
           label: 'Team',
           source: 'https://guide.example.test/presets/team.json',
-          origins: ['*://*.example.test/*'],
+          allowedOrigins: ['*://*.example.test/*'],
         },
       },
     },
@@ -524,21 +524,21 @@ describe('website source confirmation', () => {
       const source = String(url);
       if (source === teamSource || source === toolsSource)
         return Response.json({
-          schemaVersion: 1,
+          schemaVersion: 2,
           id: source === teamSource ? 'team' : 'tools',
-          version: '1.0.0',
+          version: '2.0.0',
           extends: { source: './base.json' },
           packages: { legacy: { enabled: false } },
           ...(source === teamSource && {
-            defaults: { extension: { messages: { presetInstallPurpose: purpose } } },
+            defaults: { host: { messages: { presetInstallPurpose: purpose } } },
           }),
         });
       if (source === baseSource)
         return Response.json({
-          schemaVersion: 1,
+          schemaVersion: 2,
           id: 'base',
-          version: '1.0.0',
-          appProfiles: { reader: 'runtime/reader' },
+          version: '2.0.0',
+          bindings: { appProfiles: { reader: 'runtime/reader' } },
           packages: {
             runtime: { source: '../runtime/bundle.json' },
             legacy: { source: '../legacy/bundle.json' },
@@ -682,7 +682,7 @@ describe('website source confirmation', () => {
     expect(f.install).toHaveBeenCalledWith(
       config.presets!.team.source,
       'team',
-      config.presets!.team.origins,
+      config.presets!.team.allowedOrigins,
     );
   });
   it('requires catalog access and keeps a denied request retryable without fetching', async () => {
@@ -723,7 +723,7 @@ describe('website source confirmation', () => {
     const f = setup();
     const { session } = (await f.service.website(website(), sender())) as { session: string };
     await f.service.internal(internal('confirmSource', session), uiSender(session));
-    config.presets!.team.origins.push('https://new.example.test/*');
+    config.presets!.team.allowedOrigins.push('https://new.example.test/*');
     await expect(
       f.service.internal(internal('install', session, true), uiSender(session)),
     ).rejects.toThrow('CATALOG_CHANGED');
@@ -829,7 +829,10 @@ describe('extension installation session', () => {
     grants = false;
     await expect(
       service.internal(internal('inspect', session), uiSender(session)),
-    ).resolves.toMatchObject({ label: 'Team', missingOrigins: config.presets!.team.origins });
+    ).resolves.toMatchObject({
+      label: 'Team',
+      missingOrigins: config.presets!.team.allowedOrigins,
+    });
     await expect(
       service.internal(internal('install', session, true), uiSender(session)),
     ).rejects.toThrow('Failed to fetch');
@@ -841,13 +844,13 @@ describe('extension installation session', () => {
     const record = records[`mearl-installation:${session}`];
     record.preset = {
       label: record.preset.label,
-      origins: record.preset.origins,
+      allowedOrigins: record.preset.allowedOrigins,
       source: record.preset.source,
     };
     await expect(
       service.internal(internal('inspect', session), uiSender(session)),
     ).resolves.toMatchObject({ needsInstall: true });
-    record.preset.origins = ['https://attacker.test/*'];
+    record.preset.allowedOrigins = ['https://attacker.test/*'];
     await expect(service.internal(internal('inspect', session), uiSender(session))).rejects.toThrow(
       'CATALOG_CHANGED',
     );
@@ -881,7 +884,7 @@ describe('extension installation session', () => {
     const sender = uiSender(session);
     agent.allowed = [];
     expect(await service.internal(internal('inspect', session), sender)).toMatchObject({
-      missingAuthorization: config.presets!.team.origins,
+      missingAuthorization: config.presets!.team.allowedOrigins,
     });
     await expect(service.internal(internal('install', session), sender)).rejects.toThrow(
       'AUTHORIZATION_REQUIRED',
@@ -895,14 +898,14 @@ describe('extension installation session', () => {
     grants = true;
     await service.internal(internal('install', session, true), sender);
     expect(agent.allowed).toEqual(
-      config.presets!.team.origins.map(origin => origin.replace(/^(?:https?|\*):/, '*:')),
+      config.presets!.team.allowedOrigins.map(origin => origin.replace(/^(?:https?|\*):/, '*:')),
     );
   });
   it('does not restore authorization revoked after an automatic request was accepted', async () => {
     const { service, install } = make();
     const { session } = await openManaged(service);
     agent.allowed = [];
-    vi.mocked(getAgentAllowedOrigins).mockResolvedValueOnce(config.presets!.team.origins);
+    vi.mocked(getAgentAllowedOrigins).mockResolvedValueOnce(config.presets!.team.allowedOrigins);
     await expect(service.internal(internal('install', session), uiSender(session))).rejects.toThrow(
       'AUTHORIZATION_REQUIRED',
     );
@@ -974,7 +977,7 @@ describe('extension installation session', () => {
     config.presets!.second = {
       label: 'Second',
       source: 'https://second.test/preset.json',
-      origins: ['https://second.test/*'],
+      allowedOrigins: ['https://second.test/*'],
     };
     agent.allowed = [];
     const { service } = make();
@@ -985,8 +988,8 @@ describe('extension installation session', () => {
       service.internal(internal('install', two.session, true), uiSender(two.session)),
     ]);
     expect(agent.allowed).toEqual(
-      [...config.presets!.team.origins, ...config.presets!.second.origins].map(origin =>
-        origin.replace(/^(?:https?|\*):/, '*:'),
+      [...config.presets!.team.allowedOrigins, ...config.presets!.second.allowedOrigins].map(
+        origin => origin.replace(/^(?:https?|\*):/, '*:'),
       ),
     );
   });
@@ -1054,7 +1057,7 @@ describe('catalog resource and commit authority', () => {
     expect(committed).not.toHaveBeenCalled();
   });
   it('does not expand an HTTP catalog scope into HTTPS even when Chrome already permits it', async () => {
-    config.presets!.team.origins.push('http://legacy.test/*');
+    config.presets!.team.allowedOrigins.push('http://legacy.test/*');
     agent.all = true;
     const fetcher = vi.fn();
     vi.stubGlobal('fetch', fetcher);
@@ -1437,7 +1440,7 @@ describe('trusted automatic preset updates', () => {
       'fetch',
       vi.fn(async () =>
         Response.json({
-          schemaVersion: 1,
+          schemaVersion: 2,
           id: 'team',
           version: '1.0.1',
           permissions: { origins: ['*://*.example.test/*'] },
@@ -1479,7 +1482,7 @@ describe('trusted automatic preset updates', () => {
     expect(install).toHaveBeenCalledWith(
       config.presets!.team.source,
       'team',
-      config.presets!.team.origins,
+      config.presets!.team.allowedOrigins,
     );
     expect(chrome.tabs.create).not.toHaveBeenCalled();
     expect(Object.keys(records)).toEqual([]);
@@ -1492,7 +1495,7 @@ describe('trusted automatic preset updates', () => {
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'untrusted' });
     status.presetSource = config.presets!.team.source;
     vi.mocked(fetch).mockResolvedValueOnce(
-      Response.json({ schemaVersion: 1, id: 'other', version: '1.0.1' }),
+      Response.json({ schemaVersion: 2, id: 'other', version: '1.0.1' }),
     );
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'untrusted' });
     expect(f.install).not.toHaveBeenCalled();
@@ -1504,7 +1507,7 @@ describe('trusted automatic preset updates', () => {
     const { source } = config.presets!.team;
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => Response.json({ schemaVersion: 1, id: 'team', version: '1.0.1' })),
+      vi.fn(async () => Response.json({ schemaVersion: 2, id: 'team', version: '1.0.1' })),
     );
     expect(
       await f.service.autoUpdate({ id: 'team', source: 'https://other.example.test/team.json' }),
@@ -1523,7 +1526,7 @@ describe('trusted automatic preset updates', () => {
       'fetch',
       vi.fn(async () =>
         Response.json({
-          schemaVersion: 1,
+          schemaVersion: 2,
           id: 'team',
           version: '1.0.1',
           permissions: { origins: [newOrigin] },
@@ -1549,7 +1552,7 @@ describe('trusted automatic preset updates', () => {
     expect(f.install).not.toHaveBeenCalled();
   });
   it('lets the first Native sync prompt for the saved preset before checking updates', async () => {
-    const { source, origins } = config.presets!.team;
+    const { source, allowedOrigins: origins } = config.presets!.team;
     const sourceOrigin = `${new URL(source).origin}/*`;
     vi.mocked(chrome.permissions.contains).mockImplementation(async ({ origins: req }) =>
       Boolean(req?.every(origin => origin === sourceOrigin)),
@@ -1666,7 +1669,7 @@ it('does not replace a newer browser selection accepted while loading the update
     'fetch',
     vi.fn(async () => {
       selection.activeRevision = 'b'.repeat(64);
-      return Response.json({ schemaVersion: 1, id: 'team', version: '1.0.1' });
+      return Response.json({ schemaVersion: 2, id: 'team', version: '1.0.1' });
     }),
   );
   const install = vi.fn();
@@ -1699,7 +1702,7 @@ describe('preset selection from settings', () => {
     config.presets!.tools = {
       label: 'Tools',
       source: 'https://tools.example.test/presets/tools.json',
-      origins: ['https://tools.example.test/*'],
+      allowedOrigins: ['https://tools.example.test/*'],
     };
     vi.stubGlobal(
       'fetch',
@@ -1715,7 +1718,7 @@ describe('preset selection from settings', () => {
     const origins = ['https://custom.example.test/*', 'https://api.example.test/*'];
     vi.mocked(fetch).mockImplementation(async () =>
       Response.json({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'custom',
         version: '1.0.0',
         permissions: { origins: [origins[1]] },
@@ -1764,7 +1767,7 @@ describe('preset selection from settings', () => {
     );
     vi.mocked(fetch).mockResolvedValueOnce(
       Response.json({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'custom',
         version: '1.0.0',
         extends: { source: parent },
@@ -1818,7 +1821,7 @@ describe('preset selection from settings', () => {
     ).resolves.toMatchObject({
       presetId: 'tools',
       source: config.presets!.tools.source,
-      origins: config.presets!.tools.origins,
+      origins: config.presets!.tools.allowedOrigins,
     });
     expect(fetch).toHaveBeenCalledTimes(1);
     await expect(
@@ -1835,7 +1838,7 @@ describe('preset selection from settings', () => {
     expect(install).toHaveBeenCalledExactlyOnceWith(
       config.presets!.tools.source,
       'tools',
-      config.presets!.tools.origins,
+      config.presets!.tools.allowedOrigins,
     );
   });
 
@@ -1922,7 +1925,7 @@ describe('preset selection from settings', () => {
             approve = resolve;
           }),
       ) as typeof chrome.permissions.request;
-      const origins = config.presets!.team.origins;
+      const origins = config.presets!.team.allowedOrigins;
       const installation = service.internal(
         {
           ...internal('grant', session),
@@ -1947,7 +1950,7 @@ describe('preset selection from settings', () => {
     const request = {
       ...internal('grant', session),
       presetId: 'team',
-      origins: config.presets!.team.origins,
+      origins: config.presets!.team.allowedOrigins,
     };
     await expect(
       service.internal(request, { ...sender, documentId: 'another-settings-view' }),
@@ -1970,7 +1973,7 @@ describe('preset selection from settings', () => {
     const request = {
       ...internal('grant', session),
       presetId: 'team',
-      origins: config.presets!.team.origins,
+      origins: config.presets!.team.allowedOrigins,
     };
     await expect(service.internal(request, sender)).rejects.toThrow(
       'INSTALLATION_PERMISSION_RETRY',
@@ -2004,7 +2007,7 @@ describe('default preset on first install', () => {
     expect(view).toMatchObject({
       presetId: 'team',
       needsInstall: true,
-      missingAuthorization: config.presets!.team.origins,
+      missingAuthorization: config.presets!.team.allowedOrigins,
     });
     expect(view).not.toHaveProperty('needsSourceConfirmation');
     expect(fetch).toHaveBeenCalledOnce();
@@ -2022,7 +2025,7 @@ describe('default preset on first install', () => {
       new URL('installation.json', topUrl).href,
       expect.objectContaining({ credentials: 'omit', redirect: 'error' }),
     );
-    expect(install).toHaveBeenCalledExactlyOnceWith(preset.source, 'team', preset.origins);
+    expect(install).toHaveBeenCalledExactlyOnceWith(preset.source, 'team', preset.allowedOrigins);
     expect(chrome.tabs.create).not.toHaveBeenCalled();
     expect(Object.keys(records)).toEqual([]);
   });
@@ -2058,7 +2061,7 @@ describe('default preset on first install', () => {
       service.internal(internal('confirmSource', session.id), sender),
     ).resolves.toMatchObject({
       presetId: 'team',
-      missingAuthorization: config.presets!.team.origins,
+      missingAuthorization: config.presets!.team.allowedOrigins,
       needsInstall: true,
     });
     expect(install).not.toHaveBeenCalled();
@@ -2119,7 +2122,7 @@ describe('default preset on first install', () => {
 
   it('persists a failed default install and recovers silently on autoUpdate when network returns', async () => {
     const { service, install } = make();
-    agent.allowed = config.presets!.team.origins;
+    agent.allowed = config.presets!.team.allowedOrigins;
 
     vi.mocked(fetch).mockRejectedValueOnce(new Error('Failed to fetch'));
     await expect(service.installDefaultForGuide(topUrl)).rejects.toThrow('Failed to fetch');
@@ -2163,7 +2166,7 @@ describe('default preset on first install', () => {
 
   it('records a deferred default install when initial guide probe fails offline and recovers later', async () => {
     const { service, install } = make();
-    agent.allowed = config.presets!.team.origins;
+    agent.allowed = config.presets!.team.allowedOrigins;
 
     await service.recordDeferredDefaultInstall(topUrl, 'Guide unavailable');
     expect(await service.pendingDefaultPreset()).toMatchObject({
@@ -2196,7 +2199,7 @@ describe('default preset on first install', () => {
     (chrome.permissions.contains as ReturnType<typeof vi.fn>).mockResolvedValue(true);
     vi.mocked(fetch).mockImplementation(async () =>
       Response.json({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'team',
         version: '1.0.1',
         permissions: { origins: ['https://configured.example.test/*'] },

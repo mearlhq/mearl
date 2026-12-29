@@ -4,9 +4,9 @@
 
 Use a Preset to distribute a configured set of Mearl capabilities, Skills, and Providers. This package resolves manifests and prepares resources for browser and Node hosts:
 
-- **Main entry (`@mearl/preset`)**: Pure v1/v2 manifest validation, inheritance resolution, and `migrateV1OverridesToV2` shared across browser and Node, with no filesystem, network, credential, or permission side effects (callers supply manifest loading).
-- **Capability foundation (`@mearl/preset/capabilities`)**: Capability Package v2 validation, shared primitives (`runtimes`/`settings`/`auth`/`operations`), controller and UI contribution selectors, and runtime capability snapshots.
-- **Bundles and activation (`@mearl/preset/bundles`)**: Resource validation, bounded downloads, browser-local storage, v1/v2 atomic activation, and chunked transfer (`preparePreset` / `preparePresetV2` share one inheritance resolution and download without executing code or installing external environments).
+- **Main entry (`@mearl/preset`)**: Pure Preset manifest validation, inheritance resolution, legacy v1 `upgrade` URL forwarding, and `migrateLegacyOverrides` shared across browser and Node, with no filesystem, network, credential, or permission side effects (callers supply manifest loading).
+- **Capability foundation (`@mearl/preset/capabilities`)**: Capability Package validation, shared primitives (`runtimes`/`settings`/`auth`/`operations`), controller and UI contribution selectors, and runtime capability snapshots.
+- **Bundles and activation (`@mearl/preset/bundles`)**: Resource validation, bounded downloads, browser-local storage, atomic activation, and chunked transfer (`preparePreset` shares one inheritance resolution and download without executing code or installing external environments).
 - **Page runtime (`@mearl/preset/pageRuntime`)**: Page runtime host and source generation helpers for standalone page injection scripts.
 
 Related design docs: [Capability model](../../docs/capability-model.en.md) · [Browser bundles](../../docs/browser-bundles.en.md) · [Browser Presets](../../docs/browser-presets.en.md) · [Resource preparation](../../docs/preset-preparation.en.md) · [Node capabilities](../../docs/node-capabilities.en.md).
@@ -15,7 +15,7 @@ Related design docs: [Capability model](../../docs/capability-model.en.md) · [B
 import { resolvePreset, mergePresetDefaults } from '@mearl/preset';
 
 const preset = await resolvePreset('https://example.com/presets/team.json', {
-  mearlApiVersion: '1.0.0',
+  mearlApiVersion: '2.0.0',
   async load(source) {
     const response = await fetch(source);
     if (!response.ok) throw new Error(`Preset load failed: ${response.status}`);
@@ -32,21 +32,27 @@ Loaders check source policy, response size, redirects, authentication, and cance
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "id": "team",
-  "version": "1.0.0",
-  "extends": { "source": "../base/preset.json", "version": "^1" },
-  "requires": { "mearlApi": "^1" },
+  "version": "2.0.0",
+  "extends": { "source": "../base/preset.json", "version": "^2" },
+  "requires": { "mearlApi": "^2" },
   "packages": {
-    "capture": { "source": "./capture/package.json", "targets": ["browser"] },
+    "capture": { "source": "./capture/bundle.json", "targets": ["browser"] },
     "unused": { "enabled": false }
   },
   "skills": {},
   "providers": {},
-  "defaults": { "simulation": { "app": "sample" } },
+  "bindings": { "appProfiles": { "sample": "capture/sample" } },
+  "defaults": {
+    "host": { "simulation": { "app": "sample" } },
+    "packages": {}
+  },
   "permissions": { "origins": ["https://*.example.com/*"] }
 }
 ```
+
+- When loading a legacy `schemaVersion: 1` manifest that declares an `upgrade` string field (relative or absolute URL), the resolver automatically follows it to load the `schemaVersion: 2` manifest; otherwise it throws `PRESET_INCOMPATIBLE`.
 
 - Single inheritance, at most 32 levels; cycles and unmet parent version/API requirements are rejected. `version` is exact semver; component `version` is a version requirement, with concrete installation versions resolved by installers.
 - packages, skills, and providers merge by ID; child fields override the same ID, while arrays replace entirely. Enabled entries must ultimately have a source; `enabled:false` retains a disabled declaration.
@@ -65,12 +71,12 @@ The Skill manager's optional `readSources(scope, cwd)` returns manager-verified 
 
 ## Tool catalogs
 
-Presets can register additional installable tool catalogs through `defaults.extension.toolCatalogs`:
+Presets can register additional installable tool catalogs through `defaults.host.toolCatalogs`:
 
 ```json
 {
   "defaults": {
-    "extension": {
+    "host": {
       "toolCatalogs": {
         "team": {
           "url": "https://tools.example.com/toolbox.json",

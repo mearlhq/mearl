@@ -77,7 +77,7 @@ function makeWidget(
     html: '<div>popover</div>',
     ...(svgIcon ? { svgIcon } : {}),
     definition: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id,
       title: { en: `Widget ${id}` },
       icon: svgIcon ? { resource: 'icon.svg' } : 'user',
@@ -186,8 +186,8 @@ describe('HeaderWidgetBar', () => {
   it('collapses extra widgets into the overflow menu and filters by surface and setting', async () => {
     mocks.syncStorage = { accountsEnabled: false };
     mocks.widgets = [
-      makeWidget('hidden', { setting: 'accountsEnabled' }),
-      makeWidget('customEnabled', { setting: 'customWidgetEnabled' }),
+      makeWidget('hidden', { settingRef: 'accountsEnabled' }),
+      makeWidget('customEnabled', { settingRef: 'customWidgetEnabled' }),
       makeWidget('panelOnly', { surfaces: ['panel'] }),
       makeWidget('two'),
       makeWidget('three', {}, '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>'),

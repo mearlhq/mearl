@@ -27,7 +27,7 @@ function fixture() {
     presetSource: source,
     browserRevision: 'a'.repeat(64),
   };
-  const sources = new Map([[source, encode({ schemaVersion: 1, id: 'team', version: '1.0.0' })]]);
+  const sources = new Map([[source, encode({ schemaVersion: 2, id: 'team', version: '2.0.0' })]]);
   const load = vi.fn(async (url: string) => {
     const bytes = sources.get(url);
     if (!bytes) throw new Error('offline');
@@ -65,7 +65,7 @@ it('stages one browser preset and rechecks its selection before committing', asy
 it('keeps a local selection without querying browsers', async () => {
   const f = fixture();
   await new PresetInstaller({ directory, load: f.load }).stage(source, {
-    overrides: { user: { value: true } },
+    overrides: { host: { services: { valueEnabled: true } } },
   });
   expect(await prepareBrowserSetupPreset(f.options, f.dependencies)).toBeUndefined();
   expect(f.invoke).not.toHaveBeenCalled();
@@ -129,15 +129,15 @@ it('restricts inherited resources to credential-free HTTPS and checks the downlo
   f.sources.set(
     source,
     encode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'team',
-      version: '1.0.0',
+      version: '2.0.0',
       extends: { source: 'http://insecure.example.test/base.json' },
     }),
   );
   await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow('HTTPS URL');
   expect(f.load).toHaveBeenCalledTimes(1);
-  f.sources.set(source, encode({ schemaVersion: 1, id: 'other', version: '1.0.0' }));
+  f.sources.set(source, encode({ schemaVersion: 2, id: 'other', version: '2.0.0' }));
   await expect(prepareBrowserSetupPreset(f.options, f.dependencies)).rejects.toThrow(
     'preset identity',
   );

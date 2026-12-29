@@ -4,12 +4,15 @@ import {
   type BrowserViewAllowedUrlScheme,
 } from './browserViews.js';
 import {
-  readBundleJsonV2,
-  readBundleTextV2,
-  type BundleManifestV2,
-  type PreparedBundleV2,
-} from './capabilityV2.js';
-import type { ExtensionFieldDecorator } from './extensionContributions.js';
+  readBundleJson,
+  readBundleText,
+  type BundleManifest,
+  type PreparedBundle,
+} from './capability.js';
+import {
+  validateServiceSettingKey,
+  type ExtensionFieldDecorator,
+} from './extensionContributions.js';
 import {
   HEADER_WIDGET_DEFAULT_HEIGHT,
   HEADER_WIDGET_DEFAULT_WIDTH,
@@ -38,18 +41,18 @@ export type SharedPreferenceKey =
 
 export type HeaderWidgetCapability = 'pageOverlay';
 
-export interface SandboxViewActionV2 {
+export interface SandboxViewAction {
   hook: string;
   settingRef?: string;
   disabledResult?: JsonValue;
 }
 
-export interface SandboxViewTransportV2 {
+export interface SandboxViewTransport {
   kind: 'websocket' | 'eventSource';
   settingRef: string;
 }
 
-export interface SandboxViewPreferenceV2 {
+export interface SandboxViewPreference {
   area?: 'local' | 'session';
   shared?: SharedPreferenceKey;
 }
@@ -57,34 +60,34 @@ export interface SandboxViewPreferenceV2 {
 /** Shared sandboxed HTML view contract reused by DOM views and header widget popovers. */
 export interface SandboxViewSpec {
   entry: string;
-  actions: Record<string, SandboxViewActionV2>;
-  preferences?: Record<string, SandboxViewPreferenceV2>;
-  transports?: Record<string, SandboxViewTransportV2>;
+  actions: Record<string, SandboxViewAction>;
+  preferences?: Record<string, SandboxViewPreference>;
+  transports?: Record<string, SandboxViewTransport>;
   authRefs?: Record<string, string>;
   permissions?: string[];
 }
 
-export interface ViewDefinitionV2 extends SandboxViewSpec {
+export interface ViewDefinition extends SandboxViewSpec {
   schemaVersion: 2;
   allowedUrlSchemes?: BrowserViewAllowedUrlScheme[];
 }
 
-export interface SelectedViewV2 {
+export interface SelectedView {
   bundleId: string;
   revision: BundleRevision;
   slot: string;
-  definition: ViewDefinitionV2;
+  definition: ViewDefinition;
   html: string;
 }
 
-export interface HeaderWidgetPopoverV2 extends Omit<SandboxViewSpec, 'preferences'> {
+export interface HeaderWidgetPopover extends Omit<SandboxViewSpec, 'preferences'> {
   preferences?: Record<string, { area?: 'local' | 'session' }>;
   trigger?: HeaderWidgetTrigger;
   width?: number;
   maxHeight?: number;
 }
 
-export interface HeaderWidgetDefinitionV2 {
+export interface HeaderWidgetDefinition {
   schemaVersion: 2;
   id: string;
   title: BrowserUiText;
@@ -93,44 +96,44 @@ export interface HeaderWidgetDefinitionV2 {
   settingRef?: string;
   capabilities?: HeaderWidgetCapability[];
   badge?: HeaderWidgetBadgeConfig;
-  popover: HeaderWidgetPopoverV2;
+  popover: HeaderWidgetPopover;
 }
 
-export interface SelectedHeaderWidgetV2 {
+export interface SelectedHeaderWidget {
   key: string;
   bundleId: string;
   revision: BundleRevision;
-  definition: HeaderWidgetDefinitionV2;
+  definition: HeaderWidgetDefinition;
   html: string;
   svgIcon?: string;
 }
 
-export interface ControllerDefinitionV2 {
+export interface ControllerDefinition {
   schemaVersion: 2;
   entry: string;
-  actions: Record<string, SandboxViewActionV2>;
-  transports?: Record<string, SandboxViewTransportV2>;
+  actions: Record<string, SandboxViewAction>;
+  transports?: Record<string, SandboxViewTransport>;
   permissions?: string[];
 }
 
-export interface SelectedControllerV2 {
+export interface SelectedController {
   bundleId: string;
   revision: BundleRevision;
   id: string;
-  definition: ControllerDefinitionV2;
+  definition: ControllerDefinition;
   html: string;
 }
 
-export type ControlOptionEffectV2 =
+export type ControlOptionEffect =
   { kind: 'networkRoutes'; plan: NetworkRoutePlan } | { kind: 'hook'; hook: string };
 
-export interface ControlOptionV2 {
+export interface ControlOption {
   value: string;
   label: BrowserUiText;
-  effect: ControlOptionEffectV2;
+  effect: ControlOptionEffect;
 }
 
-export interface ControlDefinitionV2 {
+export interface ControlDefinition {
   schemaVersion: 2;
   id: string;
   kind: 'segmented' | 'action';
@@ -141,17 +144,17 @@ export interface ControlDefinitionV2 {
   aliases?: string[];
   defaultValue?: string;
   messages?: { changed: BrowserUiText; failed: BrowserUiText };
-  options?: ControlOptionV2[];
+  options?: ControlOption[];
   hook?: string;
 }
 
-export interface SelectedControlV2 {
+export interface SelectedControl {
   bundleId: string;
   revision: BundleRevision;
-  definition: ControlDefinitionV2;
+  definition: ControlDefinition;
 }
 
-export interface RequestApiLinkV2 {
+export interface RequestApiLink {
   settingRef?: string;
   url: string;
   query?: Record<string, string>;
@@ -160,7 +163,7 @@ export interface RequestApiLinkV2 {
   title: BrowserUiText;
 }
 
-export interface RequestDetailSectionV2 {
+export interface RequestDetailSection {
   id: string;
   title: BrowserUiText;
   toggleLabel: BrowserUiText;
@@ -174,7 +177,7 @@ export interface RequestDetailSectionV2 {
   };
 }
 
-export interface RequestToolbarActionV2 {
+export interface RequestToolbarAction {
   id: string;
   title: BrowserUiText;
   icon?: HeaderWidgetIconName;
@@ -182,32 +185,32 @@ export interface RequestToolbarActionV2 {
   settingRef?: string;
 }
 
-export interface RequestCaseSaverV2 {
+export interface RequestCaseSaver {
   settingRef?: string;
   listHook: string;
   saveHook: string;
   identityOperation?: string;
 }
 
-export interface RequestUiContributionV2 {
+export interface RequestUiContribution {
   schemaVersion: 2;
-  apiLink?: RequestApiLinkV2;
+  apiLink?: RequestApiLink;
   fieldDecorators?: ExtensionFieldDecorator[];
-  detailSections?: RequestDetailSectionV2[];
-  actions?: RequestToolbarActionV2[];
-  caseSaver?: RequestCaseSaverV2;
+  detailSections?: RequestDetailSection[];
+  actions?: RequestToolbarAction[];
+  caseSaver?: RequestCaseSaver;
 }
 
-export interface SelectedRequestUiV2 {
-  apiLink?: RequestApiLinkV2 & { bundleId: string; revision: BundleRevision };
+export interface SelectedRequestUi {
+  apiLink?: RequestApiLink & { bundleId: string; revision: BundleRevision };
   fieldDecorators: Array<ExtensionFieldDecorator & { bundleId: string }>;
   detailSections: Array<
-    RequestDetailSectionV2 & { key: string; bundleId: string; revision: BundleRevision }
+    RequestDetailSection & { key: string; bundleId: string; revision: BundleRevision }
   >;
   actions: Array<
-    RequestToolbarActionV2 & { key: string; bundleId: string; revision: BundleRevision }
+    RequestToolbarAction & { key: string; bundleId: string; revision: BundleRevision }
   >;
-  caseSaver?: RequestCaseSaverV2 & { bundleId: string; revision: BundleRevision };
+  caseSaver?: RequestCaseSaver & { bundleId: string; revision: BundleRevision };
 }
 
 const identifierPattern = /^[a-z][a-zA-Z0-9_.-]{0,79}$/;
@@ -261,19 +264,25 @@ function validateHttpPermissionOrigin(value: unknown): string {
   return normalized;
 }
 
-function requireSettingRef(manifest: BundleManifestV2, value: unknown, label: string): string {
+function requireSettingRef(manifest: BundleManifest, value: unknown, label: string): string {
   if (typeof value !== 'string' || !Object.hasOwn(manifest.contributions?.settings ?? {}, value))
     invalid(`${label} must reference a declared bundle setting`);
   return value;
 }
 
-function requireAuthRef(manifest: BundleManifestV2, value: unknown, label: string): string {
+function requireAuthRef(manifest: BundleManifest, value: unknown, label: string): string {
   if (typeof value !== 'string' || !Object.hasOwn(manifest.contributions?.auth ?? {}, value))
     invalid(`${label} must reference a declared bundle auth entry`);
   return value;
 }
 
-function requireBrowserHook(manifest: BundleManifestV2, value: unknown, label: string): string {
+function validateHookName(value: unknown, label: string): string {
+  if (typeof value !== 'string' || !hookPattern.test(value))
+    invalid(`${label} must specify a valid hook name`);
+  return value;
+}
+
+function requireBrowserHook(manifest: BundleManifest, value: unknown, label: string): string {
   const bindings = manifest.contributions?.runtimes?.browser?.extension?.bindings ?? {};
   if (typeof value !== 'string' || !hookPattern.test(value) || !Object.hasOwn(bindings, value))
     invalid(`${label} must reference a hook bound by the bundle browser runtime`);
@@ -282,16 +291,16 @@ function requireBrowserHook(manifest: BundleManifestV2, value: unknown, label: s
 
 function validateActions(
   value: unknown,
-  manifest: BundleManifestV2,
+  manifest: BundleManifest,
   label: string,
-): Record<string, SandboxViewActionV2> {
+): Record<string, SandboxViewAction> {
   if (!isJsonObject(value) || Object.keys(value).length > 32) invalid(`Invalid ${label} actions`);
-  const result: Record<string, SandboxViewActionV2> = {};
+  const result: Record<string, SandboxViewAction> = {};
   for (const [name, raw] of Object.entries(value)) {
     if (!identifierPattern.test(name)) invalid(`Invalid ${label} action name: ${name}`);
     fields(raw, ['hook', 'settingRef', 'disabledResult'], `${label} action`);
     const hook = requireBrowserHook(manifest, raw.hook, `${label} action ${name}`);
-    const action: SandboxViewActionV2 = { hook };
+    const action: SandboxViewAction = { hook };
     if (raw.settingRef !== undefined)
       action.settingRef = requireSettingRef(manifest, raw.settingRef, `${label} action ${name}`);
     if (raw.disabledResult !== undefined) action.disabledResult = raw.disabledResult as JsonValue;
@@ -302,11 +311,11 @@ function validateActions(
 
 function validateTransports(
   value: unknown,
-  manifest: BundleManifestV2,
+  manifest: BundleManifest,
   label: string,
-): Record<string, SandboxViewTransportV2> {
+): Record<string, SandboxViewTransport> {
   if (!isJsonObject(value) || Object.keys(value).length > 8) invalid(`Invalid ${label} transports`);
-  const result: Record<string, SandboxViewTransportV2> = {};
+  const result: Record<string, SandboxViewTransport> = {};
   for (const [name, raw] of Object.entries(value)) {
     if (!identifierPattern.test(name)) invalid(`Invalid ${label} transport name: ${name}`);
     fields(raw, ['kind', 'settingRef'], `${label} transport`);
@@ -322,7 +331,7 @@ function validateTransports(
 
 function validatePermissionsList(
   value: unknown,
-  manifest: BundleManifestV2,
+  manifest: BundleManifest,
   label: string,
 ): string[] {
   if (!Array.isArray(value) || value.length > 32) invalid(`Invalid ${label} permissions`);
@@ -338,7 +347,7 @@ function validatePermissionsList(
 
 export function validateSandboxViewSpec(
   input: unknown,
-  manifest: BundleManifestV2,
+  manifest: BundleManifest,
   options: { allowSharedPreferences: boolean; label: string },
 ): SandboxViewSpec {
   const value = cloneUiObject(input, options.label);
@@ -356,7 +365,7 @@ export function validateSandboxViewSpec(
   if (value.preferences !== undefined) {
     if (!isJsonObject(value.preferences) || Object.keys(value.preferences).length > 32)
       invalid(`Invalid ${options.label} preferences`);
-    const preferences: Record<string, SandboxViewPreferenceV2> = {};
+    const preferences: Record<string, SandboxViewPreference> = {};
     const seenShared = new Set<string>();
     for (const [name, raw] of Object.entries(value.preferences)) {
       if (!identifierPattern.test(name)) invalid(`Invalid ${options.label} preference: ${name}`);
@@ -367,7 +376,7 @@ export function validateSandboxViewSpec(
       );
       if (raw.area !== undefined && raw.area !== 'local' && raw.area !== 'session')
         invalid(`Invalid ${options.label} preference area`);
-      const pref: SandboxViewPreferenceV2 = {};
+      const pref: SandboxViewPreference = {};
       if (raw.area !== undefined) pref.area = raw.area;
       if (raw.shared !== undefined) {
         if (typeof raw.shared !== 'string' || !Object.hasOwn(sharedPreferenceArea, raw.shared))
@@ -401,11 +410,11 @@ export function validateSandboxViewSpec(
   return result;
 }
 
-export function validateViewDefinitionV2(
+export function validateViewDefinition(
   input: unknown,
   slot: string,
-  manifest: BundleManifestV2,
-): ViewDefinitionV2 {
+  manifest: BundleManifest,
+): ViewDefinition {
   const value = cloneUiObject(input, `view(${slot})`);
   fields(
     value,
@@ -445,16 +454,16 @@ export function validateViewDefinitionV2(
   };
 }
 
-export function selectViewsV2(bundles: PreparedBundleV2[]): Record<string, SelectedViewV2> {
-  const selected: Record<string, SelectedViewV2> = {};
+export function selectViews(bundles: PreparedBundle[]): Record<string, SelectedView> {
+  const selected: Record<string, SelectedView> = {};
   for (const bundle of bundles) {
     const views = bundle.manifest.contributions?.ui?.views;
     if (!views) continue;
     for (const [slot, resource] of Object.entries(views)) {
       if (Object.hasOwn(selected, slot))
         throw new BundleError('BUNDLE_CONFLICT', `Multiple providers for UI view slot: ${slot}`);
-      const definition = validateViewDefinitionV2(
-        readBundleJsonV2(bundle, resource),
+      const definition = validateViewDefinition(
+        readBundleJson(bundle, resource),
         slot,
         bundle.manifest,
       );
@@ -463,17 +472,17 @@ export function selectViewsV2(bundles: PreparedBundleV2[]): Record<string, Selec
         revision: bundle.revision,
         slot,
         definition,
-        html: readBundleTextV2(bundle, definition.entry),
+        html: readBundleText(bundle, definition.entry),
       };
     }
   }
   return selected;
 }
 
-export function validateHeaderWidgetV2(
+export function validateHeaderWidget(
   input: unknown,
-  bundle: PreparedBundleV2,
-): { definition: HeaderWidgetDefinitionV2; svgIcon?: string } {
+  bundle: PreparedBundle,
+): { definition: HeaderWidgetDefinition; svgIcon?: string } {
   const value = cloneUiObject(input, 'header widget');
   fields(
     value,
@@ -510,7 +519,7 @@ export function validateHeaderWidgetV2(
       invalid('Header widget icon must reference a declared resource');
     if (bundle.manifest.resources[resource].byteLength > MAX_HEADER_WIDGET_ICON_BYTES)
       throw new BundleError('BUNDLE_QUOTA', 'Header widget icon exceeds 8 KiB');
-    svgIcon = validateHeaderWidgetSvg(readBundleTextV2(bundle, resource));
+    svgIcon = validateHeaderWidgetSvg(readBundleText(bundle, resource));
     icon = { resource };
   }
 
@@ -606,7 +615,7 @@ export function validateHeaderWidgetV2(
     label: `headerWidget(${value.id}).popover`,
   });
 
-  const popover: HeaderWidgetPopoverV2 = {
+  const popover: HeaderWidgetPopover = {
     ...(spec as Omit<SandboxViewSpec, 'preferences'>),
     ...(spec.preferences
       ? { preferences: spec.preferences as Record<string, { area?: 'local' | 'session' }> }
@@ -632,13 +641,13 @@ export function validateHeaderWidgetV2(
   };
 }
 
-export function selectHeaderWidgetsV2(bundles: PreparedBundleV2[]): SelectedHeaderWidgetV2[] {
-  const selected: SelectedHeaderWidgetV2[] = [];
+export function selectHeaderWidgets(bundles: PreparedBundle[]): SelectedHeaderWidget[] {
+  const selected: SelectedHeaderWidget[] = [];
   const keys = new Set<string>();
   for (const bundle of bundles) {
     for (const resource of bundle.manifest.contributions?.ui?.headerWidgets ?? []) {
-      const { definition, svgIcon } = validateHeaderWidgetV2(
-        readBundleJsonV2(bundle, resource),
+      const { definition, svgIcon } = validateHeaderWidget(
+        readBundleJson(bundle, resource),
         bundle,
       );
       const key = `${bundle.manifest.id}:${definition.id}`;
@@ -652,7 +661,7 @@ export function selectHeaderWidgetsV2(bundles: PreparedBundleV2[]): SelectedHead
         bundleId: bundle.manifest.id,
         revision: bundle.revision,
         definition,
-        html: readBundleTextV2(bundle, definition.popover.entry),
+        html: readBundleText(bundle, definition.popover.entry),
         ...(svgIcon !== undefined ? { svgIcon } : {}),
       });
     }
@@ -660,11 +669,11 @@ export function selectHeaderWidgetsV2(bundles: PreparedBundleV2[]): SelectedHead
   return selected;
 }
 
-export function validateControllerV2(
+export function validateController(
   input: unknown,
   id: string,
-  manifest: BundleManifestV2,
-): ControllerDefinitionV2 {
+  manifest: BundleManifest,
+): ControllerDefinition {
   const value = cloneUiObject(input, `controller(${id})`);
   fields(
     value,
@@ -687,34 +696,28 @@ export function validateControllerV2(
   };
 }
 
-export function selectControllersV2(
-  bundles: PreparedBundleV2[],
-): Record<string, SelectedControllerV2> {
-  const selected: Record<string, SelectedControllerV2> = {};
+export function selectControllers(bundles: PreparedBundle[]): Record<string, SelectedController> {
+  const selected: Record<string, SelectedController> = {};
   for (const bundle of bundles) {
     const controllers = bundle.manifest.contributions?.controllers;
     if (!controllers) continue;
     for (const [id, resource] of Object.entries(controllers)) {
       if (Object.hasOwn(selected, id))
         throw new BundleError('BUNDLE_CONFLICT', `Multiple providers for controller: ${id}`);
-      const definition = validateControllerV2(
-        readBundleJsonV2(bundle, resource),
-        id,
-        bundle.manifest,
-      );
+      const definition = validateController(readBundleJson(bundle, resource), id, bundle.manifest);
       selected[id] = {
         bundleId: bundle.manifest.id,
         revision: bundle.revision,
         id,
         definition,
-        html: readBundleTextV2(bundle, definition.entry),
+        html: readBundleText(bundle, definition.entry),
       };
     }
   }
   return selected;
 }
 
-export function validateControlV2(input: unknown, manifest: BundleManifestV2): ControlDefinitionV2 {
+export function validateControl(input: unknown, manifest?: BundleManifest): ControlDefinition {
   const value = cloneUiObject(input, 'UI control');
   fields(
     value,
@@ -747,7 +750,9 @@ export function validateControlV2(input: unknown, manifest: BundleManifestV2): C
   const settingRef =
     value.settingRef === undefined
       ? undefined
-      : requireSettingRef(manifest, value.settingRef, `control(${value.id})`);
+      : manifest
+        ? requireSettingRef(manifest, value.settingRef, `control(${value.id})`)
+        : validateServiceSettingKey(value.settingRef, `control(${value.id})`);
   if (
     value.aliases !== undefined &&
     (!Array.isArray(value.aliases) ||
@@ -763,7 +768,7 @@ export function validateControlV2(input: unknown, manifest: BundleManifestV2): C
     validateBrowserUiText(value.messages.failed);
   }
 
-  let options: ControlOptionV2[] | undefined;
+  let options: ControlOption[] | undefined;
   let hook: string | undefined;
   if (value.kind === 'segmented') {
     if (value.hook !== undefined) invalid('Segmented control cannot declare a top-level hook');
@@ -784,7 +789,7 @@ export function validateControlV2(input: unknown, manifest: BundleManifestV2): C
       seen.add(raw.value);
       validateBrowserUiText(raw.label);
       if (!isJsonObject(raw.effect)) invalid('Invalid control option effect');
-      let effect: ControlOptionEffectV2;
+      let effect: ControlOptionEffect;
       if (raw.effect.kind === 'networkRoutes') {
         fields(raw.effect, ['kind', 'plan'], 'networkRoutes effect');
         hasNetworkRoutes = true;
@@ -797,7 +802,9 @@ export function validateControlV2(input: unknown, manifest: BundleManifestV2): C
         fields(raw.effect, ['kind', 'hook'], 'hook effect');
         effect = {
           kind: 'hook',
-          hook: requireBrowserHook(manifest, raw.effect.hook, `control(${value.id})`),
+          hook: manifest
+            ? requireBrowserHook(manifest, raw.effect.hook, `control(${value.id})`)
+            : validateHookName(raw.effect.hook, `control(${value.id})`),
         };
       } else {
         invalid('Unsupported control option effect kind');
@@ -817,7 +824,9 @@ export function validateControlV2(input: unknown, manifest: BundleManifestV2): C
   } else {
     if (value.options !== undefined || value.defaultValue !== undefined)
       invalid('Action control cannot declare options or defaultValue');
-    hook = requireBrowserHook(manifest, value.hook, `action control(${value.id})`);
+    hook = manifest
+      ? requireBrowserHook(manifest, value.hook, `action control(${value.id})`)
+      : validateHookName(value.hook, `action control(${value.id})`);
   }
 
   if (new TextEncoder().encode(JSON.stringify(value)).byteLength > MAX_REQUEST_UI_BYTES)
@@ -847,13 +856,13 @@ export function validateControlV2(input: unknown, manifest: BundleManifestV2): C
 }
 
 /** Selects UI controls across bundles while enforcing the exclusive networkRoutes resource lock. */
-export function selectControlsV2(bundles: PreparedBundleV2[]): SelectedControlV2[] {
-  const selected: SelectedControlV2[] = [];
+export function selectControls(bundles: PreparedBundle[]): SelectedControl[] {
+  const selected: SelectedControl[] = [];
   const ids = new Set<string>();
   let networkRoutesOwner: string | undefined;
   for (const bundle of bundles) {
     for (const resource of bundle.manifest.contributions?.ui?.controls ?? []) {
-      const definition = validateControlV2(readBundleJsonV2(bundle, resource), bundle.manifest);
+      const definition = validateControl(readBundleJson(bundle, resource), bundle.manifest);
       if (ids.has(definition.id))
         throw new BundleError('BUNDLE_CONFLICT', `Duplicate UI control ID: ${definition.id}`);
       ids.add(definition.id);
@@ -873,9 +882,9 @@ export function selectControlsV2(bundles: PreparedBundleV2[]): SelectedControlV2
   return selected;
 }
 
-function validateFieldDecoratorV2(
+function validateFieldDecorator(
   decorator: unknown,
-  manifest: BundleManifestV2,
+  manifest: BundleManifest,
 ): ExtensionFieldDecorator {
   fields(
     decorator,
@@ -936,10 +945,7 @@ function validateFieldDecoratorV2(
   return decorator as unknown as ExtensionFieldDecorator;
 }
 
-export function validateRequestUiV2(
-  input: unknown,
-  manifest: BundleManifestV2,
-): RequestUiContributionV2 {
+export function validateRequestUi(input: unknown, manifest: BundleManifest): RequestUiContribution {
   const value = cloneUiObject(input, 'request UI contribution');
   fields(
     value,
@@ -947,7 +953,7 @@ export function validateRequestUiV2(
     'request UI contribution',
   );
   if (value.schemaVersion !== 2) invalid('Request UI contribution requires schemaVersion 2');
-  const result: RequestUiContributionV2 = { schemaVersion: 2 };
+  const result: RequestUiContribution = { schemaVersion: 2 };
 
   if (value.apiLink !== undefined) {
     fields(
@@ -992,7 +998,7 @@ export function validateRequestUiV2(
     if (!Array.isArray(value.fieldDecorators) || value.fieldDecorators.length > 32)
       invalid('Invalid request fieldDecorators');
     result.fieldDecorators = value.fieldDecorators.map(item =>
-      validateFieldDecoratorV2(item, manifest),
+      validateFieldDecorator(item, manifest),
     );
   }
 
@@ -1017,7 +1023,7 @@ export function validateRequestUiV2(
         raw.settingRef === undefined
           ? undefined
           : requireSettingRef(manifest, raw.settingRef, `detailSection(${raw.id})`);
-      let auth: RequestDetailSectionV2['auth'];
+      let auth: RequestDetailSection['auth'];
       if (raw.auth !== undefined) {
         fields(raw.auth, ['authRef', 'requiredMessage', 'errorIncludes'], 'detailSection auth');
         const authRef = requireAuthRef(manifest, raw.auth.authRef, `detailSection(${raw.id}).auth`);
@@ -1113,8 +1119,8 @@ export function validateRequestUiV2(
   return result;
 }
 
-export function selectRequestUiV2(bundles: PreparedBundleV2[]): SelectedRequestUiV2 {
-  const result: SelectedRequestUiV2 = {
+export function selectRequestUi(bundles: PreparedBundle[]): SelectedRequestUi {
+  const result: SelectedRequestUi = {
     fieldDecorators: [],
     detailSections: [],
     actions: [],
@@ -1123,7 +1129,7 @@ export function selectRequestUiV2(bundles: PreparedBundleV2[]): SelectedRequestU
   for (const bundle of bundles) {
     const resource = bundle.manifest.contributions?.ui?.request;
     if (!resource) continue;
-    const definition = validateRequestUiV2(readBundleJsonV2(bundle, resource), bundle.manifest);
+    const definition = validateRequestUi(readBundleJson(bundle, resource), bundle.manifest);
     if (definition.apiLink) {
       if (result.apiLink)
         throw new BundleError('BUNDLE_CONFLICT', 'Multiple providers for request apiLink');

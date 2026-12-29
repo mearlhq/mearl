@@ -1,18 +1,22 @@
 import { parseSetupManagement, type SetupManagement } from '@mearl/preset';
 import {
-  validateBrowserControl,
-  validateExtensionContributions,
-  type SelectedBrowserControl,
+  validateControl,
+  validateServiceSettingKey,
+  type SelectedControl,
 } from '@mearl/preset/bundles';
 import { parseAppProfileMenu, type AppProfileMenuEntry } from './appProfileMenu';
 import { BROWSER_UI_OPERATION_PORT } from './browserCapabilityMessages';
 import { BROWSER_REQUEST_UI_CHANGED } from './browserRequestUi';
-import { parseBrowserUiSettings, type BrowserUiSettings } from './browserUiSettings';
+import {
+  parseBrowserUiSettings,
+  type BrowserUiContributions,
+  type BrowserUiSettings,
+} from './browserUiSettings';
 
 let settings: BrowserUiSettings = {};
 let cacheScope: string | undefined;
 let setup: SetupManagement | undefined;
-let browserControl: SelectedBrowserControl | undefined;
+let browserControl: SelectedControl | undefined;
 let appProfiles: AppProfileMenuEntry[] = [];
 let loaded = false;
 let inFlight: Promise<BrowserUiSettings> | undefined;
@@ -46,6 +50,40 @@ export function subscribeBrowserUiSettings(listener: () => void) {
   return () => listeners.delete(listener);
 }
 
+function validateContributions(input: unknown): BrowserUiContributions {
+  if (input === undefined) return {};
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    throw new Error('Invalid extension contributions');
+  }
+  const value = input as Record<string, unknown>;
+  if (value.operations !== undefined) {
+    if (
+      !value.operations ||
+      typeof value.operations !== 'object' ||
+      Array.isArray(value.operations)
+    ) {
+      throw new Error('Invalid extension operation');
+    }
+    for (const op of Object.values(value.operations as Record<string, unknown>)) {
+      if (!op || typeof op !== 'object' || Array.isArray(op)) {
+        throw new Error('Invalid extension operation');
+      }
+      const entry = op as Record<string, unknown>;
+      if (typeof entry.hook !== 'string' || !entry.hook.trim()) {
+        throw new Error('Invalid extension operation');
+      }
+      if (entry.setting !== undefined) {
+        try {
+          validateServiceSettingKey(entry.setting);
+        } catch {
+          throw new Error('Invalid extension operation');
+        }
+      }
+    }
+  }
+  return value as BrowserUiContributions;
+}
+
 export function refreshBrowserUiSettings(): Promise<BrowserUiSettings> {
   if (inFlight) {
     dirty = true;
@@ -59,14 +97,12 @@ export function refreshBrowserUiSettings(): Promise<BrowserUiSettings> {
         data: { operation: 'settings' },
       });
       if (!response?.success) throw new Error(response?.error || 'Browser UI settings unavailable');
-      const { schemaVersion: _schemaVersion, ...contributions } = validateExtensionContributions(
-        response.contributions ?? { schemaVersion: 1 },
-      );
+      const contributions = validateContributions(response.contributions);
       const nextSettings = { ...parseBrowserUiSettings(response.data).settings, ...contributions };
       const nextProfiles = parseAppProfileMenu(response.appProfiles ?? []).filter(
         profile => profile.available !== false,
       );
-      let nextControl: SelectedBrowserControl | undefined;
+      let nextControl: SelectedControl | undefined;
       if (response.browserControl) {
         if (
           typeof response.browserControl.bundleId !== 'string' ||
@@ -75,7 +111,7 @@ export function refreshBrowserUiSettings(): Promise<BrowserUiSettings> {
           throw new Error('Invalid browser control owner');
         nextControl = {
           ...response.browserControl,
-          definition: validateBrowserControl(response.browserControl.definition),
+          definition: validateControl(response.browserControl.definition),
         };
       }
       setup = parseSetupManagement(response.setup ? { setup: response.setup } : undefined);

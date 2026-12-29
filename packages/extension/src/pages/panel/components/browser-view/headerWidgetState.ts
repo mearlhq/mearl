@@ -27,7 +27,7 @@ export async function refreshHeaderWidgets(): Promise<void> {
     do {
       dirty = false;
       try {
-        const stored = await new BrowserBundleStore({ mearlApiVersion: '1.0.0' }).list();
+        const stored = await new BrowserBundleStore({ mearlApiVersion: '2.0.0' }).list();
         if (
           stored.activationError ||
           stored.errors.some(error =>
@@ -37,7 +37,7 @@ export async function refreshHeaderWidgets(): Promise<void> {
           throw new Error('The header widget graph is unavailable');
         current = {
           loaded: true,
-          widgets: selectHeaderWidgets(stored.bundles, '1.0.0'),
+          widgets: selectHeaderWidgets(stored.bundles),
           presetRevision: stored.activeRevision,
         };
       } catch {

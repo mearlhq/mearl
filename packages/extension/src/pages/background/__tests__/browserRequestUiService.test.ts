@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { requestUiFixture as legacyBrowserRequestUi } from '../../../test/fixtures/requestUi';
+import { requestUiFixture, requestUiLoginFixture } from '../../../test/fixtures/requestUi';
 import { handleBrowserRequestUi } from '../browserRequestUiService';
 const mocks = vi.hoisted(() => ({
   state: vi.fn(),
@@ -10,7 +10,10 @@ const mocks = vi.hoisted(() => ({
   close: vi.fn(),
   legacy: vi.fn(),
 }));
-vi.mock('../browserRequestUiState', () => ({ browserRequestUiState: mocks.state, browserRequestUiSelection: mocks.state }));
+vi.mock('../browserRequestUiState', () => ({
+  browserRequestUiState: mocks.state,
+  browserRequestUiSelection: mocks.state,
+}));
 vi.mock('../browserCapabilities', () => ({ invokeBrowserCapability: mocks.invoke }));
 vi.mock('../externalServices', () => ({
   isExternalServiceEnabled: mocks.enabled,
@@ -33,15 +36,32 @@ beforeEach(() => {
   vi.clearAllMocks();
   chrome.runtime.id = extensionId;
   chrome.storage.sync = { set: vi.fn(async () => {}), remove: vi.fn(async () => {}) } as any;
+  const primaryDetail = {
+    ...requestUiFixture.detailSections[0],
+    bundleId: 'custom',
+    revision: 'accepted',
+    settingRef: 'customEnabled',
+  };
   mocks.state.mockResolvedValue({
-    selected: { bundleId: 'custom', revision: 'accepted' },
-    definition: {
-      ...legacyBrowserRequestUi,
-      setting: { ...legacyBrowserRequestUi.setting, key: 'customEnabled' },
+    selected: {
+      ...requestUiFixture,
+      detailSections: [primaryDetail],
+      caseSaver: {
+        ...requestUiFixture.caseSaver!,
+        bundleId: 'custom',
+        revision: 'accepted',
+      },
     },
+    revision: 'accepted',
+    settingKey: 'customEnabled',
+    primaryDetail,
+    login: requestUiLoginFixture,
+    enabled: true,
   });
   mocks.enabled.mockResolvedValue(true);
-  mocks.preference.mockImplementation(async (_patch, assertSelection) => { await assertSelection(); });
+  mocks.preference.mockImplementation(async (_patch, assertSelection) => {
+    await assertSelection();
+  });
   mocks.open.mockResolvedValue(id);
   mocks.close.mockResolvedValue(undefined);
   mocks.invoke.mockResolvedValue({
@@ -66,7 +86,7 @@ it('accepts only extension UI messages and binds details to the exact selected b
   ).toMatchObject({ success: true, data: { displayValue: 'A#b (1.0)' } });
   expect(mocks.enabled).toHaveBeenCalledWith('customEnabled');
   expect(mocks.invoke).toHaveBeenCalledWith(
-    legacyBrowserRequestUi.details.hook,
+    requestUiFixture.detailSections[0].hook,
     { api: 'mtop.test', version: '1.0' },
     { bundleId: 'custom', revision: 'accepted' },
   );
@@ -101,8 +121,17 @@ it('rejects absent, stale and broken save contributions without falling back to 
     success: false,
     error: expect.stringContaining('unavailable'),
   });
-  mocks.state.mockResolvedValue({ selected: null, definition: null });
-  expect(await handleBrowserRequestUi(input('save', { revision: null }), sender)).toMatchObject({ success: false, error: 'CAPABILITY_NOT_INSTALLED' });
+  mocks.state.mockResolvedValue({
+    selected: null,
+    revision: null,
+    settingKey: null,
+    primaryDetail: null,
+    login: null,
+  });
+  expect(await handleBrowserRequestUi(input('save', { revision: null }), sender)).toMatchObject({
+    success: false,
+    error: 'CAPABILITY_NOT_INSTALLED',
+  });
 });
 it('rejects stale selections, disabled services and unsafe returned links before rendering', async () => {
   expect(
@@ -112,7 +141,7 @@ it('rejects stale selections, disabled services and unsafe returned links before
   mocks.enabled.mockResolvedValueOnce(false);
   expect(
     await handleBrowserRequestUi(input('details', { api: 'mtop.test' }), sender),
-  ).toMatchObject({ success: false, error: 'EXAMPLE_METADATA_DISABLED' });
+  ).toMatchObject({ success: false, error: 'CUSTOM_DISABLED' });
   mocks.invoke.mockResolvedValue({
     available: true,
     value: { displayValue: 'x', jumpUrl: 'javascript:alert(1)' },
@@ -131,7 +160,13 @@ it('writes only the selected setting and removes preferences equal to its instal
   expect(mocks.preference).toHaveBeenCalledWith({ customEnabled: false }, expect.any(Function));
   await handleBrowserRequestUi(input('preference', { enabled: true }), sender);
   expect(mocks.preference).toHaveBeenLastCalledWith({ customEnabled: true }, expect.any(Function));
-  mocks.state.mockResolvedValue({ selected: { bundleId: 'replacement', revision: 'new' }, definition: { setting: { key: 'otherEnabled' } } });
+  mocks.state.mockResolvedValue({
+    selected: requestUiFixture,
+    revision: 'new',
+    settingKey: 'otherEnabled',
+    primaryDetail: null,
+    login: null,
+  });
   await expect(mocks.preference.mock.calls.at(-1)![1]()).rejects.toThrow('provider changed');
 });
 it('opens the accepted login URL and lifetime id, ignoring client-supplied URLs', async () => {
@@ -142,9 +177,9 @@ it('opens the accepted login URL and lifetime id, ignoring client-supplied URLs'
     ),
   ).toMatchObject({
     success: true,
-    data: { id, definition: { login: legacyBrowserRequestUi.login } },
+    data: { id, login: requestUiLoginFixture },
   });
-  expect(mocks.open).toHaveBeenCalledWith(legacyBrowserRequestUi.login.url, sender, id);
+  expect(mocks.open).toHaveBeenCalledWith(requestUiLoginFixture.url, sender, id);
 });
 it('can close an accepted login after the selected package is removed or unreadable', async () => {
   mocks.state.mockRejectedValue(new Error('Package unavailable'));
@@ -156,8 +191,30 @@ it('can close an accepted login after the selected package is removed or unreada
 });
 
 it('represents an uninstalled request UI explicitly and rejects work without a provider', async () => {
-  mocks.state.mockResolvedValue({ selected: null, definition: null, enabled: false });
-  expect(await handleBrowserRequestUi({ operation: 'state' }, sender)).toEqual({ success: true, data: { selected: null, definition: null, enabled: false } });
-  expect(await handleBrowserRequestUi({ operation: 'details', revision: null, api: 'example.api' }, sender)).toEqual({ success: false, error: 'CAPABILITY_NOT_INSTALLED' });
+  mocks.state.mockResolvedValue({
+    selected: null,
+    revision: null,
+    settingKey: null,
+    primaryDetail: null,
+    login: null,
+    enabled: false,
+  });
+  expect(await handleBrowserRequestUi({ operation: 'state' }, sender)).toEqual({
+    success: true,
+    data: {
+      selected: null,
+      revision: null,
+      settingKey: null,
+      primaryDetail: null,
+      login: null,
+      enabled: false,
+    },
+  });
+  expect(
+    await handleBrowserRequestUi(
+      { operation: 'details', revision: null, api: 'example.api' },
+      sender,
+    ),
+  ).toEqual({ success: false, error: 'CAPABILITY_NOT_INSTALLED' });
   expect(mocks.invoke).not.toHaveBeenCalled();
 });

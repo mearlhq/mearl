@@ -11,40 +11,43 @@ const guide = { url: 'https://guide.example.test/installed.html' };
 const preset = {
   label: 'Team',
   source: 'https://assets.example.test/presets/team.json',
-  origins: ['*://*.example.test/*'],
+  allowedOrigins: ['*://*.example.test/*'],
 };
 describe('installation catalog', () => {
   it('keeps a public-only default and validates catalog sources independently of the guide', () => {
-    expect(parseInstallationConfig({ schemaVersion: 1 }, publicOrigin)).toEqual({
-      schemaVersion: 1,
+    expect(parseInstallationConfig({ schemaVersion: 2 }, publicOrigin)).toEqual({
+      schemaVersion: 2,
     });
     expect(
-      parseInstallationConfig({ schemaVersion: 1, guide, presets: { team: preset } }, publicOrigin)
+      parseInstallationConfig({ schemaVersion: 2, guide, presets: { team: preset } }, publicOrigin)
         .presets?.team,
-    ).toEqual({ ...preset, origins: ['https://assets.example.test/*', '*://*.example.test/*'] });
+    ).toEqual({
+      ...preset,
+      allowedOrigins: ['https://assets.example.test/*', '*://*.example.test/*'],
+    });
   });
   it.each([
-    { label: '', source: preset.source, origins: [] },
+    { label: '', source: preset.source, allowedOrigins: [] },
     { ...preset, source: 'javascript:alert(1)' },
     { ...preset, source: 'https://user:secret@assets.example.test/preset.json' },
     { ...preset, source: 'https://assets.example.test/preset.json#script' },
     { ...preset, command: 'exec' },
-    { ...preset, origins: ['<all_urls>'] },
-    { ...preset, origins: ['https://*/*'] },
-    { ...preset, origins: ['https://example.test/path/*'] },
-    { ...preset, origins: ['https://user:secret@example.test/*'] },
+    { ...preset, allowedOrigins: ['<all_urls>'] },
+    { ...preset, allowedOrigins: ['https://*/*'] },
+    { ...preset, allowedOrigins: ['https://example.test/path/*'] },
+    { ...preset, allowedOrigins: ['https://user:secret@example.test/*'] },
   ])('rejects executable, unbounded or ambiguous catalog input %j', entry => {
     expect(() =>
-      parseInstallationConfig({ schemaVersion: 1, guide, presets: { team: entry } }, publicOrigin),
+      parseInstallationConfig({ schemaVersion: 2, guide, presets: { team: entry } }, publicOrigin),
     ).toThrow();
   });
   it('does not accept a catalog without a guide or an invalid preset identity', () => {
     expect(() =>
-      parseInstallationConfig({ schemaVersion: 1, presets: { team: preset } }, publicOrigin),
+      parseInstallationConfig({ schemaVersion: 2, presets: { team: preset } }, publicOrigin),
     ).toThrow();
     expect(() =>
       parseInstallationConfig(
-        { schemaVersion: 1, guide, presets: { '../team': preset } },
+        { schemaVersion: 2, guide, presets: { '../team': preset } },
         publicOrigin,
       ),
     ).toThrow();
@@ -53,7 +56,7 @@ describe('installation catalog', () => {
     expect(() =>
       parseInstallationConfig(
         {
-          schemaVersion: 1,
+          schemaVersion: 2,
           guide,
           presets: Object.fromEntries(
             Array.from({ length: 33 }, (_, index) => [`team${index}`, preset]),
@@ -65,12 +68,12 @@ describe('installation catalog', () => {
     expect(() =>
       parseInstallationConfig(
         {
-          schemaVersion: 1,
+          schemaVersion: 2,
           guide,
           presets: {
             team: {
               ...preset,
-              origins: Array.from(
+              allowedOrigins: Array.from(
                 { length: 64 },
                 (_, index) => `https://host${index}.example.test/*`,
               ),
@@ -119,7 +122,7 @@ it('matches resource schemes, whole host boundaries and declared ports', () => {
 
 it('trusts the catalog identity and exact source rather than names or host suffixes', () => {
   const config = parseInstallationConfig(
-    { schemaVersion: 1, guide, presets: { team: preset } },
+    { schemaVersion: 2, guide, presets: { team: preset } },
     publicOrigin,
   );
   expect(trustedInstallationPreset(config, 'team', preset.source)).toBeDefined();

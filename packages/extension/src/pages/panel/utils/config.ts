@@ -79,7 +79,7 @@ export const getConfig = async ({
     ...EXTERNAL_SERVICE_KEYS,
     ...cachedServiceKeys,
     ...extraServiceKeys,
-    ...(requestUi.definition ? [requestUi.definition.setting.key] : []),
+    ...(requestUi.settingKey ? [requestUi.settingKey] : []),
   ]);
   // 自动默认值不能作为 storage.get 的回退值，否则无法识别用户偏好是否存在。
   const defaults: Record<string, unknown> = {
@@ -99,16 +99,16 @@ export const getConfig = async ({
       chrome.runtime.sendMessage({ action: SERVICE_DEFAULTS_REFRESH_ACTION }),
     ).catch(() => {});
   }
-  const preference = requestUi.definition ? items[requestUi.definition.setting.key] : false;
+  const preference = requestUi.settingKey ? items[requestUi.settingKey] : false;
   const resolvedServices = resolveAllExternalServices(items, cache, allServiceKeys);
   const metadataDefault =
-    !!requestUi.definition &&
+    !!requestUi.settingKey &&
     isValidServiceDefaultsCache(cache) &&
-    cache.services?.[requestUi.definition.setting.key] === true;
+    cache.services?.[requestUi.settingKey] === true;
   const requestMetadataEnabled =
     !!requestUi.selected && (typeof preference === 'boolean' ? preference : metadataDefault);
-  if (requestUi.definition) {
-    resolvedServices[requestUi.definition.setting.key] = requestMetadataEnabled;
+  if (requestUi.settingKey) {
+    resolvedServices[requestUi.settingKey] = requestMetadataEnabled;
   }
   resolvedServices.requestMetadataEnabled = requestMetadataEnabled;
   return {
@@ -139,7 +139,7 @@ export const updateConfig = async (config: Partial<ExtensionConfig>): Promise<vo
     delete values.agentEnabled;
   }
   const requestUiState = getBrowserRequestUiState();
-  const requestUiKey = requestUiState.definition?.setting.key;
+  const requestUiKey = requestUiState.settingKey;
   if (typeof values.requestMetadataEnabled === 'boolean' && requestUiState.selected) {
     await updateBrowserRequestUiPreference(values.requestMetadataEnabled);
     delete values.requestMetadataEnabled;
@@ -223,8 +223,7 @@ export const onConfigChange = (
     if (Object.keys(configChanges).length) callback(configChanges);
     if (
       Object.keys(changes).some(key => isServiceSettingKey(key)) ||
-      (getBrowserRequestUiState().definition &&
-        changes[getBrowserRequestUiState().definition!.setting.key])
+      (getBrowserRequestUiState().settingKey && changes[getBrowserRequestUiState().settingKey!])
     )
       void refreshServices();
   };

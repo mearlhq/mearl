@@ -1,11 +1,50 @@
-vi.mock('../../native-capability-services.js', () => ({ nativeCapabilities: { require: () => () => ({
-  schemaVersion: 1, id: 'environment', kind: 'segmented', label: { en: 'Route' }, description: { en: 'Route selection' }, messages: { changed: { en: 'Changed' }, failed: { en: 'Failed' } }, defaultValue: 'default',
-  options: [
-    { value: 'default', label: { en: 'Off' }, networkRoutes: { routes: [] } },
-    { value: 'pre', label: { en: 'Preview' }, networkRoutes: { routes: [{ fromHost: 'gateway.example.com', toHost: 'gateway.preview.example.com' }, { fromHost: 'other.example.com', toHost: 'other.preview.example.com' }] } },
-    { value: 'prod', label: { en: 'Production' }, networkRoutes: { routes: [{ fromHost: 'gateway.preview.example.com', toHost: 'gateway.example.com' }, { fromHost: 'other.preview.example.com', toHost: 'other.example.com' }] } },
-  ],
-}) } }));
+vi.mock('../../native-capability-services.js', () => ({
+  nativeCapabilities: {
+    require: () => () => ({
+      schemaVersion: 2,
+      id: 'environment',
+      kind: 'segmented',
+      scope: 'tab',
+      label: { en: 'Route' },
+      description: { en: 'Route selection' },
+      messages: { changed: { en: 'Changed' }, failed: { en: 'Failed' } },
+      defaultValue: 'default',
+      options: [
+        {
+          value: 'default',
+          label: { en: 'Off' },
+          effect: { kind: 'networkRoutes', plan: { routes: [] } },
+        },
+        {
+          value: 'pre',
+          label: { en: 'Preview' },
+          effect: {
+            kind: 'networkRoutes',
+            plan: {
+              routes: [
+                { fromHost: 'gateway.example.com', toHost: 'gateway.preview.example.com' },
+                { fromHost: 'other.example.com', toHost: 'other.preview.example.com' },
+              ],
+            },
+          },
+        },
+        {
+          value: 'prod',
+          label: { en: 'Production' },
+          effect: {
+            kind: 'networkRoutes',
+            plan: {
+              routes: [
+                { fromHost: 'gateway.preview.example.com', toHost: 'gateway.example.com' },
+                { fromHost: 'other.preview.example.com', toHost: 'other.example.com' },
+              ],
+            },
+          },
+        },
+      ],
+    }),
+  },
+}));
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBuffers } from '../buffers.js';
 import type { PageSession } from '../cdp-session.js';
@@ -51,9 +90,9 @@ describe('CDP Protocol environment switching', () => {
   it('rejects unknown environment values before enabling interception', async () => {
     const { session, sendCommand } = createSession();
 
-    await expect(setCdpNetworkControl(session, { id: 'environment', value: 'online' })).rejects.toThrow(
-      'Unknown installed browser control selection',
-    );
+    await expect(
+      setCdpNetworkControl(session, { id: 'environment', value: 'online' }),
+    ).rejects.toThrow('Unknown installed browser control selection');
     expect(sendCommand).not.toHaveBeenCalled();
   });
 

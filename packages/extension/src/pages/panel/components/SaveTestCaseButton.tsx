@@ -35,16 +35,15 @@ export function SaveTestCaseButton({
     fetchUserInfo,
   } = useCaptureIdentity({ source: 'full', lazy: true });
   const operation = async (input: Record<string, unknown>, selected = ui) => {
-    if (!selected.selected || !selected.definition?.save)
-      throw new Error('CAPABILITY_NOT_INSTALLED');
+    if (!selected.selected?.caseSaver) throw new Error('CAPABILITY_NOT_INSTALLED');
     const result = await chrome.runtime.sendMessage({
       action: BROWSER_REQUEST_UI_ACTION,
-      data: { operation: 'save', revision: selected.selected.revision, input },
+      data: { operation: 'save', revision: selected.revision, input },
     });
     if (!result?.success) throw new Error(result?.error || t('saveFailed'));
     return result.data;
   };
-  if (!ui.selected || !ui.definition?.save) return null;
+  if (!ui.selected?.caseSaver) return null;
   return (
     <RequestSaveButton<{ suite: unknown; provider: typeof ui }, MockConfigRef>
       reference={mockConfig}

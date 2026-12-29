@@ -70,20 +70,6 @@ export interface PresetReference {
   version?: string;
 }
 
-export interface PresetManifest {
-  schemaVersion: 1;
-  id: string;
-  version: string;
-  extends?: PresetReference;
-  requires?: { mearlApi?: string };
-  packages?: Record<string, PackageComponent>;
-  skills?: Record<string, SkillComponent>;
-  providers?: Record<string, ProviderComponent>;
-  appProfiles?: Record<string, string>;
-  defaults?: JsonObject;
-  permissions?: { origins?: string[] };
-}
-
 export type PresetComponentKind = 'packages' | 'skills' | 'providers';
 
 export interface ResolvedPackageComponent extends PackageComponent {
@@ -104,20 +90,6 @@ export interface ResolvedProviderComponent extends ProviderComponent {
 export interface ResolvedComponent extends PresetComponent {
   /** Preset URL that most recently declared this entry. */
   declaredBy: string;
-}
-
-export interface ResolvedPreset {
-  id: string;
-  version: string;
-  /** Parent-first order; every source and exact preset version is retained. */
-  chain: Array<{ source: string; id: string; version: string }>;
-  packages: Record<string, ResolvedPackageComponent>;
-  skills: Record<string, ResolvedSkillComponent>;
-  providers: Record<string, ResolvedProviderComponent>;
-  appProfiles: Record<string, string>;
-  defaults: JsonObject;
-  /** Required origins only. Actual browser grants belong to the installer. */
-  permissions: { origins: string[] };
 }
 
 export interface ResolvePresetOptions {

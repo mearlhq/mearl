@@ -1,18 +1,12 @@
-import { parseToolboxCatalogs } from './toolboxCatalogs.js';
-import { parseSetupManagement } from './management.js';
-import { satisfies, valid } from './semverLite.js';
-import { clonePresetDefaults, isJsonObject, PresetError, validatePreset } from './manifest.js';
+import { clonePresetDefaults, isJsonObject, PresetError } from './manifest.js';
 import type {
   BasePresetComponent,
   JsonObject,
   PresetComponentKind,
   PresetComponentSelection,
-  ResolvePresetOptions,
   ResolvedComponent,
-  ResolvedPreset,
 } from './types.js';
 
-const kinds: PresetComponentKind[] = ['packages', 'skills', 'providers'];
 const selectableComponentId = /^[a-z][a-z0-9-]{0,79}$/;
 const unsafeComponentKeys = new Set(['__proto__', 'constructor', 'prototype']);
 
@@ -55,9 +49,9 @@ export function validateComponentSelection(value: unknown): PresetComponentSelec
   return result;
 }
 
-export function readComponentSelection(
-  overrides?: JsonObject,
-): PresetComponentSelection | undefined {
+export function readComponentSelection(overrides?: {
+  components?: unknown;
+}): PresetComponentSelection | undefined {
   if (!overrides || !isJsonObject(overrides.components)) return undefined;
   try {
     const selection = validateComponentSelection(overrides.components);
@@ -71,7 +65,7 @@ export function isPresetComponentEnabled(
   kind: 'skills' | 'providers',
   id: string,
   entry: Pick<BasePresetComponent, 'enabled' | 'optional'>,
-  overrides?: JsonObject,
+  overrides?: { components?: unknown },
 ): boolean {
   if (!isPresetComponentSelectable(entry)) return false;
   if (isPresetComponentRequired(entry)) return true;
@@ -83,7 +77,7 @@ export function isPresetComponentEnabled(
 export function resolveEnabledPresetComponents<T extends ResolvedComponent>(
   kind: 'skills' | 'providers',
   entries: Record<string, T>,
-  overrides?: JsonObject,
+  overrides?: { components?: unknown },
 ): Array<[string, T]> {
   if (kind === 'skills') {
     return Object.entries(entries).filter(([id, entry]) =>
@@ -193,93 +187,4 @@ export function validateDependencies(
   for (const [id, entry] of Object.entries(entries)) {
     if (entry.enabled === false && entry.optional === true) visit(id, true);
   }
-}
-
-/** Pure resolution: transport and installation are supplied by the browser or Node host. */
-export async function resolvePreset(
-  source: string,
-  options: ResolvePresetOptions,
-): Promise<ResolvedPreset> {
-  if (valid(options.mearlApiVersion) !== options.mearlApiVersion) {
-    throw new PresetError('PRESET_INVALID', 'mearlApiVersion requires an exact semantic version');
-  }
-  const active = new Set<string>();
-  const load = async (url: string): Promise<ResolvedPreset> => {
-    options.signal?.throwIfAborted();
-    if (active.has(url)) throw new PresetError('PRESET_CYCLE', `Inheritance cycle at ${url}`);
-    if (active.size >= 32)
-      throw new PresetError('PRESET_INVALID', 'Inheritance exceeds 32 presets');
-    active.add(url);
-    const manifest = validatePreset(await options.load(url));
-    options.signal?.throwIfAborted();
-    if (
-      manifest.requires?.mearlApi &&
-      !satisfies(options.mearlApiVersion, manifest.requires.mearlApi)
-    ) {
-      throw new PresetError(
-        'PRESET_INCOMPATIBLE',
-        `${manifest.id} requires Mearl API ${manifest.requires.mearlApi}`,
-      );
-    }
-    let parent: ResolvedPreset | undefined;
-    if (manifest.extends) {
-      parent = await load(sourceUrl(manifest.extends.source, url));
-      if (manifest.extends.version && !satisfies(parent.version, manifest.extends.version)) {
-        throw new PresetError(
-          'PRESET_INCOMPATIBLE',
-          `${manifest.id} requires parent ${manifest.extends.version}; received ${parent.version}`,
-        );
-      }
-    }
-    const result: ResolvedPreset = {
-      id: manifest.id,
-      version: manifest.version,
-      chain: [
-        ...(parent?.chain ?? []),
-        { source: url, id: manifest.id, version: manifest.version },
-      ],
-      packages: { ...parent?.packages },
-      skills: { ...parent?.skills },
-      providers: { ...parent?.providers },
-      appProfiles: { ...parent?.appProfiles, ...manifest.appProfiles },
-      defaults: mergePresetDefaults(parent?.defaults ?? {}, manifest.defaults ?? {}),
-      permissions: {
-        origins: [
-          ...new Set([
-            ...(parent?.permissions.origins ?? []),
-            ...(manifest.permissions?.origins ?? []),
-          ]),
-        ],
-      },
-    };
-    for (const kind of kinds) {
-      for (const [id, patch] of Object.entries(manifest[kind] ?? {})) {
-        result[kind][id] = {
-          ...result[kind][id],
-          ...patch,
-          ...(patch.source === undefined
-            ? {}
-            : { source: componentSource(kind, patch.source, url) }),
-          ...('migrateFrom' in patch && Array.isArray(patch.migrateFrom)
-            ? {
-                migrateFrom: patch.migrateFrom.map((source: string) =>
-                  componentSource(kind, source, url),
-                ),
-              }
-            : {}),
-          declaredBy: url,
-        };
-      }
-    }
-    active.delete(url);
-    return result;
-  };
-  const result = await load(sourceUrl(source));
-  parseSetupManagement(result.defaults.management);
-  const extension = result.defaults.extension;
-  if (isJsonObject(extension)) parseToolboxCatalogs(extension.toolCatalogs);
-  // Dependency validity is checked on the final graph, so children may complete or disable parent entries.
-  for (const kind of kinds) validateDependencies(kind, result[kind]);
-  options.signal?.throwIfAborted();
-  return result;
 }

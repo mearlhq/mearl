@@ -4,16 +4,39 @@ import {
   MAX_BUNDLE_MANIFEST_BYTES,
   bundleDigest,
   bundleSourceUrl,
-  loadBundleResources,
-  validateBundleManifest,
   type BundleLoader,
+} from './bundle.js';
+import {
+  selectControllers,
+  selectControls,
+  selectHeaderWidgets,
+  selectRequestUi,
+  selectViews,
+} from './capabilityUi.js';
+import {
+  bundleTargets,
+  loadBundleResources,
+  selectCapabilityPrimitives,
+  validateBundleManifest,
+  verifyBundle,
   type BundleManifest,
   type PreparedBundle,
-} from './bundle.js';
+} from './capability.js';
+import { clonePresetDefaults } from './manifest.js';
+import {
+  resolvePreset,
+  validatePreset,
+  type PresetManifest,
+  type ResolvedPreset,
+} from './preset.js';
 import { satisfies } from './semverLite.js';
-import { clonePresetDefaults, validatePreset } from './manifest.js';
-import { resolvePreset } from './resolve.js';
-import type { PresetManifest, PresetRuntime, ResolvedComponent, ResolvedPreset } from './types.js';
+import type {
+  BrowserProjectionRevision,
+  BundleRevision,
+  PresetGraphRevision,
+  PresetRuntime,
+  ResolvedPackageComponent,
+} from './types.js';
 
 export interface PreparePresetOptions {
   load: BundleLoader;
@@ -23,40 +46,62 @@ export interface PreparePresetOptions {
   maxDownloadBytes?: number;
 }
 
-export interface PresetGraphSnapshot {
+export type PresetSnapshotScope = 'all' | 'browser';
+
+export interface PresetSnapshot<Scope extends PresetSnapshotScope = PresetSnapshotScope> {
+  schemaVersion: 2;
+  scope: Scope;
   source: string;
   manifests: Record<string, PresetManifest>;
-  bundleRevisions: Record<string, string>;
+  /** For `scope: 'browser'`, contains only browser-targeted bundles to isolate browser sync from Node-only updates. */
+  bundleRevisions: Record<string, BundleRevision>;
   packageTargets: Record<string, PresetRuntime[]>;
-  revision: string;
+  revision: Scope extends 'browser' ? BrowserProjectionRevision : PresetGraphRevision;
 }
 
-export async function presetSnapshotRevision(value: object): Promise<string> {
-  return bundleDigest(new TextEncoder().encode(JSON.stringify(value)));
+export interface PreparedBrowserPreset {
+  snapshot: PresetSnapshot<'browser'>;
+  preset: ResolvedPreset;
+  bundles: PreparedBundle[];
+  /** Union of preset-declared origins and all selected browser bundle origins. */
+  resolvedOrigins: string[];
 }
 
-/** Select candidates without assuming that inferred locations have been discovered. */
+export interface PreparedPreset {
+  snapshot: PresetSnapshot<'all'>;
+  preset: ResolvedPreset;
+  bundles: PreparedBundle[];
+  browser: PreparedBrowserPreset;
+  /** Union of preset-declared origins and all selected bundle origins. */
+  resolvedOrigins: string[];
+}
+
+async function snapshotRevision<Scope extends PresetSnapshotScope>(
+  value: Omit<PresetSnapshot<Scope>, 'revision'>,
+): Promise<PresetSnapshot<Scope>['revision']> {
+  return (await bundleDigest(
+    new TextEncoder().encode(JSON.stringify(value)),
+  )) as PresetSnapshot<Scope>['revision'];
+}
+
 function selectPresetPackages(
   preset: ResolvedPreset,
   runtimes: PresetRuntime[],
-): Array<[string, ResolvedComponent]> {
+): Array<[string, ResolvedPackageComponent]> {
   const entries = Object.entries(preset.packages).filter(
     ([, entry]) =>
       entry.enabled !== false &&
-      (entry.targets ?? ['browser', 'node']).some(runtime =>
-        runtimes.includes(runtime as PresetRuntime),
-      ),
+      (entry.targets ?? ['browser', 'node']).some(runtime => runtimes.includes(runtime)),
   );
   if (entries.length > 64)
     throw new BundleError('BUNDLE_QUOTA', 'A preset can activate at most 64 packages');
   return entries;
 }
 
-/** Each execution location must be able to satisfy its own package dependencies. */
-export function presetPackages(
+function presetPackages(
   preset: ResolvedPreset,
   runtimes: PresetRuntime[],
-): Array<[string, ResolvedComponent]> {
+): Array<[string, ResolvedPackageComponent]> {
   for (const runtime of runtimes) {
     const entries = Object.entries(preset.packages).filter(
       ([, entry]) =>
@@ -72,7 +117,7 @@ export function presetPackages(
       }
     }
     if (runtime === 'browser') {
-      for (const target of Object.values(preset.appProfiles)) {
+      for (const target of Object.values(preset.bindings.appProfiles)) {
         if (!/^[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/.test(target) || !ids.has(target.split('/')[0])) {
           throw new BundleError(
             'BUNDLE_INVALID',
@@ -85,27 +130,7 @@ export function presetPackages(
   return selectPresetPackages(preset, runtimes);
 }
 
-export function bundleTargets(bundle: Pick<PreparedBundle, 'manifest'>): PresetRuntime[] {
-  const contributions = bundle.manifest.contributions;
-  const targets: PresetRuntime[] = [];
-  if (
-    contributions &&
-    (Object.keys(contributions.browserRuntimes ?? {}).length ||
-      Object.keys(contributions.pageRuntimes ?? {}).length ||
-      contributions.appProfiles?.length ||
-      contributions.extension ||
-      contributions.requestUi ||
-      contributions.browserViews ||
-      contributions.browserControls ||
-      contributions.headerWidgets?.length)
-  )
-    targets.push('browser');
-  if (Object.keys(contributions?.nodeRuntimes ?? {}).length) targets.push('node');
-  return targets.length ? targets : ['browser', 'node'];
-}
-
-/** Resolved activation choices are derived data; source manifests remain unchanged. */
-export function applyPackageTargets(
+function applyPackageTargets(
   preset: ResolvedPreset,
   targets: Record<string, PresetRuntime[]>,
 ): ResolvedPreset {
@@ -129,16 +154,32 @@ export function applyPackageTargets(
   return { ...preset, packages };
 }
 
-export function verifyPackageTargets(preset: ResolvedPreset, bundles: PreparedBundle[]): void {
+function verifyPackageTargets(preset: ResolvedPreset, bundles: PreparedBundle[]): void {
   for (const bundle of bundles) {
     const available = bundleTargets(bundle);
-    if (preset.packages[bundle.manifest.id]?.targets?.some(target => !available.includes(target)))
+    const entry = Object.hasOwn(preset.packages, bundle.manifest.id)
+      ? preset.packages[bundle.manifest.id]
+      : undefined;
+    if (entry?.targets?.some(target => !available.includes(target)))
       throw new BundleError('BUNDLE_INCOMPATIBLE', 'Package does not support the selected target');
   }
 }
 
-/** Shared preparation performs no installation, code execution or permission changes. */
-export async function preparePresetPackages(
+function aggregateOrigins(preset: ResolvedPreset, bundles: PreparedBundle[]): string[] {
+  const primitives = selectCapabilityPrimitives(bundles);
+  return [...new Set([...preset.permissions.origins, ...primitives.origins])];
+}
+
+function validateBrowserBundles(bundles: PreparedBundle[]): void {
+  selectCapabilityPrimitives(bundles);
+  selectControllers(bundles);
+  selectViews(bundles);
+  selectHeaderWidgets(bundles);
+  selectControls(bundles);
+  selectRequestUi(bundles);
+}
+
+async function preparePresetPackages(
   source: string,
   options: PreparePresetOptions,
   runtimes: PresetRuntime[],
@@ -153,6 +194,7 @@ export async function preparePresetPackages(
   let remaining = options.maxDownloadBytes ?? MAX_BROWSER_STORAGE_BYTES;
   if (!Number.isSafeInteger(remaining) || remaining <= 0 || remaining > MAX_BROWSER_STORAGE_BYTES)
     throw new BundleError('BUNDLE_QUOTA', 'Invalid preset download budget');
+
   const load: BundleLoader = async (url, request) => {
     if (remaining <= 0)
       throw new BundleError('BUNDLE_QUOTA', 'Preset downloads exceed the shared budget');
@@ -163,33 +205,35 @@ export async function preparePresetPackages(
     remaining -= bytes.byteLength;
     return bytes;
   };
+
   const manifests: Record<string, PresetManifest> = {};
   let preset = await resolvePreset(source, {
     mearlApiVersion: options.mearlApiVersion,
     signal: options.signal,
     load: async url => {
       const bytes = Uint8Array.from(await load(url, { maxBytes: 262_144, signal: options.signal }));
-      let manifest: PresetManifest;
       try {
-        manifest = validatePreset(
-          JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
-        );
+        return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
       } catch (error) {
         throw new BundleError(
           'BUNDLE_INVALID',
           error instanceof Error ? error.message : 'Invalid preset manifest',
         );
       }
+    },
+    onManifest: (url, manifest) => {
       manifests[url] = manifest;
-      return manifest;
     },
   });
+  const resolvedSource = preset.chain.at(-1)?.source ?? source;
+
   const targetsKnown = Object.values(preset.packages).every(
     entry => entry.enabled === false || Boolean(entry.targets?.length),
   );
   const entries = targetsKnown
     ? presetPackages(preset, runtimes)
     : selectPresetPackages(preset, runtimes);
+
   const bundles: PreparedBundle[] = [];
   const pending: Array<{ source: string; manifest: BundleManifest; bytes: Uint8Array }> = [];
   const packageTargets: Record<string, PresetRuntime[]> = Object.fromEntries(
@@ -197,12 +241,13 @@ export async function preparePresetPackages(
       .filter(([, entry]) => entry.enabled !== false)
       .map(([id, entry]) => [id, entry.targets ?? []]),
   );
+
   for (const [id, entry] of entries) {
     const manifestSource = bundleSourceUrl(entry.source!);
     const bytes = Uint8Array.from(
       await load(manifestSource, { maxBytes: MAX_BUNDLE_MANIFEST_BYTES, signal: options.signal }),
     );
-    let manifest;
+    let manifest: BundleManifest;
     try {
       manifest = validateBundleManifest(
         JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)),
@@ -226,13 +271,13 @@ export async function preparePresetPackages(
     packageTargets[id] = targets;
     pending.push({ source: manifestSource, manifest, bytes });
   }
+
   preset = applyPackageTargets(preset, packageTargets);
   const selected = new Set(presetPackages(preset, runtimes).map(([id]) => id));
   for (const { source: manifestSource, manifest, bytes } of pending) {
     if (!selected.has(manifest.id)) continue;
     bundles.push(
       await loadBundleResources(manifestSource, manifest, {
-        // A resource at the manifest URL belongs to the same captured response.
         load: (url, request) =>
           url === manifestSource ? Promise.resolve(bytes) : load(url, request),
         signal: options.signal,
@@ -240,39 +285,126 @@ export async function preparePresetPackages(
     );
   }
   options.signal?.throwIfAborted();
-  return { source, manifests, preset, bundles, packageTargets };
+  return { source: resolvedSource, manifests, preset, bundles, packageTargets };
 }
 
-/** The exact graph is checked offline; installed resources are verified by the target store. */
-export async function verifyPresetGraph(
-  value: PresetGraphSnapshot & { schemaVersion?: 1 },
+async function buildBrowserProjection(
+  source: string,
+  manifests: Record<string, PresetManifest>,
+  preset: ResolvedPreset,
+  bundles: PreparedBundle[],
+): Promise<PreparedBrowserPreset> {
+  const ids = new Set(presetPackages(preset, ['browser']).map(([id]) => id));
+  const selected = bundles.filter(bundle => ids.has(bundle.manifest.id));
+  validateBrowserBundles(selected);
+  const packageTargets = Object.fromEntries(
+    Object.entries(preset.packages)
+      .filter(([, entry]) => entry.enabled !== false)
+      .map(([id, entry]) => [id, entry.targets!]),
+  );
+  const data: Omit<PresetSnapshot<'browser'>, 'revision'> = {
+    schemaVersion: 2,
+    scope: 'browser',
+    source,
+    manifests,
+    bundleRevisions: Object.fromEntries(
+      selected.map(bundle => [bundle.manifest.id, bundle.revision]),
+    ),
+    packageTargets,
+  };
+  return {
+    snapshot: { ...data, revision: await snapshotRevision(data) },
+    preset,
+    bundles: selected,
+    resolvedOrigins: aggregateOrigins(preset, selected),
+  };
+}
+
+export async function prepareBrowserPreset(
+  source: string,
+  options: PreparePresetOptions,
+): Promise<PreparedBrowserPreset> {
+  const prepared = await preparePresetPackages(source, options, ['browser']);
+  return buildBrowserProjection(
+    prepared.source,
+    prepared.manifests,
+    prepared.preset,
+    prepared.bundles,
+  );
+}
+
+export async function preparePreset(
+  source: string,
+  options: PreparePresetOptions,
+): Promise<PreparedPreset> {
+  const prepared = await preparePresetPackages(source, options, ['browser', 'node']);
+  const data: Omit<PresetSnapshot<'all'>, 'revision'> = {
+    schemaVersion: 2,
+    scope: 'all',
+    source: prepared.source,
+    manifests: prepared.manifests,
+    bundleRevisions: Object.fromEntries(
+      prepared.bundles.map(bundle => [bundle.manifest.id, bundle.revision]),
+    ),
+    packageTargets: prepared.packageTargets,
+  };
+  const snapshot: PresetSnapshot<'all'> = {
+    ...data,
+    revision: await snapshotRevision(data),
+  };
+  const browser = await buildBrowserProjection(
+    prepared.source,
+    prepared.manifests,
+    prepared.preset,
+    prepared.bundles,
+  );
+  options.signal?.throwIfAborted();
+  return {
+    snapshot,
+    preset: prepared.preset,
+    bundles: prepared.bundles,
+    browser,
+    resolvedOrigins: aggregateOrigins(prepared.preset, prepared.bundles),
+  };
+}
+
+/** Verifies a v2 snapshot offline using its explicit `scope` ('all' | 'browser'). */
+export async function verifyPresetSnapshot<Scope extends PresetSnapshotScope>(
+  value: PresetSnapshot<Scope>,
   mearlApiVersion: string,
-  runtimes: PresetRuntime[],
-  full: boolean,
-): Promise<{ snapshot: PresetGraphSnapshot & { schemaVersion?: 1 }; preset: ResolvedPreset }> {
+): Promise<{ snapshot: PresetSnapshot<Scope>; preset: ResolvedPreset }> {
   const json = clonePresetDefaults(value);
   const allowed = [
+    'schemaVersion',
+    'scope',
     'source',
     'manifests',
     'bundleRevisions',
     'packageTargets',
     'revision',
-    ...(full ? ['schemaVersion'] : []),
   ];
   if (
     Object.keys(json).some(key => !allowed.includes(key)) ||
-    (full && json.schemaVersion !== 1) ||
+    json.schemaVersion !== 2 ||
+    (json.scope !== 'all' && json.scope !== 'browser') ||
     typeof json.source !== 'string' ||
     typeof json.revision !== 'string' ||
     !/^[a-f0-9]{64}$/.test(json.revision)
   ) {
-    throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset identity');
+    throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset v2 identity');
   }
+
+  const scope = json.scope as Scope;
+  const runtimes: PresetRuntime[] = scope === 'all' ? ['browser', 'node'] : ['browser'];
   const source = bundleSourceUrl(json.source);
   const manifests = clonePresetDefaults(json.manifests);
   if (Object.keys(manifests).length > 32)
     throw new BundleError('BUNDLE_QUOTA', 'Stored preset inheritance exceeds 32 manifests');
-  const bundleRevisions = clonePresetDefaults(json.bundleRevisions) as Record<string, string>;
+
+  const bundleRevisions = clonePresetDefaults(json.bundleRevisions) as Record<
+    string,
+    BundleRevision
+  >;
   if (
     Object.keys(bundleRevisions).length > 64 ||
     Object.values(bundleRevisions).some(
@@ -281,28 +413,33 @@ export async function verifyPresetGraph(
   ) {
     throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored package revisions');
   }
+
   for (const url of Object.keys(manifests)) {
     if (url !== bundleSourceUrl(url))
       throw new BundleError('BUNDLE_INTEGRITY', 'Invalid stored preset source');
   }
+
   const packageTargets = clonePresetDefaults(json.packageTargets) as Record<
     string,
     PresetRuntime[]
   >;
   // Verify the revision against the raw safe-cloned manifests before schema projection.
-  const rawData = {
-    ...(full ? { schemaVersion: 1 as const } : {}),
+  const rawData: Omit<PresetSnapshot<Scope>, 'revision'> = {
+    schemaVersion: 2,
+    scope,
     source,
     manifests: manifests as unknown as Record<string, PresetManifest>,
     bundleRevisions,
     packageTargets,
   };
-  if ((await presetSnapshotRevision(rawData)) !== json.revision)
-    throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset revision does not match');
+  if ((await snapshotRevision(rawData)) !== json.revision)
+    throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset v2 revision does not match');
+
   const validated: Record<string, PresetManifest> = {};
   for (const [url, manifest] of Object.entries(manifests)) {
     validated[url] = validatePreset(manifest);
   }
+
   let preset = await resolvePreset(source, {
     mearlApiVersion,
     load: async url => {
@@ -320,5 +457,107 @@ export async function verifyPresetGraph(
   ) {
     throw new BundleError('BUNDLE_INTEGRITY', 'Stored preset package graph does not match');
   }
-  return { snapshot: { ...rawData, revision: json.revision }, preset };
+  return {
+    snapshot: { ...rawData, revision: json.revision as PresetSnapshot<Scope>['revision'] },
+    preset,
+  };
+}
+
+function checkBundleBatchQuota(bundles: PreparedBundle[]): void {
+  if (!Array.isArray(bundles) || bundles.length > 64)
+    throw new BundleError('BUNDLE_QUOTA', 'Preset package count exceeds 64');
+  let total = 0;
+  for (const bundle of bundles) {
+    if (
+      !bundle?.resources ||
+      typeof bundle.resources !== 'object' ||
+      Array.isArray(bundle.resources)
+    )
+      throw new BundleError('BUNDLE_INVALID', 'Expected package resource buffers');
+    const resources = Object.values(bundle.resources);
+    if (resources.length > 64)
+      throw new BundleError('BUNDLE_QUOTA', 'Preset package resource count exceeds 64');
+    for (const bytes of resources) {
+      if (!(bytes instanceof Uint8Array))
+        throw new BundleError('BUNDLE_INVALID', 'Expected package resource buffers');
+      total += bytes.byteLength;
+      if (total > MAX_BROWSER_STORAGE_BYTES)
+        throw new BundleError('BUNDLE_QUOTA', 'Preset packages exceed the storage budget');
+    }
+  }
+}
+
+function assertExactBundleSet(
+  snapshot: PresetSnapshot,
+  preset: ResolvedPreset,
+  bundles: PreparedBundle[],
+): void {
+  if (
+    bundles.length !== Object.keys(snapshot.bundleRevisions).length ||
+    new Set(bundles.map(bundle => bundle.manifest.id)).size !== bundles.length ||
+    bundles.some(bundle => {
+      const entry = Object.hasOwn(preset.packages, bundle.manifest.id)
+        ? preset.packages[bundle.manifest.id]
+        : undefined;
+      return (
+        snapshot.bundleRevisions[bundle.manifest.id] !== bundle.revision ||
+        entry?.source !== bundle.source ||
+        (entry.version && !satisfies(bundle.manifest.version, entry.version))
+      );
+    })
+  ) {
+    throw new BundleError('BUNDLE_INTEGRITY', 'Preset installation requires every exact package');
+  }
+}
+
+export async function verifyPreparedPreset(
+  value: Pick<PreparedPreset, 'snapshot' | 'bundles'>,
+  mearlApiVersion: string,
+): Promise<PreparedPreset> {
+  checkBundleBatchQuota(value.bundles);
+  const [graph, bundles] = await Promise.all([
+    verifyPresetSnapshot(value.snapshot, mearlApiVersion),
+    Promise.all(value.bundles.map(bundle => verifyBundle(bundle, mearlApiVersion))),
+  ]);
+  const { snapshot, preset } = graph;
+  if (snapshot.scope !== 'all')
+    throw new BundleError('BUNDLE_INTEGRITY', 'Expected a full preset v2 snapshot');
+  verifyPackageTargets(preset, bundles);
+  assertExactBundleSet(snapshot, preset, bundles);
+  const browser = await buildBrowserProjection(
+    snapshot.source,
+    snapshot.manifests,
+    preset,
+    bundles,
+  );
+  return {
+    snapshot,
+    preset,
+    bundles,
+    browser,
+    resolvedOrigins: aggregateOrigins(preset, bundles),
+  };
+}
+
+export async function verifyPreparedBrowserPreset(
+  value: Pick<PreparedBrowserPreset, 'snapshot' | 'bundles'>,
+  mearlApiVersion: string,
+): Promise<PreparedBrowserPreset> {
+  checkBundleBatchQuota(value.bundles);
+  const [graph, bundles] = await Promise.all([
+    verifyPresetSnapshot(value.snapshot, mearlApiVersion),
+    Promise.all(value.bundles.map(bundle => verifyBundle(bundle, mearlApiVersion))),
+  ]);
+  const { snapshot, preset } = graph;
+  if (snapshot.scope !== 'browser')
+    throw new BundleError('BUNDLE_INTEGRITY', 'Expected a browser preset v2 snapshot');
+  verifyPackageTargets(preset, bundles);
+  assertExactBundleSet(snapshot, preset, bundles);
+  validateBrowserBundles(bundles);
+  return {
+    snapshot,
+    preset,
+    bundles,
+    resolvedOrigins: aggregateOrigins(preset, bundles),
+  };
 }

@@ -52,7 +52,7 @@ interface OptionsProps {
 }
 
 const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
-  const { definition: requestUiDefinition } = useBrowserRequestUi();
+  const { settingKey: requestUiSettingKey } = useBrowserRequestUi();
   const settings = useBrowserUiSettings();
   const importView = useBrowserView('requestImport');
   const casesView = useBrowserView('requestCases');
@@ -63,7 +63,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
       .map(operation => operation.setting)
       .filter((key): key is string => Boolean(key)),
     ...headerWidgets
-      .map(widget => widget.definition.setting)
+      .map(widget => widget.definition.settingRef)
       .filter((key): key is string => Boolean(key)),
   ]);
   const serviceItems = (() => {
@@ -81,11 +81,8 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
         service.description ? browserUiText(service.description, currentLocale) : undefined,
       );
     }
-    if (requestUiDefinition) {
-      pushItem(
-        requestUiDefinition.setting.key,
-        browserUiText(requestUiDefinition.setting.label, currentLocale),
-      );
+    if (requestUiSettingKey) {
+      pushItem(requestUiSettingKey, t('requestMetadataServices'));
     }
     // Fallback for bundles that reference legacy host toggles without declaring extension.services.
     if (declaredOperationSettings.has('accountsEnabled')) {
@@ -359,7 +356,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
   };
 
   const handleServiceToggle = (key: string) => {
-    const isRequestUiKey = requestUiDefinition?.setting.key === key;
+    const isRequestUiKey = requestUiSettingKey === key;
     const current = isRequestUiKey
       ? config.requestMetadataEnabled
       : (config.services[key] ?? Boolean((config as unknown as Record<string, unknown>)[key]));
@@ -866,7 +863,7 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                     <div className="flex gap-2 flex-wrap">
                       {serviceItems.map(({ key, label, description }) => {
                         const enabled =
-                          requestUiDefinition?.setting.key === key
+                          requestUiSettingKey === key
                             ? config.requestMetadataEnabled
                             : (config.services[key] ??
                               Boolean((config as unknown as Record<string, unknown>)[key]));

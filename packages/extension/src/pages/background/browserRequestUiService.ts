@@ -20,18 +20,22 @@ export async function handleBrowserRequestUi(input: unknown, sender: chrome.runt
     }
     const state = await browserRequestUiState();
     if (value.operation === 'state') return { success: true, data: state };
-    if (!state.selected || !state.definition) throw new Error('CAPABILITY_NOT_INSTALLED');
-    if (value.revision !== (state.selected?.revision ?? null))
+    if (!state.selected) throw new Error('CAPABILITY_NOT_INSTALLED');
+    if (value.revision !== state.revision)
       throw new BundleError('BUNDLE_CONFLICT', 'The request UI provider changed');
     if (value.operation === 'save') {
-      const declaration = state.definition.save;
-      if (!state.selected || !declaration)
-        throw new Error('The selected request save handler is unavailable');
-      if (!(await isExternalServiceEnabled(declaration.setting)))
-        throw new Error(`${declaration.setting.replace(/Enabled$/, '').toUpperCase()}_DISABLED`);
-      const result = await invokeBrowserCapability(declaration.hook, value.input, {
-        bundleId: state.selected.bundleId,
-        revision: state.selected.revision,
+      const caseSaver = state.selected.caseSaver;
+      if (!caseSaver) throw new Error('The selected request save handler is unavailable');
+      if (caseSaver.settingRef && !(await isExternalServiceEnabled(caseSaver.settingRef)))
+        throw new Error(`${caseSaver.settingRef.replace(/Enabled$/, '').toUpperCase()}_DISABLED`);
+      const payload =
+        value.input && typeof value.input === 'object' && !Array.isArray(value.input)
+          ? (value.input as Record<string, unknown>)
+          : {};
+      const hook = payload.operation === 'list' ? caseSaver.listHook : caseSaver.saveHook;
+      const result = await invokeBrowserCapability(hook, value.input, {
+        bundleId: caseSaver.bundleId,
+        revision: caseSaver.revision,
       });
       if (!result.available)
         throw new BundleError('BUNDLE_INVALID', 'The selected request save handler is unavailable');
@@ -39,14 +43,18 @@ export async function handleBrowserRequestUi(input: unknown, sender: chrome.runt
     }
     if (value.operation === 'loginOpen') {
       if (typeof value.id !== 'string') throw new Error('Expected a login lease');
-      const id = await openBrowserRequestLogin(state.definition.login.url, sender, value.id);
-      return { success: true, data: { id, definition: state.definition } };
+      if (!state.login) throw new Error('The request UI login is unavailable');
+      const id = await openBrowserRequestLogin(state.login.url, sender, value.id);
+      return { success: true, data: { id, login: state.login } };
     }
     if (value.operation === 'preference') {
       if (typeof value.enabled !== 'boolean') throw new Error('Expected a service preference');
-      await updateBrowserServicePreferences({ [state.definition.setting.key]: value.enabled }, async () => {
+      const settingKey = state.settingKey;
+      if (!settingKey) throw new Error('The request UI setting is unavailable');
+      await updateBrowserServicePreferences({ [settingKey]: value.enabled }, async () => {
         const current = await browserRequestUiSelection();
-        if (current.selected?.bundleId !== state.selected?.bundleId || current.selected?.revision !== state.selected?.revision || current.definition?.setting.key !== state.definition?.setting.key) throw new BundleError('BUNDLE_CONFLICT', 'The request UI provider changed');
+        if (current.revision !== state.revision || current.settingKey !== settingKey)
+          throw new BundleError('BUNDLE_CONFLICT', 'The request UI provider changed');
       });
       return { success: true };
     }
@@ -57,15 +65,17 @@ export async function handleBrowserRequestUi(input: unknown, sender: chrome.runt
       (value.version !== undefined && typeof value.version !== 'string')
     )
       throw new Error('Expected an API and version');
-    if (!(await isExternalServiceEnabled(state.definition.setting.key)))
-      throw new Error(`${state.definition.service.toUpperCase().replaceAll('-', '_')}_DISABLED`);
+    const detail = state.primaryDetail;
+    if (!detail) throw new Error('CAPABILITY_NOT_INSTALLED');
+    if (detail.settingRef && !(await isExternalServiceEnabled(detail.settingRef)))
+      throw new Error(`${detail.settingRef.replace(/Enabled$/, '').toUpperCase()}_DISABLED`);
     const request = {
       api: value.api,
       version: typeof value.version === 'string' ? value.version : '1.0',
     };
-    const result = await invokeBrowserCapability(state.definition.details.hook, request, {
-      bundleId: state.selected.bundleId,
-      revision: state.selected.revision,
+    const result = await invokeBrowserCapability(detail.hook, request, {
+      bundleId: detail.bundleId,
+      revision: detail.revision,
     });
     if (!result.available)
       throw new BundleError('BUNDLE_INVALID', 'The selected request detail handler is unavailable');

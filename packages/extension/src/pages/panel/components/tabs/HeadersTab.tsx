@@ -74,7 +74,7 @@ export const HeadersTab: FC<HeadersTabProps> = ({
   trackingMetadataEnabled = false,
   services,
 }) => {
-  const { definition } = useBrowserRequestUi();
+  const { primaryDetail } = useBrowserRequestUi();
   const uiSettings = useBrowserUiSettings();
   const fieldDecorators = uiSettings.fieldDecorators ?? [];
   const isSettingActive = (setting?: string) => {
@@ -118,20 +118,20 @@ export const HeadersTab: FC<HeadersTabProps> = ({
           value={requestMetadataEnabled ? <RequestApiLink request={request} /> : request.apiName}
           action={
             <div className="flex items-center gap-2">
-              {showHsfEntry && definition && (
+              {showHsfEntry && primaryDetail && (
                 <HsfToggleButton
                   enabled={hsfEnabled}
                   loading={hsfLoading}
                   onClick={onToggleHsf}
-                  label={browserUiText(definition.details.toggleLabel, metadataLocale)}
-                  title={browserUiText(definition.details.viewTitle, metadataLocale)}
+                  label={browserUiText(primaryDetail.toggleLabel, metadataLocale)}
+                  title={browserUiText(primaryDetail.title, metadataLocale)}
                 />
               )}
               <CopyButton text={request.apiName} />
             </div>
           }
         />
-        {definition && (
+        {primaryDetail && (
           <HsfDetailRows
             visible={showHsfDetails}
             loading={hsfLoading}
@@ -140,9 +140,9 @@ export const HeadersTab: FC<HeadersTabProps> = ({
             maintainerTitle={hsfMaintainerTitle}
             rows={hsfRows}
             onOpenHsf={onOpenHsf}
-            interfaceLabel={browserUiText(definition.details.interfaceLabel, metadataLocale)}
-            maintainerLabel={browserUiText(definition.details.maintainerLabel, metadataLocale)}
-            viewTitle={browserUiText(definition.details.viewTitle, metadataLocale)}
+            interfaceLabel={browserUiText(primaryDetail.title, metadataLocale)}
+            maintainerLabel={t('maintainer')}
+            viewTitle={browserUiText(primaryDetail.title, metadataLocale)}
           />
         )}
         <DetailRow label={t('requestMethod')} value={request.method} />

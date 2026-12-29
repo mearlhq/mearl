@@ -57,14 +57,15 @@ async function fixture(options: { browser?: boolean; external?: boolean } = {}) 
     sources.set(
       'https://example.com/value/bundle.json',
       encode({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'value',
-        version: `1.0.${version}`,
+        version: `2.0.${version}`,
         resources: Object.fromEntries(entries),
         contributions: {
-          appProfiles: [],
-          nodeRuntimes: {
-            'native-host': { entry: 'runtime.cjs', bindings: { 'sample.value': 'value' } },
+          runtimes: {
+            node: {
+              'native-host': { entry: 'runtime.cjs', bindings: { 'sample.value': 'value' } },
+            },
           },
         },
       }),
@@ -72,27 +73,35 @@ async function fixture(options: { browser?: boolean; external?: boolean } = {}) 
     sources.set(
       base,
       encode({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'base',
-        version: '1.0.0',
+        version: '2.0.0',
         packages: { value: { source: '../value/bundle.json', targets: ['node'] } },
-        defaults: { nested: { language: 'en', inherited: true }, array: [1, 2] },
+        defaults: {
+          packages: {
+            value: { inherited: true, language: 'en' },
+          },
+        },
       }),
     );
     sources.set(
       source,
       encode({
-        schemaVersion: 1,
+        schemaVersion: 2,
         id: 'team',
-        version: `1.0.${version}`,
+        version: `2.0.${version}`,
         extends: { source: './base.json' },
-        defaults: { nested: { language: `locale-${version}` } },
+        defaults: {
+          packages: {
+            value: { language: `locale-${version}` },
+          },
+        },
         ...(options.browser
           ? {
               packages: {
                 simulation: { source: '../simulation/bundle.json', targets: ['browser'] },
               },
-              appProfiles: { sample: 'simulation/default' },
+              bindings: { appProfiles: { sample: 'simulation/default' } },
             }
           : {}),
         ...(options.external
@@ -109,9 +118,9 @@ async function fixture(options: { browser?: boolean; external?: boolean } = {}) 
   sources.set(
     'https://example.com/simulation/bundle.json',
     encode({
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'simulation',
-      version: '1.0.0',
+      version: '2.0.0',
       resources: {
         'profile.json': { sha256: await bundleDigest(profile), byteLength: profile.byteLength },
       },
@@ -163,7 +172,7 @@ async function fixture(options: { browser?: boolean; external?: boolean } = {}) 
     registries,
     started,
     invoke,
-    prepared: () => preparePreset(source, { mearlApiVersion: '1.0.0', load }),
+    prepared: () => preparePreset(source, { mearlApiVersion: '2.0.0', load }),
   };
 }
 
@@ -612,11 +621,11 @@ describe('preset installation and live selection', () => {
   it('atomically binds the receipt, exact resources and both host acknowledgements', async () => {
     const { installer, registries, started, load } = await fixture();
     const result = await installer.apply(source, {
-      overrides: { capabilities: { value: { suffix: 'configured' } } },
+      overrides: { packages: { value: { suffix: 'configured' } } },
     });
     expect(result).toMatchObject({
       id: 'team',
-      version: '1.0.0',
+      version: '2.0.0',
       ready: true,
       pending: [],
       hosts: [
@@ -639,27 +648,27 @@ describe('preset installation and live selection', () => {
     const { installer, sources, registries } = await fixture();
     const setSuffix = (suffix: string) => {
       const parent = JSON.parse(new TextDecoder().decode(sources.get(base)!));
-      parent.defaults.capabilities = { value: { suffix } };
+      parent.defaults.packages = { value: { ...parent.defaults.packages.value, suffix } };
       sources.set(base, encode(parent));
     };
     setSuffix('parent');
     await installer.apply(source);
     expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:parent');
-    expect((await installer.store.current()).receipt?.overrides.capabilities).toBeUndefined();
+    expect((await installer.store.current()).receipt?.overrides.packages).toBeUndefined();
     setSuffix('updated');
     await installer.update();
     expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:updated');
-    expect((await installer.store.current()).receipt?.overrides.capabilities).toBeUndefined();
-    await installer.configure({ capabilities: { value: { suffix: 'user-choice' } } });
+    expect((await installer.store.current()).receipt?.overrides.packages).toBeUndefined();
+    await installer.configure({ packages: { value: { suffix: 'user-choice' } } });
     expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:user-choice');
     await installer.apply(source, {
-      overrides: { capabilities: { value: { suffix: 'host-choice' } } },
+      overrides: { packages: { value: { suffix: 'host-choice' } } },
     });
     expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:host-choice');
     const restored = await new PresetInstallationStore({ directory }).current();
-    expect(restored.receipt?.overrides.capabilities).toEqual({ value: { suffix: 'host-choice' } });
+    expect(restored.receipt?.overrides.packages).toEqual({ value: { suffix: 'host-choice' } });
     expect(restored.receipt?.overrides).toEqual({
-      capabilities: { value: { suffix: 'host-choice' } },
+      packages: { value: { suffix: 'host-choice' } },
     });
   });
 
@@ -667,9 +676,9 @@ describe('preset installation and live selection', () => {
     const { installer, sources } = await fixture();
     const bytes = encode({ example: true });
     const manifest = {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'data',
-      version: '1.0.0',
+      version: '2.0.0',
       resources: { 'data.json': { sha256: await bundleDigest(bytes), byteLength: bytes.length } },
     };
     sources.set('https://example.com/data/bundle.json', encode(manifest));
@@ -703,31 +712,26 @@ describe('preset installation and live selection', () => {
     const { installer, setVersion, registries, started } = await fixture();
     await installer.apply(source, {
       overrides: {
-        nested: { language: 'locale-0' },
-        array: [],
-        capabilities: { value: { suffix: 'kept' } },
+        packages: { value: { language: 'locale-0', suffix: 'kept' } },
       },
     });
     const pinned = registries.get('first')!.require<() => string>('sample.value');
     await setVersion(1);
     const next = await installer.update();
     expect(next.settings).toEqual({
-      nested: { language: 'locale-0', inherited: true },
-      array: [],
-      capabilities: { value: { suffix: 'kept' } },
+      host: {},
+      packages: { value: { inherited: true, language: 'locale-0', suffix: 'kept' } },
     });
     expect(next.overrides).toEqual({
-      nested: { language: 'locale-0' },
-      array: [],
-      capabilities: { value: { suffix: 'kept' } },
+      packages: { value: { language: 'locale-0', suffix: 'kept' } },
     });
     expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v1:kept');
     expect(pinned()).toBe('v0:kept');
     const count = started.mock.calls.length;
     const reset = await installer.configure({});
     expect(reset.settings).toEqual({
-      nested: { language: 'locale-1', inherited: true },
-      array: [1, 2],
+      host: {},
+      packages: { value: { inherited: true, language: 'locale-1' } },
     });
     expect(started).toHaveBeenCalledTimes(count + 2);
     expect(reset.hosts.every(host => host.state === 'active')).toBe(true);
@@ -737,8 +741,9 @@ describe('preset installation and live selection', () => {
     const { installer, sources } = await fixture({ browser: true, external: true });
     const manifestUrl = 'https://example.com/value/bundle.json';
     const manifest = JSON.parse(new TextDecoder().decode(sources.get(manifestUrl)!));
-    manifest.contributions.nodeRuntimes.worker = manifest.contributions.nodeRuntimes['native-host'];
-    delete manifest.contributions.nodeRuntimes['native-host'];
+    manifest.contributions.runtimes.node.worker =
+      manifest.contributions.runtimes.node['native-host'];
+    delete manifest.contributions.runtimes.node['native-host'];
     sources.set(manifestUrl, encode(manifest));
     const result = await installer.apply(source);
     expect(result.ready).toBe(false);
@@ -755,14 +760,14 @@ describe('preset installation and live selection', () => {
   it('resumes the accepted installation offline without re-fetching or replacing its overrides', async () => {
     const f = await fixture();
     const installed = await f.installer.apply(source, {
-      overrides: { nested: { language: 'kept' } },
+      overrides: { packages: { value: { language: 'kept' } } },
     });
     f.load.mockClear();
     f.load.mockRejectedValue(new Error('source offline'));
     expect(await f.installer.resume(installed.revision!)).toMatchObject({
       ready: true,
       revision: installed.revision,
-      overrides: { nested: { language: 'kept' } },
+      overrides: { packages: { value: { language: 'kept' } } },
     });
     expect(f.load).not.toHaveBeenCalled();
     await expect(f.installer.resume('f'.repeat(64))).rejects.toThrow('changed before resuming');
@@ -859,13 +864,13 @@ describe('preset installation and live selection', () => {
   it('retains module configuration across child disabling and re-enabling', async () => {
     const { installer, sources, registries } = await fixture();
     await installer.apply(source, {
-      overrides: { capabilities: { value: { suffix: 'retained' } } },
+      overrides: { packages: { value: { suffix: 'retained' } } },
     });
     const value = JSON.parse(new TextDecoder().decode(sources.get(source)!));
     sources.set(source, encode({ ...value, packages: { value: { enabled: false } } }));
     await installer.update();
     expect(registries.get('first')!.get('sample.value')).toBeUndefined();
-    expect((await installer.store.current()).receipt?.overrides.capabilities).toEqual({
+    expect((await installer.store.current()).receipt?.overrides.packages).toEqual({
       value: { suffix: 'retained' },
     });
     sources.set(source, encode(value));
@@ -930,13 +935,15 @@ describe('preset installation and live selection', () => {
         const current = await installer.store.current();
         await installer.store.apply(current.prepared!, {
           expectedRevision: presetSelectionRevision(current),
-          overrides: { concurrent: true },
+          overrides: { packages: { value: { concurrent: true } } },
         });
       }
       return response;
     });
     await expect(installer.apply(source)).rejects.toMatchObject({ code: 'BUNDLE_CONFLICT' });
-    expect((await installer.store.current()).receipt?.overrides).toEqual({ concurrent: true });
+    expect((await installer.store.current()).receipt?.overrides).toEqual({
+      packages: { value: { concurrent: true } },
+    });
   });
 
   it('preserves independent Node modules and rejects module or hook takeover', async () => {
@@ -957,7 +964,7 @@ describe('preset installation and live selection', () => {
     expect(registries.get('first')!.require<() => string>('extra.value')()).toBe('independent');
     const manifestUrl = 'https://example.com/value/bundle.json';
     const manifest = JSON.parse(new TextDecoder().decode(sources.get(manifestUrl)!));
-    manifest.contributions.nodeRuntimes['native-host'].bindings = { 'extra.value': 'value' };
+    manifest.contributions.runtimes.node['native-host'].bindings = { 'extra.value': 'value' };
     sources.set(manifestUrl, encode(manifest));
     await expect(installer.update()).rejects.toMatchObject({ code: 'BUNDLE_CONFLICT' });
     expect(registries.get('first')!.require<() => string>('extra.value')()).toBe('independent');
@@ -1005,88 +1012,83 @@ describe('preset installation and live selection', () => {
       expect((await readdir(join(directory, 'installations'))).length).toBeLessThanOrEqual(2);
     }
     await installer.store.rollback(previous!);
-    expect((await installer.status()).version).toBe('1.0.6');
+    expect((await installer.status()).version).toBe('2.0.6');
   });
 
   it('rejects receipt corruption and preserves the pointer when overrides exceed the limit', async () => {
     const { installer } = await fixture();
     const first = await installer.apply(source);
-    await expect(installer.configure({ value: 'x'.repeat(262_145) })).rejects.toMatchObject({
-      code: 'BUNDLE_QUOTA',
+    const oversized = Object.fromEntries(
+      Array.from({ length: 100 }, (_, index) => [`k${index}`, 'x'.repeat(3000)]),
+    );
+    await expect(installer.configure({ packages: { value: oversized } })).rejects.toMatchObject({
+      code: 'PRESET_INVALID',
     });
     expect((await installer.status()).revision).toBe(first.revision);
     const file = join(directory, 'installations', `${first.revision}.json`);
     const receipt = JSON.parse(await readFile(file, 'utf8'));
-    receipt.overrides = { modified: true };
+    receipt.overrides = { packages: { value: { modified: true } } };
     await writeFile(file, JSON.stringify(receipt));
     await expect(installer.status()).rejects.toMatchObject({ code: 'BUNDLE_INTEGRITY' });
   });
 
-  it('reads and upgrades a legacy stored preset snapshot containing skill dependsOn', async () => {
-    const { installer, sources, setVersion } = await fixture();
-    const initialManifest = JSON.parse(new TextDecoder().decode(sources.get(source)!));
-    initialManifest.skills = {
-      identity: { source: 'example/skills' },
-      account: { source: 'example/skills' },
+  it('upgrades a legacy v1 receipt via the upgrade URL hop and migrates overrides', async () => {
+    const { installer, sources, registries } = await fixture();
+    const legacyUrl = 'https://example.com/v1/team.json';
+    sources.set(
+      legacyUrl,
+      encode({
+        schemaVersion: 1,
+        id: 'team',
+        version: '1.0.0',
+        upgrade: '../presets/team.json',
+      }),
+    );
+    await mkdir(join(directory, 'installations'), { recursive: true });
+    const activeNode = await prepareCapabilitySnapshot({
+      schemaVersion: 1,
+      modules: {},
+      bindings: {},
+    });
+    const legacyReceiptData = {
+      schemaVersion: 1,
+      snapshot: {
+        source: legacyUrl,
+        revision: 'a'.repeat(64),
+        manifests: {},
+        bundleRevisions: {},
+        packageTargets: {},
+      },
+      nodeRevision: activeNode.revision,
+      browserRevision: 'c'.repeat(64),
+      browserSyncRequired: false,
+      managedModules: [],
+      overrides: {
+        capabilities: { value: { suffix: 'migrated' } },
+        services: { accountsEnabled: false },
+      },
+      bundles: [],
     };
-    sources.set(source, encode(initialManifest));
-    const first = await installer.apply(source);
-    const receiptPath = join(directory, 'installations', `${first.revision}.json`);
-    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'));
-
-    // Rewrite the stored snapshot and its hashes to mirror a legacy stored installation with skill dependsOn.
-    receipt.snapshot.manifests[source].skills.account.dependsOn = ['identity'];
-    const { revision: _snapRev, ...snapshotData } = receipt.snapshot;
-    receipt.snapshot.revision = createHash('sha256')
-      .update(JSON.stringify(snapshotData))
+    const legacyRevision = createHash('sha256')
+      .update(JSON.stringify(legacyReceiptData))
       .digest('hex');
-    const browserData = {
-      source: receipt.snapshot.source,
-      manifests: receipt.snapshot.manifests,
-      bundleRevisions: Object.fromEntries(
-        Object.entries(receipt.snapshot.bundleRevisions).filter(([id]) =>
-          receipt.snapshot.packageTargets[id]?.includes('browser'),
-        ),
-      ),
-      packageTargets: receipt.snapshot.packageTargets,
-    };
-    receipt.browserRevision = createHash('sha256')
-      .update(JSON.stringify(browserData))
-      .digest('hex');
-    const { revision: _receiptRev, ...receiptData } = receipt;
-    const legacyRevision = createHash('sha256').update(JSON.stringify(receiptData)).digest('hex');
-    receipt.revision = legacyRevision;
     await writeFile(
       join(directory, 'installations', `${legacyRevision}.json`),
-      JSON.stringify(receipt),
+      JSON.stringify({ ...legacyReceiptData, revision: legacyRevision }),
     );
-    const activeNodePath = join(directory, 'active-node.json');
-    const activeNode = JSON.parse(await readFile(activeNodePath, 'utf8'));
-    activeNode.installationRevision = legacyRevision;
-    await writeFile(activeNodePath, JSON.stringify(activeNode));
+    await writeFile(
+      join(directory, 'active-node.json'),
+      JSON.stringify({ ...activeNode, installationRevision: legacyRevision }),
+    );
 
-    expect((await installer.status()).revision).toBe(legacyRevision);
-
-    // Upgrade via `preset update` to a new remote preset without dependsOn.
-    await setVersion(1);
     const updated = await installer.update({ skipUnchanged: true });
-    expect(updated.ready).toBe(true);
-    expect(updated.version).toBe('1.0.1');
-    expect(updated.revision).not.toBe(legacyRevision);
-
-    // Explicit `preset apply <source>` also succeeds when starting from a legacy snapshot.
-    await writeFile(activeNodePath, JSON.stringify(activeNode));
-    const currentManifest = JSON.parse(new TextDecoder().decode(sources.get(source)!));
-    currentManifest.version = '1.0.2';
-    sources.set(source, encode(currentManifest));
-    const applied = await installer.apply(source);
-    expect(applied.ready).toBe(true);
-    expect(applied.version).toBe('1.0.2');
-
-    // Removing a legacy snapshot via store uninstall also succeeds.
-    await writeFile(activeNodePath, JSON.stringify(activeNode));
-    await installer.store.uninstall(legacyRevision);
-    expect((await installer.status()).revision).toBeNull();
+    expect(updated.version).toBe('2.0.0');
+    expect((await installer.store.current()).receipt?.snapshot.source).toBe(source);
+    expect(updated.overrides).toEqual({
+      host: { services: { accountsEnabled: false } },
+      packages: { value: { suffix: 'migrated' } },
+    });
+    expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:migrated');
   });
 
   it('recovers via update, apply and uninstall when an older stored snapshot fails full schema checks', async () => {
@@ -1120,15 +1122,15 @@ describe('preset installation and live selection', () => {
     await setVersion(1);
     const updated = await installer.update({ skipUnchanged: true });
     expect(updated.ready).toBe(true);
-    expect(updated.version).toBe('1.0.1');
+    expect(updated.version).toBe('2.0.1');
 
     await writeFile(activeNodePath, JSON.stringify(activeNode));
     const nextManifest = JSON.parse(new TextDecoder().decode(sources.get(source)!));
-    nextManifest.version = '1.0.2';
+    nextManifest.version = '2.0.2';
     sources.set(source, encode(nextManifest));
     const applied = await installer.apply(source);
     expect(applied.ready).toBe(true);
-    expect(applied.version).toBe('1.0.2');
+    expect(applied.version).toBe('2.0.2');
 
     await writeFile(activeNodePath, JSON.stringify(activeNode));
     await installer.store.uninstall(incompatibleRevision);
@@ -1165,7 +1167,7 @@ it('requires an explicit plugin catalog acknowledgement even without external co
   const f = await fixture();
   const url = 'https://example.com/value/bundle.json';
   const bundle = JSON.parse(new TextDecoder().decode(f.sources.get(url)!));
-  bundle.contributions.nodeRuntimes['native-host'].bindings['plugins.catalog'] = 'value';
+  bundle.contributions.runtimes.node['native-host'].bindings['plugins.catalog'] = 'value';
   f.sources.set(url, encode(bundle));
   const original = f.invoke.getMockImplementation()!;
   let catalogReady = false;

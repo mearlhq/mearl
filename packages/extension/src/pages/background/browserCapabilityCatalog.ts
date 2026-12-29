@@ -6,68 +6,121 @@ import {
 } from '@mearl/browser-core';
 import {
   mergePresetDefaults,
-  resolveCapabilityConfig,
-  type PresetDefaultsV2,
+  validateCapabilityConfig,
+  type PresetDefaults,
   type ResolvedPreset,
-  type ResolvedPresetV2,
   type JsonObject,
 } from '@mearl/preset';
 import {
   BundleError,
   readBundleJson,
   readBundleText,
-  selectBrowserControl,
-  selectBrowserRequestUi,
-  selectBrowserView,
-  selectExtensionContributions,
-  selectHeaderWidgets,
   prepareBrowserBundleSnapshot,
+  selectCapabilityPrimitives,
+  selectControllers,
+  selectControls,
+  selectHeaderWidgets,
+  selectRequestUi,
+  selectViews,
   type BrowserBundleStore,
   type PreparedBundle,
   type BrowserViewSlot,
   type SelectedHeaderWidget,
+  type SelectedRequestUi,
+  type SelectedView,
 } from '@mearl/preset/bundles';
-import {
-  selectCapabilityPrimitivesV2,
-  selectControllersV2,
-  selectControlsV2,
-  selectHeaderWidgetsV2,
-  selectRequestUiV2,
-  selectViewsV2,
-  type PreparedBundleV2,
-} from '@mearl/preset/capabilities';
 import { validateRequestUiSetting } from '../../shared/browserRequestUiValidation';
 import { validateBrowserViewPreferences } from '../../shared/browserViewPreferences';
+import { resolveBrowserPresetSettings } from '../../shared/browserPresetSettings';
 import {
-  resolveBrowserPresetSettings,
-  resolveBrowserPresetSettingsV2,
-} from '../../shared/browserPresetSettings';
+  parseBrowserUiSettings,
+  type BrowserUiServiceDefinition,
+} from '../../shared/browserUiSettings';
 
 export type BrowserBundleSelection = Awaited<ReturnType<BrowserBundleStore['list']>>;
-export const BROWSER_BUNDLE_API_VERSION = '1.0.0';
+export const BROWSER_BUNDLE_API_VERSION = '2.0.0';
+
+function collectBundleDataUiSettings(bundles: PreparedBundle[]) {
+  const rulePresets: Record<string, unknown> = {};
+  const queryPresets: Record<string, unknown> = {};
+  const toolCatalogs: Record<string, unknown> = {};
+  for (const bundle of bundles) {
+    const contributions = bundle.manifest.contributions;
+    if (!contributions) continue;
+    if (contributions.rulePresets) {
+      const value = readBundleJson(bundle, contributions.rulePresets);
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        Object.assign(rulePresets, value);
+      }
+    }
+    if (contributions.queryPresets) {
+      const value = readBundleJson(bundle, contributions.queryPresets);
+      if (value && typeof value === 'object' && !Array.isArray(value)) {
+        Object.assign(queryPresets, value);
+      }
+    }
+    if (contributions.toolCatalogs) {
+      Object.assign(toolCatalogs, contributions.toolCatalogs);
+    }
+  }
+  const input: Record<string, unknown> = {};
+  if (Object.keys(rulePresets).length) input.rulePresets = rulePresets;
+  if (Object.keys(queryPresets).length) input.queryPresets = queryPresets;
+  if (Object.keys(toolCatalogs).length) input.toolCatalogs = toolCatalogs;
+  return Object.keys(input).length ? parseBrowserUiSettings(input).settings : {};
+}
 
 export function presetSettings(
   preset: ResolvedPreset,
-  overrides: JsonObject,
+  overrides: PresetDefaults,
   bundles: PreparedBundle[],
   profiles = bundles.flatMap(profileEntries),
 ) {
-  const browserControl = selectBrowserControl(bundles);
+  const primitives = selectCapabilityPrimitives(bundles);
+  const controls = selectControls(bundles);
+  const requestUi = selectRequestUi(bundles);
+  const views = selectViews(bundles);
+  const headerWidgets = selectHeaderWidgets(bundles);
+  const controllers = selectControllers(bundles);
+  const browserControl = controls.find(
+    control =>
+      control.definition.kind === 'segmented' &&
+      control.definition.options?.some(option => option.effect?.kind === 'networkRoutes'),
+  );
   const settings = resolveBrowserPresetSettings(
-    mergePresetDefaults(preset.defaults, overrides),
-    {},
+    preset,
+    overrides,
     new Set([
       ...APP_PROFILE_NAMES,
-      ...Object.keys(preset.appProfiles),
+      ...Object.keys(preset.bindings.appProfiles),
       ...profiles.map(profile => profile.id),
     ]),
   );
-  const declarations = selectExtensionContributions(bundles);
-  const declaredServiceDefaults = Object.fromEntries(
-    Object.entries(declarations.services)
-      .filter(([, entry]) => typeof entry.default === 'boolean')
-      .map(([key, entry]) => [key, entry.default as boolean]),
+  const declaredServices: Record<string, BrowserUiServiceDefinition> = {};
+  const declaredServiceDefaults: Record<string, boolean> = {};
+  for (const [key, entry] of Object.entries(primitives.settings)) {
+    if (entry.type !== 'boolean') continue;
+    declaredServices[key] = {
+      label: entry.label,
+      ...(entry.description ? { description: entry.description } : {}),
+      ...(typeof entry.default === 'boolean' ? { default: entry.default } : {}),
+    };
+    if (typeof entry.default === 'boolean') declaredServiceDefaults[key] = entry.default;
+  }
+  const operations = Object.fromEntries(
+    Object.entries(primitives.operations).map(([name, entry]) => [
+      name,
+      { hook: entry.hook, ...(entry.settingRef ? { setting: entry.settingRef } : {}) },
+    ]),
   );
+  const logins = Object.fromEntries(
+    Object.entries(primitives.auth).map(([name, entry]) => [
+      name,
+      { url: entry.url, title: entry.title, ...(entry.size ? { size: entry.size } : {}) },
+    ]),
+  );
+  const fieldDecorators = requestUi.fieldDecorators;
+  const dataUiSettings = collectBundleDataUiSettings(bundles);
   return {
     ...settings,
     services: {
@@ -75,50 +128,14 @@ export function presetSettings(
       ...settings.services,
     },
     extension: {
+      ...dataUiSettings,
       ...settings.extension,
-      operations: declarations.operations,
-      logins: declarations.logins,
-      ...(Object.keys(declarations.services).length ? { services: declarations.services } : {}),
-      ...(declarations.fieldDecorators.length
-        ? { fieldDecorators: declarations.fieldDecorators }
-        : {}),
+      operations,
+      logins,
+      ...(Object.keys(declaredServices).length ? { services: declaredServices } : {}),
+      ...(fieldDecorators.length ? { fieldDecorators } : {}),
     },
     browserControl,
-  };
-}
-
-export function presetSettingsV2(
-  preset: ResolvedPresetV2,
-  overrides: PresetDefaultsV2,
-  bundles: PreparedBundleV2[],
-  availableProfileIds: readonly string[] = [],
-) {
-  const primitives = selectCapabilityPrimitivesV2(bundles);
-  const controls = selectControlsV2(bundles);
-  const requestUi = selectRequestUiV2(bundles);
-  const views = selectViewsV2(bundles);
-  const headerWidgets = selectHeaderWidgetsV2(bundles);
-  const controllers = selectControllersV2(bundles);
-  const settings = resolveBrowserPresetSettingsV2(
-    preset,
-    overrides,
-    new Set([
-      ...APP_PROFILE_NAMES,
-      ...Object.keys(preset.bindings.appProfiles),
-      ...availableProfileIds,
-    ]),
-  );
-  const declaredServiceDefaults = Object.fromEntries(
-    Object.entries(primitives.settings)
-      .filter(([, entry]) => entry.type === 'boolean' && typeof entry.default === 'boolean')
-      .map(([key, entry]) => [key, entry.default as boolean]),
-  );
-  return {
-    ...settings,
-    services: {
-      ...declaredServiceDefaults,
-      ...settings.services,
-    },
     primitives,
     controls,
     requestUi,
@@ -128,11 +145,7 @@ export function presetSettingsV2(
   };
 }
 
-export function browserPresetStatus(
-  preset: ResolvedPreset | ResolvedPresetV2,
-  revision: string,
-  browserReady = true,
-) {
+export function browserPresetStatus(preset: ResolvedPreset, revision: string, browserReady = true) {
   const pending = (['packages', 'skills', 'providers'] as const).flatMap(kind =>
     Object.entries(preset[kind]).flatMap(([id, entry]) =>
       entry.enabled === false
@@ -177,7 +190,7 @@ export function profileEntries(bundle: PreparedBundle): AppProfileCatalogEntry[]
     if (definition.pageRuntime) {
       const runtime = definition.pageRuntime;
       const id = runtime.id.slice(bundle.manifest.id.length + 1);
-      const path = bundle.manifest.contributions?.pageRuntimes?.[id];
+      const path = bundle.manifest.contributions?.runtimes?.page?.[id];
       if (
         !runtime.id.startsWith(`${bundle.manifest.id}/`) ||
         !path ||
@@ -216,7 +229,7 @@ function browserProfileCatalog(result: BrowserBundleSelection) {
       });
     }
   }
-  const bindings = result.activation?.preset.appProfiles ?? {};
+  const bindings = result.activation?.preset.bindings.appProfiles ?? {};
   const selected: AppProfileCatalogEntry[] = [];
   for (const [id, target] of Object.entries(bindings)) {
     const bundleId = target.split('/')[0];
@@ -286,23 +299,26 @@ function createCatalog(selection: BrowserBundleSelection) {
   let profiles: ReturnType<typeof browserProfileCatalog> | undefined;
   let settings: ReturnType<typeof presetSettings> | undefined;
   let runtimes: ReturnType<typeof prepareBrowserBundleSnapshot> | undefined;
-  let request: { value: ReturnType<typeof selectBrowserRequestUi> } | undefined;
+  let request: { value: SelectedRequestUi } | undefined;
   let widgets: SelectedHeaderWidget[] | undefined;
-  const views = new Map<BrowserViewSlot, ReturnType<typeof selectBrowserView>>();
+  let allViews: Record<string, SelectedView> | undefined;
+  let allControllers: ReturnType<typeof selectControllers> | undefined;
+  const views = new Map<BrowserViewSlot, SelectedView | undefined>();
   const profileCatalog = () => (profiles ??= browserProfileCatalog(selection));
   return {
     profiles: profileCatalog,
     settings() {
       if (!settings) {
-        const preset = selection.activation?.preset ?? {
+        const preset: ResolvedPreset = selection.activation?.preset ?? {
+          schemaVersion: 2,
           id: 'standalone',
           version: '0.0.0',
           chain: [],
           packages: {},
           skills: {},
           providers: {},
-          appProfiles: {},
-          defaults: {},
+          bindings: { appProfiles: {} },
+          defaults: { host: {}, packages: {} },
           permissions: { origins: [] },
         };
         settings = presetSettings(
@@ -319,33 +335,35 @@ function createCatalog(selection: BrowserBundleSelection) {
         selection.bundles,
         'extension',
         BROWSER_BUNDLE_API_VERSION,
-        resolveCapabilityConfig(
+        validateCapabilityConfig(
           mergePresetDefaults(
-            selection.activation?.preset.defaults ?? {},
-            selection.installation?.overrides ?? {},
-          ),
+            (selection.activation?.preset.defaults.packages ?? {}) as JsonObject,
+            (selection.installation?.overrides?.packages ?? {}) as JsonObject,
+          ) as Record<string, JsonObject>,
         ),
       )),
     requestUi() {
       if (!request) {
-        const value = selectBrowserRequestUi(selection.bundles, BROWSER_BUNDLE_API_VERSION);
-        if (value) validateRequestUiSetting(value.definition);
+        const value = selectRequestUi(selection.bundles);
+        validateRequestUiSetting(value);
         request = { value };
       }
       return request.value;
     },
     view(slot: BrowserViewSlot) {
-      if (!views.has(slot))
-        views.set(
-          slot,
-          validateBrowserViewPreferences(
-            selectBrowserView(selection.bundles, slot, BROWSER_BUNDLE_API_VERSION),
-          ),
-        );
+      if (!views.has(slot)) {
+        allViews ??= selectViews(selection.bundles);
+        const found = Object.hasOwn(allViews, slot) ? allViews[slot] : undefined;
+        views.set(slot, validateBrowserViewPreferences(found));
+      }
       return views.get(slot);
     },
+    controller(id: string) {
+      allControllers ??= selectControllers(selection.bundles);
+      return Object.hasOwn(allControllers, id) ? allControllers[id] : undefined;
+    },
     headerWidgets() {
-      return (widgets ??= selectHeaderWidgets(selection.bundles, BROWSER_BUNDLE_API_VERSION));
+      return (widgets ??= selectHeaderWidgets(selection.bundles));
     },
   };
 }

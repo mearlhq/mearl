@@ -1,8 +1,7 @@
-export { PresetError, validatePreset, clonePresetDefaults } from './manifest.js';
+export { PresetError, clonePresetDefaults } from './manifest.js';
 export type { ValidatePresetOptions } from './manifest.js';
 export {
   mergePresetDefaults,
-  resolvePreset,
   isPresetComponentSelectable,
   isPresetComponentRequired,
   isPresetComponentEnabled,
@@ -18,12 +17,10 @@ export {
 } from './management.js';
 export type { SetupManagement } from './management.js';
 export {
-  prepareNodeBundleSnapshot,
   prepareCapabilitySnapshot,
   verifyCapabilitySnapshot,
   verifyCapabilityActivation,
   validateCapabilityConfig,
-  resolveCapabilityConfig,
   MAX_CAPABILITY_SELECTION_BYTES,
   MULTI_PROVIDER_CAPABILITY_HOOKS,
 } from './capabilitySnapshot.js';
@@ -33,18 +30,19 @@ export type {
   CapabilitySnapshot,
   CapabilityActivation,
 } from './capabilitySnapshot.js';
+export { prepareNodeBundleSnapshot } from './capability.js';
 export { parseToolboxCatalogs } from './toolboxCatalogs.js';
 export type { ToolboxCatalogConfig, ToolboxCatalogConfigs } from './toolboxCatalogs.js';
 export {
-  validatePresetV2,
-  resolvePresetV2,
-  migrateV1OverridesToV2,
-  presetRequiresBrowserV2,
-} from './presetV2.js';
+  validatePreset,
+  resolvePreset,
+  migrateLegacyOverrides,
+  presetRequiresBrowser,
+} from './preset.js';
 export type {
-  PresetBindingsV2,
-  PresetHostDefaultsV2,
-  PresetDefaultsV2,
-  PresetManifestV2,
-  ResolvedPresetV2,
-} from './presetV2.js';
+  PresetBindings,
+  PresetHostDefaults,
+  PresetDefaults,
+  PresetManifest,
+  ResolvedPreset,
+} from './preset.js';

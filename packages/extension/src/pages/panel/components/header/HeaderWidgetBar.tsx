@@ -212,7 +212,7 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
       [
         ...new Set(
           widgets
-            .map(widget => widget.definition.setting)
+            .map(widget => widget.definition.settingRef)
             .filter((key): key is string => typeof key === 'string' && Boolean(key)),
         ),
       ].sort(),
@@ -277,7 +277,7 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
     return widgets.filter(widget => {
       const surfaces = widget.definition.surfaces ?? ['popup', 'panel'];
       if (!surfaces.includes(surface)) return false;
-      const setting = widget.definition.setting;
+      const setting = widget.definition.settingRef;
       if (!setting) return true;
       return serviceConfig[setting] === true;
     });

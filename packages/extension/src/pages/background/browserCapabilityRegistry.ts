@@ -16,11 +16,13 @@ import {
   presetRequiresBrowser,
   prepareBrowserBundleSnapshot,
   verifyPreparedBrowserPreset,
-  selectBrowserRequestUi,
-  selectBrowserViews,
-  selectExtensionContributions,
+  selectCapabilityPrimitives,
+  selectControllers,
+  selectControls,
   selectHeaderWidgets,
-  type SelectedBrowserControl,
+  selectRequestUi,
+  selectViews,
+  type SelectedControl,
   type BundleLoader,
   type PreparedBundle,
   type PreparedBrowserPreset,
@@ -38,7 +40,7 @@ import {
   BROWSER_BUNDLE_API_VERSION,
   type BrowserBundleSelection,
 } from './browserCapabilityCatalog';
-import { mergePresetDefaults, resolveCapabilityConfig } from '@mearl/preset';
+import { mergePresetDefaults, validateCapabilityConfig, type JsonObject } from '@mearl/preset';
 import { BROWSER_REQUEST_UI_CHANGED } from '../../shared/browserRequestUi';
 import { validateRequestUiSetting } from '../../shared/browserRequestUiValidation';
 import { validateBrowserViewPreferences } from '../../shared/browserViewPreferences';
@@ -53,12 +55,14 @@ function bumpBrowserCapabilityRevision() {
     (capabilityRuntime.__mearlBrowserCapabilityRevision ?? 0) + 1;
 }
 
-function validateBrowserUiContributions(bundles: PreparedBundle[], apiVersion: string) {
-  selectExtensionContributions(bundles);
-  for (const view of selectBrowserViews(bundles, apiVersion)) validateBrowserViewPreferences(view);
-  selectHeaderWidgets(bundles, apiVersion);
-  const selected = selectBrowserRequestUi(bundles, apiVersion);
-  if (selected) validateRequestUiSetting(selected.definition);
+function validateBrowserUiContributions(bundles: PreparedBundle[]) {
+  selectCapabilityPrimitives(bundles);
+  selectControllers(bundles);
+  selectControls(bundles);
+  for (const view of Object.values(selectViews(bundles))) validateBrowserViewPreferences(view);
+  selectHeaderWidgets(bundles);
+  const selected = selectRequestUi(bundles);
+  validateRequestUiSetting(selected);
   return selected;
 }
 
@@ -103,7 +107,7 @@ export function createBrowserCapabilityRegistry(
       ...previous.bundles.filter(entry => entry.manifest.id !== bundle.manifest.id),
       bundle,
     ];
-    validateBrowserUiContributions(candidates, BROWSER_BUNDLE_API_VERSION);
+    validateBrowserUiContributions(candidates);
     await validateBrowserCapabilities(candidates, [bundle.manifest.id]);
     await store.install(bundle, expectedRevision, previous.revisions);
     notifyRequestUiChanged();
@@ -127,7 +131,7 @@ export function createBrowserCapabilityRegistry(
     validateOnly = false,
   ) {
     const profiles = prepared.bundles.flatMap(profileEntries);
-    for (const target of Object.values(prepared.preset.appProfiles)) {
+    for (const target of Object.values(prepared.preset.bindings.appProfiles)) {
       if (!profiles.some(profile => profile.id === target))
         throw new BundleError(
           'BUNDLE_INVALID',
@@ -135,9 +139,10 @@ export function createBrowserCapabilityRegistry(
         );
     }
     const current = await store.list();
-    const previousManaged = new Set(
-      Object.keys(current.activation?.snapshot.bundleRevisions ?? {}),
-    );
+    const previousManaged = new Set([
+      ...Object.keys(current.activation?.snapshot.bundleRevisions ?? {}),
+      ...(current.legacyManagedBundleIds ?? []),
+    ]);
     const replacing = new Set(prepared.bundles.map(bundle => bundle.manifest.id));
     for (const id of replacing) {
       if (Object.hasOwn(current.revisions, id) && !previousManaged.has(id))
@@ -149,13 +154,16 @@ export function createBrowserCapabilityRegistry(
       ),
       ...prepared.bundles,
     ];
-    validateBrowserUiContributions(candidates, BROWSER_BUNDLE_API_VERSION);
+    validateBrowserUiContributions(candidates);
     presetSettings(prepared.preset, association?.installation?.overrides ?? {}, candidates);
     await validateBrowserCapabilities(
       candidates,
       [...replacing],
-      resolveCapabilityConfig(
-        mergePresetDefaults(prepared.preset.defaults, association?.installation?.overrides ?? {}),
+      validateCapabilityConfig(
+        mergePresetDefaults(
+          prepared.preset.defaults.packages as JsonObject,
+          (association?.installation?.overrides?.packages ?? {}) as JsonObject,
+        ) as Record<string, JsonObject>,
       ),
     );
     if (validateOnly) return browserPresetStatus(prepared.preset, prepared.snapshot.revision);
@@ -190,21 +198,21 @@ export function createBrowserCapabilityRegistry(
           current.bundles,
           'extension',
           BROWSER_BUNDLE_API_VERSION,
-          resolveCapabilityConfig(
+          validateCapabilityConfig(
             mergePresetDefaults(
-              current.activation!.preset.defaults,
-              current.installation?.overrides ?? {},
-            ),
+              current.activation!.preset.defaults.packages as JsonObject,
+              (current.installation?.overrides?.packages ?? {}) as JsonObject,
+            ) as Record<string, JsonObject>,
           ),
         );
-        validateBrowserUiContributions(current.bundles, BROWSER_BUNDLE_API_VERSION);
+        validateBrowserUiContributions(current.bundles);
         const profiles = current.bundles
           .filter(bundle =>
             Object.hasOwn(current.activation!.snapshot.bundleRevisions, bundle.manifest.id),
           )
           .flatMap(profileEntries);
         if (
-          Object.values(current.activation!.preset.appProfiles).some(
+          Object.values(current.activation!.preset.bindings.appProfiles).some(
             target => !profiles.some(profile => profile.id === target),
           )
         )
@@ -227,7 +235,19 @@ export function createBrowserCapabilityRegistry(
         error = failure instanceof Error ? failure.message : 'Invalid browser settings';
       }
     }
-    const requiredOrigins = current.activation?.preset.permissions.origins ?? [];
+    const activeBundleOrigins = current.activation
+      ? selectCapabilityPrimitives(
+          current.bundles.filter(bundle =>
+            Object.hasOwn(current.activation!.snapshot.bundleRevisions, bundle.manifest.id),
+          ),
+        ).origins
+      : [];
+    const requiredOrigins = [
+      ...new Set([
+        ...(current.activation?.preset.permissions.origins ?? []),
+        ...activeBundleOrigins,
+      ]),
+    ];
     let permissionPending: string[] = [];
     try {
       const missing = await missingPresetPermissions(requiredOrigins);
@@ -246,6 +266,7 @@ export function createBrowserCapabilityRegistry(
       presetId: current.activation?.preset.id,
       presetVersion: current.activation?.preset.version,
       presetSource: current.activation?.snapshot.source,
+      ...(current.legacySource ? { legacySource: current.legacySource } : {}),
       pending: current.activation
         ? browserPresetStatus(current.activation.preset, current.activation.snapshot.revision)
             .pending
@@ -264,7 +285,7 @@ export function createBrowserCapabilityRegistry(
     async settings(selection?: BrowserBundleSelection): Promise<
       BrowserPresetSettings & {
         cacheScope: string;
-        browserControl?: SelectedBrowserControl;
+        browserControl?: SelectedControl;
         appProfiles: AppProfileCatalogEntry[];
       }
     > {
@@ -302,6 +323,20 @@ export function createBrowserCapabilityRegistry(
       )
         throw new BundleError('BUNDLE_INTEGRITY', 'The selected browser view graph is unavailable');
       return browserCapabilityCatalog(current).view(slot);
+    },
+    async controller(id: string) {
+      const current = await store.list();
+      if (
+        current.activationError ||
+        current.errors.some(error =>
+          Object.hasOwn(current.activation?.snapshot.bundleRevisions ?? {}, error.id),
+        )
+      )
+        throw new BundleError(
+          'BUNDLE_INTEGRITY',
+          'The selected browser controller graph is unavailable',
+        );
+      return browserCapabilityCatalog(current).controller(id);
     },
     async headerWidgets(selection?: BrowserBundleSelection) {
       const current = selection ?? (await store.list());
@@ -490,7 +525,8 @@ export function createBrowserCapabilityRegistry(
       const { contributions, id } = bundle.manifest;
       if (
         !contributions?.appProfiles?.length ||
-        Object.keys(contributions).some(key => !['appProfiles', 'pageRuntimes'].includes(key))
+        Object.keys(contributions).some(key => !['appProfiles', 'runtimes'].includes(key)) ||
+        (contributions.runtimes && Object.keys(contributions.runtimes).some(key => key !== 'page'))
       ) {
         throw new BundleError(
           'BUNDLE_INVALID',

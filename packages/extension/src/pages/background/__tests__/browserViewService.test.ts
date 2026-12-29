@@ -30,7 +30,15 @@ vi.mock('../browserControllers', () => ({
   invokeSameBundleController: mocks.invokeSameBundleController,
 }));
 vi.mock('../browserCapabilityRegistry', () => ({
-  browserCapabilityRegistry: () => ({ view: mocks.view, headerWidget: mocks.headerWidget }),
+  browserCapabilityRegistry: () => ({
+    view: mocks.view,
+    headerWidget: mocks.headerWidget,
+    settings: async () => ({
+      extension: {
+        logins: { example: { url: 'https://example.com/login', title: { en: 'Login' } } },
+      },
+    }),
+  }),
 }));
 vi.mock('../../../shared/presetPermissions', () => ({
   grantPresetOrigins: mocks.grantPresetOrigins,
@@ -95,12 +103,12 @@ beforeEach(() => {
     ...base,
     html: '<main>original</main>',
     definition: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       entry: 'view.html',
       actions: {
         query: {
           hook: 'request.example',
-          setting: 'exampleEnabled',
+          settingRef: 'exampleEnabled',
           disabledResult: { success: false, error: 'EXAMPLE_DISABLED' },
         },
       },
@@ -110,10 +118,10 @@ beforeEach(() => {
         highlight: { area: 'session', shared: 'editor.highlight' },
       },
       transports: {
-        events: { kind: 'eventSource', setting: 'exampleEnabled' },
-        socket: { kind: 'websocket', setting: 'exampleEnabled' },
+        events: { kind: 'eventSource', settingRef: 'exampleEnabled' },
+        socket: { kind: 'websocket', settingRef: 'exampleEnabled' },
       },
-      logins: { example: { url: 'https://example.com/login', title: 'Login' } },
+      authRefs: { example: 'example' },
     },
   });
   mocks.prepare.mockResolvedValue({
@@ -507,12 +515,12 @@ it('authorizes tab origin and widget scope for pageQueryDom, pageOverlayRenderHe
     revision: 'accepted',
     html: '<main>heatmap</main>',
     definition: {
-      schemaVersion: 1,
+      schemaVersion: 2,
       id: 'heatmap',
       title: 'Heatmap',
       icon: 'flame',
-      setting: 'heatmapEnabled',
-      popover: { schemaVersion: 1, entry: 'heatmap.html', actions: {} },
+      settingRef: 'heatmapEnabled',
+      popover: { entry: 'heatmap.html', actions: {} },
     },
   });
   chrome.tabs = {

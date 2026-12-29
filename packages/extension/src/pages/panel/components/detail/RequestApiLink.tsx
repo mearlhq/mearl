@@ -11,13 +11,14 @@ interface RequestApiLinkProps {
 }
 
 export const RequestApiLink: FC<RequestApiLinkProps> = ({ request }) => {
-  const { definition } = useBrowserRequestUi();
-  if (!definition || request.source === 'requests') {
+  const { selected } = useBrowserRequestUi();
+  const apiLink = selected?.apiLink;
+  if (!apiLink || request.source === 'requests') {
     return <>{request.apiName}</>;
   }
 
   const apiOverviewUrl = browserRequestUiLink(
-    definition,
+    { apiLink },
     request.apiName,
     resolveRequestVersion(request),
   );
@@ -30,7 +31,7 @@ export const RequestApiLink: FC<RequestApiLinkProps> = ({ request }) => {
     <span
       onClick={handleClick}
       className="cursor-pointer border-b border-dashed border-text-secondary hover:border-solid inline-flex items-center gap-1"
-      title={browserUiText(definition.apiLink.title, getCurrentLanguage())}
+      title={browserUiText(apiLink.title, getCurrentLanguage())}
     >
       {request.apiName}
       <ExternalLink className="w-3 h-3 opacity-60" />
