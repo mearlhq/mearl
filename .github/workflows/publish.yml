@@ -68,6 +68,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          filter: blob:none
       - name: Attach the exact source commit to its release branch
         run: |
           git switch -c "$GITHUB_REF_NAME"
@@ -79,7 +80,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
-          package-manager-cache: false
+          cache: pnpm
       - uses: actions/cache/restore@v4
         id: selection-cache
         with:
@@ -128,15 +129,11 @@ jobs:
         working-directory: ${{ runner.temp }}/mearl-release
       - run: npx --yes --package=node@20.18.0 -- node scripts/verify-node-runtime.mjs
         working-directory: ${{ runner.temp }}/mearl-release
-      - run: pnpm typecheck
-        working-directory: ${{ runner.temp }}/mearl-release
       - run: pnpm check:skills
         working-directory: ${{ runner.temp }}/mearl-release
       - run: pnpm check:preset-browser
         working-directory: ${{ runner.temp }}/mearl-release
       - run: pnpm check:core-browser
-        working-directory: ${{ runner.temp }}/mearl-release
-      - run: pnpm test --maxWorkers=2
         working-directory: ${{ runner.temp }}/mearl-release
       - name: Pack npm packages and extension attachments
         env:
@@ -150,6 +147,45 @@ jobs:
           name: mearl-${{ steps.version.outputs.version }}
           if-no-files-found: error
           path: ${{ runner.temp }}/mearl-release-artifacts
+
+  verify-release-tests:
+    name: Pre-release typecheck & tests (${{ matrix.shard }}/2)
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    env:
+      RELEASE_CHANNEL: ${{ inputs.channel || 'beta' }}
+      RELEASE_VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.5
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+          cache: pnpm
+      - name: Prepare release workspace
+        run: node scripts/ci-release.mjs prepare --channel "$RELEASE_CHANNEL" --version "$RELEASE_VERSION" --workspace "$RUNNER_TEMP/mearl-release"
+      - run: pnpm install --frozen-lockfile --ignore-scripts
+        working-directory: ${{ runner.temp }}/mearl-release
+      - name: Build release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MEARL_WEBSITE_URL: ${{ vars.MEARL_WEBSITE_URL }}
+        run: pnpm build
+        working-directory: ${{ runner.temp }}/mearl-release
+      - if: matrix.shard == 1
+        run: pnpm typecheck
+        working-directory: ${{ runner.temp }}/mearl-release
+      - run: pnpm test --shard=${{ matrix.shard }}/2 --maxWorkers=4
+        working-directory: ${{ runner.temp }}/mearl-release
 
   verify-release-linux:
     name: Pre-release Linux artifact verification
@@ -219,7 +255,7 @@ jobs:
 
   publish:
     name: Publish verified artifacts
-    needs: [build, verify-release-linux, verify-release-windows]
+    needs: [build, verify-release-tests, verify-release-linux, verify-release-windows]
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -234,6 +270,7 @@ jobs:
         with:
           ref: ${{ github.sha }}
           fetch-depth: 0
+          filter: blob:none
       - name: Attach the exact source commit to its release branch
         run: |
           git switch -c "$GITHUB_REF_NAME"
