@@ -1242,4 +1242,65 @@ describe('Popup Agent side panel shortcut', () => {
     fireEvent.keyDown(document, { key: 'd' });
     expect(screen.getByTestId('json-diff-bar')).toBeInTheDocument();
   });
+
+  it('remembers the previous JSON across popup reopens via chrome.storage.session for Diff Previous', async () => {
+    jsonInputMocks.useActual = true;
+    const sessionData: Record<string, unknown> = {};
+    const originalSession = chrome.storage.session;
+    Object.defineProperty(chrome.storage, 'session', {
+      configurable: true,
+      value: {
+        get: vi.fn(async (key: string) => ({ [key]: sessionData[key] })),
+        set: vi.fn(async (items: Record<string, unknown>) => {
+          Object.assign(sessionData, items);
+        }),
+      },
+    });
+
+    try {
+      const first = render(
+        <Popup
+          bootstrapConfig={bootstrapConfig}
+          bootstrapInput={{
+            inputText: JSON.stringify({ user: 'alice', count: 1 }),
+            isStandalonePage: false,
+          }}
+        />,
+      );
+      await waitFor(() => {
+        expect(sessionData['mearl.popup.lastJsonSnapshot']).toBe(
+          JSON.stringify({ user: 'alice', count: 1 }),
+        );
+      });
+      first.unmount();
+
+      render(
+        <Popup
+          bootstrapConfig={bootstrapConfig}
+          bootstrapInput={{
+            inputText: 'https://example.com/page',
+            clipboard: {
+              text: JSON.stringify({ user: 'alice', count: 2 }),
+              parsed: { parsed: { user: 'alice', count: 2 }, format: { id: 'json' } as any },
+            },
+            isStandalonePage: false,
+          }}
+        />,
+      );
+
+      const compareBtn = await screen.findByRole('button', { name: 'jsonDiffComparePrevious' });
+      fireEvent.click(compareBtn);
+
+      const diffTree = await screen.findByTestId('json-diff-tree');
+      expect(diffTree).toHaveTextContent('count');
+      expect(diffTree).toHaveTextContent('1');
+      expect(diffTree).toHaveTextContent('2');
+      expect(diffTree).not.toHaveTextContent('protocol');
+    } finally {
+      Object.defineProperty(chrome.storage, 'session', {
+        configurable: true,
+        value: originalSession,
+      });
+    }
+  });
 });

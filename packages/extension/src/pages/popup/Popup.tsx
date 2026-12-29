@@ -116,6 +116,8 @@ interface PopupProps {
 type PopupView = 'formatter' | 'chat' | 'rules' | 'toolbox';
 const POPUP_VIEW_STORAGE_KEY = 'mearl.popup.activeView';
 const POPUP_PINNED_PLUGIN_STORAGE_KEY = 'mearl.popup.activePinnedPlugin';
+const POPUP_LAST_JSON_SESSION_KEY = 'mearl.popup.lastJsonSnapshot';
+const MAX_SESSION_JSON_LENGTH = 256 * 1024;
 
 type StoredPinnedPlugin = { kind: 'plugin'; id: string; title: string };
 
@@ -341,9 +343,50 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     autoPasteRecorded.current = true;
     pushSnapshot({ inputText: autoPasteUndoInput, expandedPaths: {} });
     if (autoPasteUndoInput) {
-      setPreviousInputText(autoPasteUndoInput);
+      const undoFormat = tryParseJsonString(autoPasteUndoInput).format?.id;
+      const currentIsUrl = inputFormat?.id === 'url';
+      const undoIsUrl = undoFormat === 'url';
+      // 避免打开 Popup 自动载入剪贴板 JSON 时，把浏览器地址栏 URL 当作「对比上一份」的基准
+      if (currentIsUrl === undoIsUrl) {
+        setPreviousInputText(autoPasteUndoInput);
+      }
     }
-  }, [autoPasteUndoInput, pushSnapshot]);
+  }, [autoPasteUndoInput, inputFormat?.id, pushSnapshot]);
+
+  // 跨 Popup 重开记住上一份有效 JSON（仅会话内存，关闭浏览器自动清空）
+  const sessionJsonLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!isInputInitialized || !inputSource || !parsedData || inputFormat?.id === 'url') return;
+    const sessionStorage = chrome.storage?.session;
+    if (!sessionStorage?.get || !sessionStorage?.set) return;
+
+    const currentSnapshot = inputSource;
+    let disposed = false;
+
+    const syncSessionSnapshot = async () => {
+      try {
+        if (!sessionJsonLoadedRef.current) {
+          sessionJsonLoadedRef.current = true;
+          const stored = await sessionStorage.get(POPUP_LAST_JSON_SESSION_KEY);
+          if (disposed) return;
+          const lastJson = stored?.[POPUP_LAST_JSON_SESSION_KEY];
+          if (typeof lastJson === 'string' && lastJson && lastJson !== currentSnapshot) {
+            setPreviousInputText(prev => prev ?? lastJson);
+          }
+        }
+        if (currentSnapshot.length <= MAX_SESSION_JSON_LENGTH) {
+          await sessionStorage.set({ [POPUP_LAST_JSON_SESSION_KEY]: currentSnapshot });
+        }
+      } catch {
+        // 会话存储不可用时静默降级为当前 Popup 内存态
+      }
+    };
+
+    void syncSessionSnapshot();
+    return () => {
+      disposed = true;
+    };
+  }, [inputFormat?.id, inputSource, isInputInitialized, parsedData]);
 
   const autoPasteNotified = useRef(false);
   useEffect(() => {

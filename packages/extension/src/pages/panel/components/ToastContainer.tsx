@@ -55,7 +55,7 @@ export const ToastContainer = () => {
   if (toasts.length === 0) return null;
 
   return (
-    <div className="fixed bottom-4 right-4 z-9999 flex flex-col gap-2 pointer-events-none">
+    <div className="fixed bottom-10 right-3 z-9999 flex flex-col gap-2 pointer-events-none">
       {toasts.map(toast => (
         <div
           key={toast.id}
