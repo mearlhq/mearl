@@ -711,7 +711,13 @@ export function presetRequiresBrowser(preset: ResolvedPreset): boolean {
     ) ||
     Object.keys(preset.bindings.appProfiles).length > 0 ||
     Object.keys(preset.defaults.host).some(
-      key => key === 'simulation' || key === 'services' || key === 'toolCatalogs',
+      key =>
+        key === 'simulation' ||
+        key === 'services' ||
+        key === 'toolCatalogs' ||
+        key === 'links' ||
+        key === 'linkTemplates' ||
+        key === 'messages',
     )
   );
 }

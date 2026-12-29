@@ -650,7 +650,7 @@ export function selectHeaderWidgets(bundles: PreparedBundle[]): SelectedHeaderWi
         readBundleJson(bundle, resource),
         bundle,
       );
-      const key = `${bundle.manifest.id}:${definition.id}`;
+      const key = `${bundle.manifest.id}/${definition.id}`;
       if (keys.has(key))
         throw new BundleError('BUNDLE_CONFLICT', `Duplicate header widget key: ${key}`);
       keys.add(key);

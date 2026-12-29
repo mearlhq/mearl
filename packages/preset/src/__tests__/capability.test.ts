@@ -278,7 +278,7 @@ describe('Capability Package v2', () => {
 
     const widgets = selectHeaderWidgets([bundle]);
     expect(widgets).toHaveLength(1);
-    expect(widgets[0].key).toBe('browser-sample:account');
+    expect(widgets[0].key).toBe('browser-sample/account');
     expect(widgets[0].definition.capabilities).toEqual(['pageOverlay']);
 
     const controls = selectControls([bundle]);
