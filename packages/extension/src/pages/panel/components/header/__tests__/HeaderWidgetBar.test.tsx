@@ -246,6 +246,7 @@ describe('HeaderWidgetBar', () => {
       });
 
       const trigger = screen.getByTestId('header-widget-trigger');
+      expect(trigger).toHaveAttribute('title', 'Widget accounts');
       fireEvent.mouseEnter(trigger.parentElement!);
       // Pre-warmed immediately while hidden (isOpen=false)
       expect(screen.getByTestId('header-widget-popover-hidden')).toBeInTheDocument();
@@ -256,6 +257,7 @@ describe('HeaderWidgetBar', () => {
       });
       expect(screen.getByTestId('header-widget-popover')).toBeInTheDocument();
       expect(screen.getByTestId('mock-browser-view')).toHaveAttribute('data-is-open', 'true');
+      expect(trigger).not.toHaveAttribute('title');
 
       // Setting badge loading hides the dropdown visually while keeping BrowserView active for in-flight SSO
       act(() => {
@@ -264,10 +266,54 @@ describe('HeaderWidgetBar', () => {
       expect(screen.queryByTestId('header-widget-popover')).toBeNull();
       expect(screen.getByTestId('header-widget-popover-hidden')).toBeInTheDocument();
       expect(screen.getByTestId('mock-browser-view')).toHaveAttribute('data-is-open', 'true');
+      expect(trigger).toHaveAttribute('title', 'Widget accounts');
+      expect(trigger).toHaveAttribute('aria-label', 'Widget accounts');
 
       act(() => {
         mocks.onBadgeSet?.({ loading: false });
       });
+      expect(screen.getByTestId('mock-browser-view')).toHaveAttribute('data-is-open', 'false');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('idle pre-warms primary hover widgets without pre-warming click widgets', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.widgets = [
+        makeWidget('accounts', {
+          popover: {
+            entry: 'views/widget.bin',
+            actions: {},
+            trigger: 'hover',
+            width: 288,
+            maxHeight: 340,
+          },
+        }),
+        makeWidget('tools', {
+          popover: {
+            entry: 'views/tools.bin',
+            actions: {},
+            trigger: 'click',
+            width: 288,
+            maxHeight: 340,
+          },
+        }),
+      ];
+      render(<HeaderWidgetBar surface="popup" />);
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      expect(screen.queryByTestId('header-widget-popover-hidden')).toBeNull();
+      await act(async () => {
+        vi.advanceTimersByTime(160);
+      });
+
+      const hiddenPopovers = screen.getAllByTestId('header-widget-popover-hidden');
+      expect(hiddenPopovers).toHaveLength(1);
+      expect(hiddenPopovers[0]).toHaveAttribute('data-widget-key', 'demo/accounts');
       expect(screen.getByTestId('mock-browser-view')).toHaveAttribute('data-is-open', 'false');
     } finally {
       vi.useRealTimers();

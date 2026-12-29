@@ -1,4 +1,4 @@
-import { type FC, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type FC, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -90,6 +90,7 @@ const ICON_MAP: Record<HeaderWidgetIconName, LucideIcon> = {
 const POPOVER_MIN_HEIGHT = 84;
 const HOVER_DELAY_MS = 200;
 const HOVER_CLICK_GRACE_MS = 300;
+const HOVER_PREWARM_IDLE_MS = 150;
 
 interface HeaderWidgetBarProps {
   surface: HeaderWidgetSurface;
@@ -455,7 +456,7 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
     [align],
   );
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!openKey) return;
     const syncOffset = () => {
       const widget = visibleWidgetsRef.current.find(item => item.key === openKey);
@@ -476,6 +477,29 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
   const ensureWarm = useCallback((widgetKey: string) => {
     setWarmKeys(prev => (prev.includes(widgetKey) ? prev : [...prev, widgetKey]));
   }, []);
+
+  const primaryHoverKeys = useMemo(
+    () =>
+      JSON.stringify(
+        primaryWidgets
+          .filter(widget => widget.definition.popover.trigger === 'hover')
+          .map(widget => widget.key),
+      ),
+    [primaryWidgets],
+  );
+
+  useEffect(() => {
+    if (!ready) return;
+    const keys = JSON.parse(primaryHoverKeys) as string[];
+    if (!keys.length) return;
+    const timer = setTimeout(() => {
+      setWarmKeys(prev => {
+        const missing = keys.filter(key => !prev.includes(key));
+        return missing.length ? [...prev, ...missing] : prev;
+      });
+    }, HOVER_PREWARM_IDLE_MS);
+    return () => clearTimeout(timer);
+  }, [ready, primaryHoverKeys]);
 
   const handleToggleWidget = (widget: SelectedHeaderWidget) => {
     cancelHoverTimers();
@@ -717,7 +741,7 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
           className="relative w-full overflow-hidden rounded border border-border bg-bg-primary shadow-lg"
         >
           {!isMounted && (
-            <div className="pointer-events-none absolute inset-0 flex items-center justify-center bg-bg-primary text-text-secondary">
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center bg-bg-primary text-text-secondary">
               <LoaderCircle size={14} className="animate-spin" />
             </div>
           )}
@@ -805,7 +829,8 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
               data-widget-key={widget.key}
               aria-expanded={active && !hidePopoverWhileLoading}
               aria-haspopup="dialog"
-              title={title}
+              aria-label={title}
+              title={active && !hidePopoverWhileLoading ? undefined : title}
               onClick={() => !hidePopoverWhileLoading && handleToggleWidget(widget)}
               className={clsx(
                 'relative flex h-6 items-center justify-center gap-1 rounded transition-colors cursor-pointer select-none text-xs',
