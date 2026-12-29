@@ -1,8 +1,10 @@
+import type { ControlSource } from '@mearl/browser-core';
 import { t } from '../../../shared/i18n';
 import { getDedicatedWorkWindowId, isAgentDedicatedWindowEnabled } from './agentWorkWindow';
 
 const AGENT_GROUP_TITLE = 'Mearl';
-const AGENT_GROUP_COLOR: chrome.tabGroups.ColorEnum = 'blue';
+const LOCAL_AGENT_GROUP_COLOR: chrome.tabGroups.ColorEnum = 'blue';
+const REMOTE_AGENT_GROUP_COLOR: chrome.tabGroups.ColorEnum = 'purple';
 const USER_GROUP_COLOR: chrome.tabGroups.ColorEnum = 'orange';
 type GroupCollapseMode = boolean | 'on-create';
 let groupQueue: Promise<void> = Promise.resolve();
@@ -12,8 +14,12 @@ function userGroupTitle(): string {
   return t('agentUserTabGroup');
 }
 
-function managedGroupColor(title: string): chrome.tabGroups.ColorEnum {
-  return title === AGENT_GROUP_TITLE ? AGENT_GROUP_COLOR : USER_GROUP_COLOR;
+function managedGroupColor(
+  title: string,
+  controlSource: ControlSource = 'local',
+): chrome.tabGroups.ColorEnum {
+  if (title !== AGENT_GROUP_TITLE) return USER_GROUP_COLOR;
+  return controlSource === 'remote' ? REMOTE_AGENT_GROUP_COLOR : LOCAL_AGENT_GROUP_COLOR;
 }
 
 async function getAgentGroups(incognito?: boolean): Promise<chrome.tabGroups.TabGroup[]> {
@@ -100,6 +106,7 @@ async function groupManagedTabs(
   tabs: chrome.tabs.Tab[],
   title: string,
   collapsed?: GroupCollapseMode,
+  controlSource?: ControlSource,
 ): Promise<void> {
   const incognito = Boolean(tabs[0].incognito);
   const dedicatedWindowId = (await isAgentDedicatedWindowEnabled())
@@ -138,8 +145,17 @@ async function groupManagedTabs(
       if (!existing) {
         await chrome.tabGroups.update(groupId, {
           title: groupTitle,
-          color: managedGroupColor(groupTitle),
+          color: managedGroupColor(groupTitle, controlSource),
         });
+      } else if (
+        groupTitle === AGENT_GROUP_TITLE &&
+        groupTitle === title &&
+        controlSource !== undefined
+      ) {
+        const targetColor = managedGroupColor(groupTitle, controlSource);
+        if (existing.color !== targetColor) {
+          await chrome.tabGroups.update(groupId, { color: targetColor });
+        }
       }
     }
     if (groupId !== undefined && groupTitle === title) {
@@ -161,6 +177,7 @@ export function addTabsToNamedGroup(
   tabIds: number[],
   title: string,
   collapsed?: GroupCollapseMode,
+  controlSource?: ControlSource,
 ): Promise<void> {
   groupQueue = groupQueue
     .catch(() => {})
@@ -179,6 +196,7 @@ export function addTabsToNamedGroup(
               tabs.filter(tab => Boolean(tab.incognito) === incognito),
               title,
               collapsed,
+              controlSource,
             );
           }
         } catch (error) {
@@ -221,11 +239,13 @@ export function groupOpenedAgentTab(
   tabId: number,
   group?: string,
   foreground = false,
+  controlSource: ControlSource = 'local',
 ): Promise<void> {
   return addTabsToNamedGroup(
     [tabId],
     group?.trim() ?? (foreground ? userGroupTitle() : AGENT_GROUP_TITLE),
     group === undefined ? (foreground ? false : 'on-create') : undefined,
+    controlSource,
   );
 }
 
@@ -244,7 +264,10 @@ export async function handoffAgentTabGroups(tabIds: number[]): Promise<void> {
   }
 }
 
-export async function resumeAgentTabGroups(tabIds: number[]): Promise<void> {
+export async function resumeAgentTabGroups(
+  tabIds: number[],
+  controlSource: ControlSource = 'local',
+): Promise<void> {
   if (!chrome.tabGroups?.query) return;
   try {
     const groups = await chrome.tabGroups.query({ title: userGroupTitle() });
@@ -256,7 +279,7 @@ export async function resumeAgentTabGroups(tabIds: number[]): Promise<void> {
       const tab = await chrome.tabs.get(tabId).catch(() => undefined);
       if (tab && groupIds.has(tab.groupId)) returning.push(tabId);
     }
-    await addTabsToNamedGroup(returning, AGENT_GROUP_TITLE, true);
+    await addTabsToNamedGroup(returning, AGENT_GROUP_TITLE, true, controlSource);
   } catch (error) {
     console.warn('[AgentBridge] Failed to restore agent tab groups:', error);
   }
@@ -300,6 +323,7 @@ export function ungroupManagedAgentTabs(tabIds: number[]): Promise<void> {
 export async function groupAgentNavigationTarget(
   details: Pick<chrome.webNavigation.WebNavigationSourceCallbackDetails, 'sourceTabId' | 'tabId'>,
   fromAgentAction = false,
+  controlSource?: ControlSource,
 ): Promise<void> {
   if (!chrome.tabGroups?.get) return;
   try {
@@ -310,7 +334,7 @@ export async function groupAgentNavigationTarget(
     } else if (group?.title === userGroupTitle()) {
       await groupOpenedAgentTab(details.tabId, undefined, true);
     } else if (fromAgentAction) {
-      await groupOpenedAgentTab(details.tabId);
+      await groupOpenedAgentTab(details.tabId, undefined, false, controlSource);
     }
   } catch (error) {
     console.warn('[AgentBridge] Failed to group opened page:', error);

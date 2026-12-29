@@ -83,7 +83,7 @@ export * from './sendRequestFiles.js';
 export * from './sendRequestHeaders.js';
 export * from './headerRules.js';
 export * from './cookie.js';
-export * from './controlledFavicon.js';
+export * from './controlSource.js';
 export * from './capture.js';
 export * from './sseParser.js';
 export * from './mockResponse.js';

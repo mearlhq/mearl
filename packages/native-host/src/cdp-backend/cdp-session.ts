@@ -526,7 +526,6 @@ export class CdpSession {
         ? AbortSignal.timeout(Math.max(0, Math.min(0x7fffffff, deadline - Date.now())))
         : undefined;
     return runtime.invoke(entry, data, source, {
-      decorate: true,
       deadline,
       signal,
       assertSessionActive: this.controlSession.getStore(),

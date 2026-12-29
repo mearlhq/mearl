@@ -146,7 +146,7 @@ import {
   reloadTabInSession,
 } from '../../debuggerManager';
 import { bindAgentChatTabFromSource, getAgentChatTabBindings } from '../../agentChatTabBindings';
-import { createControlledFaviconDataUrl, resolveEmulationConfig } from '@mearl/browser-core';
+import { resolveEmulationConfig } from '@mearl/browser-core';
 import { resolveAppProfile } from '../../../../../../app-profiles/src/__tests__/fixtures';
 import { setBackgroundPageActivity } from '../../backgroundPageActivity';
 import { reloadContainerTopFrame } from '../../utils/containerFrameTarget';
@@ -177,36 +177,6 @@ describe('extension tab lifecycle', () => {
       getSessionRules: vi.fn().mockResolvedValue([]),
       updateSessionRules: vi.fn().mockResolvedValue(undefined),
     } as any;
-  });
-
-  it('lists tabs with the exact Mearl favicon as controlled after the registry is lost', async () => {
-    vi.mocked(chrome.tabs.query).mockResolvedValue([
-      {
-        id: 999991,
-        windowId: 1,
-        url: 'https://example.test/local',
-        favIconUrl: createControlledFaviconDataUrl('local'),
-        active: false,
-      },
-      {
-        id: 999992,
-        windowId: 1,
-        url: 'https://example.test/remote',
-        favIconUrl: createControlledFaviconDataUrl('remote'),
-        active: false,
-      },
-      {
-        id: 999993,
-        windowId: 1,
-        url: 'https://example.test/other',
-        favIconUrl: 'data:image/svg+xml,<svg/>',
-        active: false,
-      },
-    ] as chrome.tabs.Tab[]);
-
-    const result = await handleTabList();
-
-    expect(result.tabs.map(tab => tab.controlled)).toEqual([true, true, undefined]);
   });
 
   it('includes the Chrome group color in tab_list', async () => {

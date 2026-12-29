@@ -15,7 +15,6 @@ import {
   resolveEmulationConfig,
   resolvePageNavigateInput,
   selectMatchingTab,
-  isControlledFaviconDataUrl,
   type ControlSource,
   type PageNavigateParams,
   type ResolvedEmulationConfig,
@@ -748,7 +747,7 @@ export async function handleTabOpen(
         );
       }
       if (group) {
-        await groupOpenedAgentTab(existing.id, group);
+        await groupOpenedAgentTab(existing.id, group, false, controlSource);
       } else if (active && !preventForeground) {
         await handoffAgentTabGroups([existing.id]);
       }
@@ -756,7 +755,7 @@ export async function handleTabOpen(
         await bindAgentChatTabFromSource(openerTabId, existing.id);
       }
       void refreshExtensionWebMcp(existing.id);
-      await prepareTabForAgent(existing.id, controlSource);
+      await prepareTabForAgent(existing.id);
       await flushRequestCollection(existing.id);
       const capture = getCaptureCheckpoint(existing.id);
       const activation = active
@@ -897,12 +896,11 @@ export async function handleTabOpen(
     }
 
     // Register as controlled right away so closeExisting can reach this tab even
-    // if the navigation below fails; the favicon injection on about:blank is a
-    // silent no-op and the real document gets injected after load.
-    await markTabControlled(tabId, controlSource);
+    // if the navigation below fails.
+    await markTabControlled(tabId);
 
     if (group !== undefined || (managedGroup && !isSidepanelOpener)) {
-      await groupOpenedAgentTab(tabId, group, foreground);
+      await groupOpenedAgentTab(tabId, group, foreground, controlSource);
     }
     // The replacement keeps the window and group open until the old tabs close.
     if (replacedTabIds) await closeControlledTabs(replacedTabIds);
@@ -967,7 +965,6 @@ export async function handleTabOpen(
 
     await flushRequestCollection(tabId, { allowDecodeFailure: true });
     const capture = getCaptureCheckpoint(tabId);
-    await markTabControlled(tabId, controlSource);
 
     const loadedTab = await chrome.tabs.get(tabId);
     if (activation) {
@@ -1106,7 +1103,7 @@ export async function handleTabList(): Promise<{ tabs: TabListEntry[] }> {
         active: tab.active || false,
         pinned: tab.pinned || false,
       };
-      if (controlledTabIds.has(tab.id!) || isControlledFaviconDataUrl(tab.favIconUrl)) {
+      if (controlledTabIds.has(tab.id!)) {
         entry.controlled = true;
       }
       if (tab.groupId !== undefined && tab.groupId !== -1) {

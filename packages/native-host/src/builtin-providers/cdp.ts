@@ -11,7 +11,6 @@ import { ensureDiscoverableCdpBrowser, providerIdentity } from '../browser-inven
 import { registerBrowser, unregisterBrowser } from '../browser-registry.js';
 import { CdpSession } from '../cdp-backend/cdp-session.js';
 import { cdpObservedPageAction } from '../cdp-backend/composite-handlers.js';
-import { releaseControlledIndicator } from '../cdp-backend/controlled-indicator.js';
 import { cdpExportCookies } from '../cdp-backend/cookie-transfer.js';
 import { captureCdpDownload } from '../cdp-backend/download-handlers.js';
 import { readCdpEndpointFile } from '../cdp-backend/endpoint.js';
@@ -171,7 +170,6 @@ export class CdpBrowserProvider implements HostBrowserProvider {
       if (!this.session?.listRegisteredTabIds().includes(tabId)) continue;
       const page = await this.session.getPageSession(tabId);
       clearPageRefsForNavigation(page);
-      await releaseControlledIndicator(page);
       if (!preserveEnvironment) {
         clearCdpPageMocks(page);
         await dispatchCdpAction(

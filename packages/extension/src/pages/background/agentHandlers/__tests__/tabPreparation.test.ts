@@ -15,10 +15,12 @@ describe('page preparation ownership', () => {
   });
 
   it('keeps ordinary automation ownership before collection', async () => {
-    await prepareTabForAgent(7, 'remote');
-    expect(mocks.mark).toHaveBeenCalledExactlyOnceWith(7, 'remote');
+    await prepareTabForAgent(7);
+    expect(mocks.mark).toHaveBeenCalledExactlyOnceWith(7);
     expect(mocks.collect).toHaveBeenCalledExactlyOnceWith(7);
-    expect(mocks.mark.mock.invocationCallOrder[0]).toBeLessThan(mocks.collect.mock.invocationCallOrder[0]!);
+    expect(mocks.mark.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.collect.mock.invocationCallOrder[0]!,
+    );
   });
 
   it.each([undefined, null, -1, NaN, Infinity, 1.5])('ignores invalid target %s', async tabId => {

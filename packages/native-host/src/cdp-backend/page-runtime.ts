@@ -11,7 +11,6 @@ import { clearCdpAppProfile, isCdpAppProfileActive } from './app-profile-handler
 import { createBuffers, setupBufferListeners } from './buffers.js';
 import type { PageSession } from './cdp-session.js';
 import type { CdpClient } from './client.js';
-import { releaseControlledIndicator } from './controlled-indicator.js';
 import { clearCdpDeviceShell } from './device-shell.js';
 import { clearCdpFetchInterceptionState } from './fetch-interceptor.js';
 import { clearCdpPageMocks } from './mock-handlers.js';
@@ -348,7 +347,6 @@ export class CdpPageRuntime {
     data: Record<string, unknown>,
     source: ControlSource,
     options: {
-      decorate?: boolean;
       deadline?: number;
       signal?: AbortSignal;
       assertSessionActive?: () => void;
@@ -444,7 +442,6 @@ export class CdpPageRuntime {
           const hadApp = isCdpAppProfileActive(page);
           await clearCdpAppProfile(page, false).catch(() => {});
           const hadShell = await clearCdpDeviceShell(page).catch(() => false);
-          await releaseControlledIndicator(page).catch(() => {});
           if (page.emulation)
             await cdpSetDeviceEmulation(page, {
               tabId: page.tabId,

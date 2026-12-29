@@ -440,4 +440,31 @@ describe('agent tab presentation', () => {
     await groupOpenedAgentTab(2);
     expect(tabs.get(2)!.windowId).toBe(5);
   });
+
+  it('distinguishes local and remote control by Mearl group color without adding a new group title', async () => {
+    await groupOpenedAgentTab(2, undefined, false, 'local');
+    expect(groups.get(100)).toMatchObject({ title: 'Mearl', color: 'blue' });
+
+    await groupOpenedAgentTab(3, undefined, false, 'remote');
+    expect(groups.size).toBe(1);
+    expect(groups.get(100)).toMatchObject({ title: 'Mearl', color: 'purple' });
+
+    // Page-created children inherit the existing Mearl group color instead of resetting it.
+    addTab(4);
+    await groupAgentNavigationTarget({ sourceTabId: 3, tabId: 4 } as any);
+    expect(tabs.get(4)!.groupId).toBe(100);
+    expect(groups.get(100)).toMatchObject({ title: 'Mearl', color: 'purple' });
+
+    await handoffAgentTabGroups([3]);
+    expect(groups.get(tabs.get(3)!.groupId)).toMatchObject({ title: USER_GROUP, color: 'orange' });
+
+    await resumeAgentTabGroups([3], 'local');
+    expect(groups.get(tabs.get(3)!.groupId)).toMatchObject({ title: 'Mearl', color: 'blue' });
+
+    // A remote agent action opening a child from an ungrouped tab applies the remote color.
+    addTab(5);
+    await groupAgentNavigationTarget({ sourceTabId: 1, tabId: 5 } as any, true, 'remote');
+    expect(tabs.get(5)!.groupId).toBe(100);
+    expect(groups.get(100)).toMatchObject({ title: 'Mearl', color: 'purple' });
+  });
 });

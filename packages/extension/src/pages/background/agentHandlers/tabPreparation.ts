@@ -1,4 +1,3 @@
-import type { ControlSource } from '@mearl/browser-core';
 import { startRequestCollection } from '../backgroundRequestCollector';
 import { markTabControlled } from './controlledTabs';
 
@@ -8,12 +7,9 @@ export async function prepareTabForCapture(tabId: number | null | undefined): Pr
   await startRequestCollection(tabId);
 }
 
-/** The ordinary automation entry keeps both its visual ownership and pre-action collection. */
-export async function prepareTabForAgent(
-  tabId: number | null | undefined,
-  controlSource: ControlSource = 'local',
-): Promise<void> {
+/** The ordinary automation entry records controlled ownership and arms pre-action collection. */
+export async function prepareTabForAgent(tabId: number | null | undefined): Promise<void> {
   if (typeof tabId !== 'number' || !Number.isSafeInteger(tabId) || tabId < 0) return;
-  await markTabControlled(tabId, controlSource);
+  await markTabControlled(tabId);
   await prepareTabForCapture(tabId);
 }

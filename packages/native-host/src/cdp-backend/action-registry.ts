@@ -15,7 +15,6 @@ import {
   type ControlSource,
 } from '@mearl/browser-core';
 import type { CdpSession, PageSession } from './cdp-session.js';
-import { ensureControlledIndicator } from './controlled-indicator.js';
 import { getCdpPageDialogs, pressCdpPageDialog, snapshotCdpPageDialog } from './page-dialogs.js';
 import { watchCdpWebMcp } from './webmcp-handlers.js';
 import { assertBrowserRequestDeadline } from '../control-session.js';
@@ -102,10 +101,10 @@ export async function executeCdpPageAction(
   entry: PageAction,
   data: any,
   controlSource: ControlSource,
-  options: { decorate?: boolean; deadline?: number; beforeInput?: () => Promise<void> } = {},
+  options: { deadline?: number; beforeInput?: () => Promise<void> } = {},
 ): Promise<any> {
   const { name: action } = entry;
-  const { decorate, deadline } = options;
+  const { deadline } = options;
   assertBrowserRequestDeadline(deadline);
   if (action === 'page_snapshot') {
     const dialog = snapshotCdpPageDialog(pageSession, data);
@@ -117,8 +116,6 @@ export async function executeCdpPageAction(
     throw new Error('page_press: promptText requires dialogId.');
   const dialogs = getCdpPageDialogs(pageSession);
   return dialogs.execute(async () => {
-    if (decorate)
-      await dialogs.command(() => ensureControlledIndicator(pageSession, controlSource));
     if (options.beforeInput) await options.beforeInput();
     assertBrowserRequestDeadline(deadline);
     if (action === 'page_snapshot' || action === 'page_navigate') {

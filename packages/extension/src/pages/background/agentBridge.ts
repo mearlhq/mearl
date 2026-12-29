@@ -1225,7 +1225,7 @@ export class AgentBridge {
         this.cancelSessionInteractions(data.tabIds);
         const result = await handleBrowserRelease(data);
         if (result.released) {
-          if (data.returningToAgent) await resumeAgentTabGroups(data.tabIds);
+          if (data.returningToAgent) await resumeAgentTabGroups(data.tabIds, controlSource);
           else await ungroupManagedAgentTabs(data.tabIds);
         }
         return result;
@@ -1384,12 +1384,12 @@ export class AgentBridge {
             !(message.action === 'page_eval' && actionData?.executionWorld === 'isolated')) ||
           (message.action === 'set_cookie' && actionData?.reload === true)
         ) {
-          await runPageScript(targetTabId, () => prepareTabForAgent(targetTabId, controlSource));
+          await runPageScript(targetTabId, () => prepareTabForAgent(targetTabId));
         } else if (
           actionTargetsTab(message.action, actionData) &&
           typeof targetTabId === 'number'
         ) {
-          markTabControlled(targetTabId, controlSource).catch(() => {});
+          markTabControlled(targetTabId).catch(() => {});
         }
 
         signal.throwIfAborted();
@@ -1483,7 +1483,7 @@ export class AgentBridge {
           actionTargetsTab(action, payload) &&
           !preparedTabIds.has(tabId)
         ) {
-          await runPageScript(tabId, () => prepareTabForAgent(tabId, controlSource));
+          await runPageScript(tabId, () => prepareTabForAgent(tabId));
           preparedTabIds.add(tabId);
         }
         return {
@@ -1563,6 +1563,7 @@ export class AgentBridge {
             ...options,
             ...(extensionCheckpoint?.containerFrameId ? { trackNetwork: false } : {}),
             groupOpenedTabs: ctx.controlSession === true,
+            controlSource,
           }),
         detectNavigation: (_checkpoint, timeoutMs) =>
           extensionCheckpoint

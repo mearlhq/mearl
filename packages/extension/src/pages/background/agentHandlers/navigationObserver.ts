@@ -3,6 +3,7 @@ import {
   disposePageReadinessObserverInPage,
   isPotentialNavigationRequest,
   samplePageReadinessInPage,
+  type ControlSource,
   type PageActNavigationObserver,
   type PageOpenedTab,
   type PageReadinessSample,
@@ -84,6 +85,7 @@ export async function startExtensionNavigationObserver(
     contentReadyAfterMs?: number;
     trackOpenedTabs?: boolean;
     groupOpenedTabs?: boolean;
+    controlSource?: ControlSource;
     sourceTabId?: number;
   } = {},
 ): Promise<PageActNavigationObserver> {
@@ -101,6 +103,7 @@ export async function startExtensionNavigationObserver(
         groupAgentNavigationTarget(
           { sourceTabId: openerTabId, tabId: openedTabId },
           options.groupOpenedTabs === true,
+          options.controlSource,
         ),
     });
   };

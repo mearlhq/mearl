@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CdpSession, PageSession } from '../cdp-session.js';
 import { cdpGetCookie, cdpSetCookie } from '../cookie-handlers.js';
 import { dispatchCdpAction } from '../action-registry.js';
-import { ensureControlledIndicator } from '../controlled-indicator.js';
-
-vi.mock('../controlled-indicator.js', () => ({ ensureControlledIndicator: vi.fn() }));
 
 function createSession(
   sendCommand: ReturnType<typeof vi.fn>,
@@ -130,7 +127,6 @@ describe('browser-scoped cookie dispatch', () => {
         'remote',
       ),
     ).resolves.toMatchObject({ reloaded: true });
-    expect(ensureControlledIndicator).toHaveBeenCalledExactlyOnceWith(expect.any(Object), 'remote');
     expect(sendCommand).toHaveBeenLastCalledWith('Page.reload');
   });
 
@@ -144,7 +140,6 @@ describe('browser-scoped cookie dispatch', () => {
       'remote',
     );
     expect(getPageSession).toHaveBeenCalledExactlyOnceWith(1001);
-    expect(ensureControlledIndicator).not.toHaveBeenCalled();
     expect(sendCommand).toHaveBeenCalledWith(
       action === 'get_cookie' ? 'Network.getCookies' : 'Network.setCookie',
       expect.any(Object),

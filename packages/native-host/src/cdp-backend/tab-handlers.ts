@@ -19,7 +19,6 @@ import { CdpPageLoadTimeoutError, waitForPageLoad } from './cdp-utils.js';
 import { assertBrowserRequestDeadline } from '../control-session.js';
 import { activateCdpTarget, readCdpVisibilityState } from './tab-activation.js';
 import { registerActions } from './action-registry.js';
-import { ensureControlledIndicator } from './controlled-indicator.js';
 import {
   applyResolvedCdpAppProfile,
   resolveCdpAppProfile,
@@ -156,7 +155,6 @@ export async function cdpTabOpen(
         const visibilityState = await readCdpVisibilityState(pageSession).catch(() => undefined);
         if (visibilityState) activation.visibilityState = visibilityState;
       }
-      await ensureControlledIndicator(pageSession, controlSource);
       const capture = currentCapture(pageSession);
       return {
         tabId,
@@ -197,8 +195,6 @@ export async function cdpTabOpen(
   const pageSession = await session.getPageSession(tabId);
   const webmcp = watchCdpWebMcp(pageSession);
 
-  // Register the controlled indicator before navigation so the first document already has the Mearl favicon
-  await ensureControlledIndicator(pageSession, controlSource);
   const capture = currentCapture(pageSession);
 
   if (emulationConfig) {

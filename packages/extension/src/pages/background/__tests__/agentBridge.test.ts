@@ -681,7 +681,7 @@ describe('AgentBridge native handshake', () => {
     );
 
     expect(actionTargetMocks.prepareTabForAgent).toHaveBeenCalledOnce();
-    expect(actionTargetMocks.prepareTabForAgent).toHaveBeenCalledWith(2, 'remote');
+    expect(actionTargetMocks.prepareTabForAgent).toHaveBeenCalledWith(2);
   });
 
   it.each([undefined, false])('resumes the tab before a click (observe: %s)', async observe => {
@@ -1047,7 +1047,7 @@ describe('AgentBridge native handshake', () => {
       {},
       'local',
     );
-    if (input.folds) expect(tabGroupMocks.resumeAgentTabGroups).toHaveBeenCalledWith([7]);
+    if (input.folds) expect(tabGroupMocks.resumeAgentTabGroups).toHaveBeenCalledWith([7], 'local');
     else expect(tabGroupMocks.resumeAgentTabGroups).not.toHaveBeenCalled();
     if (input.ungroups) expect(tabGroupMocks.ungroupManagedAgentTabs).toHaveBeenCalledWith([7]);
     else expect(tabGroupMocks.ungroupManagedAgentTabs).not.toHaveBeenCalled();
@@ -1368,7 +1368,7 @@ describe('AgentBridge native handshake', () => {
     expect(permissionMocks.isAgentDomainAuthorized).toHaveBeenCalledWith('cookie.example');
     expect(permissionMocks.isAgentDomainAuthorized).toHaveBeenCalledWith('example.com');
     expect(dispatch).toHaveBeenCalled();
-    expect(actionTargetMocks.prepareTabForAgent).toHaveBeenCalledExactlyOnceWith(1, 'local');
+    expect(actionTargetMocks.prepareTabForAgent).toHaveBeenCalledExactlyOnceWith(1);
   });
 
   it('authorizes file uploads even when browser cookies are disabled', async () => {

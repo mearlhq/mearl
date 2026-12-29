@@ -6,14 +6,12 @@ import {
   resolveSetCookieTarget,
   selectReadableCookie,
   validateRequiredActionTabId,
-  type ControlSource,
   type GetCookieParams,
   type SetCookieParams,
 } from '@mearl/browser-core';
 import type { CdpSession, PageSession } from './cdp-session.js';
 import { registerActions } from './action-registry.js';
 import { readCdpCurrentUrl } from './cdp-utils.js';
-import { ensureControlledIndicator } from './controlled-indicator.js';
 
 function reloadPageAndWait(session: PageSession, timeoutMs: number): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -116,12 +114,10 @@ export async function cdpGetBrowserCookie(
 export async function cdpSetBrowserCookie(
   session: CdpSession,
   data: SetCookieParams,
-  controlSource: ControlSource = 'local',
 ): Promise<any> {
   validateRequiredActionTabId('set_cookie', data);
   if (data.tabId !== undefined) {
     const page = await session.getPageSession(data.tabId);
-    if (data.reload === true) await ensureControlledIndicator(page, controlSource);
     return cdpSetCookie(page, data);
   }
   const target = resolveSetCookieTarget(undefined, data);

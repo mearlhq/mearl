@@ -20,7 +20,6 @@ import {
 } from '@mearl/browser-core';
 import { dispatchCdpAction } from './action-registry.js';
 import { registerActions } from './action-registry.js';
-import { ensureControlledIndicator } from './controlled-indicator.js';
 import { startCdpNavigationObserver } from './navigation-observer.js';
 import {
   disposePageObservation,
@@ -62,8 +61,6 @@ export async function cdpObservedPageAction(
   if (action === 'page_press' && actionData.dialogId !== undefined) {
     return dispatchCdpAction(session, action, actionData, controlSource, deadline);
   }
-  // Keep the controlled favicon installation outside the action's diagnostic boundary.
-  await dialogs.command(() => ensureControlledIndicator(pageSession, controlSource));
   if (observe === false) {
     if (!diagnostics)
       return dispatchCdpAction(session, action, actionData, controlSource, deadline);

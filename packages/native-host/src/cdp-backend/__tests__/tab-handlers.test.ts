@@ -256,9 +256,7 @@ describe('native CDP tab handlers', () => {
         buffers: createBuffers(1001),
         client: {
           sendCommand: vi.fn(async (method: string) =>
-            method === 'Runtime.evaluate'
-              ? { result: { value: 'visible' } }
-              : { identifier: 'controlled-favicon-script' },
+            method === 'Runtime.evaluate' ? { result: { value: 'visible' } } : {},
           ),
         },
       }),
