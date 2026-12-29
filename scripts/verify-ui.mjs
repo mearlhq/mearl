@@ -101,7 +101,7 @@ try {
           JSON.stringify({
             schemaVersion: 2,
             id: presetId,
-            version: url.href === editedUrl ? '2.1.0' : '2.0.0',
+            version: url.href === editedUrl ? '1.1.0' : '1.0.0',
             ...(url.href === editedUrl ? {
               packages: accountFixture.packages,
               permissions: { origins: ['https://api.github.com/*'] },
