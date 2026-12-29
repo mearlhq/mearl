@@ -3065,5 +3065,50 @@
   },
   "toolboxPermissionUpdated": {
     "message": "工具权限已更新"
+  },
+  "jsonDiffPinBase": {
+    "message": "设为对比基准"
+  },
+  "jsonDiffComparePrevious": {
+    "message": "对比上一份"
+  },
+  "jsonDiffWaitingHint": {
+    "message": "已设为基准，按 ⌘V 粘贴新内容或直接读取剪贴板对比"
+  },
+  "jsonDiffPasteCompare": {
+    "message": "粘贴对比"
+  },
+  "jsonDiffOnlyChanges": {
+    "message": "仅看差异"
+  },
+  "jsonDiffShowAll": {
+    "message": "显示全部"
+  },
+  "jsonDiffSwap": {
+    "message": "交换 A/B"
+  },
+  "jsonDiffExit": {
+    "message": "退出对比"
+  },
+  "jsonDiffNoChanges": {
+    "message": "两份内容完全一致"
+  },
+  "jsonDiffUnchangedCount": {
+    "message": "$1 项未变更"
+  },
+  "jsonDiffModifiedCount": {
+    "message": "$1 处修改"
+  },
+  "jsonDiffHideUnchanged": {
+    "message": "收起未变更项"
+  },
+  "jsonDiffClipboardEmpty": {
+    "message": "剪贴板为空，请先复制要对比的内容"
+  },
+  "hintDiff": {
+    "message": "D 对比"
+  },
+  "hintDiffTooltip": {
+    "message": "设为对比基准，再粘贴新内容即可对比差异"
   }
 }

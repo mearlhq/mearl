@@ -12,19 +12,25 @@ import {
 } from 'react';
 import {
   ArrowLeft,
+  ArrowLeftRight,
   Bot,
   Search,
   Copy,
   Check,
   Braces,
+  ClipboardPaste,
+  GitCompareArrows,
   LoaderCircle,
   Monitor,
   Wrench,
   Maximize2,
   QrCode,
   Cloud,
+  X,
 } from 'lucide-react';
 import { JsonTree, type JsonTreeInteraction } from '../panel/components/json-tree/JsonTree';
+import { JsonDiffTree } from '../panel/components/json-tree/JsonDiffTree';
+import { computeJsonDiff, hasDiffChanges } from '../panel/utils/jsonDiff';
 import { SearchBar } from '../panel/components/detail/SearchBar';
 import { JsonKeyboardHints } from '../panel/components/JsonKeyboardHints';
 import { ToastContainer } from '../panel/components/ToastContainer';
@@ -252,6 +258,17 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const [jsonTreeInteraction, setJsonTreeInteraction] = useState<JsonTreeInteraction | null>(null);
   const [sidePanelWindowId, setSidePanelWindowId] = useState<number | null>(null);
   const [i18nRevision, forceUpdate] = useState({});
+  const [diffMode, setDiffMode] = useState<
+    | { phase: 'idle' }
+    | { phase: 'waiting'; baseText: string }
+    | { phase: 'comparing'; baseText: string }
+  >(() =>
+    bootstrapInput?.diffBaseText
+      ? { phase: 'comparing', baseText: bootstrapInput.diffBaseText }
+      : { phase: 'idle' },
+  );
+  const [diffOnlyChanges, setDiffOnlyChanges] = useState<boolean>(true);
+  const [previousInputText, setPreviousInputText] = useState<string | null>(null);
   const enterNavigateRef = useRef<{
     isUrlFormat: boolean;
     urlForQRCode: string;
@@ -297,9 +314,25 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   // 通过 ref 保存最新状态，便于在压栈/撤销时拿到快照而不依赖闭包
   const snapshotRef = useRef({ inputText: inputSource, expandedPaths });
   snapshotRef.current = { inputText: inputSource, expandedPaths };
+  const inputTextRef = useRef(inputText);
+  inputTextRef.current = inputText;
+  const diffModeRef = useRef(diffMode);
+  diffModeRef.current = diffMode;
+  const canStartDiffRef = useRef(false);
+  canStartDiffRef.current =
+    activeView === 'formatter' &&
+    isInputInitialized &&
+    Boolean(parsedData) &&
+    !showSettingsModal &&
+    !showAgentModal;
+  const modalOpenRef = useRef(false);
+  modalOpenRef.current = showSettingsModal || showAgentModal;
 
   const recordSnapshot = () => {
     pushSnapshot({ ...snapshotRef.current });
+    if (inputTextRef.current) {
+      setPreviousInputText(inputTextRef.current);
+    }
   };
 
   const autoPasteRecorded = useRef(false);
@@ -307,6 +340,9 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     if (autoPasteUndoInput === undefined || autoPasteRecorded.current) return;
     autoPasteRecorded.current = true;
     pushSnapshot({ inputText: autoPasteUndoInput, expandedPaths: {} });
+    if (autoPasteUndoInput) {
+      setPreviousInputText(autoPasteUndoInput);
+    }
   }, [autoPasteUndoInput, pushSnapshot]);
 
   const autoPasteNotified = useRef(false);
@@ -399,7 +435,9 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     handleNextMatch,
     handlePrevMatch,
     handleClose,
-  } = useSearchUI(containerRef);
+  } = useSearchUI(containerRef, {
+    bindCtrlF: activeView === 'formatter' && diffMode.phase !== 'comparing',
+  });
 
   // Agent 连接状态
   const { agentConnected } = useAgentBridgeStatus({
@@ -435,14 +473,49 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         }
       }
 
-      // URL 格式时按 Enter 跳转（非编辑态、非搜索态）
+      // Esc 退出 Diff 模式（仅在 formatter 视图、非编辑态、非搜索态、无弹窗）
+      if (
+        activeView === 'formatter' &&
+        e.key === 'Escape' &&
+        !isEditable &&
+        !modalOpenRef.current &&
+        !enterNavigateRef.current.showSearch &&
+        diffModeRef.current.phase !== 'idle'
+      ) {
+        e.preventDefault();
+        setDiffMode({ phase: 'idle' });
+        return;
+      }
+
+      // D 键快速将当前内容设为 Diff 基准（仅在 formatter 视图、非编辑态、非搜索态、无修饰键）
+      if (
+        activeView === 'formatter' &&
+        (e.key === 'd' || e.key === 'D') &&
+        !e.metaKey &&
+        !e.ctrlKey &&
+        !e.altKey &&
+        !isEditable &&
+        !enterNavigateRef.current.showSearch &&
+        diffModeRef.current.phase === 'idle' &&
+        canStartDiffRef.current &&
+        inputTextRef.current
+      ) {
+        e.preventDefault();
+        setDiffMode({ phase: 'waiting', baseText: inputTextRef.current });
+        return;
+      }
+
+      // URL 格式时按 Enter 跳转（仅在 formatter 视图、非编辑态、非搜索态）
       const nav = enterNavigateRef.current;
       if (
+        activeView === 'formatter' &&
         e.key === 'Enter' &&
         !isEditable &&
+        !modalOpenRef.current &&
         nav.isUrlFormat &&
         nav.urlForQRCode &&
-        !nav.showSearch
+        !nav.showSearch &&
+        diffModeRef.current.phase === 'idle'
       ) {
         e.preventDefault();
         handleEnterNavigate();
@@ -471,11 +544,17 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     // 顶层替换且新值已是字符串（如 raw 模式编辑 URL），直接作为输入文本
     if (path.length === 0 && typeof updatedData === 'string') {
       setInputText(updatedData);
+      if (diffModeRef.current.phase === 'waiting') {
+        setDiffMode({ phase: 'comparing', baseText: diffModeRef.current.baseText });
+      }
       return;
     }
 
     // 使用 serialize 方法自动选择正确的序列化格式
     setInputText(serialize(updatedData));
+    if (diffModeRef.current.phase === 'waiting') {
+      setDiffMode({ phase: 'comparing', baseText: diffModeRef.current.baseText });
+    }
   };
 
   const handleCopy = () => {
@@ -489,20 +568,31 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     }
   };
 
-  const handlePaste = async () => {
+  const handlePaste = async (notifyWhenEmpty = false) => {
     const { text, image } = await readClipboardContent();
     if (text?.trim()) {
       recordSnapshot();
       processInputText(text);
+      if (diffModeRef.current.phase === 'waiting') {
+        setDiffMode({ phase: 'comparing', baseText: diffModeRef.current.baseText });
+      }
       return;
     }
-    if (!image) return;
+    if (!image) {
+      if (notifyWhenEmpty) {
+        showToast(t('jsonDiffClipboardEmpty'), 'info');
+      }
+      return;
+    }
 
     const { decodeQrCodeFromImage } = await import('../../shared/qrCodeDecoder');
     const result = await decodeQrCodeFromImage(image);
     if (result.success) {
       recordSnapshot();
       processInputText(result.text);
+      if (diffModeRef.current.phase === 'waiting') {
+        setDiffMode({ phase: 'comparing', baseText: diffModeRef.current.baseText });
+      }
       showToast(t('qrPasteDetected'), 'success');
       return;
     }
@@ -513,11 +603,38 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     showToast(t('qrPasteFailed'), 'error');
   };
 
+  const handlePinDiffBase = () => {
+    if (!inputText) return;
+    setShowSearch(false);
+    setDiffMode({ phase: 'waiting', baseText: inputText });
+  };
+
+  const handleComparePrevious = () => {
+    if (!previousInputText || !inputText) return;
+    setShowSearch(false);
+    setDiffMode({ phase: 'comparing', baseText: previousInputText });
+  };
+
+  const handleSwapDiff = () => {
+    if (diffMode.phase !== 'comparing') return;
+    const currentText = inputText;
+    const nextInput = diffMode.baseText;
+    recordSnapshot();
+    setInputText(nextInput);
+    setDiffMode({ phase: 'comparing', baseText: currentText });
+  };
+
   const handleOpenInTab = async () => {
-    await chrome.storage.local.set({
+    const payload: Record<string, unknown> = {
       jsonFormatterData: inputSource,
       jsonFormatterExpandedPaths: expandedPaths,
-    });
+    };
+    if (diffMode.phase === 'comparing') {
+      payload.jsonFormatterDiffBase = diffMode.baseText;
+    } else {
+      await chrome.storage.local.remove('jsonFormatterDiffBase');
+    }
+    await chrome.storage.local.set(payload);
 
     const popupUrl = chrome.runtime.getURL(
       'src/pages/popup/index.html?view=formatter&standalone=1',
@@ -550,6 +667,9 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     if (nextQuery) updated.query = nextQuery;
     else delete updated.query;
     setInputText(serialize(updated));
+    if (diffModeRef.current.phase === 'waiting') {
+      setDiffMode({ phase: 'comparing', baseText: diffModeRef.current.baseText });
+    }
   };
 
   const handleOpenAgentSidePanel = async () => {
@@ -584,9 +704,20 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   const serialize = (data: any) => serializeWithFormat(data, inputFormat, inputPrefix);
 
   const isUrlFormat = inputFormat?.id === 'url';
-  // 二维码是否展示：手动覆盖优先，否则 URL 模式默认开启
+  const isDiffComparing = diffMode.phase === 'comparing';
+  const isDiffActive = diffMode.phase !== 'idle';
+  const canComparePrevious = Boolean(
+    previousInputText && inputText && previousInputText !== inputText && diffMode.phase === 'idle',
+  );
+  const diffResult = useMemo(() => {
+    if (diffMode.phase !== 'comparing') return null;
+    return computeJsonDiff(diffMode.baseText, inputText);
+  }, [diffMode, inputText]);
+
+  // 二维码是否展示：手动覆盖优先，否则 URL 模式默认开启（Diff 对比态隐藏以免遮挡）
   const qrCodeEnabled = qrCodeManualOverride !== null ? qrCodeManualOverride : !!isUrlFormat;
-  const showQrCode = qrCodeEnabled && parsedData && !isSidePanel && !jsonTreeInteraction;
+  const showQrCode =
+    qrCodeEnabled && parsedData && !isSidePanel && !jsonTreeInteraction && !isDiffComparing;
   const urlForQRCode = showQrCode ? serialize(parsedData) : '';
   const navigateUrl = isUrlFormat && parsedData ? serialize(parsedData) : '';
   const navigationTools = sortToolsByOrder(
@@ -855,7 +986,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
       </div>
 
       {/* 搜索栏 */}
-      {activeView === 'formatter' && showSearch && parsedData && (
+      {activeView === 'formatter' && !isDiffComparing && showSearch && parsedData && (
         <SearchBar
           searchQuery={searchQuery}
           currentMatchIndex={currentMatchIndex}
@@ -866,6 +997,123 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
           onClose={handleClose}
           searchInputRef={searchInputRef}
         />
+      )}
+
+      {/* Diff 控制栏 */}
+      {activeView === 'formatter' && isDiffActive && i18nReady && (
+        <div
+          data-testid="json-diff-bar"
+          className="flex shrink-0 items-center justify-between gap-2 border-b border-border bg-toolbar px-2.5 py-1 text-xxs"
+        >
+          {diffMode.phase === 'waiting' ? (
+            <>
+              <div className="flex min-w-0 items-center gap-1.5 text-text-secondary">
+                <GitCompareArrows className="h-3.5 w-3.5 shrink-0 text-accent-blue" />
+                <span className="truncate">{t('jsonDiffWaitingHint')}</span>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => void handlePaste(true)}
+                  className="inline-flex cursor-pointer items-center gap-1 rounded bg-blue-600 px-2 py-0.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700"
+                >
+                  <ClipboardPaste className="h-3 w-3" />
+                  <span>{t('jsonDiffPasteCompare')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDiffMode({ phase: 'idle' })}
+                  title={t('jsonDiffExit')}
+                  aria-label={t('jsonDiffExit')}
+                  className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="flex min-w-0 items-center gap-1.5">
+                <GitCompareArrows className="h-3.5 w-3.5 shrink-0 text-accent-blue" />
+                {diffResult && hasDiffChanges(diffResult) ? (
+                  <span className="inline-flex items-center gap-1.5 font-mono text-2xs font-medium">
+                    {diffResult.stats.added > 0 && (
+                      <span className="text-emerald-600 dark:text-emerald-400">
+                        +{diffResult.stats.added}
+                      </span>
+                    )}
+                    {diffResult.stats.removed > 0 && (
+                      <span className="text-red-500 dark:text-red-400">
+                        -{diffResult.stats.removed}
+                      </span>
+                    )}
+                    {diffResult.stats.modified > 0 && (
+                      <span className="font-sans text-amber-600 dark:text-amber-400">
+                        {t('jsonDiffModifiedCount', [String(diffResult.stats.modified)])}
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span className="text-2xs font-medium text-emerald-600 dark:text-emerald-400">
+                    {t('jsonDiffNoChanges')}
+                  </span>
+                )}
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setDiffOnlyChanges(prev => !prev)}
+                  className={clsx(
+                    'cursor-pointer rounded border px-1.5 py-0.5 text-2xs transition-colors',
+                    diffOnlyChanges
+                      ? 'border-blue-600/30 bg-blue-600/10 text-accent-blue'
+                      : 'border-border bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary',
+                  )}
+                >
+                  {diffOnlyChanges ? t('jsonDiffOnlyChanges') : t('jsonDiffShowAll')}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSwapDiff}
+                  title={t('jsonDiffSwap')}
+                  aria-label={t('jsonDiffSwap')}
+                  className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                >
+                  <ArrowLeftRight className="h-3 w-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePaste(true)}
+                  title={t('jsonDiffPasteCompare')}
+                  aria-label={t('jsonDiffPasteCompare')}
+                  className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                >
+                  <ClipboardPaste className="h-3 w-3" />
+                </button>
+                {!isStandaloneRoute && !isStandalonePage && (
+                  <button
+                    type="button"
+                    onClick={() => void handleOpenInTab()}
+                    title={t('openInNewTab')}
+                    aria-label={t('openInNewTab')}
+                    className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                  >
+                    <Maximize2 className="h-3 w-3" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDiffMode({ phase: 'idle' })}
+                  title={t('jsonDiffExit')}
+                  aria-label={t('jsonDiffExit')}
+                  className="cursor-pointer rounded p-1 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </>
+          )}
+        </div>
       )}
 
       {chatAvailable && activeView === 'chat' && (
@@ -944,7 +1192,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
       {activeView === 'formatter' && (
         <div className="flex-1 overflow-hidden flex flex-col relative group">
           {/* 右上角工具按钮 + 二维码区域 */}
-          {i18nReady && !showSearch && (
+          {i18nReady && !showSearch && !isDiffComparing && (
             <div className="absolute top-2 right-2 z-10 group/qrzone pointer-events-none">
               {showQrCode && urlQrSvgMarkup && (
                 <button
@@ -1014,6 +1262,17 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
                 )}
                 {parsedData && (
                   <>
+                    {diffMode.phase === 'idle' && (
+                      <button
+                        type="button"
+                        onClick={handlePinDiffBase}
+                        className="p-1 rounded transition-colors cursor-pointer bg-toolbar text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+                        title={t('jsonDiffPinBase')}
+                        aria-label={t('jsonDiffPinBase')}
+                      >
+                        <GitCompareArrows size={12} />
+                      </button>
+                    )}
                     <button
                       onClick={handleCopy}
                       className="p-1 rounded transition-colors cursor-pointer bg-toolbar text-text-secondary hover:bg-bg-hover hover:text-text-primary"
@@ -1044,7 +1303,13 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
           )}
 
           <div className="flex-1 overflow-auto p-3 font-mono text-xxs leading-4">
-            {isInputInitialized && inputText ? (
+            {isDiffComparing && diffResult ? (
+              <JsonDiffTree
+                diff={diffResult}
+                onlyChanges={diffOnlyChanges}
+                onShowAll={() => setDiffOnlyChanges(false)}
+              />
+            ) : isInputInitialized && inputText ? (
               <JsonTree
                 data={inputText}
                 parsedInput={topLevelParsed}
@@ -1065,7 +1330,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
         </div>
       )}
 
-      {/* 底部工具栏：快捷键提示 + URL query 快捷参数 */}
+      {/* 底部工具栏：快捷键提示 + 对比上一份 + URL query 快捷参数 */}
       {activeView === 'formatter' && (
         <div className="px-2.5 py-1.5 border-t border-border bg-toolbar flex items-center gap-2">
           <div className="flex flex-1 min-w-0 items-center gap-1 overflow-hidden">
@@ -1074,15 +1339,30 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
                 storageKey="popup-shortcuts-visible"
                 compact={true}
                 showUndoHint={true}
-                showEnterNavigateHint={isUrlFormat && !!navigateUrl}
-                onPaste={handlePaste}
+                showEnterNavigateHint={!isDiffActive && isUrlFormat && !!navigateUrl}
+                showDiffHint={!isDiffActive && !isUrlFormat && !!parsedData}
+                onPaste={() => void handlePaste()}
                 onUndo={() => undo({ ...snapshotRef.current })}
-                onEnterNavigate={isUrlFormat && navigateUrl ? handleEnterNavigate : undefined}
+                onEnterNavigate={
+                  !isDiffActive && isUrlFormat && navigateUrl ? handleEnterNavigate : undefined
+                }
+                onDiff={!isDiffActive && !isUrlFormat && parsedData ? handlePinDiffBase : undefined}
               />
             </div>
           </div>
+          {i18nReady && canComparePrevious && (
+            <button
+              type="button"
+              onClick={handleComparePrevious}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-border bg-bg-primary px-1.5 py-0.5 text-3xs leading-3 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+              title={t('jsonDiffComparePrevious')}
+            >
+              <GitCompareArrows className="h-2.5 w-2.5 text-accent-blue" />
+              <span>{t('jsonDiffComparePrevious')}</span>
+            </button>
+          )}
           {/* 识别为 URL（可生成二维码）时展示 query 快捷参数 */}
-          {i18nReady && isUrlFormat && parsedData && !isSidePanel && (
+          {i18nReady && !isDiffComparing && isUrlFormat && parsedData && !isSidePanel && (
             <UrlQueryPresetButton
               query={typeof parsedData.query === 'string' ? parsedData.query : ''}
               onToggle={handleToggleQueryPreset}

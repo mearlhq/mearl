@@ -3065,5 +3065,50 @@
   },
   "toolboxPermissionUpdated": {
     "message": "Tool permissions updated"
+  },
+  "jsonDiffPinBase": {
+    "message": "Pin as Diff Base"
+  },
+  "jsonDiffComparePrevious": {
+    "message": "Diff Previous"
+  },
+  "jsonDiffWaitingHint": {
+    "message": "Base pinned. Press ⌘V or paste from clipboard to compare"
+  },
+  "jsonDiffPasteCompare": {
+    "message": "Paste & Diff"
+  },
+  "jsonDiffOnlyChanges": {
+    "message": "Changes Only"
+  },
+  "jsonDiffShowAll": {
+    "message": "Show All"
+  },
+  "jsonDiffSwap": {
+    "message": "Swap A/B"
+  },
+  "jsonDiffExit": {
+    "message": "Exit Diff"
+  },
+  "jsonDiffNoChanges": {
+    "message": "No differences found"
+  },
+  "jsonDiffUnchangedCount": {
+    "message": "$1 unchanged"
+  },
+  "jsonDiffModifiedCount": {
+    "message": "$1 modified"
+  },
+  "jsonDiffHideUnchanged": {
+    "message": "Hide unchanged"
+  },
+  "jsonDiffClipboardEmpty": {
+    "message": "Clipboard is empty. Copy something to compare first"
+  },
+  "hintDiff": {
+    "message": "D Diff"
+  },
+  "hintDiffTooltip": {
+    "message": "Pin as diff base, then paste new content to compare"
   }
 }

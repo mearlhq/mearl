@@ -12,11 +12,13 @@ interface JsonKeyboardHintsProps {
   mode?: JsonKeyboardHintsMode;
   compact?: boolean;
   showEnterNavigateHint?: boolean;
+  showDiffHint?: boolean;
   showPasteHint?: boolean;
   showUndoHint?: boolean;
   onPaste?: () => void;
   onUndo?: () => void;
   onEnterNavigate?: () => void;
+  onDiff?: () => void;
 }
 
 export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
@@ -24,11 +26,13 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
   mode = 'tree',
   compact = false,
   showEnterNavigateHint = false,
+  showDiffHint = false,
   showPasteHint = true,
   showUndoHint = false,
   onPaste,
   onUndo,
   onEnterNavigate,
+  onDiff,
 }) => {
   const [showShortcuts, setShowShortcuts] = useLocalStorage(storageKey, true);
 
@@ -67,6 +71,16 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
           role={onEnterNavigate ? 'button' : undefined}
         >
           {t('hintEnterNavigate')}
+        </KeyboardHint>
+      )}
+      {showDiffHint && (
+        <KeyboardHint
+          className={onDiff ? clickableClassName : undefined}
+          onClick={onDiff}
+          role={onDiff ? 'button' : undefined}
+          title={t('hintDiffTooltip')}
+        >
+          {t('hintDiff')}
         </KeyboardHint>
       )}
     </>

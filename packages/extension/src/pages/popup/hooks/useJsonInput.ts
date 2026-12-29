@@ -61,6 +61,7 @@ export interface JsonInputSnapshot {
   clipboard?: { text: string; parsed: ParseResult };
   isStandalonePage: boolean;
   expandedPaths?: Record<string, boolean>;
+  diffBaseText?: string;
 }
 
 /** Resolve the default input and any clipboard override before rendering. */
@@ -68,21 +69,32 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
   const isStandaloneRoute = new URLSearchParams(window.location.search).get('standalone') === '1';
   const [stored, tabs] = await Promise.all([
     new Promise<Record<string, any>>(resolve => {
-      chrome.storage.local.get(['jsonFormatterData', 'jsonFormatterExpandedPaths'], resolve);
+      chrome.storage.local.get(
+        ['jsonFormatterData', 'jsonFormatterExpandedPaths', 'jsonFormatterDiffBase'],
+        resolve,
+      );
     }),
     chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
   ]);
-  const { jsonFormatterData, jsonFormatterExpandedPaths } = stored;
+  const { jsonFormatterData, jsonFormatterExpandedPaths, jsonFormatterDiffBase } = stored;
   if (isStandaloneRoute && (jsonFormatterData === null || jsonFormatterData)) {
-    const snapshot = {
+    const snapshot: JsonInputSnapshot = {
       inputText:
         jsonFormatterData === null
           ? undefined
           : normalizeForDisplay(unwrapJsonString(jsonFormatterData)),
       isStandalonePage: true,
       expandedPaths: jsonFormatterExpandedPaths,
+      diffBaseText:
+        typeof jsonFormatterDiffBase === 'string' && jsonFormatterDiffBase
+          ? jsonFormatterDiffBase
+          : undefined,
     };
-    void chrome.storage.local.remove(['jsonFormatterData', 'jsonFormatterExpandedPaths']);
+    void chrome.storage.local.remove([
+      'jsonFormatterData',
+      'jsonFormatterExpandedPaths',
+      'jsonFormatterDiffBase',
+    ]);
     return snapshot;
   }
   const snapshot: JsonInputSnapshot = { isStandalonePage: false };

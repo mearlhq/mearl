@@ -1144,4 +1144,102 @@ describe('Popup Agent side panel shortcut', () => {
     );
     expect(screen.getByText('toolbox content')).toHaveAttribute('data-direct-entry', 'true');
   });
+
+  it('supports pinning base JSON, pasting new content to diff, swapping, and exiting with Escape', async () => {
+    jsonInputMocks.useActual = true;
+    clipboardMocks.readClipboardContent.mockResolvedValue({
+      text: JSON.stringify({ a: 1, b: 3, added: true }),
+    });
+
+    render(
+      <Popup
+        bootstrapConfig={bootstrapConfig}
+        bootstrapInput={{
+          inputText: JSON.stringify({ a: 1, b: 2, removed: 'x' }),
+          isStandalonePage: false,
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'jsonDiffPinBase' }));
+    expect(screen.getByTestId('json-diff-bar')).toBeInTheDocument();
+    expect(screen.getByText('jsonDiffWaitingHint')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'jsonDiffPasteCompare' }));
+    const diffTree = await screen.findByTestId('json-diff-tree');
+    expect(diffTree).toHaveTextContent('b');
+    expect(diffTree).toHaveTextContent('added');
+    expect(diffTree).toHaveTextContent('removed');
+    expect(screen.getByTestId('json-diff-bar')).toHaveTextContent('+1');
+    expect(screen.getByTestId('json-diff-bar')).toHaveTextContent('-1');
+    expect(screen.getByTestId('json-diff-bar')).toHaveTextContent('jsonDiffModifiedCount');
+
+    fireEvent.click(screen.getByRole('button', { name: 'jsonDiffSwap' }));
+    expect(screen.getByTestId('json-diff-tree')).toHaveTextContent('removed');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('json-diff-tree')).toBeNull();
+    expect(screen.queryByTestId('json-diff-bar')).toBeNull();
+  });
+
+  it('offers one-click diff with previous snapshot after pasting new JSON', async () => {
+    jsonInputMocks.useActual = true;
+    clipboardMocks.readClipboardContent.mockResolvedValue({
+      text: JSON.stringify({ version: 2, unchanged: 'same' }),
+    });
+
+    render(
+      <Popup
+        bootstrapConfig={bootstrapConfig}
+        bootstrapInput={{
+          inputText: JSON.stringify({ version: 1, unchanged: 'same' }),
+          isStandalonePage: false,
+        }}
+      />,
+    );
+
+    expect(screen.queryByRole('button', { name: 'jsonDiffComparePrevious' })).toBeNull();
+
+    fireEvent.keyDown(document, { key: 'v', metaKey: true });
+    const compareBtn = await screen.findByRole('button', { name: 'jsonDiffComparePrevious' });
+    fireEvent.click(compareBtn);
+
+    const diffTree = await screen.findByTestId('json-diff-tree');
+    expect(diffTree).toHaveTextContent('version');
+    expect(diffTree).toHaveTextContent('1');
+    expect(diffTree).toHaveTextContent('2');
+  });
+
+  it('guards D and Escape diff shortcuts to formatter view and keeps Escape single-press after Cmd+F in diff mode', async () => {
+    jsonInputMocks.useActual = true;
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '4');
+
+    render(
+      <Popup
+        bootstrapConfig={bootstrapConfig}
+        bootstrapInput={{
+          inputText: JSON.stringify({ a: 2 }),
+          diffBaseText: JSON.stringify({ a: 1 }),
+          isStandalonePage: true,
+        }}
+      />,
+    );
+
+    expect(screen.getByTestId('json-diff-tree')).toBeInTheDocument();
+
+    // Cmd+F should not open hidden search bar during diff comparison, so single Escape exits diff
+    fireEvent.keyDown(document, { key: 'f', metaKey: true });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByTestId('json-diff-tree')).toBeNull();
+
+    // Switch to rules view and press D: should not trigger diff waiting mode
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolRules' }));
+    fireEvent.keyDown(document, { key: 'd' });
+    fireEvent.click(screen.getByRole('button', { name: 'popupToolFormatter' }));
+    expect(screen.queryByTestId('json-diff-bar')).toBeNull();
+
+    // Pressing D in formatter enters waiting diff mode
+    fireEvent.keyDown(document, { key: 'd' });
+    expect(screen.getByTestId('json-diff-bar')).toBeInTheDocument();
+  });
 });

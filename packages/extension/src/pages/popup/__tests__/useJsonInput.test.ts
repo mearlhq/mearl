@@ -96,10 +96,28 @@ describe('useJsonInput', () => {
       expect(chrome.storage.local.remove).toHaveBeenCalledWith([
         'jsonFormatterData',
         'jsonFormatterExpandedPaths',
+        'jsonFormatterDiffBase',
       ]);
       expect(readText).not.toHaveBeenCalled();
     },
   );
+
+  it('restores jsonFormatterDiffBase during standalone transfer', async () => {
+    window.history.replaceState(null, '', '/?standalone=1');
+    const pending = loadJsonInput();
+    await resolveStorageGet({
+      jsonFormatterData: '{"version":2}',
+      jsonFormatterExpandedPaths: {},
+      jsonFormatterDiffBase: '{"version":1}',
+    });
+
+    expect(await pending).toEqual({
+      inputText: '{"version":2}',
+      isStandalonePage: true,
+      expandedPaths: {},
+      diffBaseText: '{"version":1}',
+    });
+  });
 
   it.each([
     [null, '', 'https://example.com/current'],
