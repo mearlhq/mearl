@@ -1,6 +1,6 @@
 # Specialized Skills: usage and installation
 
-When both the site or business object and the task intent match, prefer an installed specialized Skill. Keep using Mearl for generic web operations; do not switch tools just because keywords overlap. Routing for specialized sites is provided by the corresponding Skill.
+When both the site or business object and the task intent match, prefer an installed specialized Skill. Keep using Mearl for generic web operations; do not switch tools just because keywords overlap. Reuse any Skill or tool already available for the task without prompting to install another. When no capable Skill or tool is available and a matching Skill is missing without prior install authorization, do not silently skip or guess private endpoints—inform the user which Skill is missing and ask whether to install it. Routing for specialized sites is provided by the corresponding Skill.
 
 {{presetSkills}}
 
@@ -28,7 +28,7 @@ Skills with script entry points can be installed and auto-register a plugin:
 {{setup}} plugin install mearlhq/mearl --skill <skill-name> --yes
 ```
 
-Follow the instructions of any specialized Skill that is already available. If the user explicitly asks for a capability listed above and the task needs its plugin, install it on demand when missing and continue (for example, `web-terminal` registers as `terminal`; after installing, use `mearl terminal discover <tabId>` and `mearl terminal --help`). Use the generic flow for ordinary web operations.
+Follow the instructions of any specialized Skill that is already available. Once authorized, install a missing Skill on demand and continue (for example, `web-terminal` registers as `terminal`; after installing, use `mearl terminal discover <tabId>` and `mearl terminal --help`). Use the generic flow for ordinary web operations.
 
 ## Development and collaboration guides
 

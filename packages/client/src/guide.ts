@@ -76,7 +76,7 @@ function renderPresetSkills(
     lines.push('');
     if (entries.some(([, entry]) => entry.source)) {
       lines.push(
-        'To install on demand, put the install source and Skill name from the same row into the command.',
+        'Once authorized, install on demand by putting the install source and Skill name from the same row into the command:',
         '',
         '```bash',
         `${setupCommand} plugin install '<source>' --skill <skill-name> --yes`,
