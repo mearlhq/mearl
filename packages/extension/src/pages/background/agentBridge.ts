@@ -630,7 +630,7 @@ export class AgentBridge {
           this.currentConnectionChecksForUpdates = false;
           this.nativeHostVersion =
             typeof message.version === 'string' && message.version ? message.version : null;
-          this.nativePresetInstallationProtocol = message.presetInstallationProtocol === 1 ? 1 : 0;
+          this.nativePresetInstallationProtocol = message.presetInstallationProtocol === 2 ? 2 : 0;
           this.nativeRpcVersion =
             typeof message.rpcVersion === 'number' ? message.rpcVersion : null;
           const resolveHandshake = this.resolveHandshake;
@@ -648,6 +648,7 @@ export class AgentBridge {
               console.warn('[AgentBridge] Agent policy negotiation failed:', error);
             });
           if (
+            this.nativePresetInstallationProtocol === 2 &&
             typeof message.presetInstallationRevision === 'string' &&
             /^[a-f0-9]{64}$/.test(message.presetInstallationRevision)
           ) {
@@ -1036,11 +1037,19 @@ export class AgentBridge {
   ): Promise<any> {
     ctx.signal?.throwIfAborted();
     switch (action) {
-      case '__preset_installation':
+      case '__preset_installation': {
         if (!this.installation) throw new Error('Preset installation view is unavailable');
-        return this.installation(data, request =>
-          this.requestNativeHost('preset_browser_transfer', request),
-        );
+        const run = () =>
+          this.installation!(data, request =>
+            this.requestNativeHost('preset_browser_transfer', request),
+          );
+        if (data?.operation === 'sync') {
+          const next = this.presetSynchronization.catch(() => {}).then(run);
+          this.presetSynchronization = next;
+          return next;
+        }
+        return run();
+      }
       case '__preset_browser':
         return this.synchronizePreset(data);
       case '__profile_install':
@@ -1692,7 +1701,7 @@ export class AgentBridge {
         this.nativePort !== null &&
         this.currentConnectionGotPong &&
         this.nativeRpcVersion === EXTENSION_RPC_VERSION &&
-        this.nativePresetInstallationProtocol === 1
+        this.nativePresetInstallationProtocol === 2
       );
     } finally {
       clearTimeout(timer);
@@ -1729,7 +1738,7 @@ export class AgentBridge {
         );
       }
     }
-    if (action === 'preset_installation' && this.nativePresetInstallationProtocol !== 1)
+    if (action === 'preset_installation' && this.nativePresetInstallationProtocol !== 2)
       throw new ExtensionRpcError(
         'UNSUPPORTED_ACTION',
         'The local service requires an update for preset installation.',

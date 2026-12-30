@@ -336,6 +336,10 @@ export class BrowserBundleStore {
         revisions: Object.fromEntries(records.map(record => [record.id, record.revision])),
         legacyActiveRevision: active.revision ?? null,
         legacySource: typeof active.source === 'string' ? active.source : undefined,
+        legacyInstallationRevision:
+          typeof storedInstallation?.revision === 'string'
+            ? storedInstallation.revision
+            : undefined,
         legacyManagedBundleIds: Object.keys(active.bundleRevisions ?? {}),
       };
     }
@@ -408,6 +412,7 @@ export class BrowserBundleStore {
       revisions: Object.fromEntries(records.map(record => [record.id, record.revision])),
       legacyActiveRevision: null,
       legacySource: undefined,
+      legacyInstallationRevision: undefined,
     };
   }
 

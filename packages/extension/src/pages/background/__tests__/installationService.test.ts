@@ -752,7 +752,7 @@ describe('extension installation session', () => {
   it('recovers an expired automatic view from the installed trusted preset in the same tab', async () => {
     const native = {
       capture: vi.fn(async () => ({
-        protocol: 1 as const,
+        protocol: 2 as const,
         selection: 'a'.repeat(64),
         id: 'team',
         source: config.presets!.team.source,
@@ -1097,7 +1097,7 @@ describe('attached native installation', () => {
     }),
   ) => {
     const native = {
-      capture: vi.fn(async () => ({ protocol: 1 as const, selection: null })),
+      capture: vi.fn(async () => ({ protocol: 2 as const, selection: null })),
       request: vi.fn(async data =>
         ['apply', 'resume'].includes(data.operation) ? apply(data) : nativeStatus(),
       ),
@@ -1464,7 +1464,7 @@ describe('trusted automatic preset updates', () => {
       selection.activeRevision = 'b'.repeat(64);
     });
     const native = {
-      capture: vi.fn(async () => ({ protocol: 1 as const, selection: null })),
+      capture: vi.fn(async () => ({ protocol: 2 as const, selection: null })),
       request: vi.fn(),
     };
     const service = createInstallationService({
@@ -1560,7 +1560,7 @@ describe('trusted automatic preset updates', () => {
     const revision = 'c'.repeat(64);
     const native = {
       capture: vi.fn(async () => ({
-        protocol: 1 as const,
+        protocol: 2 as const,
         selection: revision,
         id: 'team',
         source,
@@ -1628,7 +1628,7 @@ describe('trusted automatic preset updates', () => {
     status.installationRevision = 'c'.repeat(64);
     const native = {
       capture: vi.fn(async () => ({
-        protocol: 1 as const,
+        protocol: 2 as const,
         selection: 'c'.repeat(64),
         id: 'team',
         source: config.presets!.team.source,
@@ -2102,7 +2102,7 @@ describe('default preset on first install', () => {
         install,
         native: {
           capture: async () => ({
-            protocol: 1,
+            protocol: 2,
             selection: existing === 'native' ? 'c'.repeat(64) : null,
           }),
           request: vi.fn(),
@@ -2228,5 +2228,220 @@ describe('default preset on first install', () => {
       expect.stringContaining('installation.json'),
       expect.anything(),
     );
+  });
+
+  it('upgrades attached legacy v1 browser and native host together instead of deadlocking on waiting-native', async () => {
+    const v1Url = 'https://configured.example.test/v1/team.json';
+    const v2Url = 'https://configured.example.test/v2/team.json';
+    const legacyRev = '1'.repeat(64);
+    const v2Rev = '2'.repeat(64);
+    const status: any = {
+      browserReady: false,
+      requiredOrigins: [],
+      permissionPending: [],
+      presetId: undefined,
+      presetSource: undefined,
+      legacySource: v1Url,
+      legacyInstallationRevision: legacyRev,
+      installationRevision: null,
+      browserRevision: null,
+      ready: false,
+      settingsReady: false,
+      settingsPending: [],
+      pending: [],
+    };
+    agent.all = true;
+    (chrome.permissions.contains as ReturnType<typeof vi.fn>).mockResolvedValue(true);
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url) === v1Url) {
+        return Response.json({
+          schemaVersion: 1,
+          id: 'team',
+          version: '1.0.0',
+          upgrade: v2Url,
+        });
+      }
+      return Response.json({
+        schemaVersion: 2,
+        id: 'team',
+        version: '2.0.0',
+        permissions: { origins: ['https://configured.example.test/*'] },
+      });
+    });
+    const nativeRequest = vi.fn(async (input: any) => {
+      if (input.operation === 'update') {
+        return { id: 'team', revision: v2Rev, browserSyncRequired: true };
+      }
+      return { ready: true };
+    });
+    const service = createInstallationService({
+      registry: {
+        installationStatus: async () => status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      native: {
+        capture: async () =>
+          ({
+            protocol: 2 as const,
+            selection: legacyRev,
+            source: v1Url,
+            browserRequired: true,
+            legacy: true,
+          }) as any,
+        request: nativeRequest,
+      },
+      now: () => now,
+    });
+
+    const result = await service.autoUpdate();
+    expect(result).toMatchObject({
+      status: 'updated',
+      id: 'team',
+      source: v2Url,
+    });
+    expect(nativeRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: 'update',
+        source: v2Url,
+        presetId: 'team',
+        expectedRevision: legacyRev,
+      }),
+      expect.any(Number),
+    );
+  });
+
+  it('attaches and upgrades a late-reconnecting legacy native host when browser is already on v2', async () => {
+    const v1Url = 'https://configured.example.test/v1/team.json';
+    const v2Url = 'https://configured.example.test/v2/team.json';
+    const legacyRev = '3'.repeat(64);
+    const v2Rev = '4'.repeat(64);
+    const status: any = {
+      browserReady: true,
+      requiredOrigins: ['https://configured.example.test/*'],
+      permissionPending: [],
+      presetId: 'team',
+      presetSource: v2Url,
+      installationRevision: null,
+      browserRevision: 'rev-v2',
+      ready: false,
+      settingsReady: false,
+      settingsPending: [],
+      pending: [],
+    };
+    agent.all = true;
+    (chrome.permissions.contains as ReturnType<typeof vi.fn>).mockResolvedValue(true);
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url) === v1Url) {
+        return Response.json({
+          schemaVersion: 1,
+          id: 'team',
+          version: '1.0.0',
+          upgrade: v2Url,
+        });
+      }
+      return Response.json({
+        schemaVersion: 2,
+        id: 'team',
+        version: '2.0.0',
+        permissions: { origins: ['https://configured.example.test/*'] },
+      });
+    });
+    const nativeRequest = vi.fn(async (input: any) => {
+      if (input.operation === 'update') {
+        return { id: 'team', revision: v2Rev, browserSyncRequired: true };
+      }
+      return { ready: true };
+    });
+    const service = createInstallationService({
+      registry: {
+        installationStatus: async () => status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      native: {
+        capture: async () =>
+          ({
+            protocol: 2 as const,
+            selection: legacyRev,
+            source: v1Url,
+            browserRequired: true,
+            legacy: true,
+          }) as any,
+        request: nativeRequest,
+      },
+      now: () => now,
+    });
+
+    const result = await service.autoUpdate();
+    expect(result).toMatchObject({
+      status: 'updated',
+      id: 'team',
+      source: v2Url,
+    });
+    expect(nativeRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: 'update',
+        source: v2Url,
+        presetId: 'team',
+        expectedRevision: legacyRev,
+      }),
+      expect.any(Number),
+    );
+  });
+
+  it('waits for native host before upgrading a previously bound legacy browser preset', async () => {
+    const v1Url = 'https://configured.example.test/v1/team.json';
+    const v2Url = 'https://configured.example.test/v2/team.json';
+    const status: any = {
+      browserReady: false,
+      requiredOrigins: [],
+      permissionPending: [],
+      legacySource: v1Url,
+      legacyInstallationRevision: '5'.repeat(64),
+      installationRevision: null,
+      browserRevision: null,
+      ready: false,
+      settingsReady: false,
+      settingsPending: [],
+      pending: [],
+    };
+    agent.all = true;
+    (chrome.permissions.contains as ReturnType<typeof vi.fn>).mockResolvedValue(true);
+    vi.mocked(fetch).mockImplementation(async url => {
+      if (String(url) === v1Url) {
+        return Response.json({
+          schemaVersion: 1,
+          id: 'team',
+          version: '1.0.0',
+          upgrade: v2Url,
+        });
+      }
+      return Response.json({
+        schemaVersion: 2,
+        id: 'team',
+        version: '2.0.0',
+        permissions: { origins: ['https://configured.example.test/*'] },
+      });
+    });
+    const install = vi.fn();
+    const service = createInstallationService({
+      registry: {
+        installationStatus: async () => status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      install,
+      native: {
+        capture: async () => undefined,
+        request: vi.fn(),
+      },
+      now: () => now,
+    });
+
+    const result = await service.autoUpdate();
+    expect(result).toEqual({
+      status: 'waiting-native',
+      id: 'team',
+      source: v2Url,
+    });
+    expect(install).not.toHaveBeenCalled();
   });
 });

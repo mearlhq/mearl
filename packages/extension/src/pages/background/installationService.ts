@@ -190,7 +190,7 @@ function inputRecord(value: unknown, allowed: string[]): Record<string, unknown>
 }
 
 interface NativeInstallation {
-  protocol: 1;
+  protocol: 2;
   selection: string | null;
   id?: string;
   version?: string;
@@ -241,7 +241,7 @@ export function createInstallationService(dependencies: InstallationDependencies
     const captured = await dependencies.native?.capture();
     if (
       captured &&
-      (captured.protocol !== 1 ||
+      (captured.protocol !== 2 ||
         !(
           captured.selection === null ||
           (typeof captured.selection === 'string' &&
@@ -1322,7 +1322,18 @@ export function createInstallationService(dependencies: InstallationDependencies
       if (!pending || isPendingDefaultPresetExpired(pending, now())) return null;
       return pending;
     },
-    async hasPendingDefaultRecovery(reason: 'permission-added' | 'native-ready'): Promise<boolean> {
+    async hasPendingDefaultRecovery(
+      reason: 'startup' | 'permission-added' | 'native-ready',
+    ): Promise<boolean> {
+      if (reason === 'startup' || reason === 'native-ready') {
+        const browser = await registry().installationStatus();
+        if (browser.legacySource) return true;
+        if (reason === 'native-ready') {
+          const native = await dependencies.native?.capture().catch(() => undefined);
+          if ((native as { legacy?: boolean } | undefined)?.legacy) return true;
+        }
+      }
+      if (reason === 'startup') return false;
       const pending = await readPendingDefaultPreset();
       if (!pending || isPendingDefaultPresetExpired(pending, now())) return false;
       if (reason === 'permission-added') return pending.status === 'permission-required';
@@ -1454,13 +1465,31 @@ export function createInstallationService(dependencies: InstallationDependencies
       }
       if (!id || !preset) return { status: 'untrusted', ...(id ? { id } : {}), source };
       const nativeLegacy = Boolean((native as { legacy?: boolean } | undefined)?.legacy);
+      let nativeLegacyMatchesSource = false;
+      if (
+        native?.selection != null &&
+        nativeLegacy &&
+        native.source &&
+        native.source !== initialSource
+      ) {
+        try {
+          const nativeManual = await loadManualPreset(native.source);
+          const nativePreset =
+            nativeManual.presets && Object.hasOwn(nativeManual.presets, id)
+              ? nativeManual.presets[id]
+              : undefined;
+          nativeLegacyMatchesSource = nativePreset?.source === source;
+        } catch {
+          // Ignore when legacy native source cannot be resolved without extra permissions.
+        }
+      }
       const attached =
         native?.selection != null &&
         ((native.id === id && native.source === source) ||
-          (nativeLegacy && native.source === initialSource));
+          (nativeLegacy && (native.source === initialSource || nativeLegacyMatchesSource)));
       if (
-        (browser.installationRevision && !attached) ||
-        (attached && native.browserRequired === true && !browser.browserRevision)
+        ((browser.installationRevision || browser.legacyInstallationRevision) && !attached) ||
+        (attached && !nativeLegacy && native.browserRequired === true && !browser.browserRevision)
       )
         return { status: 'waiting-native', id, source };
       if (!sameSelection(accepted, await registry().captureInstallationSelection()))

@@ -1088,6 +1088,54 @@ describe('preset installation and live selection', () => {
     expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:default');
   });
 
+  it('uninstalls a legacy v1 receipt cleanly', async () => {
+    const f = await fixture();
+    const original = f.invoke.getMockImplementation()!;
+    f.invoke.mockImplementation((action, data, options) => {
+      if (action === 'preset_browser_status') return Promise.resolve({ browserRevision: null });
+      return original(action, data, options);
+    });
+    const { installer } = f;
+    await mkdir(join(directory, 'installations'), { recursive: true });
+    const activeNode = await prepareCapabilitySnapshot({
+      schemaVersion: 1,
+      modules: {},
+      bindings: {},
+    });
+    const legacyReceiptData = {
+      schemaVersion: 1,
+      snapshot: {
+        source: 'https://example.com/v1/team.json',
+        revision: 'a'.repeat(64),
+        manifests: {},
+        bundleRevisions: {},
+        packageTargets: {},
+      },
+      nodeRevision: activeNode.revision,
+      browserRevision: 'c'.repeat(64),
+      browserSyncRequired: false,
+      managedModules: [],
+      overrides: {},
+      bundles: [],
+    };
+    const legacyRevision = createHash('sha256')
+      .update(JSON.stringify(legacyReceiptData))
+      .digest('hex');
+    await writeFile(
+      join(directory, 'installations', `${legacyRevision}.json`),
+      JSON.stringify({ ...legacyReceiptData, revision: legacyRevision }),
+    );
+    await writeFile(
+      join(directory, 'active-node.json'),
+      JSON.stringify({ ...activeNode, installationRevision: legacyRevision }),
+    );
+
+    const removed = await installer.uninstall(legacyRevision);
+    expect(removed.ready).toBe(true);
+    expect(removed.revision).toBeNull();
+    expect(await installer.store.current({ verifyResources: false })).toEqual({ rawHash: null });
+  });
+
   it('recovers via update, apply and uninstall when an older stored snapshot fails full schema checks', async () => {
     const { installer, sources, setVersion } = await fixture();
     const first = await installer.apply(source);

@@ -730,9 +730,11 @@ export class PresetInstaller {
 
   async uninstall(expectedRevision?: string): Promise<PresetInstallStatus> {
     const current = await this.store.current({ verifyResources: false, verifyPreset: false });
-    if (expectedRevision !== undefined && current.receipt?.revision !== expectedRevision)
+    const { receipt, legacy, preset } = current;
+    const installedRevision = receipt?.revision ?? legacy?.revision;
+    const installedSource = receipt?.snapshot.source ?? legacy?.source;
+    if (expectedRevision !== undefined && installedRevision !== expectedRevision)
       throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed before removal');
-    const { receipt, preset } = current;
     const installedPresetId =
       preset?.id ??
       (receipt && typeof receipt.snapshot?.manifests?.[receipt.snapshot.source]?.id === 'string'
@@ -769,13 +771,13 @@ export class PresetInstaller {
               `Cannot read the preset in ${target.name}. Reconnect the extension and retry.`,
             );
           if (
-            receipt &&
-            status.installationRevision !== receipt.revision &&
-            (status.presetId !== installedPresetId ||
-              status.presetSource !== receipt.snapshot.source)
+            installedRevision &&
+            status.installationRevision !== installedRevision &&
+            (status.presetId !== installedPresetId || status.presetSource !== installedSource) &&
+            (!legacy || status.legacySource !== legacy.source)
           )
             return;
-          if (!receipt && !configured)
+          if (!installedRevision && !configured)
             throw new Error(
               'Set MEARL_SOCKET_PATH to remove a browser preset without a local selection.',
             );
@@ -798,10 +800,10 @@ export class PresetInstaller {
       warnings: [],
     };
     let remaining = current.activation;
-    if (receipt) {
+    if (installedRevision) {
       const lease = claimPresetInstallation();
       try {
-        remaining = await this.store.uninstall(receipt.revision, uninstallOfficialPluginCatalog);
+        remaining = await this.store.uninstall(installedRevision, uninstallOfficialPluginCatalog);
       } finally {
         lease.release();
       }

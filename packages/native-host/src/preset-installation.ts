@@ -19,7 +19,7 @@ import {
   type PresetInstallerOptions,
 } from '@mearl/setup/preset';
 
-export const PRESET_INSTALLATION_PROTOCOL = 1;
+export const PRESET_INSTALLATION_PROTOCOL = 2;
 interface Dependencies {
   directory?: string;
   request: (data: Record<string, unknown>, timeoutMs: number) => Promise<any>;

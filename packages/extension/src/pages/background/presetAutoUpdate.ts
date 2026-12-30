@@ -11,7 +11,9 @@ const ALARM = 'mearl-preset-update';
 export function initializePresetAutoUpdate(
   update: () => Promise<PresetAutoUpdateResult>,
   options?: {
-    hasPendingRecovery?: (reason: 'permission-added' | 'native-ready') => Promise<boolean>;
+    hasPendingRecovery?: (
+      reason: 'startup' | 'permission-added' | 'native-ready',
+    ) => Promise<boolean>;
   },
 ) {
   let pending: Promise<PresetAutoUpdateResult | undefined> | undefined;
@@ -27,7 +29,8 @@ export function initializePresetAutoUpdate(
         previous &&
         Number.isFinite(previous.nextCheckAt) &&
         previous.nextCheckAt > now &&
-        previous.checkedAt <= now
+        previous.checkedAt <= now &&
+        !(await options?.hasPendingRecovery?.('startup').catch(() => false))
       )
         return;
       await chrome.storage.local.set({

@@ -267,6 +267,9 @@ export function createBrowserCapabilityRegistry(
       presetVersion: current.activation?.preset.version,
       presetSource: current.activation?.snapshot.source,
       ...(current.legacySource ? { legacySource: current.legacySource } : {}),
+      ...(current.legacyInstallationRevision
+        ? { legacyInstallationRevision: current.legacyInstallationRevision }
+        : {}),
       pending: current.activation
         ? browserPresetStatus(current.activation.preset, current.activation.snapshot.revision)
             .pending

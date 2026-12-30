@@ -116,7 +116,7 @@ async function fixture(withSkill = false) {
 it('inspects without effects, receives exact chunks, activates the existing registry and checks actual state', async () => {
   const f = await fixture();
   expect(await f.service.handle({ operation: 'inspect' })).toMatchObject({
-    protocol: 1,
+    protocol: 2,
     selection: null,
   });
   expect(f.request).not.toHaveBeenCalled();

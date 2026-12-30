@@ -359,6 +359,7 @@ chrome.runtime.onInstalled.addListener(details => {
     chrome.storage.local.remove(BROWSER_EXTENSION_UPDATE_VERSION_KEY, () => {
       void chrome.runtime.lastError;
     });
+    void presetAutoUpdate(true);
     void trackEvent(
       'extension_update',
       {
