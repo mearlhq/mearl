@@ -410,7 +410,12 @@ export async function validateBrowserCapabilities(
   replacing: string[],
   config: Record<string, JsonObject> = {},
 ): Promise<void> {
-  const prepared = await prepareBrowserBundleSnapshot(bundles, 'extension', '1.0.0', config);
+  const prepared = await prepareBrowserBundleSnapshot(
+    bundles,
+    'extension',
+    BROWSER_BUNDLE_API_VERSION,
+    config,
+  );
   for (const [id, entry] of Object.entries(prepared.snapshot.modules)) {
     if (!replacing.includes(id)) continue;
     const handlers = [
