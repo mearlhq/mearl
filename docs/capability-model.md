@@ -105,7 +105,7 @@ Preset 的 `packages[id].targets` 可选，用于启用支持位置的子集。�
 - **包内共享原语**：能力包统一声明 `runtimes`（`browser` / `node` / `page`）、`settings`（布尔或枚举设置项，保留系统设置保护）、`auth`（登录入口，其他贡献通过 `authRef` 引用）与 `operations`（宿主命名 RPC，绑定同包浏览器运行时），并可在包级 `permissions.origins` 声明自身域名需求。
 - **运行与界面贡献**：`controllers` 声明无头 Offscreen 控制器；`ui.views`（DOM 槽位）与 `ui.headerWidgets`（原生顶栏外壳 + 显式 `capabilities: ["pageOverlay"]`）共享 `SandboxViewSpec` 契约，其中 `shared` 偏好仅限白名单槽位；`ui.controls` 声明 `tab`/`global` 原生控件并对 `networkRoutes` 保持全局独占资源锁；`ui.request` 提供 `apiLink`、`fieldDecorators`（同字段冲突拒绝）、多包可共存的 `detailSections`/`actions` 与 `caseSaver`。视图、顶栏弹层与控制器声明的 `permissions` 必须被同包 `permissions.origins` 覆盖。
 - **纯数据资产**：`appProfiles`、`toolCatalogs`、`rulePresets`、`queryPresets` 直接归属能力包。
-- **Preset v2 装配清单**：`PresetManifestV2`（`schemaVersion: 2`）将不可被用户覆盖的 `management` 与 `description` 置于顶层，将 `packages`、`skills`、`providers` 拆分为独立组件类型，使用 `bindings.appProfiles` 处理短 App ID 映射与冲突裁决，并将 `defaults` 严格划分为与用户 `overrides` 同构的 `{ host, packages }` 两桶。
+- **Preset v2 装配清单**：`PresetManifest`（`schemaVersion: 2`）将不可被用户覆盖的 `management` 与 `description` 置于顶层，将 `packages`、`skills`、`providers` 拆分为独立组件类型，使用 `bindings.appProfiles` 处理短 App ID 映射与冲突裁决，并将 `defaults` 严格划分为与用户 `overrides` 同构的 `{ host, packages }` 两桶。
 - **统一快照与双路径发布**：`PresetSnapshotV2` 使用显式 `scope: "all" | "browser"` 区分全量图与浏览器投影，聚合 Preset 与全部所选包的 `resolvedOrigins`；站点目录 `installation-v2.json`（`schemaVersion: 2`）声明部署信任上限 `allowedOrigins`，通过 `verifyPresetOriginsWithinAllowed` 校验子集关系。本地存储（`PresetInstallationStore.applyV2`、`BrowserBundleStore.activatePresetV2`）支持检测存量 v1 安装记录并通过 `migrateV1OverridesToV2` 自动迁移扁平用户覆盖。
 
 ## 验证
