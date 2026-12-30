@@ -1551,6 +1551,116 @@ describe('trusted automatic preset updates', () => {
     expect(await f.service.autoUpdate()).toMatchObject({ status: 'waiting-native' });
     expect(f.install).not.toHaveBeenCalled();
   });
+  it('classifies native preset mismatch and outdated native host during autoUpdate', async () => {
+    installed();
+    status.installationRevision = 'c'.repeat(64);
+    const mismatch = createInstallationService({
+      configuration: async () => config,
+      registry: {
+        installationStatus: async () => status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      native: {
+        capture: async () => ({
+          protocol: 2 as const,
+          selection: 'd'.repeat(64),
+          id: 'other',
+          source: 'https://other.example.test/other.json',
+          browserRequired: true,
+        }),
+        request: vi.fn(),
+      },
+    });
+    expect(await mismatch.autoUpdate({ id: 'team', source: config.presets!.team.source })).toEqual({
+      status: 'waiting-native',
+      id: 'team',
+      source: config.presets!.team.source,
+      error: 'INSTALLATION_NATIVE_MISMATCH',
+    });
+
+    const outdated = createInstallationService({
+      configuration: async () => config,
+      registry: {
+        installationStatus: async () => status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      native: {
+        capture: async () => undefined,
+        request: vi.fn(),
+        isOutdated: () => true,
+      },
+    });
+    expect(await outdated.autoUpdate({ id: 'team', source: config.presets!.team.source })).toEqual({
+      status: 'waiting-native',
+      id: 'team',
+      source: config.presets!.team.source,
+      error: 'INSTALLATION_HOST_OUTDATED',
+    });
+  });
+  it('runs explicit update through attached Native Host even before initial browser sync', async () => {
+    const { source } = config.presets!.team;
+    const revision = 'c'.repeat(64);
+    let synced = false;
+    const native = {
+      capture: vi.fn(async () => ({
+        protocol: 2 as const,
+        selection: revision,
+        id: 'team',
+        source,
+        browserRequired: true,
+      })),
+      request: vi.fn(async (input: Record<string, unknown>) => {
+        if (input.operation === 'update') {
+          synced = true;
+          return { id: 'team', revision, browserSyncRequired: true };
+        }
+        return {
+          ready: true,
+          id: 'team',
+          revision,
+          browserSyncRequired: true,
+          hosts: [{ id: 'node', state: 'active' }],
+          pending: [],
+        };
+      }),
+    };
+    const service = createInstallationService({
+      configuration: async () => config,
+      registry: {
+        installationStatus: async () =>
+          synced
+            ? {
+                ...status,
+                presetId: 'team',
+                presetSource: source,
+                browserRevision: 'b'.repeat(64),
+                installationRevision: revision,
+                browserReady: true,
+                ready: true,
+              }
+            : status,
+        captureInstallationSelection: async () => structuredClone(selection),
+      } as any,
+      native,
+    });
+    expect(await service.autoUpdate()).toMatchObject({ status: 'waiting-native' });
+    expect(native.request).not.toHaveBeenCalled();
+
+    expect(await service.autoUpdate({ id: 'team', source })).toEqual({
+      status: 'updated',
+      id: 'team',
+      source,
+    });
+    expect(native.request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        operation: 'update',
+        presetId: 'team',
+        source,
+        expectedRevision: revision,
+      }),
+      expect.any(Number),
+    );
+  });
   it('lets the first Native sync prompt for the saved preset before checking updates', async () => {
     const { source, allowedOrigins: origins } = config.presets!.team;
     const sourceOrigin = `${new URL(source).origin}/*`;

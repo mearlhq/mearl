@@ -3006,6 +3006,9 @@
   "presetManagementUpdatePermission": {
     "message": "Updating this preset requires site access"
   },
+  "presetManagementHostOutdated": {
+    "message": "The local service (native host) is too old to update this preset automatically. Run the setup command to update it, then try again."
+  },
   "presetManagementPendingPermission": {
     "message": "Default preset needs permission to finish installing"
   },

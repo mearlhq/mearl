@@ -202,6 +202,7 @@ export interface InstallationDependencies {
   native?: {
     capture: () => Promise<NativeInstallation | undefined>;
     request: (data: Record<string, unknown>, timeoutMs: number) => Promise<any>;
+    isOutdated?: () => boolean;
   };
   configuration?: () => Promise<InstallationConfig>;
   registry?: ReturnType<typeof browserCapabilityRegistry>;
@@ -1487,9 +1488,20 @@ export function createInstallationService(dependencies: InstallationDependencies
         native?.selection != null &&
         ((native.id === id && native.source === source) ||
           (nativeLegacy && (native.source === initialSource || nativeLegacyMatchesSource)));
+      if ((browser.installationRevision || browser.legacyInstallationRevision) && !attached) {
+        if (native?.selection != null)
+          return { status: 'waiting-native', id, source, error: 'INSTALLATION_NATIVE_MISMATCH' };
+        if (dependencies.native?.isOutdated?.())
+          return { status: 'waiting-native', id, source, error: 'INSTALLATION_HOST_OUTDATED' };
+        return { status: 'waiting-native', id, source };
+      }
+      // Background checks defer to the initial Native sync prompt; explicit user updates proceed via Native Host.
       if (
-        ((browser.installationRevision || browser.legacyInstallationRevision) && !attached) ||
-        (attached && !nativeLegacy && native.browserRequired === true && !browser.browserRevision)
+        !expected &&
+        attached &&
+        !nativeLegacy &&
+        native.browserRequired === true &&
+        !browser.browserRevision
       )
         return { status: 'waiting-native', id, source };
       if (!sameSelection(accepted, await registry().captureInstallationSelection()))
@@ -1532,9 +1544,10 @@ export function createInstallationService(dependencies: InstallationDependencies
         const after = attached
           ? session.nativeReceipt
           : (await registry().captureInstallationSelection()).activeRevision;
+        const syncedBrowser = attached && !browser.browserRevision && result.browserReady;
         await chrome.storage.local.remove('presetAutoUpdatePermissionNotice');
         return {
-          status: before === after ? 'current' : 'updated',
+          status: before === after && !syncedBrowser ? 'current' : 'updated',
           id,
           source,
           ...((attached && !result.ready) ||

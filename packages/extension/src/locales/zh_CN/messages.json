@@ -3006,6 +3006,9 @@
   "presetManagementUpdatePermission": {
     "message": "更新 Preset 需要站点授权"
   },
+  "presetManagementHostOutdated": {
+    "message": "本机服务（native-host）版本过低，无法自动更新此 Preset。请运行安装命令更新后重试。"
+  },
   "presetManagementPendingPermission": {
     "message": "默认 Preset 需要授权后完成安装"
   },

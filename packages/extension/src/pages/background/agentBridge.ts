@@ -1708,6 +1708,15 @@ export class AgentBridge {
     }
   }
 
+  isPresetHostOutdated(): boolean {
+    return (
+      this.nativePort !== null &&
+      this.currentConnectionGotPong &&
+      (this.nativeRpcVersion !== EXTENSION_RPC_VERSION ||
+        this.nativePresetInstallationProtocol !== 2)
+    );
+  }
+
   async requestNativeHost(action: string, data: any = {}, timeoutMs = 15000): Promise<any> {
     if (!this.nativePort) {
       return Promise.reject(new Error('Native host is not connected'));

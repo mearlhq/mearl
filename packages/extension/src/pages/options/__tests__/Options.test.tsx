@@ -213,6 +213,89 @@ describe('Options settings', () => {
     expect(button).toBeEnabled();
   });
 
+  it('opens inline confirmation on native preset mismatch and offers setup command copy when native sync is unavailable', async () => {
+    const source = 'https://example.test/team.json';
+    const preset = { id: 'team', version: '1.0.0', source, browserRevision: 'a'.repeat(64) };
+    const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    let updateResult: Record<string, unknown> = {
+      status: 'waiting-native',
+      id: 'team',
+      source,
+      error: 'INSTALLATION_NATIVE_MISMATCH',
+    };
+    const previous = vi.mocked(chrome.runtime.sendMessage).getMockImplementation()!;
+    vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message, ...args) => {
+      const request = message as { action?: string; operation?: string } | undefined;
+      if (request?.action === INSTALLATION_ACTION) {
+        if (request.operation === 'preview') return { success: true, data: {} };
+        return {
+          success: true,
+          data: {
+            session: 'preset-sync',
+            presetId: 'team',
+            label: 'Team',
+            source,
+            missingOrigins: [],
+            missingAuthorization: [],
+            needsInstall: true,
+            presetChoices: [{ id: 'team', label: 'Team' }],
+          },
+        };
+      }
+      if (request?.action !== PRESET_MANAGEMENT_ACTION) return previous(message, ...args);
+      if (request.operation === 'status') return { success: true, data: [preset] };
+      if (request.operation === 'update') return { success: true, data: updateResult };
+      if (request.operation === 'install')
+        return { success: true, data: { session: 'preset-sync', inline: true } };
+      return { success: true, data: [] };
+    });
+
+    try {
+      render(
+        <>
+          <Options />
+          <ToastContainer />
+        </>,
+      );
+      const button = await screen.findByRole('button', { name: 'presetManagementUpdate' });
+      fireEvent.click(button);
+      expect(await screen.findByRole('dialog')).toContainElement(
+        await screen.findByRole('button', { name: 'presetInstallConfirmOnce' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'presetInstallCancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      updateResult = {
+        status: 'waiting-native',
+        id: 'team',
+        source,
+        error: 'INSTALLATION_HOST_OUTDATED',
+      };
+      fireEvent.click(button);
+      expect(await screen.findByText('presetManagementHostOutdated')).toBeInTheDocument();
+      fireEvent.click(screen.getByRole('button', { name: 'presetInstallCopy' }));
+      await waitFor(() =>
+        expect(writeText).toHaveBeenCalledWith(expect.stringContaining(`--preset '${source}'`)),
+      );
+      expect(await screen.findByText('presetInstallCopied')).toBeInTheDocument();
+
+      writeText.mockRejectedValueOnce(new Error('denied'));
+      updateResult = { status: 'waiting-native', id: 'team', source };
+      fireEvent.click(button);
+      expect(await screen.findByText('presetInstallNativeSync')).toBeInTheDocument();
+      fireEvent.click(screen.getAllByRole('button', { name: 'presetInstallCopy' }).at(-1)!);
+      expect(await screen.findByText('presetInstallCopyFailed')).toBeInTheDocument();
+    } finally {
+      if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+      else delete (navigator as { clipboard?: unknown }).clipboard;
+    }
+  });
+
   it.each([
     [
       'https://example.test/team.json',

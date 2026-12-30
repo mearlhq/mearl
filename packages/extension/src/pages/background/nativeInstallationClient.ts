@@ -2,6 +2,7 @@ import type { InstallationDependencies } from './installationService';
 
 interface Bridge {
   supportsPresetInstallation(timeoutMs: number): Promise<boolean>;
+  isPresetHostOutdated?(): boolean;
   requestNativeHost(action: string, data: Record<string, unknown>, timeoutMs: number): Promise<any>;
 }
 
@@ -44,5 +45,6 @@ export function createNativeInstallationClient(
     },
     request: (data, timeoutMs) =>
       bridge().requestNativeHost('preset_installation', data, timeoutMs),
+    isOutdated: () => bridge().isPresetHostOutdated?.() === true,
   };
 }

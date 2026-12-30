@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { Link2 } from 'lucide-react';
 import { BROWSER_REQUEST_UI_CHANGED } from '../../../shared/browserRequestUi';
-import type { InstallationOpening } from '../../../shared/installation';
+import { setupPresetCommand, type InstallationOpening } from '../../../shared/installation';
 import {
   PRESET_MANAGEMENT_ACTION,
   type InstalledPreset,
@@ -178,7 +178,29 @@ export function InstalledPresets() {
           },
         });
       } else if (result.status === 'waiting-native') {
-        showToast(t('presetInstallNativeSync'), 'info');
+        if (result.error === 'INSTALLATION_NATIVE_MISMATCH') {
+          await openInstall(trigger, { source });
+          return;
+        }
+        const message =
+          result.error === 'INSTALLATION_HOST_OUTDATED'
+            ? t('presetManagementHostOutdated')
+            : t('presetInstallNativeSync');
+        const command = setupPresetCommand(source, /Win/.test(navigator.platform));
+        showToast(message, 'info', 8000, {
+          label: t('presetInstallCopy'),
+          onClick: () => {
+            void (async () => {
+              try {
+                if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                await navigator.clipboard.writeText(command);
+                showToast(t('presetInstallCopied'), 'success');
+              } catch {
+                showToast(t('presetInstallCopyFailed'), 'error');
+              }
+            })();
+          },
+        });
       } else if (result.error === 'INSTALLATION_SYNC_PENDING') {
         showToast(t('presetInstallLocalIncomplete'), 'info', 5000, {
           label: t('presetInstallLocalRetry'),

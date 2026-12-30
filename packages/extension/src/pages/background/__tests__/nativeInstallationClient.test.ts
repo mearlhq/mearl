@@ -38,5 +38,14 @@ it('falls back only for absent connections and keeps known local selection corru
   requestNativeHost.mockClear();
   expect(await client.capture()).toBeUndefined();
   expect(requestNativeHost).not.toHaveBeenCalled();
+  expect(client.isOutdated?.()).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
+});
+it('reports outdated native host status from the bridge', () => {
+  const client = createNativeInstallationClient(() => ({
+    requestNativeHost: vi.fn(),
+    supportsPresetInstallation: vi.fn(async () => false),
+    isPresetHostOutdated: () => true,
+  }));
+  expect(client.isOutdated?.()).toBe(true);
 });
