@@ -579,4 +579,237 @@ describe('CDP capture buffers and installed event parsers', () => {
     });
     expect(result.meta.hint).toContain('Reload the current tab');
   });
+
+  it('captures JSONP script requests, ignores static scripts, and unwraps JSONP bodies for fields and keysOnly', async () => {
+    const listeners = new Map<string, (params: any) => void>();
+    const bodies: Record<string, string> = {
+      'jsonp-callback':
+        '/**/ typeof window.jsonp1 === "function" && window.jsonp1({"status":"ok","data":{"price":99,"currency":"USD"}});',
+      'jsonp-header': 'cbs[0]({"items":[{"id":"a1"}]});',
+      'xhr-jsonp': 'cb({"ok":true,"nested":{"count":3}});',
+      'doc-html': '<html><body><script>var state={"ok":true};init();</script></body></html>',
+      'redirect-provisional-to-js': 'console.log("static bundle");',
+      'redirect-jsonp-to-js': 'console.log("static bundle 2");',
+    };
+    const client = {
+      sendCommand: vi.fn(async (method: string, params?: any) => {
+        if (method === 'Network.getResponseBody') {
+          return { body: bodies[params.requestId] ?? '', base64Encoded: false };
+        }
+        return {};
+      }),
+      on: vi.fn((method: string, listener: (params: any) => void) => {
+        listeners.set(method, listener);
+        return () => {};
+      }),
+    } as any;
+    const buffers = createBuffers(91);
+    await setupBufferListeners(client, buffers);
+    const session = { tabId: 91, buffers } as any;
+
+    // Static JS and dev-server modules should be ignored at requestWillBeSent.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'static-js',
+      request: { url: 'https://cdn.example/bundle.js', method: 'GET' },
+      type: 'Script',
+      timestamp: 1,
+      wallTime: 1_700_000_001,
+    });
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'vite-module',
+      request: { url: 'http://localhost:3000/@vite/client', method: 'GET' },
+      type: 'Script',
+      timestamp: 2,
+      wallTime: 1_700_000_002,
+    });
+
+    // Provisional script without callback param that returns non-JS should be dropped cleanly.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'non-jsonp-script',
+      request: { url: 'https://cdn.example/pixel', method: 'GET' },
+      type: 'Script',
+      timestamp: 3,
+      wallTime: 1_700_000_003,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'non-jsonp-script',
+      response: { status: 200, statusText: 'OK', headers: { 'Content-Type': 'text/plain' } },
+    });
+    listeners.get('Network.loadingFinished')?.({ requestId: 'non-jsonp-script', timestamp: 3.1 });
+
+    // Provisional script that fails before responseReceived should never enter buffer.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'failed-provisional',
+      request: { url: 'https://cdn.example/failed-feed', method: 'GET' },
+      type: 'Script',
+      timestamp: 3.2,
+      wallTime: 1_700_000_003,
+    });
+    listeners.get('Network.loadingFailed')?.({
+      requestId: 'failed-provisional',
+      errorText: 'net::ERR_ABORTED',
+      timestamp: 3.3,
+    });
+
+    // Provisional script redirecting to a static .js bundle must be dropped before filtering.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'redirect-provisional-to-js',
+      request: { url: 'https://cdn.example/pkg', method: 'GET' },
+      type: 'Script',
+      timestamp: 3.4,
+      wallTime: 1_700_000_003,
+    });
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'redirect-provisional-to-js',
+      request: { url: 'https://cdn.example/pkg.min.js', method: 'GET' },
+      redirectResponse: { status: 302, statusText: 'Found' },
+      type: 'Script',
+      timestamp: 3.5,
+      wallTime: 1_700_000_003,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'redirect-provisional-to-js',
+      response: {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'application/javascript' },
+      },
+    });
+    listeners.get('Network.loadingFinished')?.({
+      requestId: 'redirect-provisional-to-js',
+      timestamp: 3.6,
+    });
+
+    // Non-provisional JSONP script redirecting to a static .js bundle finalizes the 302 entry cleanly.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'redirect-jsonp-to-js',
+      request: { url: 'https://cdn.example/entry?callback=cb', method: 'GET' },
+      type: 'Script',
+      timestamp: 3.7,
+      wallTime: 1_700_000_003,
+    });
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'redirect-jsonp-to-js',
+      request: { url: 'https://cdn.example/static.js', method: 'GET' },
+      redirectResponse: { status: 302, statusText: 'Found' },
+      type: 'Script',
+      timestamp: 3.8,
+      wallTime: 1_700_000_003,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'redirect-jsonp-to-js',
+      response: {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'application/javascript' },
+      },
+    });
+    listeners.get('Network.loadingFinished')?.({
+      requestId: 'redirect-jsonp-to-js',
+      timestamp: 3.9,
+    });
+
+    // Script JSONP with callback param.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'jsonp-callback',
+      request: { url: 'https://api.example/item?callback=window.jsonp1', method: 'GET' },
+      type: 'Script',
+      timestamp: 4,
+      wallTime: 1_700_000_004,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'jsonp-callback',
+      response: {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'application/javascript; charset=utf-8' },
+      },
+    });
+    listeners.get('Network.loadingFinished')?.({ requestId: 'jsonp-callback', timestamp: 4.2 });
+
+    // Provisional script without callback param promoted via application/javascript content-type.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'jsonp-header',
+      request: { url: 'https://api.example/feed', method: 'GET' },
+      type: 'Script',
+      timestamp: 5,
+      wallTime: 1_700_000_005,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'jsonp-header',
+      response: {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'application/javascript' },
+      },
+    });
+    listeners.get('Network.loadingFinished')?.({ requestId: 'jsonp-header', timestamp: 5.1 });
+
+    // XHR returning JSONP body.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'xhr-jsonp',
+      request: { url: 'https://api.example/detail?callback=cb', method: 'GET' },
+      type: 'XHR',
+      timestamp: 6,
+      wallTime: 1_700_000_006,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'xhr-jsonp',
+      response: {
+        status: 200,
+        statusText: 'OK',
+        headers: { 'Content-Type': 'application/javascript' },
+      },
+    });
+    listeners.get('Network.loadingFinished')?.({ requestId: 'xhr-jsonp', timestamp: 6.1 });
+
+    // HTML document with inline var assignment must remain raw HTML string.
+    listeners.get('Network.requestWillBeSent')?.({
+      requestId: 'doc-html',
+      request: { url: 'https://example.com/page', method: 'GET' },
+      type: 'Document',
+      timestamp: 7,
+      wallTime: 1_700_000_007,
+    });
+    listeners.get('Network.responseReceived')?.({
+      requestId: 'doc-html',
+      response: { status: 200, statusText: 'OK', headers: { 'Content-Type': 'text/html' } },
+    });
+    listeners.get('Network.loadingFinished')?.({ requestId: 'doc-html', timestamp: 7.1 });
+
+    await vi.waitFor(() => {
+      expect(buffers.requests).toHaveLength(5);
+      const completed = buffers.requests.filter(req => req.status === 200);
+      expect(completed.every(req => req.responseBody !== null)).toBe(true);
+    });
+
+    expect(buffers.requests.map(req => [req.url, req.resourceType, req.status])).toEqual([
+      ['https://cdn.example/entry?callback=cb', 'jsonp', 302],
+      ['https://api.example/item?callback=window.jsonp1', 'jsonp', 200],
+      ['https://api.example/feed', 'jsonp', 200],
+      ['https://api.example/detail?callback=cb', 'jsonp', 200],
+      ['https://example.com/page', 'document', 200],
+    ]);
+    expect(buffers.requests[4]!.responseBody).toBe(bodies['doc-html']);
+
+    const extracted = await cdpGetRequests(session, {
+      tabId: 91,
+      filter: '/item',
+      fields: ['data.price', 'data.currency'],
+    });
+    expect(extracted.requests[0].extractedFields).toEqual({
+      'data.price': 99,
+      'data.currency': 'USD',
+    });
+
+    const structure = await cdpGetRequests(session, {
+      tabId: 91,
+      filter: '/detail',
+      keysOnly: true,
+    });
+    expect(structure.requests[0].responseBodyStructure).toEqual({
+      ok: 'boolean',
+      nested: { count: 'number' },
+    });
+  });
 });

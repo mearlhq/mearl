@@ -86,6 +86,7 @@ export * from './cookie.js';
 export * from './controlSource.js';
 export * from './capture.js';
 export * from './sseParser.js';
+export * from './jsonp.js';
 export * from './mockResponse.js';
 export * from './pluginState.js';
 export * from './pluginModels.js';

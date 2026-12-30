@@ -32,7 +32,11 @@ import {
   createSseEventParser,
   createCaptureGeneration,
   createRequestBufferAccounting,
+  isJsonpRequest,
+  isPotentialJsonpScriptUrl,
   nextCaptureSequence,
+  normalizeNonProtocolResourceType,
+  parseJsonResponseText,
   parseSseDataValue,
   refreshRequestInBuffer,
   type CaptureSequenceState,
@@ -44,7 +48,7 @@ import { ensureCdpDomain } from './domain-manager.js';
 
 const MAX_LOGS = 500;
 const MAX_EVENTS = 500;
-const COLLECTED_RESOURCE_TYPES = new Set(['xhr', 'fetch', 'document', 'eventsource']);
+const COLLECTED_RESOURCE_TYPES = new Set(['xhr', 'fetch', 'document', 'eventsource', 'jsonp']);
 
 // ─── Pending request assembly ─────────────────────────────────────────────────
 
@@ -364,6 +368,7 @@ export async function setupBufferListeners(
   signal?: AbortSignal,
 ): Promise<void> {
   const removeListeners: Array<() => void> = [];
+  const provisionalRequests = new Set<string>();
   let ready = !signal;
   const on = (method: string, listener: (params: any) => void) => {
     const remove = client.on(method, params => {
@@ -380,6 +385,25 @@ export async function setupBufferListeners(
 
   // ── Network.requestWillBeSent ──────────────────────────────────────────────
   on('Network.requestWillBeSent', (params: any) => {
+    const ts: number | undefined = params.timestamp;
+    const redirected = buffers.pending.get(params.requestId);
+    if (redirected && params.redirectResponse) {
+      if (provisionalRequests.delete(params.requestId)) {
+        buffers.pending.delete(params.requestId);
+      } else {
+        redirected.status = params.redirectResponse.status ?? 0;
+        redirected.statusText = params.redirectResponse.statusText ?? '';
+        redirected.duration =
+          ts !== undefined && redirected.startTs !== undefined
+            ? Math.round((ts - redirected.startTs) * 1000)
+            : undefined;
+        redirected.isPending = false;
+        refreshCapturedRequest(buffers, redirected);
+        buffers.pending.delete(params.requestId);
+        buffers.sseStreams.delete(params.requestId);
+      }
+    }
+
     const url: string = params.request?.url ?? '';
     if (!url.startsWith('http')) return;
     if (getTrackingCapability()?.matches(url)) {
@@ -402,31 +426,26 @@ export async function setupBufferListeners(
       }
       return;
     }
-    const resourceType = String(params.type ?? '').toLowerCase();
+    const rawResourceType = String(params.type ?? '').toLowerCase();
     const metadata = parseRequestMetadata(
       nativeCapabilities.get('request.inspect')?.({ url, body: params.request?.postData }),
     );
     const protocolApiName = metadata?.apiName ?? null;
     const isProtocol = protocolApiName !== null;
-    if (!isProtocol && !COLLECTED_RESOURCE_TYPES.has(resourceType)) return;
-    const ts: number | undefined = params.timestamp;
+    let resourceType = rawResourceType;
+    let provisional = false;
+    if (!isProtocol && !COLLECTED_RESOURCE_TYPES.has(resourceType)) {
+      if (resourceType !== 'script' || !isPotentialJsonpScriptUrl(url)) return;
+      if (isJsonpRequest(url)) {
+        resourceType = 'jsonp';
+      } else {
+        provisional = true;
+      }
+    }
     const timestampMs: number =
       params.wallTime !== undefined ? Math.floor(params.wallTime * 1000) : Date.now();
-    const redirected = buffers.pending.get(params.requestId);
-    if (redirected && params.redirectResponse) {
-      redirected.status = params.redirectResponse.status ?? 0;
-      redirected.statusText = params.redirectResponse.statusText ?? '';
-      redirected.duration =
-        ts !== undefined && redirected.startTs !== undefined
-          ? Math.round((ts - redirected.startTs) * 1000)
-          : undefined;
-      redirected.isPending = false;
-      refreshCapturedRequest(buffers, redirected);
-      buffers.pending.delete(params.requestId);
-      buffers.sseStreams.delete(params.requestId);
-    }
-    const id = ++buffers.requestCounter;
-    const captureSequence = nextCaptureSequence(buffers.capture);
+    const id = provisional ? 0 : ++buffers.requestCounter;
+    const captureSequence = provisional ? 0 : nextCaptureSequence(buffers.capture);
 
     const partial: PartialRequest = {
       id,
@@ -457,7 +476,11 @@ export async function setupBufferListeners(
     };
 
     buffers.pending.set(params.requestId, partial);
-    appendCapturedRequest(buffers, partial);
+    if (provisional) {
+      provisionalRequests.add(params.requestId);
+    } else {
+      appendCapturedRequest(buffers, partial);
+    }
   });
 
   // ── Network.responseReceived ───────────────────────────────────────────────
@@ -468,6 +491,27 @@ export async function setupBufferListeners(
     partial.status = params.response?.status ?? 0;
     partial.statusText = params.response?.statusText ?? '';
     partial.responseHeaders = headersObjToArray(params.response?.headers ?? {});
+    const isProvisional = provisionalRequests.has(params.requestId);
+    if (partial.source === 'requests') {
+      const normalizedType = normalizeNonProtocolResourceType(
+        partial.resourceType ?? 'other',
+        partial.url,
+        partial.responseHeaders,
+      );
+      if (isProvisional) {
+        provisionalRequests.delete(params.requestId);
+        if (normalizedType !== 'jsonp') {
+          buffers.pending.delete(params.requestId);
+          return;
+        }
+        partial.resourceType = 'jsonp';
+        partial.id = ++buffers.requestCounter;
+        partial.captureSequence = nextCaptureSequence(buffers.capture);
+        appendCapturedRequest(buffers, partial);
+      } else {
+        partial.resourceType = normalizedType;
+      }
+    }
     const contentType = getHeaderValue(params.response?.headers ?? {}, 'content-type');
     const isSSE =
       partial.resourceType === 'eventsource' ||
@@ -495,7 +539,9 @@ export async function setupBufferListeners(
           });
       }
     }
-    refreshCapturedRequest(buffers, partial);
+    if (!isProvisional) {
+      refreshCapturedRequest(buffers, partial);
+    }
   });
 
   on('Network.dataReceived', (params: any) => {
@@ -539,6 +585,7 @@ export async function setupBufferListeners(
     if (!partial) return;
 
     buffers.pending.delete(params.requestId);
+    if (provisionalRequests.delete(params.requestId)) return;
 
     const endTs: number | undefined = params.timestamp;
     const duration =
@@ -581,14 +628,18 @@ export async function setupBufferListeners(
           refreshCapturedRequest(buffers, partial);
           return;
         }
-        partial.responseBody = responseBody;
-        // Try to parse JSON response body
-        if (typeof partial.responseBody === 'string') {
-          try {
-            partial.responseBody = JSON.parse(partial.responseBody);
-          } catch {
-            // keep as string
+        if (typeof responseBody === 'string') {
+          if (partial.resourceType === 'document') {
+            try {
+              partial.responseBody = JSON.parse(responseBody);
+            } catch {
+              partial.responseBody = responseBody;
+            }
+          } else {
+            partial.responseBody = parseJsonResponseText(responseBody);
           }
+        } else {
+          partial.responseBody = responseBody;
         }
         refreshCapturedRequest(buffers, partial);
       })
@@ -603,6 +654,7 @@ export async function setupBufferListeners(
     if (!partial) return;
 
     buffers.pending.delete(params.requestId);
+    if (provisionalRequests.delete(params.requestId)) return;
     buffers.sseStreams.delete(params.requestId);
 
     partial.status = 0;

@@ -1,3 +1,11 @@
+import {
+  inferResourceTypeFromContentType,
+  inferResourceTypeFromUrl,
+  isJsonpRequest,
+  isJsonpResponse,
+  normalizeNonProtocolResourceType,
+  parseJsonResponseText,
+} from '@mearl/browser-core';
 import { fixMessedUpUTF8 } from './utf8Helper';
 import {
   preprocessData as sharedPreprocessData,
@@ -126,105 +134,13 @@ export const generateNonProtocolApiName = (url: string, resourceType?: string): 
   }
 };
 
-const SCRIPT_CONTENT_TYPE_RE = /javascript|ecmascript/i;
-const STYLESHEET_CONTENT_TYPE_RE = /text\/css/i;
-const IMAGE_CONTENT_TYPE_RE = /^image\//i;
-const FONT_CONTENT_TYPE_RE = /^font\//i;
-const FONT_FALLBACK_CONTENT_TYPE_RE = /woff2?|ttf|otf|font/i;
-const MEDIA_CONTENT_TYPE_RE = /^(video|audio)\//i;
-const DOCUMENT_CONTENT_TYPE_RE = /(text\/html|application\/xhtml\+xml)/i;
-
-// 覆盖前端常见源码后缀：dev server（Vite/Webpack）会以 application/javascript 返回 .ts/.tsx/.vue 等编译产物，
-// 若仅识别 .js/.mjs，会把这些源码请求误判为 JSONP（参见 normalizeNonProtocolResourceType）
-const SCRIPT_FILE_URL_RE = /\.(?:m?js|cjs|tsx?|jsx|vue|svelte)(?:[?#,&]|$)/i;
-
-// 前端 dev server 注入的虚拟路径前缀（Vite/Webpack/Next 等）：这些请求虽是 script 类型且无 .js 后缀，
-// 但内容是模块脚本而非 JSONP 响应，应跳过 JSONP 判定
-const DEV_SERVER_PATH_RE =
-  /(?:^|\/)(?:@vite\/|@id\/|@fs\/|@react-refresh|node_modules\/\.vite\/|__vite_ping|sockjs-node\/|webpack-internal:\/\/|_next\/static\/|_next\/webpack-hmr|hot-update\.|src\/)/i;
-
-const isDevServerScript = (url: string): boolean => {
-  try {
-    const { pathname } = new URL(url);
-    return DEV_SERVER_PATH_RE.test(pathname);
-  } catch {
-    return DEV_SERVER_PATH_RE.test(url);
-  }
+export {
+  inferResourceTypeFromContentType,
+  inferResourceTypeFromUrl,
+  isJsonpRequest,
+  isJsonpResponse,
+  normalizeNonProtocolResourceType,
 };
-const STYLESHEET_FILE_URL_RE = /\.css(?:[?#,&]|$)/i;
-const IMAGE_FILE_URL_RE = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)(?:[?#,&]|$)/i;
-const FONT_FILE_URL_RE = /\.(woff2?|ttf|otf|eot)(?:[?#,&]|$)/i;
-const MEDIA_FILE_URL_RE = /\.(mp4|webm|ogg|mp3|wav|m4a|aac|flac)(?:[?#,&]|$)/i;
-const DOCUMENT_FILE_URL_RE = /\.html?(?:[?#,&]|$)/i;
-
-export function inferResourceTypeFromContentType(contentType: string): string | null {
-  if (!contentType) return null;
-  if (SCRIPT_CONTENT_TYPE_RE.test(contentType)) return 'script';
-  if (STYLESHEET_CONTENT_TYPE_RE.test(contentType)) return 'stylesheet';
-  if (IMAGE_CONTENT_TYPE_RE.test(contentType)) return 'image';
-  if (FONT_CONTENT_TYPE_RE.test(contentType) || FONT_FALLBACK_CONTENT_TYPE_RE.test(contentType))
-    return 'font';
-  if (MEDIA_CONTENT_TYPE_RE.test(contentType)) return 'media';
-  if (DOCUMENT_CONTENT_TYPE_RE.test(contentType)) return 'document';
-  return null;
-}
-
-export function inferResourceTypeFromUrl(url: string): string | null {
-  if (SCRIPT_FILE_URL_RE.test(url)) return 'script';
-  if (STYLESHEET_FILE_URL_RE.test(url)) return 'stylesheet';
-  if (IMAGE_FILE_URL_RE.test(url)) return 'image';
-  if (FONT_FILE_URL_RE.test(url)) return 'font';
-  if (MEDIA_FILE_URL_RE.test(url)) return 'media';
-  if (DOCUMENT_FILE_URL_RE.test(url)) return 'document';
-  return null;
-}
-
-export function normalizeNonProtocolResourceType(
-  rawType: string,
-  url: string,
-  responseHeaders: Array<{ name: string; value: string }> | undefined,
-): string {
-  // 对于 script 类型，检查是否是 JSONP 请求（通过 URL callback 参数或 content-type）
-  if (rawType === 'script') {
-    // 1. URL 中有 callback/jsonp 参数 —— 强信号，最优先
-    if (isJsonpRequest(url)) {
-      return 'jsonp';
-    }
-    // 2. Content-Type 是 JavaScript 且 URL 看起来像 API 请求（不是 JS/TS/JSX 等源码文件，且不是 dev server 虚拟路径）
-    const contentType = getHeaderValue(responseHeaders, 'content-type');
-    if (
-      SCRIPT_CONTENT_TYPE_RE.test(contentType) &&
-      !SCRIPT_FILE_URL_RE.test(url) &&
-      !isDevServerScript(url)
-    ) {
-      return 'jsonp';
-    }
-  }
-
-  if (rawType !== 'xhr' && rawType !== 'fetch') return rawType;
-
-  const contentType = getHeaderValue(responseHeaders, 'content-type');
-  const inferredByContentType = inferResourceTypeFromContentType(contentType);
-
-  // 如果推断为 script 类型，进一步检查是否是 JSONP
-  if (inferredByContentType === 'script') {
-    // 1. URL 中有 callback/jsonp 参数
-    if (isJsonpRequest(url)) {
-      return 'jsonp';
-    }
-    // 2. URL 不像静态 JS/TS/JSX 等源码文件，且不是 dev server 虚拟路径，才可能是 JSONP API
-    if (!SCRIPT_FILE_URL_RE.test(url) && !isDevServerScript(url)) {
-      return 'jsonp';
-    }
-  }
-
-  if (inferredByContentType) return inferredByContentType;
-
-  const inferredByUrl = inferResourceTypeFromUrl(url);
-  if (inferredByUrl) return inferredByUrl;
-
-  return rawType;
-}
 
 export function detectCodeLanguage(
   resourceType: string | undefined,
@@ -237,7 +153,7 @@ export function detectCodeLanguage(
   const contentType = getHeaderValue(responseHeaders, 'content-type');
   if (contentType.includes('html')) return 'html';
   if (contentType.includes('css')) return 'css';
-  if (SCRIPT_CONTENT_TYPE_RE.test(contentType)) return 'js';
+  if (inferResourceTypeFromContentType(contentType) === 'script') return 'js';
   return null;
 }
 
@@ -250,118 +166,11 @@ export const formatJson = (obj: any): string => {
 };
 
 /**
- * 检测响应内容是否为 JSONP 格式
- * JSONP 格式: functionName({...}) 或 functionName([...])
- * 支持格式:
- *   - callback({...})
- *   - /\*\*\/ callback({...})
- *   - /\*\*\/ typeof callback === 'function' && callback({...});
- *   - try{callback({...})}catch(e){}
- *   - var xxx={...};someCall();
- * @param content 响应内容
- * @returns 是否为 JSONP 格式
- */
-export const isJsonpResponse = (content: string): boolean => {
-  if (typeof content !== 'string') return false;
-  const trimmed = content.trim();
-
-  // 1. 标准 JSONP: callback({...}) 或 /**/ callback({...})
-  if (
-    /^(?:\/\*\*\/\s*)?(?:typeof\s+[a-zA-Z_$][a-zA-Z0-9_$]*\s*===\s*['"]function['"]\s*&&\s*)?[a-zA-Z_$][a-zA-Z0-9_$]*\s*\(\s*(\{[\s\S]*\}|\[[\s\S]*\])\s*\)\s*;?$/.test(
-      trimmed,
-    )
-  ) {
-    return true;
-  }
-
-  // 2. try-catch 包装: try{callback({...})}catch(e){}
-  if (
-    /^try\s*\{\s*[a-zA-Z_$][a-zA-Z0-9_$]*\s*\(\s*(\{[\s\S]*\}|\[[\s\S]*\])\s*\)\s*\}\s*catch\s*\([^)]*\)\s*\{\s*\}\s*;?$/.test(
-      trimmed,
-    )
-  ) {
-    return true;
-  }
-
-  // 3. 变量赋值 + 函数调用: var xxx={...};someCall();
-  // 检查是否包含对象赋值和函数调用
-  if (
-    /var\s+[a-zA-Z_$][a-zA-Z0-9_$]*\s*=\s*\{[\s\S]*\}/.test(trimmed) &&
-    /[a-zA-Z_$][a-zA-Z0-9_$]*\s*\([^)]*\)/.test(trimmed)
-  ) {
-    return true;
-  }
-
-  return false;
-};
-
-/**
- * 检测 URL 是否为 JSONP 请求
- * JSONP 请求特征: URL 中包含 callback 参数
- * @param url 请求 URL
- * @returns 是否为 JSONP 请求
- */
-export const isJsonpRequest = (url: string): boolean => {
-  try {
-    const urlObj = new URL(url);
-    // 检查是否有 callback 或 jsonp 相关参数
-    const callbackParam = urlObj.searchParams.get('callback');
-    const jsonpParam = urlObj.searchParams.get('jsonp');
-    return !!(callbackParam || jsonpParam);
-  } catch {
-    return false;
-  }
-};
-
-/**
- * 解析 JSONP 响应，剥离外层的函数调用
- * 例如：mtopjsonp3({...}) => {...}
- * 支持格式:
- *   - callback({...})
- *   - /\*\*\/ callback({...})
- *   - /\*\*\/ typeof callback === 'function' && callback({...});
- *   - try{callback({...})}catch(e){}
- *   - var xxx={...};someCall();
+ * 解析 JSONP 响应，剥离外层的函数调用并递归解码嵌套的 URL/Unicode 编码字符串
  */
 export const parseJsonpResponse = (content: string): any => {
   if (typeof content !== 'string') return content;
-
-  const trimmed = content.trim();
-  let parsed: any = null;
-
-  // 1. 标准 JSONP 格式：callback({...}) 或 /**/ callback({...}) 或 typeof check
-  const standardMatch = trimmed.match(
-    /^(?:\/\*\*\/\s*)?(?:typeof\s+[a-zA-Z_$][a-zA-Z0-9_$]*\s*===\s*['"]function['"]\s*&&\s*)?[a-zA-Z_$][a-zA-Z0-9_$]*\s*\(\s*(\{[\s\S]*\}|\[[\s\S]*\])\s*\)\s*;?$/,
-  );
-  if (standardMatch) {
-    parsed = tryParseJSON(standardMatch[1]);
-  }
-
-  // 2. try-catch 包装：try{callback({...})}catch(e){}
-  if (!parsed) {
-    const tryCatchMatch = trimmed.match(
-      /^try\s*\{\s*[a-zA-Z_$][a-zA-Z0-9_$]*\s*\(\s*(\{[\s\S]*\}|\[[\s\S]*\])\s*\)\s*\}\s*catch\s*\([^)]*\)\s*\{\s*\}\s*;?$/,
-    );
-    if (tryCatchMatch) {
-      parsed = tryParseJSON(tryCatchMatch[1]);
-    }
-  }
-
-  // 3. 变量赋值 + 函数调用：var xxx={...};someCall();
-  if (!parsed) {
-    const varMatch = trimmed.match(/var\s+([a-zA-Z_$][a-zA-Z0-9_$]*)\s*=\s*(\{[\s\S]*\})/);
-    if (varMatch) {
-      parsed = tryParseJSON(varMatch[2]);
-    }
-  }
-
-  // 4. 不是 JSONP 格式，尝试直接解析 JSON
-  if (!parsed) {
-    parsed = tryParseJSON(content);
-  }
-
-  // 递归解码对象中所有 URL 编码的字符串值
-  return deepDecodeURIComponent(parsed);
+  return deepDecodeURIComponent(parseJsonResponseText(content));
 };
 
 /**
