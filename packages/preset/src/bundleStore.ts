@@ -11,8 +11,8 @@ import {
   verifyPresetSnapshot,
   type PresetSnapshot,
 } from './prepare.js';
-import { migrateLegacyOverrides, type PresetDefaults } from './preset.js';
-import type { BrowserProjectionRevision, InstallationRevision, JsonObject } from './types.js';
+import { validatePresetOverrides, type PresetDefaults } from './preset.js';
+import type { BrowserProjectionRevision, InstallationRevision } from './types.js';
 
 export interface BrowserPresetInstallation {
   revision: InstallationRevision;
@@ -35,7 +35,7 @@ function installationMetadata(value: BrowserPresetInstallation): BrowserPresetIn
     !/^[a-f0-9]{64}$/.test(value.browserRevision)
   )
     throw new BundleError('BUNDLE_INVALID', 'Invalid browser installation identity');
-  const overrides = migrateLegacyOverrides(value.overrides as unknown as JsonObject);
+  const overrides = validatePresetOverrides(value.overrides);
   if (new TextEncoder().encode(JSON.stringify(overrides)).byteLength > 262144)
     throw new BundleError('BUNDLE_QUOTA', 'Browser user overrides exceed 256 KiB');
   return {
@@ -324,16 +324,6 @@ export class BrowserBundleStore {
     } = await this.records();
 
     if (active && active.schemaVersion !== 2) {
-      let legacyOverrides: PresetDefaults | undefined;
-      if (storedInstallation?.overrides) {
-        try {
-          legacyOverrides = migrateLegacyOverrides(
-            storedInstallation.overrides as unknown as JsonObject,
-          );
-        } catch {
-          legacyOverrides = undefined;
-        }
-      }
       return {
         bundles: [] as PreparedBundle[],
         errors: [] as Array<{ id: string; error: string }>,
@@ -347,7 +337,6 @@ export class BrowserBundleStore {
         legacyActiveRevision: active.revision ?? null,
         legacySource: typeof active.source === 'string' ? active.source : undefined,
         legacyManagedBundleIds: Object.keys(active.bundleRevisions ?? {}),
-        legacyOverrides,
       };
     }
 
@@ -419,7 +408,6 @@ export class BrowserBundleStore {
       revisions: Object.fromEntries(records.map(record => [record.id, record.revision])),
       legacyActiveRevision: null,
       legacySource: undefined,
-      legacyOverrides: undefined,
     };
   }
 

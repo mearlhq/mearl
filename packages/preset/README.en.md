@@ -4,7 +4,7 @@
 
 Use a Preset to distribute a configured set of Mearl capabilities, Skills, and Providers. This package resolves manifests and prepares resources for browser and Node hosts:
 
-- **Main entry (`@mearl/preset`)**: Pure Preset manifest validation, inheritance resolution, legacy v1 `upgrade` URL forwarding, and `migrateLegacyOverrides` shared across browser and Node, with no filesystem, network, credential, or permission side effects (callers supply manifest loading).
+- **Main entry (`@mearl/preset`)**: Pure Preset manifest validation, inheritance resolution, and legacy v1 `upgrade` URL forwarding shared across browser and Node, with no filesystem, network, credential, or permission side effects (callers supply manifest loading).
 - **Capability foundation (`@mearl/preset/capabilities`)**: Capability Package validation, shared primitives (`runtimes`/`settings`/`auth`/`operations`), controller and UI contribution selectors, and runtime capability snapshots.
 - **Bundles and activation (`@mearl/preset/bundles`)**: Resource validation, bounded downloads, browser-local storage, atomic activation, and chunked transfer (`preparePreset` shares one inheritance resolution and download without executing code or installing external environments).
 - **Page runtime (`@mearl/preset/pageRuntime`)**: Page runtime host and source generation helpers for standalone page injection scripts.

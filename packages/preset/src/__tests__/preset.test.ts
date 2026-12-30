@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   PresetError,
-  migrateLegacyOverrides,
+  validatePresetOverrides,
   presetRequiresBrowser,
   resolvePreset,
   validatePreset,
@@ -333,17 +333,16 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
     ).toThrow(/exceed allowedOrigins/);
   });
 
-  it('migrates flat v1 user overrides to partitioned v2 while stripping non-overridable management', () => {
-    const migrated = migrateLegacyOverrides({
-      services: { accountsEnabled: false },
-      simulation: { app: 'travel' },
-      appVersions: { travel: '1.2.3' },
-      extension: {
+  it('validates v2 user overrides while stripping non-overridable management', () => {
+    const validated = validatePresetOverrides({
+      host: {
+        services: { accountsEnabled: false },
+        simulation: { app: 'travel' },
+        appVersions: { travel: '1.2.3' },
         toolCatalogs: { team: { enabled: false } },
         links: { manual: 'https://docs.example.com/' },
-        rulePresets: { ignoredLegacyStaticData: true },
       },
-      capabilities: {
+      packages: {
         'browser-internal': { timeout: 60 },
       },
       management: {
@@ -351,7 +350,7 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
       },
     });
 
-    expect(migrated).toEqual({
+    expect(validated).toEqual({
       host: {
         services: { accountsEnabled: false },
         simulation: { app: 'travel' },
@@ -363,9 +362,9 @@ describe('Preset v2 manifest, inheritance, snapshots, and migration', () => {
         'browser-internal': { timeout: 60 },
       },
     });
-    expect('management' in migrated).toBe(false);
+    expect('management' in validated).toBe(false);
 
-    expect(() => migrateLegacyOverrides({ capabilities: { 'bad id': { a: 1 } } })).toThrow(
+    expect(() => validatePresetOverrides({ packages: { 'bad id': { a: 1 } } })).toThrow(
       PresetError,
     );
   });

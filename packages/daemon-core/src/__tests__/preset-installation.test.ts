@@ -209,13 +209,10 @@ describe('PresetInstallationStore v2 & Scheme A migration', () => {
       expectedRevision: presetSelectionRevision(detected),
     });
     expect(receipt.schemaVersion).toBe(2);
-    expect(receipt.overrides).toEqual({
-      host: { services: { accountsEnabled: false } },
-      packages: { 'node-core': { timeout: 99 } },
-    });
+    expect(receipt.overrides).toEqual({});
 
     const verified = await store.current({ verifyResources: true });
     expect(verified.legacy).toBeUndefined();
-    expect(verified.activation?.modules['node-core'].config).toEqual({ timeout: 99 });
+    expect(verified.activation?.modules['node-core'].config).toEqual({ timeout: 10 });
   });
 });

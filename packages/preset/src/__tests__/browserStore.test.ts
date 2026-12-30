@@ -66,14 +66,10 @@ describe('BrowserBundleStore activation and legacy upgrade', () => {
     });
     db.close();
 
-    // 2. list() detects legacy state and surfaces legacySource + migrated overrides
+    // 2. list() detects legacy state and surfaces legacySource
     const beforeUpgrade = await store.list();
     expect(beforeUpgrade.legacyActiveRevision).toBe(legacyRev);
     expect(beforeUpgrade.legacySource).toBe('https://cdn.example.com/v1/preset.json');
-    expect(beforeUpgrade.legacyOverrides).toEqual({
-      host: { services: { accountsEnabled: false } },
-      packages: { sim: { theme: 'dark' } },
-    });
     expect(await store.activePreset()).toBeUndefined();
 
     // 3. Atomically upgrade to v2 using expectedRevision + expectedInstallationToken
@@ -119,7 +115,7 @@ describe('BrowserBundleStore activation and legacy upgrade', () => {
         installation: {
           revision: v2InstallRev,
           browserRevision: prepared.snapshot.revision,
-          overrides: beforeUpgrade.legacyOverrides ?? {},
+          overrides: {},
         },
         expectedInstallationToken: beforeUpgrade.installationToken,
       },
@@ -136,9 +132,6 @@ describe('BrowserBundleStore activation and legacy upgrade', () => {
     expect(afterUpgrade.bundles).toHaveLength(1);
     expect(afterUpgrade.bundles[0].manifest.schemaVersion).toBe(2);
     expect(afterUpgrade.installation?.revision).toBe(v2InstallRev);
-    expect(afterUpgrade.installation?.overrides).toEqual({
-      host: { services: { accountsEnabled: false } },
-      packages: { sim: { theme: 'dark' } },
-    });
+    expect(afterUpgrade.installation?.overrides).toEqual({});
   });
 });

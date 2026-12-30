@@ -19,7 +19,7 @@ import { withRecordLock } from './registry.js';
 import {
   isPresetComponentEnabled,
   mergePresetDefaults,
-  migrateLegacyOverrides,
+  validatePresetOverrides,
   prepareCapabilitySnapshot,
   verifyCapabilityActivation,
   MAX_CAPABILITY_SELECTION_BYTES,
@@ -75,7 +75,6 @@ export interface LegacyReceiptSummary {
   managedModules: string[];
   nodeSyncRequired: boolean;
   browserSyncRequired?: boolean;
-  overrides: JsonObject;
 }
 
 export interface SelectionState {
@@ -139,16 +138,7 @@ function revision(state: { activation?: CapabilityActivation }): string | null {
 function normalizeOverrides(value: PresetDefaults): PresetDefaults {
   if (Object.hasOwn(value as Record<string, unknown>, 'management'))
     throw new BundleError('BUNDLE_INVALID', 'Installation management cannot be overridden');
-  const accepted = migrateLegacyOverrides(value as unknown as JsonObject);
-  if (Buffer.byteLength(JSON.stringify(accepted)) > MAX_OVERRIDES_BYTES)
-    throw new BundleError('BUNDLE_QUOTA', 'User overrides exceed 256 KiB');
-  return accepted;
-}
-
-function normalizeLegacyOverrides(value: JsonObject): JsonObject {
-  if (Object.hasOwn(value, 'management'))
-    throw new BundleError('BUNDLE_INVALID', 'Installation management cannot be overridden');
-  const accepted = mergePresetDefaults({}, value);
+  const accepted = validatePresetOverrides(value);
   if (Buffer.byteLength(JSON.stringify(accepted)) > MAX_OVERRIDES_BYTES)
     throw new BundleError('BUNDLE_QUOTA', 'User overrides exceed 256 KiB');
   return accepted;
@@ -177,7 +167,7 @@ export class PresetInstallationStore {
 
   /**
    * Reads a v2 preset installation, or returns a lightweight `legacy` summary when a v1 receipt
-   * is still active on disk so callers can migrate overrides and sync onto the v2 track.
+   * is still active on disk so callers can sync onto the v2 track.
    */
   async current(
     options: { verifyResources?: boolean; verifyPreset?: boolean } = {},
@@ -204,7 +194,6 @@ export class PresetInstallationStore {
             nodeSyncRequired?: boolean;
             browserSyncRequired?: boolean;
             snapshot?: { source?: string };
-            overrides?: JsonObject;
           }
         | PresetInstallReceipt;
       if (parsed.schemaVersion === 1) {
@@ -224,12 +213,6 @@ export class PresetInstallationStore {
             'Installed legacy preset receipt does not match its selection',
           );
         }
-        const legacyOverrides =
-          v1Data.overrides &&
-          typeof v1Data.overrides === 'object' &&
-          !Array.isArray(v1Data.overrides)
-            ? normalizeLegacyOverrides(v1Data.overrides)
-            : {};
         return {
           legacy: {
             revision: v1Revision,
@@ -237,7 +220,6 @@ export class PresetInstallationStore {
             managedModules: v1Data.managedModules,
             nodeSyncRequired: Boolean(v1Data.nodeSyncRequired),
             browserSyncRequired: v1Data.browserSyncRequired,
-            overrides: legacyOverrides,
           } satisfies LegacyReceiptSummary,
         };
       }
@@ -412,12 +394,7 @@ export class PresetInstallationStore {
     if (revision(current) !== options.expectedRevision)
       throw new BundleError('BUNDLE_CONFLICT', 'The installed preset changed');
     const inheritedOverrides: PresetDefaults =
-      acceptedOverrides ??
-      (current.receipt
-        ? current.receipt.overrides
-        : current.legacy
-          ? migrateLegacyOverrides(current.legacy.overrides)
-          : {});
+      acceptedOverrides ?? (current.receipt ? current.receipt.overrides : {});
     const selected = await prepareNodeBundleSnapshot(
       prepared.bundles.filter(bundle =>
         prepared.preset.packages[bundle.manifest.id].targets?.includes('node'),

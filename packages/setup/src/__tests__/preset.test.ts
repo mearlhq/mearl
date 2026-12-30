@@ -1032,7 +1032,7 @@ describe('preset installation and live selection', () => {
     await expect(installer.status()).rejects.toMatchObject({ code: 'BUNDLE_INTEGRITY' });
   });
 
-  it('upgrades a legacy v1 receipt via the upgrade URL hop and migrates overrides', async () => {
+  it('upgrades a legacy v1 receipt via the upgrade URL hop with fresh v2 defaults', async () => {
     const { installer, sources, registries } = await fixture();
     const legacyUrl = 'https://example.com/v1/team.json';
     sources.set(
@@ -1084,11 +1084,8 @@ describe('preset installation and live selection', () => {
     const updated = await installer.update({ skipUnchanged: true });
     expect(updated.version).toBe('2.0.0');
     expect((await installer.store.current()).receipt?.snapshot.source).toBe(source);
-    expect(updated.overrides).toEqual({
-      host: { services: { accountsEnabled: false } },
-      packages: { value: { suffix: 'migrated' } },
-    });
-    expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:migrated');
+    expect(updated.overrides).toEqual({});
+    expect(registries.get('first')!.require<() => string>('sample.value')()).toBe('v0:default');
   });
 
   it('recovers via update, apply and uninstall when an older stored snapshot fails full schema checks', async () => {

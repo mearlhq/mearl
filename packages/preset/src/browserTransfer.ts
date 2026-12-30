@@ -6,8 +6,8 @@ import {
   type PreparedBrowserPreset,
   type PresetSnapshot,
 } from './prepare.js';
-import { migrateLegacyOverrides, type PresetDefaults } from './preset.js';
-import type { InstallationRevision, JsonObject } from './types.js';
+import { validatePresetOverrides, type PresetDefaults } from './preset.js';
+import type { InstallationRevision } from './types.js';
 
 /** Every encoded response stays well below Native Messaging's one MiB host limit. */
 export const PRESET_TRANSFER_CHUNK_BYTES = 128 * 1024;
@@ -145,7 +145,7 @@ export async function receiveBrowserPreset(
         'BUNDLE_INTEGRITY',
         'Browser transfer requires a browser-scoped snapshot',
       );
-    const overrides = migrateLegacyOverrides(value.overrides as JsonObject);
+    const overrides = validatePresetOverrides(value.overrides);
     if (new TextEncoder().encode(JSON.stringify(overrides)).byteLength > 262_144)
       throw new BundleError('BUNDLE_QUOTA', 'User overrides exceed 256 KiB');
     let total = 0;

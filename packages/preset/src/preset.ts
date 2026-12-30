@@ -646,62 +646,20 @@ export async function resolvePreset(
   return resolved;
 }
 
-/**
- * Migrates flat v1 user overrides into the partitioned v2 `{ host, packages }` structure.
- * Drops `management` (which is never user-overridable) and normalizes legacy `extension` keys.
- */
-export function migrateLegacyOverrides(v1Overrides: JsonObject): PresetDefaults {
-  const input = clonePresetDefaults(v1Overrides);
-  const host: Record<string, unknown> = {};
-  let packages: Record<string, JsonObject> | undefined;
-
-  if (isJsonObject(input.host) || isJsonObject(input.packages)) {
-    if (isJsonObject(input.host)) {
-      for (const [key, value] of Object.entries(input.host)) {
-        if (hostDefaultKeys.includes(key)) host[key] = value;
-      }
-    }
-    if (isJsonObject(input.packages)) {
-      packages = validatePackageDefaults(input.packages, 'overrides.packages');
-    }
+/** Validates user overrides (`{ host, packages, components }`) for a preset installation. */
+export function validatePresetOverrides(value: unknown): PresetDefaults {
+  const input = clonePresetDefaults(value);
+  checkFields(input, 'overrides', ['host', 'packages', 'components']);
+  const result: PresetDefaults = {};
+  if ('host' in input) result.host = validateHostDefaults(input.host);
+  if ('packages' in input) {
+    result.packages = validatePackageDefaults(input.packages, 'overrides.packages');
   }
-
-  for (const key of [
-    'simulation',
-    'services',
-    'appVersions',
-    'skillCatalog',
-    'skillCatalogSource',
-  ] as const) {
-    if (Object.hasOwn(input, key)) host[key] = input[key];
-  }
-
-  if (isJsonObject(input.extension)) {
-    for (const key of ['toolCatalogs', 'links', 'linkTemplates', 'messages'] as const) {
-      if (Object.hasOwn(input.extension, key)) host[key] = input.extension[key];
-    }
-  }
-
-  if (isJsonObject(input.capabilities)) {
-    packages = mergePresetDefaults(
-      (packages ?? {}) as JsonObject,
-      validatePackageDefaults(input.capabilities, 'overrides.capabilities') as JsonObject,
-    ) as Record<string, JsonObject>;
-  }
-
-  let components: PresetComponentSelection | undefined;
-  if (isJsonObject(input.components)) {
+  if ('components' in input) {
     const selection = validateComponentSelection(input.components);
-    if (selection.skills || selection.providers) components = selection;
+    if (selection.skills || selection.providers) result.components = selection;
   }
-
-  const validatedHost = Object.keys(host).length ? validateHostDefaults(host) : undefined;
-
-  return {
-    ...(validatedHost ? { host: validatedHost } : {}),
-    ...(packages && Object.keys(packages).length ? { packages } : {}),
-    ...(components ? { components } : {}),
-  };
+  return result;
 }
 
 export function presetRequiresBrowser(preset: ResolvedPreset): boolean {

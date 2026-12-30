@@ -36,7 +36,7 @@ export type { ToolboxCatalogConfig, ToolboxCatalogConfigs } from './toolboxCatal
 export {
   validatePreset,
   resolvePreset,
-  migrateLegacyOverrides,
+  validatePresetOverrides,
   presetRequiresBrowser,
 } from './preset.js';
 export type {

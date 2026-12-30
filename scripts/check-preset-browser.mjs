@@ -77,7 +77,7 @@ const resolved = await runInNewContext(`${bundle.outputFiles[0].text}
   } });
   await received.confirm(); await received.release();
   if (received.prepared.snapshot.revision !== whole.browser.snapshot.revision) throw new Error('Browser transfer selection drift');
-  const migratedOverrides = MearlPreset.migrateLegacyOverrides({ services: { aEnabled: true }, management: { setup: { package: 'evil', version: '1.0.0' } } });
+  const validatedOverrides = MearlPreset.validatePresetOverrides({ host: { services: { aEnabled: true } }, management: { setup: { package: 'evil', version: '1.0.0' } } });
   return JSON.stringify({
     preset,
     browserApps: browserPreset.preset.bindings.appProfiles,
@@ -87,11 +87,11 @@ const resolved = await runInNewContext(`${bundle.outputFiles[0].text}
     profile: MearlPreset.readBundleJson(await MearlPreset.verifyBundle(bundle, '2.0.0'), 'profile.json'),
     resolvedOrigins: whole.resolvedOrigins,
     browserScope: browserPreset.snapshot.scope,
-    migratedHasMgmt: 'management' in migratedOverrides,
+    overridesHasMgmt: 'management' in validatedOverrides,
   });
 })()`, { URL, crypto: webcrypto, TextEncoder, TextDecoder, atob, btoa }, { timeout: 5_000 });
 
-const { preset, profile, browserApps, wholeApps, wholePackages, nodeHooks, resolvedOrigins, browserScope, migratedHasMgmt } = JSON.parse(resolved);
+const { preset, profile, browserApps, wholeApps, wholePackages, nodeHooks, resolvedOrigins, browserScope, overridesHasMgmt } = JSON.parse(resolved);
 assert.deepEqual(preset.defaults.host, { simulation: { app: 'team' }, services: { inheritedEnabled: true } });
 assert.equal(preset.packages.simulation.source, 'https://example.com/simulation.json');
 assert.deepEqual(preset.chain.map(entry => entry.id), ['base', 'team']);
@@ -102,5 +102,5 @@ assert.deepEqual(wholePackages, ['sample', 'identity']);
 assert.deepEqual(nodeHooks, ['sample.identity']);
 assert.deepEqual(resolvedOrigins, ['https://example.com/*']);
 assert.equal(browserScope, 'browser');
-assert.equal(migratedHasMgmt, false);
+assert.equal(overridesHasMgmt, false);
 console.log('Preset inheritance, browser/Node preparation and offline graph verification run without Node globals or executing factories.');
