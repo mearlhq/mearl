@@ -55,6 +55,20 @@ it('handles a failed Pages response', async () => {
   await expect(latestExtensionDownload()).resolves.toBeUndefined();
 });
 
+it('retries once on a transient Pages network failure', async () => {
+  const tag = 'v3.0.12';
+  const url = `https://github.com/mearlhq/mearl/releases/download/${tag}/mearl-chrome-${tag}.zip`;
+  const fetch = vi
+    .fn()
+    .mockRejectedValueOnce(new Error('The operation was aborted due to timeout'))
+    .mockResolvedValueOnce(Response.json({ latestVersion: '3.0.12', downloadUrl: url }));
+  vi.stubGlobal('fetch', fetch);
+  const { latestExtensionDownload } = await import('../extension-download');
+
+  await expect(latestExtensionDownload()).resolves.toEqual({ version: '3.0.12', url });
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
 it('keeps the optional ZIP unavailable when GitHub cannot be reached', async () => {
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('Network unavailable')));
   vi.spyOn(console, 'warn').mockImplementation(() => {});
