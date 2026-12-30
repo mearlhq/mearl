@@ -645,7 +645,10 @@ describe('runMearlCli', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(runMearlCli(['tab', 'new'])).resolves.toBe(2);
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('Unsupported command: tab new'));
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('UNKNOWN_COMMAND: Unsupported command: tab new'),
+    );
+    expect(error).not.toHaveBeenCalledWith(expect.stringContaining('PLUGIN_NOT_REGISTERED'));
     expect(error).toHaveBeenCalledWith(
       expect.stringContaining(`mearl tab_open --payload '{"url":"https://example.com"}'`),
     );
@@ -655,7 +658,48 @@ describe('runMearlCli', () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
 
     await expect(runMearlCli(['page_clikc'])).resolves.toBe(2);
+    expect(error).toHaveBeenCalledWith(
+      expect.stringContaining('UNKNOWN_COMMAND: Unsupported command: page_clikc'),
+    );
+    expect(error).not.toHaveBeenCalledWith(expect.stringContaining('PLUGIN_NOT_REGISTERED'));
     expect(error).toHaveBeenCalledWith(expect.stringContaining('mearl page_click'));
+  });
+
+  it('reports UNKNOWN_COMMAND instead of PLUGIN_NOT_REGISTERED for reserved or invalid command names', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(runMearlCli(['help'])).resolves.toBe(2);
+    expect(error).toHaveBeenLastCalledWith(
+      'UNKNOWN_COMMAND: Unsupported command: help\nRun mearl --help to see all available commands',
+    );
+
+    await expect(runMearlCli(['help', 'page_click'])).resolves.toBe(2);
+    expect(error).toHaveBeenLastCalledWith(
+      expect.stringContaining('UNKNOWN_COMMAND: Unsupported command: help page_click'),
+    );
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('mearl page_click'));
+    expect(error).not.toHaveBeenLastCalledWith(expect.stringContaining('PLUGIN_NOT_REGISTERED'));
+
+    await expect(runMearlCli(['--unknown-flag'])).resolves.toBe(2);
+    expect(error).toHaveBeenLastCalledWith(
+      'UNKNOWN_COMMAND: Unsupported command: --unknown-flag\nRun mearl --help to see all available commands',
+    );
+  });
+
+  it.each([
+    [['tabs', 'summary']],
+    [['notes', 'list']],
+    [['monkey', 'list']],
+    [['hosts', 'list']],
+    [['bbrowser', 'site', 'list']],
+  ])('preserves PLUGIN_NOT_REGISTERED for unregistered plugin invocations like %j', async args => {
+    const directory = mkdtempSync(join(tmpdir(), 'mearl-unregistered-plugin-cli-'));
+    temporaryDirectories.push(directory);
+    vi.stubEnv('MEARL_PLUGIN_DIR', join(directory, 'registry'));
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+
+    await expect(runMearlCli(args)).resolves.toBe(2);
+    expect(error).toHaveBeenLastCalledWith(expect.stringContaining('PLUGIN_NOT_REGISTERED'));
   });
 
   it.each([

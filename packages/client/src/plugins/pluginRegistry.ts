@@ -219,8 +219,12 @@ function persistPluginPageBundle(name: string, bundle: BuiltPluginPageBundle): v
   }
 }
 
+export function isValidPluginName(name: string): boolean {
+  return /^[a-z][a-z0-9_-]*$/.test(name) && !RESERVED_NAMES.has(name) && !COMMAND_MAP.has(name);
+}
+
 export function assertPluginName(name: string): void {
-  if (!/^[a-z][a-z0-9_-]*$/.test(name) || RESERVED_NAMES.has(name) || COMMAND_MAP.has(name)) {
+  if (!isValidPluginName(name)) {
     throw new PluginError('PLUGIN_INVALID_NAME', `Invalid plugin name: ${name}`);
   }
 }

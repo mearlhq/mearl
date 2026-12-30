@@ -26,6 +26,7 @@ import {
   assertPluginName,
   findPluginEntry,
   findPluginRegistration,
+  isValidPluginName,
   listPluginNames,
   PluginError,
 } from './plugins/pluginRegistry.js';
@@ -579,10 +580,41 @@ function printInternalCommandHelp(commandName: string, action: string): void {
   );
 }
 
+const BUILTIN_COMMAND_PREFIXES = new Set(
+  SUGGESTABLE_COMMANDS.filter(command => command.name.includes('_')).map(
+    command => command.name.split('_')[0]!,
+  ),
+);
+const BUILTIN_MISTAKE_MIN_SCORE = 0.75;
+
+function isLikelyBuiltInCommandMistake(
+  args: string[],
+  suggestions: ReturnType<typeof findCommandSuggestions>,
+): boolean {
+  if (suggestions.length === 0) return false;
+  const candidate = args[0] ?? '';
+  if (
+    BUILTIN_COMMAND_PREFIXES.has(candidate) &&
+    suggestions[0]!.score >= BUILTIN_MISTAKE_MIN_SCORE
+  ) {
+    return true;
+  }
+  if (candidate.includes('_') || candidate.includes('-')) {
+    const headSuggestions = findCommandSuggestions([candidate], SUGGESTABLE_COMMANDS, 1);
+    return (headSuggestions[0]?.score ?? 0) >= BUILTIN_MISTAKE_MIN_SCORE;
+  }
+  return false;
+}
+
 function printUnknownCommand(commandName: string, args: string[]): void {
   const input = commandInput(args) || args[0] || '';
   const suggestions = findCommandSuggestions(args, SUGGESTABLE_COMMANDS);
-  const lines = [`PLUGIN_NOT_REGISTERED: Unsupported command: ${input}`];
+  const candidate = args[0] ?? '';
+  const errorCode =
+    isValidPluginName(candidate) && !isLikelyBuiltInCommandMistake(args, suggestions)
+      ? 'PLUGIN_NOT_REGISTERED'
+      : 'UNKNOWN_COMMAND';
+  const lines = [`${errorCode}: Unsupported command: ${input}`];
   if (suggestions.length > 0) {
     lines.push('', 'Did you mean:', ...formatCommandSuggestions(commandName, suggestions));
   } else {
