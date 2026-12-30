@@ -4,12 +4,15 @@
 
 ## 1. 强制复用清单（禁止重造轮子）
 
+**优先直接复用已有组件；新增组件或改变用户交互路径前先确认。**
+
 | 能力 | 扩展 UI（`packages/extension`） | 沙箱工具页（`skills/*/assets/toolbox`） | 禁止做法 |
 | --- | --- | --- | --- |
-| 弹窗 / 对话框 | 必须使用 `Modal`、`ModalHeader`、`ModalContent`、`ModalFooter`（`src/pages/panel/components/modal/Modal.tsx`） | 使用页面内 `<dialog>` 或简洁卡片，并同步通知宿主 `page-modal` | 禁止手写 `fixed`/`absolute` 遮罩 `div`、手写 `×` 字符关闭按钮、无入场/退场动画弹窗 |
+| 弹窗 / 对话框 | 必须使用 `Modal`、`ModalHeader`、`ModalContent`、`ModalFooter`（`src/pages/panel/components/modal/Modal.tsx`）；含 `topLayer` 统一保持直角无外框 + `shadow-2xl`，底栏高度不得高于顶栏（底栏按钮用 `size="sm"`，不额外叠加垂直 padding） | 使用页面内 `<dialog>` 或简洁卡片，并同步通知宿主 `page-modal` | 禁止手写 `fixed`/`absolute` 遮罩 `div`、手写 `×` 字符关闭按钮、给 `Modal` 外壳加圆角/外框、无入场/退场动画弹窗 |
 | Toast 提示 | 必须使用 `showToast`（`src/pages/panel/utils/toast.ts`） | 必须使用 `window.mearl.invoke('host.toast', ...)` | 禁止在组件内自建浮动提示条 |
 | 图标 | 统一使用 `lucide-react`（常规 `h-4 w-4`，标题栏/工具栏 `h-3.5 w-3.5`，紧凑 `h-3 w-3`） | 优先单色内联 SVG（`currentColor`），仅品牌图使用显式颜色 | 禁止混用 Unicode 符号（如 `×`、`✓`）充当操作图标 |
-| 设置页按钮 | 使用 `Button`（`src/pages/options/components/Button.tsx`） | 沿用相邻工具页的按钮高度（28–32 px）和圆角（4–6 px） | 禁止同一表单内按钮高度、字号不齐 |
+| 操作按钮 | 设置页与弹窗统一使用 `Button`（`src/pages/options/components/Button.tsx`，支持 `primary` / `secondary` / `danger` 与 `loading`） | 沿用相邻工具页的按钮高度（28–32 px）和圆角（4–6 px） | 禁止同一表单内按钮高度、字号不齐；禁止用 `className` 覆盖 `Button` 的背景或边框色（`clsx` 不会合并冲突的 Tailwind 类） |
+| 复制按钮 | 统一使用 `CopyButton`（`src/pages/panel/components/CopyButton.tsx`） | 沿用单色图标按钮与 toast 反馈 | 禁止在组件内重复实现剪贴板状态与定时器 |
 
 ### 扩展内通用按钮样式
 
@@ -39,15 +42,15 @@
 | --- | --- |
 | 设置卡片的密度和对齐 | 设置页的「Agent 服务」及相邻卡片。比较外边缘、水平内边距、标题和说明的位置。 |
 | 设置表单的控件尺寸 | 「外部服务」使用的[默认按钮](packages/extension/src/pages/options/components/Button.tsx)。同行的输入框和提交按钮沿用它的字号和高度，随设置字号一起伸缩。 |
-| 对话框的边界和操作区 | 嵌入式对话框使用现有 [Modal](packages/extension/src/pages/panel/components/modal/Modal.tsx)。独立授权窗口使用整个可用视口，正文可滚动，底部操作区保持可见。 |
+| 对话框的边界和操作区 | 嵌入式对话框使用现有 [Modal](packages/extension/src/pages/panel/components/modal/Modal.tsx)：列表/编辑器/设置等撑满型面板用默认 `fullscreen`（`90% × 90%`）；表单/配置/确认类弹窗限宽（`max-w-xl`）且高度自适应（上限 `90vh`）。独立全页同样居中定宽卡片，正文可滚动，底部操作区保持可见。 |
 | 颜色、边框和暗色主题 | [全局语义变量](packages/extension/src/global.css)。沿用同一用途的背景、文字、边框和选中态。 |
 
-局部改动优先参考同一宿主里解决相似任务的界面。相邻卡片沿用相同的边线和视觉节奏，高度随内容调整。宽版可以横向排列信息和操作，窄版优先保留输入空间。改变字号或语言后，标题和动作仍应清楚可辨。
+局部改动优先参考同一宿主里解决相似任务的界面。相邻卡片沿用相同的边线和视觉节奏，高度随内容调整；双列/多列信息卡（如组件选择、偏好开关）使用 `flex-col gap-1` 顶部对齐，禁止使用 `justify-between` 导致同行折行时单行描述被顶到底部。宽版可以横向排列信息和操作，窄版优先保留输入空间。改变字号或语言后，标题和动作仍应清楚可辨。
 
 ## 4. 操作、状态与键盘体验
 
-- **按用户意图组织操作**：同一目标用同一个提交动作，更新期间保持按钮宽度并显示 loading，结果通过通用 toast 反馈。
-- **状态取自实际结果**：区分加载中、未配置、失败、部分就绪与已就绪；可恢复失败提供明确重试，并保留用户已填输入。主流程不暴露协议细节、request ID 或原始堆栈。
+- **按用户意图组织操作**：同一目标用同一个提交动作，更新期间保持按钮宽度并显示 `loading`，结果通过通用 toast 反馈。扩展页内点击按钮本身已是前景用户手势，申请 Chrome 站点权限时直接触发 `chrome.permissions.request`，不额外插入中间确认弹窗（仅外部网页发起时保留来源确认）。
+- **状态稳定不跳高**：进入配置页前先预拉预览数据，初始 loading 保持稳定最小高度（如 `min-h-64`）；提交或授权期间保留当前视图并在主按钮上显示 `loading`，不卸载正文与底栏。区分加载中、未配置、失败、部分就绪与已就绪；可恢复失败提供明确重试，并保留用户已填输入。主流程不暴露协议细节、request ID 或原始堆栈。
 - **键盘路径完整**：焦点清晰可见，`Enter` 提交表单，`Esc` 关闭弹窗，关闭对话框后焦点返回触发控件。
 
 ## 5. Skill 工具箱页面规范
@@ -62,6 +65,6 @@
 ## 6. 实际界面审阅
 
 1. 动手前找到最相近的现有参照，明确这次要改善的点。
-2. 改完后在实际宿主中查看渲染效果，同时检查 **Popup 与独立标签页两种尺寸** 及 **浅色与深色两种主题**（DOM 单测不能代替视觉验收）。
+2. 改完后在实际宿主中查看渲染效果，同时检查 **Popup 与独立标签页两种尺寸** 及 **浅色与深色两种主题**（DOM 单测不能代替视觉验收）；脚本切主题截屏时须等 CSS 颜色过渡完成，避免截到过渡中间帧。
 3. 核对弹窗动画、按钮底色与对比度、文字截断/溢出、边距对齐与主要交互路径，发现偏差先自行修正。
 4. 仅当人工反馈沉淀出可复用的长期规则且本文件尚未覆盖时，再补充到对应小节。
