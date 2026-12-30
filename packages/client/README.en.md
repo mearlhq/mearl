@@ -145,7 +145,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
 
 ### External browser Providers
 
-External Providers (desktop apps, mobile devices, Firefox, Ego Lite, etc.) appear alongside extension and CDP browsers in `browser_list` and share global `browserId` routing. Lifecycle commands are handled by [`@mearl/setup`](../setup/README.en.md#skill-plugins-and-browser-providers):
+External Providers (desktop apps, mobile devices, Firefox, Ego Lite, etc.) appear alongside extension and CDP browsers in `browser_list` and share global `browserId` routing. Lifecycle commands are handled by [`@mearl/setup`](../setup/README.en.md#skills-and-providers):
 
 ```bash
 npx @mearl/setup provider install @example/mearl-provider-device
@@ -158,7 +158,7 @@ mearl browser_manage --payload '{"operation":"launch","provider":"example-device
 
 ## Skill plugins
 
-Install or register script-backed Skills via [`@mearl/setup`](../setup/README.en.md#skill-plugins-and-browser-providers) to invoke them through CLI, SDK, or MCP:
+Install or register script-backed Skills via [`@mearl/setup`](../setup/README.en.md#skills-and-providers) to invoke them through CLI, SDK, or MCP:
 
 ```bash
 npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager --yes

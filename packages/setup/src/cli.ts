@@ -412,30 +412,32 @@ Environment commands:
   update [options]                Update environments and standalone Providers
   uninstall [options]             Uninstall detected or selected environments
 
-Integration commands:
-  profile install <source>       Install App Profiles from a source in a connected extension
-  preset apply [source]          Apply a Preset URL or local file, or retry the saved installation
-  preset update                  Update the selected Preset, preserving user overrides
-  preset status                  Report detailed readiness as JSON (exit 3 when pending)
-  preset uninstall               Remove the Preset from the local host and connected extensions
-  plugin install <arguments...>   Install Skills and register their CLI plugins
+Preset commands:
+  preset apply [source]           Apply a Preset URL or local file, or retry the saved installation
+  preset update                   Update the selected Preset, preserving user overrides
+  preset status                   Report detailed readiness as JSON (exit 3 when pending)
+  preset uninstall                Remove the Preset from the local host and connected extensions
+
+Skills & Providers:
+  plugin install <arguments...>   Install a Skill and register its CLI command & toolbox tool
                                   Use --skill <name> to install without prompts
-  plugin uninstall <name>        Uninstall one CLI plugin
-  plugin [name] <path>            Register an existing plugin; name overrides metadata
+  plugin uninstall <name>         Uninstall a Skill and remove its CLI/toolbox registration
+  plugin [name] <path>            Register a local Skill directory or entry as a CLI/toolbox tool
   provider install <package> [--skip-skill]
                                   Install and register a Provider package
   provider update <id|package> [--skip-skill]
                                   Update a registered Provider package
   provider uninstall <id|package> Uninstall a Provider package and registration
 
-Browser extension:
+Browser extension & App emulation:
   extension [--full] [--force]    Install or update the browser extension
-  extension --extract            Download and unpack the extension for manual loading
+  extension --extract             Download and unpack the extension for manual loading
+  profile install <source>        Install standalone App emulation profiles in a connected extension
 
 Environment options:
   --local                         Manage @mearl/native-host and @mearl/client
   --cloud                         Manage cloud packages in WebSocket server mode
-  --cloud-mode <id>                Manage cloud packages using an installed mode
+  --cloud-mode <id>               Manage cloud packages using an installed mode
   --mcp                           Manage @mearl/mcp-server and its configuration
   --target-line <major.minor.x>   Use the latest packages in one release line
   --target-version <version>      Install or update to one exact Mearl runtime version
@@ -443,7 +445,7 @@ Environment options:
   --skip-skill                    Keep the independently managed Mearl Skill unchanged
 
 Uninstall options:
-  --full                          Remove all CLI plugins and Providers and delete ~/.mearl
+  --full                          Remove all registered Skill commands and Providers and delete ~/.mearl
                                   (including presets and user data) when no environment remains
 
 Extension options:

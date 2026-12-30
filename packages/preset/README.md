@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-用 Preset 将一组配置好的 Mearl 能力、Skills 和 Providers 一起分发。本包负责解析清单，并为浏览器与 Node 宿主准备资源：
+用 Preset 将一组配置好的 Mearl 能力（内部能力包 `packages`）、Skills 和 Providers 一起分发。其中通用能力包随 Preset 整体托管，Skills 和 Providers 既可在 Preset 内按需勾选也可独立安装。本包负责解析清单，并为浏览器与 Node 宿主准备资源：
 
 - **主入口 (`@mearl/preset`)**：在浏览器和 Node 中共享 Preset 清单校验、继承解析与旧版 v1 `upgrade` URL 自动升级，无文件系统、网络、凭据或权限副作用（清单加载由调用方提供）。
 - **能力底座 (`@mearl/preset/capabilities`)**：提供 Capability Package 校验、共享原语（`runtimes`/`settings`/`auth`/`operations`）、控制器与 UI 范式选择器以及运行时能力快照。

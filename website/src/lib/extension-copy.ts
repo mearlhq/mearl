@@ -129,7 +129,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     toolsTitle: '工具箱与扩展更新',
     toolsText:
-      '点击 Chrome 工具栏图标打开 Mearl 弹窗，可直接使用 JSON 与 URL 格式化、浏览器管理、请求规则（默认收在工具箱内），以及通过 Skill 插件安装的自定义工具界面。',
+      '点击 Chrome 工具栏图标打开 Mearl 弹窗，可直接使用 JSON 与 URL 格式化、浏览器管理、请求规则（默认收在工具箱内），以及已安装的 Skill 工具界面。',
     updatesTitle: '更新提示',
     updatesText:
       '通过 setup 安装的版本按远端配置检测更新，Chrome 商店管理的版本在后台下载完成后提示；两种方式都由用户主动点击重新加载，并可直接查看对应版本日志。',
@@ -151,7 +151,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       },
       {
         version: 'Chrome 135+',
-        capability: '插件页面脚本',
+        capability: 'Skill 页面脚本',
         note: 'Chrome 135–137 需在扩展程序页开启「开发者模式」；Chrome 138 起在 Mearl 扩展详情页开启「允许用户脚本」。',
       },
       {
@@ -245,7 +245,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
 
     toolsTitle: 'Toolbox & updates',
     toolsText:
-      'Open Mearl from the Chrome toolbar for JSON/URL formatting, Browser Management, request rules (in the Toolbox by default), and custom tool UIs installed from Skill plugins.',
+      'Open Mearl from the Chrome toolbar for JSON/URL formatting, Browser Management, request rules (in the Toolbox by default), and installed Skill tool UIs.',
     updatesTitle: 'Update notifications',
     updatesText:
       'Setup-managed installs check remote configuration, while Chrome-managed installs notify once an update finishes downloading. Both wait for you to reload explicitly and link directly to the matching release notes.',
@@ -267,7 +267,7 @@ export const extensionCopy: Record<Locale, ExtensionCopy> = {
       },
       {
         version: 'Chrome 135+',
-        capability: 'Plugin page scripts',
+        capability: 'Skill page scripts',
         note: 'Enable Developer mode on chrome://extensions for Chrome 135–137; enable Allow User Scripts in Mearl extension details on Chrome 138+.',
       },
       {

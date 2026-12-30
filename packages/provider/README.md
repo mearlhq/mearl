@@ -120,4 +120,4 @@ server.updateBrowsers([
 
 ## 安装与调试
 
-外部 Provider 的安装、更新与卸载由 [`@mearl/setup`](../setup/README.md#skill-插件与浏览器-provider) 管理。排查按需启动时可设置 `MEARL_DEBUG=1`，日志将写入 `~/.mearl/providers/logs`（超过 7 天的孤立日志在发现 Provider 时自动清理）。
+外部 Provider 的安装、更新与卸载由 [`@mearl/setup`](../setup/README.md#skill-与-provider) 管理。排查按需启动时可设置 `MEARL_DEBUG=1`，日志将写入 `~/.mearl/providers/logs`（超过 7 天的孤立日志在发现 Provider 时自动清理）。

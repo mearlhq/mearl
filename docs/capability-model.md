@@ -2,7 +2,7 @@
 
 [简体中文](capability-model.md) | [English](capability-model.en.md)
 
-能力包包含可安装的实现、功能声明和默认配置。Preset 指定要使用哪些包、在哪些环境中启用，也可以覆盖包的默认配置。用户自定义的配置单独保存。具体规则以源码中的协议定义、清单校验逻辑和纯计算模块为准。
+能力包（Capability Package）是面向 Preset 作者的内部构建单元，包含可安装的实现、功能声明和默认配置。Preset 负责选择能力包、启用环境和默认覆盖，用户覆盖单独保存。面向终端用户，核心扩展概念收敛为 **Preset**（整体托管底座能力与默认设置）、**Skill**（按需单装的功能扩展）与 **Provider**（按需单装的目标驱动）；通用能力包不提供脱离 Preset 的独立 CLI 安装流程，跨团队组合通过 Preset `extends` 实现。`setup profile install` 是端模拟（App Profile）的受限单包特例，底层存储（`BrowserBundleStore` / `PresetInstallationStore`）继续保留独立资源隔离，以保护独立端模拟配置与底层 SDK 调用方。具体规则以源码中的协议定义、清单校验逻辑和纯计算模块为准。
 
 ```mermaid
 flowchart LR

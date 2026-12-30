@@ -120,4 +120,4 @@ External Providers can publish a connected browser with `details.taskSessionScop
 
 ## Installation and debugging
 
-Install, update, and uninstall external Providers via [`@mearl/setup`](../setup/README.en.md#skill-plugins-and-browser-providers). Set `MEARL_DEBUG=1` to capture on-demand startup logs under `~/.mearl/providers/logs` (orphaned logs older than 7 days are pruned during discovery).
+Install, update, and uninstall external Providers via [`@mearl/setup`](../setup/README.en.md#skills-and-providers). Set `MEARL_DEBUG=1` to capture on-demand startup logs under `~/.mearl/providers/logs` (orphaned logs older than 7 days are pruned during discovery).

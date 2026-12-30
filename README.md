@@ -45,7 +45,7 @@ https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 - **操作网页**：基于元素编号快照（`@e1`、`@e2`）点击、填表、上传下载文件与截图，支持静默后台交互、人工接管与 Chrome WebMCP 工具。
 - **调试与实时 Mock**：用检查点只抓本次复现的新增请求与控制台报错，原地 Mock 接口响应以验证空态和异常分支。
 - **带登录态发请求**：无需打开或切换标签页，直接复用浏览器 Cookie 发送 HTTP 请求或重放已捕获请求。
-- **移动端与端内模拟**：一键切换视口、触摸、User-Agent 与时区，或通过 App Profile 在桌面端模拟 App WebView 与 JSBridge。
+- **移动端与端内模拟**：一键切换视口、触摸、User-Agent 与时区，或通过 [App Profile](packages/app-profiles/README.md) 在桌面端模拟 App WebView 与 JSBridge（[开发 Profile](skills/mearl-profile-creator/SKILL.md)）。
 - **控制桌面 App 与手机**：按需安装官方 Provider，免扩展操作 macOS / Windows / Linux 原生应用，以及 Android / iOS 真机与模拟器。
 - **低上下文复用流程**：默认使用 CLI、Skill 与 `mearl run` 批量脚本（亦提供 TS SDK 与可选 MCP），可将重复流程沉淀为带工具箱界面的 Skill。
 
@@ -121,7 +121,7 @@ console.log(page.snapshot);
 
 用 `mearl guide` 查看工作流、`mearl <action> --help` 查看参数；完整动作、控制会话与脚本示例见 [CLI / SDK 文档](packages/client/README.md)。
 
-## 内置工具箱与扩展
+## 工具箱与能力扩展
 
 除核心 `mearl` 能力外，仓库还提供多款即装即用的 [Skills 与扩展工具箱](skills/README.md)（支持在 WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) 直接安装）：
 
@@ -135,10 +135,9 @@ console.log(page.snapshot);
 
 | 扩展方式 | 用途 | 文档 |
 | --- | --- | --- |
-| Skill | 为 Agent 提供操作指引，并可附带 CLI 命令和工具箱页面 | [Skills](skills/README.md) · [开发 Skill](skills/mearl-skill-creator/SKILL.md) |
-| Provider | 连接其他浏览器平台或设备，声明支持的动作与生命周期 | [Provider](packages/provider/README.md) · [开发 Provider](skills/mearl-provider-creator/SKILL.md) |
-| Profile | 定义 App WebView 的 User-Agent、JSBridge 和容器行为 | [App Profile](packages/app-profiles/README.md) · [开发 Profile](skills/mearl-profile-creator/SKILL.md) |
-| Preset | 整套安装 Profile、服务集成、Skills 与 Providers，并附带默认配置和权限 | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
+| Skill | 按需单装的功能扩展：为 Agent 提供操作指引，并可附带 CLI 命令和工具箱页面 | [Skills](skills/README.md) · [开发 Skill](skills/mearl-skill-creator/SKILL.md) |
+| Provider | 按需单装的目标驱动：连接桌面 App、手机或其他浏览器平台，声明支持的动作与生命周期 | [Provider](packages/provider/README.md) · [开发 Provider](skills/mearl-provider-creator/SKILL.md) |
+| Preset | 团队/企业的一键环境配置：整体托管底座能力与默认设置，并可按需勾选推荐的 Skills 与 Providers | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
 
 ## 与常见工具的对比
 
@@ -191,7 +190,7 @@ pnpm build
 | `packages/preset` · `packages/provider` | Preset、资源清单与 Provider 协议 |
 | `packages/agent-runtime` · `packages/daemon-core` | 模型、任务和进程运行时 |
 | `packages/setup` | 安装器 |
-| `plugins/qoder` · `plugins/tracking` | 可选的 Qoder 集成与埋点解析插件 |
+| `plugins/qoder` · `plugins/tracking` | 可选的 Qoder 集成与埋点解析 |
 | `website` | 产品官网和安装指南 |
 | `skills` | 可独立安装的 Skills、脚本与工具箱资源 |
 

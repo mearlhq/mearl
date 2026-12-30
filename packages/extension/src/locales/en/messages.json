@@ -620,7 +620,7 @@
     "message": "Services"
   },
   "appBridgeConfig": {
-    "message": "Profile settings"
+    "message": "App emulation settings"
   },
   "deviceChromeScreenshotCopied": {
     "message": "Copied"
@@ -632,7 +632,7 @@
     "message": "Capture failed"
   },
   "appBridgeCloseConfig": {
-    "message": "Close Profile settings"
+    "message": "Close App emulation settings"
   },
   "appBridgePagePaused": {
     "message": "While this panel is open, the page receives hidden events. Closing it restores the page and dispatches foreground events."
@@ -1121,7 +1121,7 @@
     "message": "Refresh failed, showing cache"
   },
   "toolboxCatalogConflict": {
-    "message": "Plugin $1 conflicts with a higher-priority source and was skipped."
+    "message": "Skill tool $1 conflicts with a higher-priority source and was skipped."
   },
   "toolboxCatalogEmpty": {
     "message": "No tools available to install."
@@ -1136,7 +1136,7 @@
     "message": "No additional tools installed"
   },
   "toolboxNoInstalledToolsHint": {
-    "message": "Install plugin tools to launch them from the toolbox or header."
+    "message": "Install Skill tools to launch them from the toolbox or header."
   },
   "toolboxInstall": {
     "message": "Install"
@@ -1187,7 +1187,7 @@
     "message": "Update the local Mearl service to install and run these tools."
   },
   "toolboxDescription": {
-    "message": "Open built-in tools and registered plugin tools"
+    "message": "Open built-in tools and installed Skill tools"
   },
   "toolboxBack": {
     "message": "Back to toolbox"
@@ -1298,10 +1298,10 @@
     "message": "Uninstall $1"
   },
   "toolboxPluginUninstallConfirmInline": {
-    "message": "Uninstall skill?"
+    "message": "Uninstall Skill?"
   },
   "toolboxLoading": {
-    "message": "Loading registered tools…"
+    "message": "Loading installed tools…"
   },
   "toolboxUnavailable": {
     "message": "The toolbox is temporarily unavailable: $1"
@@ -1328,7 +1328,7 @@
     "message": "Skill update failed: $1"
   },
   "toolboxToolFrame": {
-    "message": "Plugin tool"
+    "message": "Skill tool"
   },
   "loginRequestCases": {
     "message": "Login to Test platform"
@@ -2773,13 +2773,13 @@
     "message": "Replace and repair these Skills?"
   },
   "presetInstallReplaceHint": {
-    "message": "Reinstall Skills with source conflicts from this configuration. Installed Skills only need plugin registration repair. Tools registered under the same name in another directory will be replaced. Completed components are retained."
+    "message": "Reinstall Skills with source conflicts from this configuration. Installed Skills only need command and toolbox registration repair. Tools registered under the same name in another directory will be replaced. Completed components are retained."
   },
   "presetInstallComponentRegistrationConflict": {
     "message": "A tool with the same name is registered in another directory"
   },
   "presetInstallComponentRegistrationPending": {
-    "message": "Plugin registration is incomplete"
+    "message": "Command & toolbox registration incomplete"
   },
   "presetInstallReplaceConfirm": {
     "message": "Confirm replacement and retry"
@@ -2809,16 +2809,16 @@
     "message": "Optional"
   },
   "presetInstallPreviewApps": {
-    "message": "App emulation profiles ($1)"
+    "message": "App emulations ($1)"
   },
   "presetInstallPreviewPackages": {
-    "message": "Capability packages ($1)"
+    "message": "Preset capabilities ($1)"
   },
   "presetInstallPreviewSkills": {
     "message": "Local Skills ($1)"
   },
   "presetInstallPreviewProviders": {
-    "message": "Browser connection options ($1)"
+    "message": "Providers ($1)"
   },
   "presetInstallSiteAccess": {
     "message": "Required site permissions ($1)"

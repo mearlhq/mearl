@@ -145,7 +145,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
 
 ### 外部浏览器 Provider
 
-外部 Provider（如桌面 App、手机设备、Firefox、Ego Lite）与扩展、CDP 浏览器一起出现在 `browser_list` 中，通过全局 `browserId` 路由。安装、更新与卸载由 [`@mearl/setup`](../setup/README.md#skill-插件与浏览器-provider) 管理：
+外部 Provider（如桌面 App、手机设备、Firefox、Ego Lite）与扩展、CDP 浏览器一起出现在 `browser_list` 中，通过全局 `browserId` 路由。安装、更新与卸载由 [`@mearl/setup`](../setup/README.md#skill-与-provider) 管理：
 
 ```bash
 npx @mearl/setup provider install @example/mearl-provider-device
@@ -158,7 +158,7 @@ mearl browser_manage --payload '{"operation":"launch","provider":"example-device
 
 ## Skill 插件
 
-通过 [`@mearl/setup`](../setup/README.md#skill-插件与浏览器-provider) 安装或注册带脚本入口的 Skill 后，即可通过 CLI、SDK 或 MCP 统一调用：
+通过 [`@mearl/setup`](../setup/README.md#skill-与-provider) 安装或注册带脚本入口的 Skill 后，即可通过 CLI、SDK 或 MCP 统一调用：
 
 ```bash
 npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager --yes

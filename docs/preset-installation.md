@@ -2,7 +2,7 @@
 
 [简体中文](preset-installation.md) | [English](preset-installation.en.md)
 
-`@mearl/setup` 提供本机 preset 资源、Node 激活、兼容扩展的浏览器同步，以及声明的 Skills/Provider 安装与状态核验。欢迎页支持独立浏览器安装；已有兼容本机服务时，同一网页入口可安装整套能力并按实际状态重试。整套生产发行仍待验收；命令将尚未确认的组件报告为 pending，不表示全部能力已经可用。
+`@mearl/setup` 提供本机 preset 资源、Node 激活、兼容扩展的浏览器同步，以及声明的 Skills/Provider 安装与状态核验。通用能力包（`packages`）随 Preset 整体分发、更新与回滚，不提供独立的通用单包安装入口；`skills` 与 `providers` 既可在 Preset 中按需勾选，也可脱离 Preset 独立安装。欢迎页支持独立浏览器安装；已有兼容本机服务时，同一网页入口可安装整套能力并按实际状态重试。整套生产发行仍待验收；命令将尚未确认的组件报告为 pending，不表示全部能力已经可用。
 
 ```bash
 npx @mearl/setup preset apply https://example.com/presets/team.json

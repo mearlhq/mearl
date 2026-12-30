@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Use a Preset to distribute a configured set of Mearl capabilities, Skills, and Providers. This package resolves manifests and prepares resources for browser and Node hosts:
+Use a Preset to distribute a configured set of Mearl capabilities (internal capability `packages`), Skills, and Providers. General capability packages are managed as a unit with the Preset, while Skills and Providers can be toggled inside a Preset or installed independently. This package resolves manifests and prepares resources for browser and Node hosts:
 
 - **Main entry (`@mearl/preset`)**: Pure Preset manifest validation, inheritance resolution, and legacy v1 `upgrade` URL forwarding shared across browser and Node, with no filesystem, network, credential, or permission side effects (callers supply manifest loading).
 - **Capability foundation (`@mearl/preset/capabilities`)**: Capability Package validation, shared primitives (`runtimes`/`settings`/`auth`/`operations`), controller and UI contribution selectors, and runtime capability snapshots.

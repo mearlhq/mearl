@@ -39,7 +39,7 @@ See [Native Host](../native-host/README.en.md) for in-process APIs and manual re
   - Interactive terminals show prompts; in non-interactive terminals, `install` adopts defaults automatically without requiring `--yes`.
   - Non-interactive `uninstall` and `extension` (without `--extract`) require `--yes` / `--non-interactive`, exiting with code `2` before making changes otherwise.
   - Exit code `0` means complete, `1` means failed, `2` indicates invalid arguments or required interactivity, and `3` indicates pending Preset items. Install and update check local readiness. A standalone Skill installation warning or browser sync warning can accompany exit code `0`. Check each extension under `browsers` in `preset status`, resolve the reported issues, then retry synchronization with `preset apply`.
-- **Full uninstall (`uninstall --full`)**: Removes all environments, registered CLI plugins, and browser Providers, then stops local services and **permanently deletes `~/.mearl`** (local Presets, config, notes, unpacked extension, and caches). `~/.mearl` is kept if any item fails or a process still holds it.
+- **Full uninstall (`uninstall --full`)**: Removes all environments, registered Skill commands, and Providers, then stops local services and **permanently deletes `~/.mearl`** (local Presets, config, notes, unpacked extension, and caches). `~/.mearl` is kept if any item fails or a process still holds it.
 
 ## Browser extension
 
@@ -50,7 +50,7 @@ Default `install` / `update` does not install or replace the browser extension. 
 - **In-extension update prompt**: Setup-managed extensions notify in DevTools when a newer release exists and update/reload only when the user clicks "Update now"; Chrome Web Store installs passively listen to `runtime.onUpdateAvailable`.
 - **Automatic local sync on extension minor/major upgrade**: When an extension on a higher `major.minor` line connects to an older Native Host, the host runs the matching `@mearl/setup` line in the background to update `@mearl/native-host` and `@mearl/client`, then exits so the extension reconnects to the new version (never downgrades; leaves cloud, MCP, and standalone Skills untouched).
 
-## Presets and Profiles
+## Presets and App Emulation (Profile)
 
 - **Preset management**: `preset apply [source]` accepts a URL or local file path (omitting retries the saved snapshot), prepares resources, activates local selections, and syncs to connected extensions; `preset update` re-fetches the source while keeping user overrides; `preset status` prints JSON diagnostics; `preset uninstall` removes Preset-managed Profiles, integrations, and managed plugin registrations while keeping standalone installs and browser permissions.
 - **Precedence and conflict overrides**: Active selection order is explicit `--preset` → existing local choice → connected browser's HTTPS preset → distribution default `MEARL_SETUP_DEFAULT_PRESET`. Pass repeatable `--replace-skill <name>` during retry to authorize replacing conflicting Skill sources or same-name legacy registrations (one-shot, not persisted). See the [preset installation contract](../../docs/preset-installation.en.md).
@@ -62,16 +62,18 @@ npx @mearl/setup profile install https://example.com/profiles/bundle.json
 
 Accepts public GitHub `owner/repo[@ref]` or a `bundle.json` HTTPS URL while keeping the active Preset; pass `--browser` when multiple local extensions are connected. Profiles can also be added from the extension's Quick Settings client menu.
 
-## Skill plugins and browser Providers
+## Skills and Providers
 
-### Skill plugins
+### Skills
+
+> The `plugin` subcommand installs Skills and manages their local CLI command and toolbox registrations; its name is preserved for compatibility.
 
 ```bash
-# Install a Skill from a repo and register its CLI / SDK / MCP commands
+# Install a Skill from a repo and register its CLI / SDK / MCP commands and toolbox entry
 npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager
 mearl tabs summary
 
-# Register an existing local directory or entry file (defaults to scripts/main.mjs or scripts/main.py)
+# Register an existing local Skill directory or entry file (defaults to scripts/main.mjs or scripts/main.py)
 npx @mearl/setup plugin /absolute/path/to/browser-tab-manager
 npx @mearl/setup plugin custom ./skills/custom/entry.mjs
 
@@ -82,7 +84,7 @@ npx @mearl/setup plugin uninstall tabs
 - Registration name precedence: explicit `name` → entry `name` metadata → directory name. Python entries require `python3 >= 3.9` (configurable via `MEARL_PYTHON`; setup never runs `pip install`). JavaScript entries may export `setup({ runCommand })` to prepare dependencies during registration; see the [client contract](../client/README.en.md#skill-plugins) and [plugin runtime contract](../../docs/plugin-runtime.en.md).
 - Both registration paths verify and bring `@mearl/client` and `@mearl/native-host` up to at least the setup version and idempotently initialize Skills mode. Set `MEARL_SKILLS_PATH` to use a custom Skills CLI.
 
-### Browser Providers
+### Providers
 
 ```bash
 npx @mearl/setup provider install @example/mearl-provider-device

@@ -2,7 +2,7 @@
 
 [简体中文](capability-model.md) | [English](capability-model.en.md)
 
-Capability packages contain installable implementations, feature declarations, and package defaults. Presets select packages and enabled targets, and override defaults. User overrides are stored separately. Source protocols, manifest validation, and pure computation modules define the contracts.
+Capability packages are internal Preset-authoring units containing installable implementations, feature declarations, and package defaults. Presets select packages and enabled targets, and override defaults; user overrides are stored separately. For end users, Mearl converges on three extension concepts: **Preset** (manages core capabilities and defaults as a unit), **Skill** (standalone functional extension), and **Provider** (standalone target driver). General capability packages have no standalone CLI install workflow and are distributed via Presets (use Preset `extends` for cross-team composition). `setup profile install` is the narrow standalone exception for App Profiles, and lower-level stores (`BrowserBundleStore` / `PresetInstallationStore`) retain independent-resource isolation to protect standalone App Profiles and low-level SDK callers. Source protocols, manifest validation, and pure computation modules define the contracts.
 
 ```mermaid
 flowchart LR

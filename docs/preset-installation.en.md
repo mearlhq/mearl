@@ -2,7 +2,7 @@
 
 [简体中文](preset-installation.md) | [English](preset-installation.en.md)
 
-`@mearl/setup` manages local preset resources, Node activation, browser synchronization to compatible extensions, and declared Skill/Provider installation and verification. Welcome pages support browser-only installation; with compatible local services, the same web entry installs the complete capability set and retries according to actual state. Complete production distribution still awaits acceptance. Unconfirmed components report pending, without claiming all capabilities are available.
+`@mearl/setup` manages local preset resources, Node activation, browser synchronization to compatible extensions, and declared Skill/Provider installation and verification. General capability `packages` are distributed, updated, and rolled back as a unit with their Preset rather than through a standalone package installer; `skills` and `providers` can be toggled inside a Preset or installed independently. Welcome pages support browser-only installation; with compatible local services, the same web entry installs the complete capability set and retries according to actual state. Complete production distribution still awaits acceptance. Unconfirmed components report pending, without claiming all capabilities are available.
 
 ```bash
 npx @mearl/setup preset apply https://example.com/presets/team.json

@@ -593,10 +593,10 @@
     "message": "更新日志"
   },
   "extensionUpdateReloading": {
-    "message": "更新完成，正在重新加载插件"
+    "message": "更新完成，正在重新加载扩展"
   },
   "extensionUpdateFailed": {
-    "message": "插件更新失败"
+    "message": "扩展更新失败"
   },
   "extensionAlreadyLatest": {
     "message": "当前已是最新版本"
@@ -1118,7 +1118,7 @@
     "message": "更新失败，显示缓存"
   },
   "toolboxCatalogConflict": {
-    "message": "插件 $1 与优先来源冲突，已忽略。"
+    "message": "Skill 工具 $1 与优先来源冲突，已忽略。"
   },
   "toolboxCatalogEmpty": {
     "message": "暂无可安装工具。"
@@ -1133,7 +1133,7 @@
     "message": "暂无额外工具"
   },
   "toolboxNoInstalledToolsHint": {
-    "message": "安装插件工具后，可在工具箱或顶部栏快速打开"
+    "message": "安装 Skill 工具后，可在工具箱或顶部栏快速打开"
   },
   "toolboxInstall": {
     "message": "安装"
@@ -1184,7 +1184,7 @@
     "message": "请更新 Mearl 本地服务，以安装和使用这些工具。"
   },
   "toolboxDescription": {
-    "message": "打开内置工具和已注册的插件工具"
+    "message": "打开内置工具和已安装的 Skill 工具"
   },
   "toolboxBack": {
     "message": "返回工具箱"
@@ -1298,7 +1298,7 @@
     "message": "卸载 Skill？"
   },
   "toolboxLoading": {
-    "message": "正在读取已注册工具…"
+    "message": "正在加载已安装工具…"
   },
   "toolboxUnavailable": {
     "message": "工具箱暂时不可用：$1"
@@ -1325,7 +1325,7 @@
     "message": "Skill 更新失败：$1"
   },
   "toolboxToolFrame": {
-    "message": "插件工具"
+    "message": "Skill 工具"
   },
   "loginRequestCases": {
     "message": "登录 测试平台"
@@ -1856,7 +1856,7 @@
     "message": "提取 HTML 中的 JSON 数据"
   },
   "extension_reloaded": {
-    "message": "插件重新加载，面板已自动刷新"
+    "message": "扩展已重新加载，面板已自动刷新"
   },
   "saveFailed": {
     "message": "保存失败"
@@ -2395,7 +2395,7 @@
     "message": "本地 Native Host 未连接，安装后才能查看和管理浏览器。"
   },
   "agentChatExtensionVersion": {
-    "message": "插件版本"
+    "message": "扩展版本"
   },
   "agentChatNativeHostVersion": {
     "message": "Native Host 版本"
@@ -2773,13 +2773,13 @@
     "message": "覆盖并修复以下 Skill？"
   },
   "presetInstallReplaceHint": {
-    "message": "来源冲突的 Skill 将按当前配置重装；已安装的 Skill 只修复插件注册。同名工具指向旧目录时，将替换为当前配置的注册。已完成的组件会保留。"
+    "message": "来源冲突的 Skill 将按当前配置重装；已安装的 Skill 只修复命令与工具箱注册。同名工具指向旧目录时，将替换为当前配置的注册。已完成的组件会保留。"
   },
   "presetInstallComponentRegistrationConflict": {
     "message": "同名工具仍注册在其他目录"
   },
   "presetInstallComponentRegistrationPending": {
-    "message": "插件注册尚未完成"
+    "message": "命令/工具箱未注册"
   },
   "presetInstallReplaceConfirm": {
     "message": "确认覆盖并重试"
@@ -2812,13 +2812,13 @@
     "message": "$1 种 App 模拟"
   },
   "presetInstallPreviewPackages": {
-    "message": "$1 个能力包"
+    "message": "$1 项预设能力"
   },
   "presetInstallPreviewSkills": {
     "message": "$1 项本机 Skill"
   },
   "presetInstallPreviewProviders": {
-    "message": "$1 个浏览器接入方式"
+    "message": "$1 个 Provider"
   },
   "presetInstallSiteAccess": {
     "message": "所需站点权限（$1）"

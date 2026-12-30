@@ -45,7 +45,7 @@ https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 - **Automate web pages**: Act on compact element-ref snapshots (`@e1`, `@e2`) to click, fill forms, upload/download files, and capture screenshots, with silent background execution, human handoff, and Chrome WebMCP support.
 - **Debug and mock in place**: Use checkpoints to capture only new requests and console errors from a repro, and mock API responses live to test empty or error states.
 - **Send authenticated requests**: Replay captured requests or call HTTP endpoints with browser cookies without opening or switching tabs.
-- **Emulate mobile & WebViews**: Switch viewport, touch, user agent, and time zone in one call, or emulate App WebViews and JSBridge on desktop with App Profiles.
+- **Emulate mobile & WebViews**: Switch viewport, touch, user agent, and time zone in one call, or emulate App WebViews and JSBridge on desktop with [App Profiles](packages/app-profiles/README.en.md) ([Create a Profile](skills/mearl-profile-creator/SKILL.md)).
 - **Control desktop apps and phones**: Add official Providers to automate native macOS, Windows, and Linux apps plus real Android and iOS devices or simulators without extensions.
 - **Keep context lean and reuse workflows**: Use the CLI, Skills, and `mearl run` scripts (plus TypeScript SDK and optional MCP), and package recurring workflows as Skills with a Toolbox UI.
 
@@ -121,7 +121,7 @@ console.log(page.snapshot);
 
 Run `mearl guide` for workflows and `mearl <action> --help` for arguments; see the [CLI / SDK documentation](packages/client/README.en.md) for actions, control sessions, and scripts.
 
-## Built-in Toolbox and Extensions
+## Toolbox and Extensibility
 
 Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Toolbox apps](skills/README.en.md) (also installable directly from WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)):
 
@@ -135,10 +135,9 @@ Extend Mearl as needed:
 
 | Extension | Purpose | Documentation |
 | --- | --- | --- |
-| Skill | Agent guidance, optionally with CLI commands and Toolbox pages | [Skills](skills/README.en.md) · [Create a Skill](skills/mearl-skill-creator/SKILL.md) |
-| Provider | Connect browser platforms or devices and declare actions and lifecycle | [Provider](packages/provider/README.en.md) · [Create a Provider](skills/mearl-provider-creator/SKILL.md) |
-| Profile | Emulate an App WebView's User-Agent, JSBridge, and container behavior | [App Profile](packages/app-profiles/README.en.md) · [Create a Profile](skills/mearl-profile-creator/SKILL.md) |
-| Preset | Bundle Profiles, integrations, Skills, and Providers with defaults and permissions | [Preset](packages/preset/README.en.md) · [Installation](docs/preset-installation.en.md) |
+| Skill | Standalone functional extension: agent guidance, optionally with CLI commands and Toolbox pages | [Skills](skills/README.en.md) · [Create a Skill](skills/mearl-skill-creator/SKILL.md) |
+| Provider | Standalone target driver: connect desktop apps, phones, or other browsers with unified actions | [Provider](packages/provider/README.en.md) · [Create a Provider](skills/mearl-provider-creator/SKILL.md) |
+| Preset | One-shot team configuration: manages core capabilities and defaults together, plus optional Skills and Providers | [Preset](packages/preset/README.en.md) · [Installation](docs/preset-installation.en.md) |
 
 ## How Mearl compares
 
