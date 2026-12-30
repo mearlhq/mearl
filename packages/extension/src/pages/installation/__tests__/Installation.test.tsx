@@ -195,8 +195,8 @@ it('shows the selected preset purpose and keeps the source links collapsed', asy
   render(<Installation />);
 
   expect(await screen.findByText('检查接口请求')).toBeVisible();
-  const source = screen.getByText(state.sourceRequest.catalogUrl).closest('details');
-  expect(source).not.toHaveAttribute('open');
+  const source = screen.getByText(state.sourceRequest.catalogUrl).closest('[role="tooltip"]');
+  expect(source).toHaveClass('hidden');
   expect(screen.getByRole('button', { name: 'presetInstallConfirmOnce' })).toBeVisible();
 });
 

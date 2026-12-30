@@ -98,9 +98,9 @@ export const Modal: FC<ModalProps> = ({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={clsx(
-          'fixed inset-0 m-auto flex-col overflow-hidden rounded-md border border-border bg-bg-primary text-text-primary shadow-xs open:flex',
+          'fixed inset-0 m-auto flex-col bg-bg-primary text-text-primary shadow-2xl open:flex',
           'backdrop:transition-colors backdrop:duration-200 motion-reduce:backdrop:transition-none',
-          isVisible ? 'backdrop:bg-black/20' : 'backdrop:bg-transparent',
+          isVisible ? 'backdrop:bg-black/50' : 'backdrop:bg-transparent',
           sizeClasses,
           panelMotion,
         )}
@@ -158,9 +158,9 @@ interface ModalHeaderProps {
 
 export const ModalHeader: FC<ModalHeaderProps> = ({ title, onClose, actions }) => {
   return (
-    <div className="flex items-center justify-between px-2 py-1 border-b border-border bg-toolbar min-h-8">
-      <h2 className="font-medium text-xs text-text-primary">{title}</h2>
-      <div className="flex items-center gap-2 min-h-5">
+    <div className="flex items-center justify-between gap-2 px-2 py-1 border-b border-border bg-toolbar min-h-8">
+      <h2 className="min-w-0 font-medium text-xs text-text-primary">{title}</h2>
+      <div className="flex shrink-0 items-center gap-2 min-h-5">
         {actions}
         <button
           onClick={onClose}

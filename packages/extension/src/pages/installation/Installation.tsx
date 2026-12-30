@@ -1,18 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-  Check,
-  CheckCircle2,
-  ChevronDown,
-  Loader2,
-  PackagePlus,
-  Copy,
-  RefreshCw,
-} from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Loader2, PackagePlus, RefreshCw } from 'lucide-react';
 import { clsx } from 'clsx';
 import type { PresetComponentSelection } from '@mearl/preset';
 import { browserUiText } from '@mearl/preset/bundles';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
-import { Modal } from '../panel/components/modal/Modal';
+import { showToast } from '../panel/utils/toast';
+import { Button } from '../options/components/Button';
+import { CopyButton } from '../panel/components/CopyButton';
+import { Modal, ModalContent, ModalFooter, ModalHeader } from '../panel/components/modal/Modal';
 import { AgentPreferencesSection } from './AgentPreferencesSection';
 import {
   INSTALLATION_ACTION,
@@ -128,7 +123,6 @@ export function Installation({
     'loading' | 'source' | 'permission' | 'authorizing' | 'installing' | 'done' | 'error'
   >('loading');
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
   const [nativeSync, setNativeSync] = useState(false);
   const [confirmReplacement, setConfirmReplacement] = useState(false);
   const [switchingPreset, setSwitchingPreset] = useState(false);
@@ -136,7 +130,6 @@ export function Installation({
   const active = useRef(true);
   const generation = useRef(0);
   const busy = useRef(false);
-  const copyTimer = useRef<number | undefined>(undefined);
   const replacementConfirmation = useRef<HTMLDivElement>(null);
   const replacementButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -147,6 +140,9 @@ export function Installation({
   const showInstallationResult = (result: InstallationView) => {
     setView(result);
     const done = result.ready || result.browserReady || result.browserRequired === false;
+    if (done && embeddedSession && result.ready && !result.hostUpdateRequired) {
+      showToast(t('presetInstallAllReady'), 'success');
+    }
     setPhase(done ? 'done' : 'error');
     if (!done) setError(t('presetInstallFailed'));
   };
@@ -234,6 +230,20 @@ export function Installation({
       busy.current = false;
     }
   };
+  const loadPreviews = async (
+    targetSession: string,
+  ): Promise<Record<string, InstallationPreview>> => {
+    try {
+      const result = await chrome.runtime.sendMessage({
+        action: INSTALLATION_ACTION,
+        operation: 'preview',
+        session: targetSession,
+      });
+      return result?.success ? (result.data ?? {}) : {};
+    } catch {
+      return {};
+    }
+  };
   const refresh = async () => {
     const turn = ++generation.current;
     setPhase('loading');
@@ -242,9 +252,11 @@ export function Installation({
     try {
       const selected = await call('inspect', session);
       if (!active.current || turn !== generation.current) return;
-      setView(selected);
-      if (selected.needsSourceConfirmation) setPhase('source');
-      else if (!selected.needsInstall) {
+      if (selected.needsSourceConfirmation) {
+        setView(selected);
+        setPhase('source');
+      } else if (!selected.needsInstall) {
+        setView(selected);
         setPhase(
           selected.ready || selected.browserReady || selected.browserRequired === false
             ? 'done'
@@ -257,9 +269,16 @@ export function Installation({
         selected.presetChoices?.length ||
         selected.missingOrigins.length ||
         selected.missingAuthorization.length
-      )
+      ) {
+        const nextPreviews = await loadPreviews(selected.session);
+        if (!active.current || turn !== generation.current) return;
+        setPreviews(nextPreviews);
+        setView(selected);
         setPhase('permission');
-      else await install(selected, false);
+      } else {
+        setView(selected);
+        await install(selected, false);
+      }
     } catch (error) {
       if (!active.current || turn !== generation.current) return;
       let refreshError = error;
@@ -300,39 +319,19 @@ export function Installation({
     return () => {
       active.current = false;
       generation.current++;
-      window.clearTimeout(copyTimer.current);
     };
   }, [session]);
-
-  const previewSession =
-    view?.needsInstall && !view.needsSourceConfirmation ? view.session : undefined;
-  useEffect(() => {
-    if (!previewSession) return;
-    setPreviews({});
-    let current = true;
-    void chrome.runtime
-      .sendMessage({
-        action: INSTALLATION_ACTION,
-        operation: 'preview',
-        session: previewSession,
-      })
-      .then(result => {
-        if (current && result?.success) setPreviews(result.data ?? {});
-      })
-      .catch(() => {});
-    return () => {
-      current = false;
-    };
-  }, [previewSession]);
 
   const confirmSource = async (selected: InstallationView) => {
     if (busy.current) return;
     busy.current = true;
-    setPhase('loading');
+    setPhase('installing');
     setError('');
     try {
       const result = await call('confirmSource', selected.session);
+      const nextPreviews = await loadPreviews(result.session);
       if (active.current) {
+        setPreviews(nextPreviews);
         setView(result);
         setPhase('permission');
       }
@@ -393,6 +392,9 @@ export function Installation({
       });
       if (!active.current) return;
       if (source) {
+        const nextPreviews = await loadPreviews(result.session);
+        if (!active.current) return;
+        setPreviews(nextPreviews);
         setView(result);
         setPhase('permission');
       } else {
@@ -456,38 +458,52 @@ export function Installation({
     );
   };
   const copyCommand = async () => {
-    if (!view) return;
+    if (!view) return false;
     try {
       await navigator.clipboard.writeText(
         setupPresetCommand(view.source, /Win/.test(navigator.platform)),
       );
-      if (!active.current) return;
-      setCopied(true);
-      window.clearTimeout(copyTimer.current);
-      copyTimer.current = window.setTimeout(() => setCopied(false), 1600);
+      return true;
     } catch {
       if (active.current) setError(t('presetInstallCopyFailed'));
+      return false;
     }
   };
   const pending = view?.localComponentCount ?? 0;
   const allReady = view?.ready === true;
-  const purposePreviews = previewSession
-    ? Object.entries(previews).flatMap(([id, preview]) => {
-        const purpose = preview.purpose && browserUiText(preview.purpose, getCurrentLanguage());
-        const counts = purpose
-          ? []
-          : [
-              preview.appProfileCount &&
-                t('presetInstallPreviewApps', String(preview.appProfileCount)),
-              preview.packageCount &&
-                t('presetInstallPreviewPackages', String(preview.packageCount)),
-              preview.skillCount && t('presetInstallPreviewSkills', String(preview.skillCount)),
-              preview.providerCount &&
-                t('presetInstallPreviewProviders', String(preview.providerCount)),
-            ].filter(Boolean);
-        return purpose || counts.length ? [{ id, purpose, counts }] : [];
-      })
-    : [];
+  const isSubmitting = phase === 'authorizing' || phase === 'installing';
+  const displayPhase =
+    isSubmitting && view
+      ? view.needsSourceConfirmation
+        ? 'source'
+        : view.needsInstall &&
+            (view.sourceRequest ||
+              view.presetChoices?.length ||
+              view.missingOrigins.length ||
+              view.missingAuthorization.length)
+          ? 'permission'
+          : !view.needsInstall
+            ? 'done'
+            : phase
+      : phase;
+  const purposePreviews =
+    displayPhase === 'permission' && view
+      ? Object.entries(previews).flatMap(([id, preview]) => {
+          const purpose = preview.purpose && browserUiText(preview.purpose, getCurrentLanguage());
+          const counts = purpose
+            ? []
+            : [
+                preview.appProfileCount &&
+                  t('presetInstallPreviewApps', String(preview.appProfileCount)),
+                preview.packageCount &&
+                  t('presetInstallPreviewPackages', String(preview.packageCount)),
+                preview.skillCount && t('presetInstallPreviewSkills', String(preview.skillCount)),
+                preview.providerCount &&
+                  t('presetInstallPreviewProviders', String(preview.providerCount)),
+              ].filter(Boolean);
+          return purpose || counts.length ? [{ id, purpose, counts }] : [];
+        })
+      : [];
   const showPreview = purposePreviews.some(({ id }) => id === view?.presetId);
   const currentItems = (view ? previews[view.presetId]?.items : undefined) ?? [];
   const selectedItemCount = view
@@ -495,17 +511,17 @@ export function Installation({
     : 0;
   const language = getCurrentLanguage();
   const permissionOrigins =
-    phase === 'permission' && view
+    displayPhase === 'permission' && view
       ? [...new Set([...view.missingOrigins, ...view.missingAuthorization])]
       : [];
   const sourceRequest = view?.sourceRequest;
   const sourceHost =
     sourceRequest && new URL(sourceRequest.requestingPage ?? sourceRequest.presetUrl).host;
   const presetChoices = view?.presetChoices ?? [];
-  const showPresetSelector = phase === 'permission' && presetChoices.length > 1;
+  const showPresetSelector = displayPhase === 'permission' && presetChoices.length > 1;
   let title = t('presetInstallTitle');
   if (view && !view.needsSourceConfirmation && !showPresetSelector)
-    title = phase === 'done' ? view.label : t('presetInstallNamedTitle', view.label);
+    title = displayPhase === 'done' ? view.label : t('presetInstallNamedTitle', view.label);
   const conflictingSkills =
     view?.localIssues
       ?.filter(issue =>
@@ -516,257 +532,317 @@ export function Installation({
         ].includes(issue.reason),
       )
       .map(issue => issue.id) ?? [];
-  const content = (
-    <section
+  const showHeaderSourcePopover = Boolean(view?.sourceRequest && displayPhase !== 'source');
+  const headerTitle = (
+    <span className="relative flex min-w-0 items-center gap-1.5">
+      <PackagePlus aria-hidden="true" className="h-3.5 w-3.5 shrink-0 text-accent-blue" />
+      <span id="preset-install-title" className="truncate">
+        {title}
+      </span>
+      {sourceHost && (
+        <>
+          <span aria-hidden="true" className="shrink-0 font-normal text-text-secondary">
+            ·
+          </span>
+          {showHeaderSourcePopover ? (
+            <span className="group inline-flex min-w-0 items-center">
+              <span
+                tabIndex={0}
+                aria-label={t('presetInstallSourceTitle')}
+                className="cursor-help truncate font-normal text-text-secondary underline decoration-dotted underline-offset-2 transition-colors hover:text-text-primary focus-visible:text-text-primary"
+              >
+                {sourceHost}
+              </span>
+              <div
+                role="tooltip"
+                className="absolute left-0 top-full z-20 hidden w-80 max-w-[calc(100vw-4rem)] pt-1.5 group-hover:block group-focus-within:block"
+              >
+                <dl className="space-y-1.5 rounded border border-border bg-bg-primary p-2.5 text-2xs font-normal text-text-secondary shadow-lg">
+                  {view?.sourceRequest?.catalogUrl && (
+                    <>
+                      <div>
+                        <dt>{t('presetInstallRequestingPage')}</dt>
+                        <dd className="mt-0.5 break-all select-text text-text-primary">
+                          {view.sourceRequest.requestingPage}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>{t('presetInstallCatalogSource')}</dt>
+                        <dd className="mt-0.5 break-all select-text text-text-primary">
+                          {view.sourceRequest.catalogUrl}
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                  {(view?.sourceRequest?.presetUrl || !view?.needsSourceConfirmation) && (
+                    <div>
+                      <dt>{t('presetInstallPresetSource')}</dt>
+                      <dd className="mt-0.5 break-all select-text text-text-primary">
+                        {view?.source}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+              </div>
+            </span>
+          ) : (
+            <span className="truncate font-normal text-text-secondary">{sourceHost}</span>
+          )}
+        </>
+      )}
+    </span>
+  );
+
+  const body = (
+    <div
       className={clsx(
-        'flex min-h-0 max-h-full w-full flex-col overflow-hidden bg-bg-primary',
-        !embeddedSession && 'h-full max-w-xl',
+        'space-y-2.5',
+        isSubmitting && displayPhase !== phase && 'pointer-events-none opacity-70',
       )}
     >
-      <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
-        <header className="flex items-center gap-3">
-          <div className="shrink-0 rounded bg-bg-hover p-2 text-accent-blue">
-            <PackagePlus aria-hidden="true" className="h-5 w-5" />
+      {showPresetSelector && view && (
+        <div className="space-y-1.5">
+          <h2 id="preset-install-choices" className="text-xs font-medium text-text-primary">
+            {t('presetInstallChoose')}
+          </h2>
+          <div
+            role="group"
+            aria-labelledby="preset-install-choices"
+            className="grid grid-cols-2 gap-1.5"
+          >
+            {presetChoices.map(({ id, label }) => {
+              const selected = id === view.presetId;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={selected}
+                  aria-disabled={switchingPreset || undefined}
+                  onClick={() => void choosePreset(id)}
+                  className={clsx(
+                    'flex min-h-8 min-w-0 cursor-pointer items-center justify-between gap-2 rounded border px-2.5 py-1.5 text-left text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent-blue aria-disabled:cursor-wait',
+                    selected
+                      ? 'border-accent-blue/60 bg-accent-blue/10 text-accent-blue'
+                      : 'border-border bg-bg-primary text-text-primary hover:bg-bg-hover',
+                  )}
+                >
+                  <span className="min-w-0 break-words">{label}</span>
+                  <Check
+                    aria-hidden="true"
+                    className={clsx('size-3.5 shrink-0', !selected && 'invisible')}
+                  />
+                </button>
+              );
+            })}
           </div>
-          <div className="min-w-0">
-            <h1
-              id="preset-install-title"
-              className="break-words text-base font-semibold leading-snug"
+        </div>
+      )}
+      {(showPresetSelector || showPreview) && (
+        <div className={clsx(showPresetSelector && 'min-h-10')}>
+          {purposePreviews.length > 0 && (
+            <section
+              aria-labelledby="preset-install-purpose"
+              className={clsx('space-y-1', !showPreview && 'invisible')}
             >
-              {title}
-            </h1>
-            {sourceHost && (
-              <p className="mt-1 break-all text-xs text-text-secondary">{sourceHost}</p>
-            )}
-          </div>
-        </header>
-        {showPresetSelector && view && (
-          <div className="space-y-1.5">
-            <h2 id="preset-install-choices" className="text-xs font-medium">
-              {t('presetInstallChoose')}
-            </h2>
-            <div
-              role="group"
-              aria-labelledby="preset-install-choices"
-              className="grid grid-cols-2 gap-2"
-            >
-              {presetChoices.map(({ id, label }) => {
-                const selected = id === view.presetId;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={selected}
-                    aria-disabled={switchingPreset || undefined}
-                    onClick={() => void choosePreset(id)}
-                    className={clsx(
-                      'flex min-h-9 min-w-0 cursor-pointer items-center justify-between gap-2 rounded border px-3 py-1.5 text-left text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-accent-blue aria-disabled:cursor-wait',
-                      selected
-                        ? 'border-accent-blue/60 bg-accent-blue/10 text-accent-blue'
-                        : 'border-border bg-bg-secondary text-text-primary hover:bg-bg-hover',
-                    )}
-                  >
-                    <span className="min-w-0 break-words">{label}</span>
-                    <Check
-                      aria-hidden="true"
-                      className={clsx('size-3.5 shrink-0', !selected && 'invisible')}
-                    />
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-        {(showPresetSelector || showPreview) && (
-          <div className={clsx(showPresetSelector && 'min-h-12')}>
-            {purposePreviews.length > 0 && (
-              <section
-                aria-labelledby="preset-install-purpose"
-                className={clsx('space-y-1.5', !showPreview && 'invisible')}
-              >
-                <h2 id="preset-install-purpose" className="text-xs font-semibold">
-                  {t('presetInstallPurposeTitle')}
-                </h2>
-                <div className="grid text-sm leading-relaxed text-text-secondary">
-                  {purposePreviews.map(({ id, purpose, counts }) => {
-                    const selected = id === view?.presetId;
-                    return (
-                      <div
-                        key={id}
-                        aria-hidden={!selected || undefined}
-                        className={clsx(
-                          'col-start-1 row-start-1 min-w-0',
-                          !selected && 'invisible',
-                        )}
-                      >
-                        {purpose ? (
-                          <p className="break-words">{purpose}</p>
-                        ) : (
-                          <ul className="flex flex-wrap gap-x-4 gap-y-1">
-                            {counts.map(content => (
-                              <li key={content}>{content}</li>
-                            ))}
-                          </ul>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              </section>
-            )}
-          </div>
-        )}
-        {(phase === 'loading' || phase === 'authorizing' || phase === 'installing') && (
-          <p role="status" className="flex items-center gap-2 text-xs text-text-secondary">
-            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-            {phase === 'loading'
-              ? t('presetInstallLoading')
-              : phase === 'authorizing'
-                ? t('presetInstallAuthorizing')
-                : t('presetInstallWorking')}
-          </p>
-        )}
-        {phase === 'source' && (
-          <p className="text-xs leading-relaxed text-text-secondary">
+              <h2 id="preset-install-purpose" className="text-xs font-medium text-text-primary">
+                {t('presetInstallPurposeTitle')}
+              </h2>
+              <div className="grid text-xs leading-relaxed text-text-secondary">
+                {purposePreviews.map(({ id, purpose, counts }) => {
+                  const selected = id === view?.presetId;
+                  return (
+                    <div
+                      key={id}
+                      aria-hidden={!selected || undefined}
+                      className={clsx('col-start-1 row-start-1 min-w-0', !selected && 'invisible')}
+                    >
+                      {purpose ? (
+                        <p className="break-words">{purpose}</p>
+                      ) : (
+                        <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                          {counts.map(content => (
+                            <li key={content}>{content}</li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+      {(displayPhase === 'loading' ||
+        displayPhase === 'authorizing' ||
+        displayPhase === 'installing') && (
+        <p
+          role="status"
+          className="flex min-h-64 items-center justify-center gap-2 text-xs text-text-secondary"
+        >
+          <Loader2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0 animate-spin" />
+          {displayPhase === 'loading'
+            ? t('presetInstallLoading')
+            : displayPhase === 'authorizing'
+              ? t('presetInstallAuthorizing')
+              : t('presetInstallWorking')}
+        </p>
+      )}
+      {displayPhase === 'source' && (
+        <div className="space-y-2 rounded border border-border bg-bg-primary p-3 text-xs">
+          <p className="leading-relaxed text-text-primary">
             {sourceRequest?.presetUrl
               ? t('presetInstallReadPresetHint')
               : t('presetInstallReadSourceHint')}
           </p>
-        )}
-        {phase === 'permission' && view && currentItems.length > 0 && (
-          <section aria-labelledby="preset-install-components" className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <h2 id="preset-install-components" className="text-xs font-semibold">
-                {t('presetInstallComponentsTitle')}
-              </h2>
-              <span className="text-xs tabular-nums text-text-secondary">
-                {t('presetInstallComponentsCount', [
-                  String(selectedItemCount),
-                  String(currentItems.length),
-                ])}
-              </span>
-            </div>
-            <ul className="divide-y divide-border rounded border border-border bg-bg-secondary">
-              {currentItems.map(item => {
-                const checked = isItemSelected(view.presetId, item);
-                const label = item.label ? browserUiText(item.label, language) : item.id;
-                const description = item.description && browserUiText(item.description, language);
-                return (
-                  <li key={`${item.kind}:${item.id}`}>
-                    <label
-                      className={clsx(
-                        'flex items-start gap-2.5 px-3 py-2 text-xs transition-colors',
-                        item.required ? 'cursor-default' : 'cursor-pointer hover:bg-bg-hover/60',
-                      )}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={item.required || switchingPreset}
-                        onChange={() => toggleItem(view.presetId, item)}
-                        className="mt-0.5 h-3.5 w-3.5 shrink-0 cursor-pointer rounded border-border accent-accent-blue focus-visible:ring-2 focus-visible:ring-accent-blue focus-visible:ring-offset-1 focus-visible:ring-offset-bg-secondary disabled:cursor-default"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="break-words font-medium text-text-primary">{label}</span>
-                          {item.required && (
-                            <span className="rounded bg-bg-hover px-1.5 py-0.5 text-2xs leading-none text-text-secondary">
-                              {t('presetInstallComponentRequired')}
-                            </span>
-                          )}
-                          {!item.required && !item.defaultEnabled && (
-                            <span className="rounded bg-bg-hover px-1.5 py-0.5 text-2xs leading-none text-text-secondary">
-                              {t('presetInstallComponentOptional')}
-                            </span>
-                          )}
-                        </div>
-                        {description && (
-                          <p className="mt-0.5 break-words leading-snug text-text-secondary">
-                            {description}
-                          </p>
-                        )}
-                      </div>
-                    </label>
-                  </li>
-                );
-              })}
-            </ul>
-          </section>
-        )}
-        {phase === 'permission' && view && (
-          <>
-            <p className="text-xs leading-relaxed text-text-secondary">
-              {view.missingOrigins.length
-                ? t('presetInstallPermissions')
-                : t('presetInstallConfirmHint')}
-            </p>
-            {permissionOrigins.length > 0 && (
-              <details className="group rounded border border-border bg-bg-secondary">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-xs font-medium [&::-webkit-details-marker]:hidden">
-                  {t('presetInstallSiteAccess', String(permissionOrigins.length))}
-                  <ChevronDown
-                    aria-hidden="true"
-                    className="h-4 w-4 shrink-0 group-open:rotate-180"
-                  />
-                </summary>
-                <ul className="max-h-36 space-y-1 overflow-auto border-t border-border px-3 py-2 text-xs">
-                  {permissionOrigins.map(origin => (
-                    <li className="break-all" key={origin}>
-                      {origin}
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
-          </>
-        )}
-        {view?.sourceRequest && !confirmReplacement && (
-          <details className="group text-xs text-text-secondary">
-            <summary className="inline-flex cursor-pointer list-none items-center gap-1 font-medium hover:text-text-primary [&::-webkit-details-marker]:hidden">
-              <ChevronDown
-                aria-hidden="true"
-                className="h-3.5 w-3.5 shrink-0 -rotate-90 group-open:rotate-0"
-              />
-              {t('presetInstallSourceTitle')}
-            </summary>
-            <dl className="mt-2 space-y-2 rounded border border-border bg-bg-secondary p-3">
+          {view?.sourceRequest && (
+            <dl className="space-y-1.5 border-t border-border pt-2 text-2xs text-text-secondary">
               {view.sourceRequest.catalogUrl && (
                 <>
                   <div>
                     <dt>{t('presetInstallRequestingPage')}</dt>
-                    <dd className="mt-1 break-all select-text text-text-primary">
+                    <dd className="mt-0.5 break-all select-text text-text-primary">
                       {view.sourceRequest.requestingPage}
                     </dd>
                   </div>
                   <div>
                     <dt>{t('presetInstallCatalogSource')}</dt>
-                    <dd className="mt-1 break-all select-text text-text-primary">
+                    <dd className="mt-0.5 break-all select-text text-text-primary">
                       {view.sourceRequest.catalogUrl}
                     </dd>
                   </div>
                 </>
               )}
-              {(view.sourceRequest.presetUrl || !view.needsSourceConfirmation) && (
+              {view.sourceRequest.presetUrl && (
                 <div>
                   <dt>{t('presetInstallPresetSource')}</dt>
-                  <dd className="mt-1 break-all select-text text-text-primary">{view.source}</dd>
+                  <dd className="mt-0.5 break-all select-text text-text-primary">{view.source}</dd>
                 </div>
               )}
             </dl>
-          </details>
-        )}
-        {phase === 'done' && !confirmReplacement && (
-          <div className="flex items-start gap-2 rounded border border-border bg-bg-secondary p-3">
-            <CheckCircle2 className="w-4 h-4 shrink-0 text-green-600" />
-            <div>
-              <p className="text-xs font-medium">
+          )}
+        </div>
+      )}
+      {displayPhase === 'permission' && view && currentItems.length > 0 && (
+        <section aria-labelledby="preset-install-components" className="space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <h2 id="preset-install-components" className="text-xs font-medium text-text-primary">
+              {t('presetInstallComponentsTitle')}
+            </h2>
+            <span className="text-2xs tabular-nums text-text-secondary">
+              {t('presetInstallComponentsCount', [
+                String(selectedItemCount),
+                String(currentItems.length),
+              ])}
+            </span>
+          </div>
+          <ul className="grid grid-cols-2 gap-1.5">
+            {currentItems.map(item => {
+              const checked = isItemSelected(view.presetId, item);
+              const label = item.label ? browserUiText(item.label, language) : item.id;
+              const description = item.description && browserUiText(item.description, language);
+              return (
+                <li key={`${item.kind}:${item.id}`} className="min-w-0">
+                  <label
+                    title={description || undefined}
+                    className={clsx(
+                      'flex h-full min-w-0 flex-col gap-1 rounded border px-2.5 py-2 text-xs transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-blue',
+                      item.required ? 'cursor-default' : 'cursor-pointer',
+                      checked
+                        ? 'border-blue-600/60 bg-bg-primary'
+                        : 'border-border bg-bg-primary hover:border-blue-400/60',
+                    )}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={item.required || switchingPreset}
+                      onChange={() => toggleItem(view.presetId, item)}
+                      className="sr-only"
+                    />
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-medium text-text-primary">{label}</span>
+                        {item.required && (
+                          <span className="shrink-0 rounded bg-bg-hover px-1 py-0.5 text-2xs leading-none text-text-secondary">
+                            {t('presetInstallComponentRequired')}
+                          </span>
+                        )}
+                        {!item.required && !item.defaultEnabled && (
+                          <span className="shrink-0 rounded bg-bg-hover px-1 py-0.5 text-2xs leading-none text-text-secondary">
+                            {t('presetInstallComponentOptional')}
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        aria-hidden="true"
+                        className={clsx(
+                          'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
+                          checked
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-border bg-bg-secondary text-transparent',
+                          item.required && 'opacity-60',
+                        )}
+                      >
+                        <Check className="h-3 w-3" />
+                      </span>
+                    </div>
+                    {description && (
+                      <p className="line-clamp-2 break-words text-2xs leading-snug text-text-secondary">
+                        {description}
+                      </p>
+                    )}
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      )}
+      {displayPhase === 'permission' && view && (
+        <>
+          <p className="text-xs leading-relaxed text-text-secondary">
+            {view.missingOrigins.length
+              ? t('presetInstallPermissions')
+              : t('presetInstallConfirmHint')}
+          </p>
+          {permissionOrigins.length > 0 && (
+            <details className="group rounded border border-border bg-bg-primary">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-2.5 py-1.5 text-xs font-medium [&::-webkit-details-marker]:hidden">
+                {t('presetInstallSiteAccess', String(permissionOrigins.length))}
+                <ChevronDown
+                  aria-hidden="true"
+                  className="h-3.5 w-3.5 shrink-0 text-text-secondary group-open:rotate-180"
+                />
+              </summary>
+              <ul className="max-h-36 space-y-1 overflow-auto border-t border-border px-2.5 py-2 text-xs">
+                {permissionOrigins.map(origin => (
+                  <li className="break-all" key={origin}>
+                    {origin}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+          <AgentPreferencesSection />
+        </>
+      )}
+      {displayPhase === 'done' && !confirmReplacement && (
+        <div className="rounded border border-border bg-bg-primary">
+          <div className="flex items-start gap-2 p-2.5">
+            <CheckCircle2
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-text-primary">
                 {allReady
                   ? t('presetInstallAllReady')
                   : view?.browserRequired === false
                     ? t('presetInstallLocalPendingTitle')
                     : t('presetInstallBrowserReady')}
               </p>
-              <p className="mt-1 text-xs text-text-secondary">
+              <p className="mt-0.5 text-xs text-text-secondary">
                 {allReady
                   ? t('presetInstallComplete')
                   : view?.localStatus === 'pending'
@@ -777,133 +853,150 @@ export function Installation({
               </p>
             </div>
           </div>
-        )}
-        {phase === 'done' && !confirmReplacement && !allReady && !!view?.localIssues?.length && (
-          <div className="space-y-2 text-xs">
-            <p className="font-medium">{t('presetInstallPendingItems')}</p>
-            <ul className="space-y-1 text-text-secondary">
-              {view.localIssues.map((entry, index) => (
-                <li key={`${entry.id}:${index}`}>
-                  <span className="font-mono">{entry.id}</span>：{componentReason(entry.reason)}
-                </li>
-              ))}
-            </ul>
-            {view.localIssues.some(
-              entry =>
-                entry.reason === 'SKILL_SOURCE_CONFLICT' ||
-                entry.reason === 'PROVIDER_SOURCE_CONFLICT',
-            ) && <p className="text-text-secondary">{t('presetInstallConflictHint')}</p>}
-          </div>
-        )}
-        {phase === 'done' && view?.localStatus === 'pending' && (
-          <>
-            {!confirmReplacement && (
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={() => void install(view, true, true)}
-                  className="rounded bg-blue-500 px-3 py-2 text-xs font-medium text-white hover:bg-blue-600"
-                >
-                  {t('presetInstallLocalRetry')}
-                </button>
-                {conflictingSkills.length > 0 && (
-                  <button
-                    ref={replacementButton}
-                    onClick={() => setConfirmReplacement(true)}
-                    className="rounded border border-border bg-bg-secondary px-3 py-2 text-xs hover:bg-bg-primary"
-                  >
-                    {t('presetInstallReplaceSources')}
-                  </button>
-                )}
-              </div>
-            )}
-            {confirmReplacement && conflictingSkills.length > 0 && (
-              <div
-                ref={replacementConfirmation}
-                tabIndex={-1}
-                role="alertdialog"
-                aria-labelledby="replace-skill-sources-title"
-                className="space-y-3 rounded border border-border bg-bg-secondary p-3 text-xs"
+          {!allReady && !!view?.localIssues?.length && (
+            <div className="space-y-1.5 border-t border-border p-2.5 text-xs">
+              <p className="font-medium text-text-primary">{t('presetInstallPendingItems')}</p>
+              <ul className="space-y-1 text-text-secondary">
+                {view.localIssues.map((entry, index) => (
+                  <li key={`${entry.id}:${index}`}>
+                    <span className="font-mono text-text-primary">{entry.id}</span>：
+                    {componentReason(entry.reason)}
+                  </li>
+                ))}
+              </ul>
+              {view.localIssues.some(
+                entry =>
+                  entry.reason === 'SKILL_SOURCE_CONFLICT' ||
+                  entry.reason === 'PROVIDER_SOURCE_CONFLICT',
+              ) && <p className="text-text-secondary">{t('presetInstallConflictHint')}</p>}
+            </div>
+          )}
+          {view?.localStatus === 'pending' && (
+            <div className="flex flex-wrap gap-1.5 border-t border-border px-2.5 py-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="primary"
+                className="px-2.5"
+                loading={isSubmitting}
+                onClick={() => void install(view, true, true)}
               >
-                <h2 id="replace-skill-sources-title" className="font-semibold">
-                  {t('presetInstallReplaceTitle')}
-                </h2>
-                <p className="leading-relaxed text-text-secondary">
-                  {t('presetInstallReplaceHint')}
-                </p>
-                <p className="break-all select-text text-text-secondary">{view.source}</p>
-                <ul className="max-h-40 space-y-1 overflow-auto font-mono">
-                  {conflictingSkills.map(id => (
-                    <li key={id}>{id}</li>
-                  ))}
-                </ul>
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    onClick={() => void install(view, true, true, conflictingSkills)}
-                    className="rounded bg-red-500 px-3 py-2 font-medium text-white hover:bg-red-600"
-                  >
-                    {t('presetInstallReplaceConfirm')}
-                  </button>
-                  <button
-                    onClick={() => setConfirmReplacement(false)}
-                    className="rounded border border-border bg-bg-primary px-3 py-2 hover:bg-bg-secondary"
-                  >
-                    {t('presetInstallCancel')}
-                  </button>
-                </div>
-              </div>
-            )}
-          </>
-        )}
-        {phase === 'done' && view?.hostUpdateRequired && (
-          <p role="status" className="text-xs leading-relaxed text-amber-600">
-            {t('presetInstallHostOutdated')}
-          </p>
-        )}
-        {((phase === 'done' &&
-          (pending > 0 || view?.hostUpdateRequired) &&
-          !allReady &&
-          view?.localStatus !== 'pending') ||
-          nativeSync) &&
-          view && (
-            <div className="space-y-2">
-              <p className="text-xs text-text-secondary">{t('presetInstallSetupHint')}</p>
-              <div className="flex items-start gap-2 rounded border border-border bg-bg-secondary p-2">
-                <code className="min-w-0 flex-1 break-all text-xs">
-                  {setupPresetCommand(view.source, /Win/.test(navigator.platform))}
-                </code>
-                <button
-                  onClick={() => void copyCommand()}
-                  className="shrink-0 rounded border border-border bg-bg-primary p-1.5 text-text-secondary hover:text-text-primary"
-                  title={t('presetInstallCopy')}
+                {t('presetInstallLocalRetry')}
+              </Button>
+              {conflictingSkills.length > 0 && (
+                <Button
+                  ref={replacementButton}
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  className="px-2.5"
+                  disabled={isSubmitting}
+                  onClick={() => setConfirmReplacement(true)}
                 >
-                  <Copy className="w-3 h-3" />
-                </button>
-              </div>
-              {copied && (
-                <p role="status" className="text-xs text-green-600">
-                  {t('presetInstallCopied')}
-                </p>
+                  {t('presetInstallReplaceSources')}
+                </Button>
               )}
             </div>
           )}
-        {phase === 'done' && !confirmReplacement && <AgentPreferencesSection />}
-        {error && (
-          <p role="alert" className="text-xs leading-relaxed text-red-500">
-            {error}
-          </p>
+        </div>
+      )}
+      {displayPhase === 'done' &&
+        view?.localStatus === 'pending' &&
+        confirmReplacement &&
+        conflictingSkills.length > 0 && (
+          <div
+            ref={replacementConfirmation}
+            tabIndex={-1}
+            role="alertdialog"
+            aria-labelledby="replace-skill-sources-title"
+            className="space-y-2.5 rounded border border-border bg-bg-primary p-3 text-xs"
+          >
+            <h2 id="replace-skill-sources-title" className="font-medium text-text-primary">
+              {t('presetInstallReplaceTitle')}
+            </h2>
+            <p className="leading-relaxed text-text-secondary">{t('presetInstallReplaceHint')}</p>
+            <p className="break-all select-text text-text-secondary">{view.source}</p>
+            <ul className="max-h-40 space-y-1 overflow-auto font-mono">
+              {conflictingSkills.map(id => (
+                <li key={id}>{id}</li>
+              ))}
+            </ul>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                type="button"
+                size="sm"
+                variant="danger"
+                loading={isSubmitting}
+                onClick={() => void install(view, true, true, conflictingSkills)}
+                className="px-2.5"
+              >
+                {t('presetInstallReplaceConfirm')}
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="secondary"
+                className="px-2.5"
+                onClick={() => setConfirmReplacement(false)}
+              >
+                {t('presetInstallCancel')}
+              </Button>
+            </div>
+          </div>
         )}
-      </div>
-      {(phase === 'error' || phase === 'done') && !confirmReplacement && (
-        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
-          <button
+      {displayPhase === 'done' && view?.hostUpdateRequired && (
+        <p role="status" className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">
+          {t('presetInstallHostOutdated')}
+        </p>
+      )}
+      {((displayPhase === 'done' &&
+        (pending > 0 || view?.hostUpdateRequired) &&
+        !allReady &&
+        view?.localStatus !== 'pending') ||
+        nativeSync) &&
+        view && (
+          <div className="space-y-1.5 rounded border border-border bg-bg-primary p-2.5">
+            <p className="text-xs text-text-secondary">{t('presetInstallSetupHint')}</p>
+            <div className="flex items-start gap-2 rounded border border-border bg-bg-secondary p-2">
+              <code className="min-w-0 flex-1 break-all text-xs">
+                {setupPresetCommand(view.source, /Win/.test(navigator.platform))}
+              </code>
+              <CopyButton iconOnly copy={copyCommand} />
+            </div>
+          </div>
+        )}
+      {displayPhase === 'done' && !embeddedSession && !confirmReplacement && (
+        <AgentPreferencesSection />
+      )}
+      {error && (
+        <p role="alert" className="text-xs leading-relaxed text-red-500">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+
+  const footer =
+    (displayPhase === 'error' || displayPhase === 'done') && !confirmReplacement ? (
+      <ModalFooter>
+        <div className="flex w-full flex-wrap items-center justify-end gap-1.5 px-1">
+          <Button
+            type="button"
+            size="sm"
+            variant="secondary"
+            disabled={isSubmitting}
             onClick={() => void refresh()}
-            className="flex min-h-8 items-center gap-1.5 rounded border border-border px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+            className="inline-flex items-center gap-1.5 px-2.5"
           >
             <RefreshCw className="w-3 h-3" />
             {t('presetInstallRefresh')}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            size="sm"
+            variant="secondary"
+            className="px-2.5"
+            disabled={isSubmitting}
             onClick={() => {
               if (embeddedSession) {
                 void cancel();
@@ -917,57 +1010,74 @@ export function Installation({
                 })
                 .catch(() => window.close());
             }}
-            className="min-h-8 rounded border border-border px-3 py-1.5 text-xs hover:bg-bg-hover"
           >
             {t('close')}
-          </button>
-        </footer>
-      )}
-      {view && (phase === 'source' || phase === 'permission') && (
-        <footer className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border px-4 py-3 sm:px-5">
+          </Button>
+        </div>
+      </ModalFooter>
+    ) : view && (displayPhase === 'source' || displayPhase === 'permission') ? (
+      <ModalFooter>
+        <div className="flex w-full flex-wrap items-center justify-end gap-1.5 px-1">
           {(embeddedSession ||
-            phase === 'source' ||
+            displayPhase === 'source' ||
             view.sourceRequest ||
             presetChoices.length > 0) && (
-            <button
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="px-2.5"
+              disabled={isSubmitting}
               onClick={() => void cancel()}
               aria-disabled={switchingPreset || undefined}
-              className="min-h-8 rounded border border-border px-3 py-1.5 text-xs text-text-secondary hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-blue"
             >
               {t('presetInstallCancel')}
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            type="button"
+            size="sm"
+            variant="primary"
+            className="px-2.5"
+            loading={isSubmitting}
             onClick={allow}
             aria-disabled={switchingPreset || undefined}
-            className="min-h-8 rounded border border-transparent bg-accent-blue px-3 py-1.5 text-xs font-medium text-white hover:brightness-90 focus-visible:ring-2 focus-visible:ring-accent-blue dark:border-accent-blue/40 dark:bg-accent-bg dark:text-text-primary dark:hover:brightness-125"
           >
-            {phase === 'source'
+            {displayPhase === 'source'
               ? sourceRequest?.presetUrl
                 ? t('presetInstallReadPreset')
                 : t('presetInstallReadSource')
               : view.missingOrigins.length
                 ? t('presetInstallAllow')
                 : t('presetInstallConfirmOnce')}
-          </button>
-        </footer>
-      )}
-    </section>
-  );
+          </Button>
+        </div>
+      </ModalFooter>
+    ) : null;
+
   return embeddedSession ? (
     <Modal
       isOpen={!closing}
       size="compact"
+      contentStyle={{ maxWidth: 576, maxHeight: '90vh' }}
       topLayer
       ariaLabelledBy="preset-install-title"
       onClose={() => void cancel()}
       onExited={onClose}
     >
-      {content}
+      <ModalHeader title={headerTitle} onClose={() => void cancel()} />
+      <ModalContent>{body}</ModalContent>
+      {footer}
     </Modal>
   ) : (
-    <main className="flex h-dvh justify-center overflow-hidden bg-bg-primary text-text-primary">
-      {content}
+    <main className="flex min-h-dvh items-center justify-center bg-bg-primary p-4 text-text-primary">
+      <section className="flex max-h-[90vh] w-full max-w-xl flex-col border border-border bg-bg-primary shadow-2xl">
+        <header className="flex min-h-8 shrink-0 items-center justify-between gap-2 border-b border-border bg-toolbar px-2 py-1">
+          <h1 className="min-w-0 text-xs font-medium text-text-primary">{headerTitle}</h1>
+        </header>
+        <ModalContent>{body}</ModalContent>
+        {footer}
+      </section>
     </main>
   );
 }

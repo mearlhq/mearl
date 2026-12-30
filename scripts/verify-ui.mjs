@@ -194,7 +194,7 @@ try {
       `button ${pattern}`,
     );
 
-  async function enablePreset(doc, source, version) {
+  async function enablePreset(doc, source, version, { capturePopupScreenshots = false } = {}) {
     const start = presetRequests.length;
     await evaluate(`(() => {
       const input = ${doc}.querySelector('#installed-presets input[type=url]');
@@ -203,14 +203,56 @@ try {
       input.dispatchEvent(new Event('input', { bubbles: true }));
     })()`);
     await click(/^(安装|Install|更新|Update)$/, `${doc}.getElementById('installed-presets')`);
-    await wait("Boolean(document.querySelector('dialog[open]'))", 'Preset source consent');
-    assert.equal(
-      presetRequests.length,
-      start,
-      'Opening settings and entering a link must not fetch the Preset before consent',
+    await wait("Boolean(document.querySelector('dialog[open]'))", 'Preset installation modal');
+    const needsReadStep = await evaluate(
+      `Array.from(document.querySelectorAll('dialog[open] button')).some(b => /^(确认|Confirm|读取 Preset|Read Preset)$/.test(b.textContent?.trim() ?? ''))`,
     );
-    await click(/^(读取 Preset|Read Preset)$/);
-    await click(/^(启用能力|Enable capabilities)$/);
+    if (needsReadStep) {
+      assert.equal(
+        presetRequests.length,
+        start,
+        'Opening settings and entering a link must not fetch the Preset before consent',
+      );
+      await click(/^(确认|Confirm|读取 Preset|Read Preset)$/);
+    }
+    await wait(
+      `Array.from(document.querySelectorAll('dialog[open] button')).some(b => /^(启用|Enable|启用能力|Enable capabilities)$/.test(b.textContent?.trim() ?? ''))`,
+      `Preset ${version} configuration modal`,
+    );
+    const switchCount = await evaluate(
+      `document.querySelectorAll('dialog[open] [role=switch]').length`,
+    );
+    assert.equal(
+      switchCount,
+      4,
+      'Installation configuration modal renders the four agent preference switches',
+    );
+    if (capturePopupScreenshots) {
+      await chrome.cdp.call(
+        'Emulation.setDeviceMetricsOverride',
+        { width: 680, height: 600, deviceScaleFactor: 2, mobile: false },
+        sessionId,
+      );
+      for (const theme of ['light', 'dark']) {
+        await chrome.cdp.call(
+          'Emulation.setEmulatedMedia',
+          { features: [{ name: 'prefers-color-scheme', value: theme }] },
+          sessionId,
+        );
+        await evaluate('new Promise(resolve => setTimeout(resolve, 220))');
+        const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+        await report.saveArtifact(
+          `screenshots/installation-config-popup-${theme}-680x600.png`,
+          Buffer.from(shot.data, 'base64'),
+        );
+      }
+      await chrome.cdp.call(
+        'Emulation.setDeviceMetricsOverride',
+        { width: 640, height: 600, deviceScaleFactor: 1, mobile: false },
+        sessionId,
+      );
+    }
+    await click(/^(启用|Enable|启用能力|Enable capabilities)$/);
     const dialogResult = await wait(
       `(() => {
         const dialog = document.querySelector('dialog[open]');
@@ -287,29 +329,7 @@ try {
       `${popupSettings}?.querySelector('#installed-presets input')?.value === ${JSON.stringify(presetUrl)}`,
       'Prefilled Preset URL in Popup settings',
     );
-    await enablePreset(popupSettings, editedUrl, '1.1.0');
-    const switchCount = await evaluate(
-      `document.querySelectorAll('dialog[open] [role=switch]').length`,
-    );
-    assert.equal(switchCount, 4, 'Installation result modal renders the four agent preference switches');
-    await chrome.cdp.call(
-      'Emulation.setDeviceMetricsOverride',
-      { width: 680, height: 600, deviceScaleFactor: 2, mobile: false },
-      sessionId,
-    );
-    for (const theme of ['light', 'dark']) {
-      await chrome.cdp.call(
-        'Emulation.setEmulatedMedia',
-        { features: [{ name: 'prefers-color-scheme', value: theme }] },
-        sessionId,
-      );
-      await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))');
-      const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-      await report.saveArtifact(
-        `screenshots/installation-done-popup-${theme}-680x600.png`,
-        Buffer.from(shot.data, 'base64'),
-      );
-    }
+    await enablePreset(popupSettings, editedUrl, '1.1.0', { capturePopupScreenshots: true });
   });
 
   const surfaces = [

@@ -1014,8 +1014,12 @@ export function createInstallationService(dependencies: InstallationDependencies
       settingsViewKey,
       expires: now() + SESSION_LIFETIME,
     };
-    if (presetUrl)
-      return { ...seed, kind: 'source-request', presetUrl } satisfies InstallationSourceRequest;
+    if (presetUrl) {
+      const request: InstallationSourceRequest = { ...seed, kind: 'source-request', presetUrl };
+      const origin = `${new URL(presetUrl).origin}/*`;
+      if (!(await chrome.permissions.contains({ origins: [origin] }))) return request;
+      return prepareSourceSession(request);
+    }
     if (CUSTOM_INSTALL_PAGE_URL && CUSTOM_INSTALLATION_CATALOG_URL) {
       const catalog = new URL(CUSTOM_INSTALLATION_CATALOG_URL);
       const request: InstallationSourceRequest = {

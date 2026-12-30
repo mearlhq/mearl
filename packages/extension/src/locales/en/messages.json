@@ -2755,13 +2755,13 @@
     "message": "Let Mearl read this Preset. You can review the capabilities and required permissions next."
   },
   "presetInstallReadPreset": {
-    "message": "Read Preset"
+    "message": "Confirm"
   },
   "presetInstallConfirmHint": {
     "message": "Confirm to install and enable these capabilities in Mearl."
   },
   "presetInstallConfirmOnce": {
-    "message": "Enable capabilities"
+    "message": "Enable"
   },
   "presetInstallCancel": {
     "message": "Cancel"

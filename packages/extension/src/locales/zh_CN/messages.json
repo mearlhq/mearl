@@ -2755,13 +2755,13 @@
     "message": "允许 Mearl 读取这个 Preset，之后可查看能力及所需权限。"
   },
   "presetInstallReadPreset": {
-    "message": "读取 Preset"
+    "message": "确认"
   },
   "presetInstallConfirmHint": {
     "message": "确认后，Mearl 会安装并启用这套能力。"
   },
   "presetInstallConfirmOnce": {
-    "message": "启用能力"
+    "message": "启用"
   },
   "presetInstallCancel": {
     "message": "取消"

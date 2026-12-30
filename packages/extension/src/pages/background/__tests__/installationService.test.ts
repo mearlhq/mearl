@@ -1837,6 +1837,12 @@ describe('preset selection from settings', () => {
     await expect(
       service.openPresetSelector(sender, true, undefined, 'http://custom.example.test/preset.json'),
     ).rejects.toThrow('INSTALLATION_SOURCE_DENIED');
+
+    let sourceGranted = false;
+    vi.mocked(chrome.permissions.contains).mockImplementation(
+      async ({ origins: requested }) =>
+        sourceGranted || !requested?.includes('https://custom.example.test/*'),
+    );
     const { session } = await service.openPresetSelector(sender, true, undefined, source);
     await expect(service.internal(internal('inspect', session), sender)).resolves.toMatchObject({
       needsSourceConfirmation: true,
@@ -1847,6 +1853,7 @@ describe('preset selection from settings', () => {
     );
     expect(fetch).not.toHaveBeenCalled();
 
+    sourceGranted = true;
     await expect(
       service.internal(internal('confirmSource', session), sender),
     ).resolves.toMatchObject({
@@ -1865,6 +1872,23 @@ describe('preset selection from settings', () => {
     expect(install).not.toHaveBeenCalled();
     await service.internal(internal('install', session, true), sender);
     expect(install).toHaveBeenCalledExactlyOnceWith(source, 'custom', origins);
+
+    // Already granted source origins skip the redundant source confirmation step.
+    const { session: directSession } = await service.openPresetSelector(
+      sender,
+      true,
+      undefined,
+      source,
+    );
+    await expect(
+      service.internal(internal('inspect', directSession), sender),
+    ).resolves.toMatchObject({
+      presetId: 'custom',
+      source,
+      origins,
+      needsInstall: true,
+    });
+    expect(fetch).toHaveBeenCalledTimes(2);
   });
 
   it('reports the missing site permission before fetching an inherited manifest', async () => {
@@ -1883,9 +1907,8 @@ describe('preset selection from settings', () => {
         extends: { source: parent },
       }),
     );
-    const { session } = await service.openPresetSelector(sender, true, undefined, source);
 
-    await expect(service.internal(internal('confirmSource', session), sender)).rejects.toThrow(
+    await expect(service.openPresetSelector(sender, true, undefined, source)).rejects.toThrow(
       'INSTALLATION_MANIFEST_PERMISSION_REQUIRED https://parent.example.test',
     );
     expect(fetch).toHaveBeenCalledExactlyOnceWith(source, expect.anything());

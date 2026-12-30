@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { clsx } from 'clsx';
 import { Link2 } from 'lucide-react';
 import { BROWSER_REQUEST_UI_CHANGED } from '../../../shared/browserRequestUi';
-import { setupPresetCommand, type InstallationOpening } from '../../../shared/installation';
+import type { InstallationOpening } from '../../../shared/installation';
 import {
   PRESET_MANAGEMENT_ACTION,
   type InstalledPreset,
@@ -22,8 +22,7 @@ async function request<T>(
     | 'dismiss-pending'
     | 'retry-pending'
     | 'install-available'
-    | 'install'
-    | 'update',
+    | 'install',
   options?: { inline?: true; presetId?: string; source?: string },
 ): Promise<T> {
   const response = await chrome.runtime.sendMessage({
@@ -138,8 +137,40 @@ export function InstalledPresets() {
     trigger: HTMLButtonElement,
     selection: { presetId?: string; source?: string },
   ) {
+    let permissionRequest: Promise<boolean> | undefined;
+    if (selection.source && selection.source.length <= 4096 && chrome.permissions?.request) {
+      let origin: string | undefined;
+      try {
+        const parsed = new URL(selection.source);
+        if (parsed.protocol === 'https:' && !parsed.username && !parsed.password && !parsed.hash) {
+          origin = `${parsed.origin}/*`;
+        }
+      } catch {
+        // Invalid URLs fall through to openInstall for standard validation feedback.
+      }
+      if (origin) {
+        try {
+          // Invoke synchronously in the foreground click turn before awaiting any work.
+          permissionRequest = chrome.permissions.request({ origins: [origin] });
+        } catch {
+          showToast(t('presetInstallPermissionFailed'), 'error');
+          return;
+        }
+      }
+    }
     setOpening(true);
     try {
+      if (permissionRequest) {
+        try {
+          if (!(await permissionRequest)) {
+            showToast(t('presetInstallPermissionFailed'), 'error');
+            return;
+          }
+        } catch {
+          showToast(t('presetInstallPermissionFailed'), 'error');
+          return;
+        }
+      }
       const opened = await request<InstallationOpening>('install', {
         inline: true,
         ...selection,
@@ -149,83 +180,27 @@ export function InstalledPresets() {
         setInstallation({ session: opened.session, previousSource: presets?.[0]?.source });
       }
     } catch (error) {
-      const unavailable =
-        error instanceof Error && error.message.includes('INSTALLATION_PRESET_UNAVAILABLE');
-      const invalid =
-        error instanceof Error && error.message.includes('INSTALLATION_SOURCE_DENIED');
+      const text = error instanceof Error ? error.message : String(error);
+      const manifestPermission = 'INSTALLATION_MANIFEST_PERMISSION_REQUIRED ';
+      const unavailable = text.includes('INSTALLATION_PRESET_UNAVAILABLE');
+      const invalid = text.includes('INSTALLATION_SOURCE_DENIED');
       if (!unavailable && !invalid)
         console.warn('[Installation] Could not open the preset selector', error);
-      const message = invalid
-        ? t('presetManagementInvalidLink')
-        : unavailable
-          ? t('presetManagementNoPresets')
-          : t('presetManagementOpenFailed');
+      const message = text.startsWith(manifestPermission)
+        ? t('presetInstallManifestPermissionRequired', text.slice(manifestPermission.length))
+        : text.includes('BUNDLE_INTEGRITY')
+          ? t('presetInstallIntegrityFailed')
+          : text.includes('BUNDLE_INVALID') ||
+              text.includes('PRESET_INVALID') ||
+              text.includes('BUNDLE_INCOMPATIBLE') ||
+              text.includes('PRESET_INCOMPATIBLE')
+            ? t('presetInstallConfigurationFailed')
+            : invalid
+              ? t('presetManagementInvalidLink')
+              : unavailable
+                ? t('presetManagementNoPresets')
+                : t('presetManagementOpenFailed');
       showToast(message, 'error');
-    } finally {
-      setOpening(false);
-    }
-  }
-
-  async function updatePreset(presetId: string, source: string, trigger: HTMLButtonElement) {
-    setOpening(true);
-    try {
-      const result = await request<PresetAutoUpdateResult>('update', { presetId, source });
-      if (result.status === 'permission-required') {
-        showToast(t('presetManagementUpdatePermission'), 'info', 5000, {
-          label: t('presetInstallAllow'),
-          onClick: () => {
-            void openInstall(trigger, { source });
-          },
-        });
-      } else if (result.status === 'waiting-native') {
-        if (result.error === 'INSTALLATION_NATIVE_MISMATCH') {
-          await openInstall(trigger, { source });
-          return;
-        }
-        const message =
-          result.error === 'INSTALLATION_HOST_OUTDATED'
-            ? t('presetManagementHostOutdated')
-            : t('presetInstallNativeSync');
-        const command = setupPresetCommand(source, /Win/.test(navigator.platform));
-        showToast(message, 'info', 8000, {
-          label: t('presetInstallCopy'),
-          onClick: () => {
-            void (async () => {
-              try {
-                if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
-                await navigator.clipboard.writeText(command);
-                showToast(t('presetInstallCopied'), 'success');
-              } catch {
-                showToast(t('presetInstallCopyFailed'), 'error');
-              }
-            })();
-          },
-        });
-      } else if (result.error === 'INSTALLATION_SYNC_PENDING') {
-        showToast(t('presetInstallLocalIncomplete'), 'info', 5000, {
-          label: t('presetInstallLocalRetry'),
-          onClick: () => {
-            void openInstall(trigger, { source });
-          },
-        });
-      } else if (result.status === 'updated' || result.status === 'current') {
-        showToast(
-          t(result.status === 'updated' ? 'presetManagementUpdated' : 'presetManagementCurrent'),
-          'success',
-        );
-        void request<InstalledPreset[]>('status')
-          .then(result => {
-            if (Array.isArray(result)) {
-              setPresets(result);
-              setStatusFailed(false);
-            }
-          })
-          .catch(() => {});
-      } else {
-        showToast(t('presetManagementUpdateFailed'), 'error');
-      }
-    } catch {
-      showToast(t('presetManagementUpdateFailed'), 'error');
     } finally {
       setOpening(false);
     }
@@ -392,9 +367,7 @@ export function InstalledPresets() {
                   event.preventDefault();
                   const trigger = event.currentTarget.querySelector<HTMLButtonElement>('button');
                   if (!trigger || opening || !canSubmit) return;
-                  if (currentPreset && sourceUrl && sourceUrl === installedSource) {
-                    void updatePreset(currentPreset.id, sourceUrl, trigger);
-                  } else if (!sourceUrl && !currentPreset && pendingDefault) {
+                  if (!sourceUrl && !currentPreset && pendingDefault) {
                     void retryPendingDefault(trigger);
                   } else {
                     void openInstall(

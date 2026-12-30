@@ -198,18 +198,18 @@ export function AgentPreferencesSection() {
   return (
     <section aria-labelledby="preset-install-preferences" className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
-        <h2 id="preset-install-preferences" className="text-xs font-semibold">
+        <h2 id="preset-install-preferences" className="text-xs font-medium text-text-primary">
           {t('presetInstallPreferencesTitle')}
         </h2>
         <span className="text-2xs text-text-secondary">{t('presetInstallPreferencesHint')}</span>
       </div>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-1.5">
         {items.map(
           ({ key, icon: Icon, label, description, tooltip, checked, disabled, onToggle }) => (
             <div
               key={key}
               title={tooltip}
-              className="flex min-w-0 flex-col justify-between gap-1.5 rounded border border-border bg-bg-secondary px-2.5 pt-2.5 pb-2 text-xs"
+              className="flex min-w-0 flex-col gap-1 rounded border border-border bg-bg-primary px-2.5 py-2 text-xs"
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-1.5">
@@ -224,7 +224,7 @@ export function AgentPreferencesSection() {
                   disabled={disabled}
                   onClick={onToggle}
                   className={clsx(
-                    'relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue focus-visible:ring-offset-1 focus-visible:ring-offset-bg-secondary disabled:cursor-wait disabled:opacity-60',
+                    'relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue focus-visible:ring-offset-1 focus-visible:ring-offset-bg-primary disabled:cursor-wait disabled:opacity-60',
                     checked ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600',
                   )}
                 >
