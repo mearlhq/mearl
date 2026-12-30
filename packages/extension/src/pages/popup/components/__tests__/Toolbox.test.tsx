@@ -1760,4 +1760,36 @@ describe('Toolbox', () => {
       'https://github.com/mearlhq/mearl/tree/main/skills/format-converter',
     );
   });
+
+  it('renders a preloaded cached plugin tool on the initial commit without flashing ToolOpening', async () => {
+    vi.resetModules();
+    const { Toolbox: FreshToolbox, preloadSandboxToolPage } = await import('../Toolbox');
+    await preloadSandboxToolPage();
+    const cachedTool = {
+      id: 'plugin:notebook',
+      title: 'Workspace Notes',
+      displayMode: 'both' as const,
+      page: { type: 'sandbox' as const, hash: 'h1', size: 12, chunks: 1 },
+    };
+    mocks.list.mockImplementation((action: string) =>
+      action === 'toolbox_tool_open' ? Promise.resolve(cachedTool) : Promise.resolve({ tools: [] }),
+    );
+    render(
+      <FreshToolbox
+        initialSelectionOverride={{
+          kind: 'plugin',
+          id: 'plugin:notebook',
+          title: 'Workspace Notes',
+        }}
+        bootstrapToolboxTool={{
+          id: 'plugin:notebook',
+          cached: { tool: cachedTool, html: '<html>cached</html>' },
+        }}
+      />,
+    );
+    expect(screen.getByTestId('sandbox-tool')).toBeInTheDocument();
+    expect(mocks.cachedTool).not.toHaveBeenCalled();
+    await act(async () => {});
+    expect(mocks.list).toHaveBeenCalledWith('toolbox_tool_open', { id: 'plugin:notebook' });
+  });
 });

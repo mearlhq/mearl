@@ -6,6 +6,8 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  type ComponentProps,
+  type ComponentType,
   type ReactNode,
 } from 'react';
 import { preloadToolboxUiRuntime } from '../../../shared/toolboxUiRuntime';
@@ -42,6 +44,7 @@ import {
   readCachedToolboxTool,
   removeCachedToolboxTool,
   sameToolboxToolMetadata,
+  type CachedToolboxTool,
 } from '../../../shared/toolboxPageBundle';
 import { GlobeCheck, ToolboxIcon, type ToolboxIconSource } from '../../../shared/toolboxIcons';
 import { requestToolbox, toolboxNativeHostUpdateInfo } from '../toolboxRequest';
@@ -79,11 +82,34 @@ type ToolIcon = ToolboxIconSource;
 
 const LOADING_INDICATOR_DELAY_MS = 300;
 const TOOLBOX_SELECTION_STORAGE_KEY = 'mearl.popup.toolbox.activeTool';
+type SandboxToolPageComponent = ComponentType<
+  ComponentProps<typeof import('../../tool-host/SandboxToolPage').SandboxToolPage>
+>;
+
+let loadedSandboxToolPage: SandboxToolPageComponent | null = null;
 const loadSandboxToolPage = () =>
-  import('../../tool-host/SandboxToolPage').then(module => ({
-    default: module.SandboxToolPage,
-  }));
-const SandboxToolPage = lazy(loadSandboxToolPage);
+  import('../../tool-host/SandboxToolPage').then(module => {
+    loadedSandboxToolPage = module.SandboxToolPage;
+    return { default: module.SandboxToolPage };
+  });
+export const preloadSandboxToolPage = loadSandboxToolPage;
+const LazySandboxToolPage = lazy(loadSandboxToolPage);
+
+export interface BootstrapToolboxTool {
+  id: string;
+  cached: CachedToolboxTool;
+}
+
+function isUsableCachedToolboxTool(
+  cached: CachedToolboxTool | null | undefined,
+  surface: 'popup' | 'tab',
+): cached is CachedToolboxTool {
+  return Boolean(
+    cached &&
+    cached.tool.displayMode !== 'tab' &&
+    !(cached.tool.displayMode === 'popup' && surface === 'tab'),
+  );
+}
 
 interface ToolRowProps {
   description?: string;
@@ -115,6 +141,7 @@ interface ToolboxProps {
   onOrderChange?: (order: string[]) => void;
   onPinnedCountChange?: (count: number) => void;
   initialSelectionOverride?: StoredToolboxSelection | null;
+  bootstrapToolboxTool?: BootstrapToolboxTool;
   directEntry?: boolean;
   surface?: 'popup' | 'tab';
 }
@@ -525,6 +552,7 @@ export function Toolbox({
   onOrderChange,
   onPinnedCountChange,
   initialSelectionOverride,
+  bootstrapToolboxTool,
   directEntry = false,
   surface = 'popup',
 }: ToolboxProps) {
@@ -532,6 +560,14 @@ export function Toolbox({
     initialSelectionOverride === undefined
       ? readStoredToolboxSelection()
       : initialSelectionOverride,
+  );
+  const [initialCachedTool] = useState(() =>
+    initialSelection?.kind === 'plugin' &&
+    bootstrapToolboxTool &&
+    bootstrapToolboxTool.id === initialSelection.id &&
+    isUsableCachedToolboxTool(bootstrapToolboxTool.cached, surface)
+      ? bootstrapToolboxTool.cached
+      : null,
   );
   const [tools, setTools] = useState<ToolboxPluginTool[]>([]);
   const [toolsLoaded, setToolsLoaded] = useState(false);
@@ -629,6 +665,15 @@ export function Toolbox({
   const [showLoading, setShowLoading] = useState(false);
   const [selectedTool, setSelectedTool] = useState<SelectedTool | null>(() => {
     if (initialSelection?.kind === 'plugin') {
+      if (initialCachedTool) {
+        return {
+          kind: 'plugin',
+          id: initialSelection.id!,
+          title: localizeToolboxMetadata(initialCachedTool.tool).title,
+          tool: initialCachedTool.tool,
+          html: initialCachedTool.html,
+        };
+      }
       return {
         kind: 'plugin',
         id: initialSelection.id!,
@@ -803,30 +848,33 @@ export function Toolbox({
   }, [onSelectionChange, selectedToolId]);
 
   const openPluginTool = useCallback(
-    async (tool: Pick<ToolboxPluginTool, 'id' | 'title'>, preserveQuery = false) => {
+    async (
+      tool: Pick<ToolboxPluginTool, 'id' | 'title'>,
+      preserveQuery = false,
+      preloadedCache?: CachedToolboxTool | null,
+    ) => {
       onToolOpened?.(tool.id);
       preloadToolboxUiRuntime();
       void loadSandboxToolPage().catch(() => {});
       const sequence = ++openSequenceRef.current;
       setPendingToolUpdate(null);
       if (!preserveQuery) setSelectedToolQuery({});
-      setSelectedTool({ kind: 'plugin', id: tool.id, title: tool.title, tool: null });
-      const cached = await readCachedToolboxTool(tool.id);
-      if (openSequenceRef.current !== sequence) return;
-      const usableCache =
-        cached &&
-        cached.tool.displayMode !== 'tab' &&
-        !(cached.tool.displayMode === 'popup' && surface === 'tab')
-          ? cached
-          : null;
-      if (usableCache) {
-        setSelectedTool({
-          kind: 'plugin',
-          id: tool.id,
-          title: localizeToolboxMetadata(usableCache.tool).title,
-          tool: usableCache.tool,
-          html: usableCache.html,
-        });
+      let usableCache: CachedToolboxTool | null = preloadedCache ?? null;
+      if (!usableCache) {
+        const cached = await readCachedToolboxTool(tool.id);
+        if (openSequenceRef.current !== sequence) return;
+        usableCache = isUsableCachedToolboxTool(cached, surface) ? cached : null;
+        if (usableCache) {
+          setSelectedTool({
+            kind: 'plugin',
+            id: tool.id,
+            title: localizeToolboxMetadata(usableCache.tool).title,
+            tool: usableCache.tool,
+            html: usableCache.html,
+          });
+        } else {
+          setSelectedTool({ kind: 'plugin', id: tool.id, title: tool.title, tool: null });
+        }
       }
       try {
         const result = await requestToolbox('toolbox_tool_open', { id: tool.id });
@@ -890,9 +938,13 @@ export function Toolbox({
     if (restoredSelectionRef.current) return;
     restoredSelectionRef.current = true;
     if (initialSelection?.kind === 'plugin') {
-      void openPluginTool({ id: initialSelection.id!, title: initialSelection.title! }, true);
+      void openPluginTool(
+        { id: initialSelection.id!, title: initialSelection.title! },
+        true,
+        initialCachedTool,
+      );
     }
-  }, [initialSelection, openPluginTool]);
+  }, [initialCachedTool, initialSelection, openPluginTool]);
 
   const closeSelectedTool = () => {
     openSequenceRef.current += 1;
@@ -1090,6 +1142,7 @@ export function Toolbox({
   ) : null;
 
   if (selectedTool?.kind === 'plugin' && selectedTool.tool) {
+    const ActiveSandboxToolPage = loadedSandboxToolPage ?? LazySandboxToolPage;
     return (
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-primary">
         <div className="min-h-0 flex-1 overflow-hidden">
@@ -1103,7 +1156,7 @@ export function Toolbox({
               />
             }
           >
-            <SandboxToolPage
+            <ActiveSandboxToolPage
               key={`${selectedTool.id}:${selectedTool.tool.page.hash}:${selectedTool.revision ?? 0}`}
               agent={selectedTool.tool.agent}
               permissions={selectedTool.tool.permissions}

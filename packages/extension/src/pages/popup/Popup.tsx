@@ -40,7 +40,11 @@ import { QuickSettingsMenu } from '../panel/components/header/QuickSettingsMenu'
 import { PermissionDialog } from './components/PermissionDialog';
 import { PresetInstallDialog } from './components/PresetInstallDialog';
 import { UrlQueryPresetButton } from './components/UrlQueryPresetButton';
-import { Toolbox, readStoredToolboxSelection } from './components/Toolbox';
+import {
+  Toolbox,
+  readStoredToolboxSelection,
+  type BootstrapToolboxTool,
+} from './components/Toolbox';
 import { requestToolbox } from './toolboxRequest';
 import type { ToolboxPluginTool } from '@mearl/browser-core';
 import { cacheToolboxNavigation, readToolboxNavigationCache } from './toolboxNavigationCache';
@@ -111,6 +115,7 @@ interface PopupProps {
   isSidePanel?: boolean;
   bootstrapConfig?: ExtensionConfig;
   bootstrapInput?: JsonInputSnapshot;
+  bootstrapToolboxTool?: BootstrapToolboxTool;
 }
 
 type PopupView = 'formatter' | 'chat' | 'rules' | 'toolbox';
@@ -186,6 +191,11 @@ export function initialPopupView(isSidePanel: boolean): PopupView {
   }
 }
 
+export function initialToolboxPluginId(isSidePanel: boolean): string | null {
+  if (initialPopupView(isSidePanel) !== 'toolbox') return null;
+  return readStoredPinnedPlugin()?.id ?? readStoredToolboxSelection()?.id ?? null;
+}
+
 function PopupViewFallback() {
   return (
     <div
@@ -198,7 +208,12 @@ function PopupViewFallback() {
   );
 }
 
-export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bootstrapInput }) => {
+export const Popup: FC<PopupProps> = ({
+  isSidePanel = false,
+  bootstrapConfig,
+  bootstrapInput,
+  bootstrapToolboxTool,
+}) => {
   const remoteConfig = useRemoteConfig();
   const containerRef = useRef<HTMLDivElement>(null);
   const [expandedPaths, setExpandedPaths] = useState<Record<string, boolean>>(
@@ -251,6 +266,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
     () => initialToolboxSelection?.id ?? null,
   );
   const initialViewRef = useRef(activeView);
+  const bootstrapToolboxToolRef = useRef(bootstrapToolboxTool);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showAgentModal, setShowAgentModal] = useState<boolean>(false);
   const [hasOpenedAgentModal, setHasOpenedAgentModal] = useState<boolean>(false);
@@ -731,6 +747,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   }, [chatAvailable, configLoaded]);
 
   const handleViewChange = (view: PopupView) => {
+    bootstrapToolboxToolRef.current = undefined;
     const builtIn = navigationTools
       .slice(pinnedCount)
       .find(tool => isToolboxBuiltInView(tool.view) && tool.view === view);
@@ -838,6 +855,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   );
 
   const returnToToolbox = () => {
+    bootstrapToolboxToolRef.current = undefined;
     setSelectedToolboxId(null);
     setToolboxEntryId(null);
     setToolboxSelectionOverride(null);
@@ -847,6 +865,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
   };
 
   const openNavigationTool = (tool: (typeof navigationItems)[number]) => {
+    bootstrapToolboxToolRef.current = undefined;
     if (tool.id === 'toolbox') {
       const builtIn = navigationTools
         .slice(pinnedCount)
@@ -1216,6 +1235,7 @@ export const Popup: FC<PopupProps> = ({ isSidePanel = false, bootstrapConfig, bo
             onOrderChange={updateToolOrder}
             onPinnedCountChange={setPinnedCount}
             initialSelectionOverride={toolboxSelectionOverride}
+            bootstrapToolboxTool={toolboxKey === 0 ? bootstrapToolboxToolRef.current : undefined}
             directEntry={toolboxSelectionOverride?.kind === 'plugin'}
             surface={isStandalonePage || isStandaloneRoute ? 'tab' : 'popup'}
           />

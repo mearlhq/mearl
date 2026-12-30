@@ -36,7 +36,10 @@ import { requestToolbox } from '../popup/toolboxRequest';
 import { requestNativeHost } from '../sidepanel/nativeHostRequest';
 import type { AgentChatGuide } from '../sidepanel/SidepanelChat';
 import { loadToolboxPageBundle, removeCachedToolboxTool } from '../../shared/toolboxPageBundle';
-import { prepareToolboxPageHtml } from '../../shared/toolboxUiRuntime';
+import {
+  canUseToolboxPageHtmlDirectly,
+  prepareToolboxPageHtml,
+} from '../../shared/toolboxUiRuntime';
 import {
   applyHostComponentAction,
   createHostComponentState,
@@ -505,7 +508,9 @@ export function SandboxToolPage({
   onQueryChangeRef.current = onQueryChange;
   const defaultAgentPanelLayout = agent?.layout ?? 'drawer';
   const configuredWorkspaceAgent = defaultAgentPanelLayout === 'workspace';
-  const [html, setHtml] = useState<string | null>(null);
+  const [html, setHtml] = useState<string | null>(() =>
+    initialHtml !== undefined && canUseToolboxPageHtmlDirectly(page.runtime) ? initialHtml : null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [needsUserScripts, setNeedsUserScripts] = useState(false);
   const [pageRevision, setPageRevision] = useState(0);
@@ -813,23 +818,29 @@ export function SandboxToolPage({
     setHostComponents(emptyHostComponents);
     setAgentGuides(undefined);
     setAgentTasks([]);
-    const timer = window.setTimeout(() => setShowLoading(true), LOADING_INDICATOR_DELAY_MS);
-    const load = async () => {
-      try {
-        const content = initialHtml ?? (await loadToolboxPageBundle(toolId, page));
-        const preparedContent = await prepareToolboxPageHtml(content, page.runtime);
-        if (active) setHtml(preparedContent);
-      } catch (loadError) {
-        if (active) setError(loadError instanceof Error ? loadError.message : String(loadError));
-      } finally {
-        window.clearTimeout(timer);
-        if (active) setShowLoading(false);
-      }
-    };
-    void load();
+    let timer: number | undefined;
+    if (initialHtml !== undefined && canUseToolboxPageHtmlDirectly(page.runtime)) {
+      setHtml(initialHtml);
+      setShowLoading(false);
+    } else {
+      timer = window.setTimeout(() => setShowLoading(true), LOADING_INDICATOR_DELAY_MS);
+      const load = async () => {
+        try {
+          const content = initialHtml ?? (await loadToolboxPageBundle(toolId, page));
+          const preparedContent = await prepareToolboxPageHtml(content, page.runtime);
+          if (active) setHtml(preparedContent);
+        } catch (loadError) {
+          if (active) setError(loadError instanceof Error ? loadError.message : String(loadError));
+        } finally {
+          window.clearTimeout(timer);
+          if (active) setShowLoading(false);
+        }
+      };
+      void load();
+    }
     return () => {
       active = false;
-      window.clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
       rejectPendingHostCallbacks('Toolbox page closed');
       hostComponentsRef.current = Object.create(null) as Record<string, MountedHostComponentState>;
       portRef.current?.close();

@@ -29,8 +29,12 @@ export function preloadToolboxUiRuntime(): void {
   void loadPreactRuntimeSource().catch(() => {});
 }
 
+export function canUseToolboxPageHtmlDirectly(runtime: unknown): boolean {
+  return runtime === undefined;
+}
+
 export async function prepareToolboxPageHtml(html: string, runtime: unknown): Promise<string> {
-  if (runtime === undefined) return html;
+  if (canUseToolboxPageHtmlDirectly(runtime)) return html;
   if (runtime !== 'preact') {
     throw new Error(`Unsupported toolbox page runtime: ${String(runtime)}`);
   }
