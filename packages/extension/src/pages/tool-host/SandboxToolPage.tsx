@@ -30,6 +30,7 @@ import {
   type ToolboxSkillUpdate,
 } from '@mearl/browser-core';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
+import { useFontSize } from '../../shared/hooks/useFontSize';
 import { Modal, ModalContent, ModalHeader } from '../panel/components/modal/Modal';
 import { showToast } from '../panel/utils/toast';
 import { requestToolbox } from '../popup/toolboxRequest';
@@ -608,6 +609,8 @@ export function SandboxToolPage({
   const [agentTasks, setAgentTasks] = useState<EmbeddedAgentTask[]>([]);
   const [windowId, setWindowId] = useState<number | null>(null);
   const [theme, setTheme] = useState<'dark' | 'light'>(currentTheme);
+  const { currentSize: rootFontSize } = useFontSize();
+  const fontSize = `${rootFontSize}px`;
   const locale = getCurrentLanguage();
   const [skillUpdateState, setSkillUpdateState] = useState<
     'none' | 'available' | 'updating' | 'updated' | 'refreshing'
@@ -688,8 +691,8 @@ export function SandboxToolPage({
   }, []);
 
   useEffect(() => {
-    portRef.current?.postMessage({ type: 'context', context: { theme, locale, title } });
-  }, [theme, locale, title]);
+    portRef.current?.postMessage({ type: 'context', context: { theme, locale, title, fontSize } });
+  }, [theme, locale, title, fontSize]);
 
   useEffect(() => {
     let active = true;
@@ -1545,7 +1548,7 @@ export function SandboxToolPage({
           locale: getCurrentLanguage(),
           theme,
           title,
-          fontSize: window.getComputedStyle(document.documentElement).fontSize,
+          fontSize,
           query: queryRef.current ?? currentQuery(),
         },
       },
@@ -1555,6 +1558,7 @@ export function SandboxToolPage({
   }, [
     agent,
     defaultAgentPanelLayout,
+    fontSize,
     page.components,
     rejectPendingHostCallbacks,
     theme,

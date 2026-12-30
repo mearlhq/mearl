@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fontSize } from '../../../shared/fontSize';
 import { SandboxToolPage } from '../SandboxToolPage';
 
 const mocks = vi.hoisted(() => ({
@@ -161,6 +162,7 @@ describe('SandboxToolPage', () => {
   });
 
   afterEach(() => {
+    fontSize.reset();
     vi.unstubAllGlobals();
   });
 
@@ -1006,6 +1008,7 @@ describe('SandboxToolPage', () => {
           locale: 'zh_CN',
           theme: 'light',
           title: '工作区笔记',
+          fontSize: '16px',
           query: { notebook: 'abc' },
         }),
       }),
@@ -1019,7 +1022,15 @@ describe('SandboxToolPage', () => {
     });
     expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
       type: 'context',
-      context: { theme: 'dark', locale: 'zh_CN', title: '工作区笔记' },
+      context: { theme: 'dark', locale: 'zh_CN', title: '工作区笔记', fontSize: '16px' },
+    });
+
+    act(() => {
+      fontSize.setLevel(3);
+    });
+    expect(FakeMessageChannel.latest.port1.postMessage).toHaveBeenCalledWith({
+      type: 'context',
+      context: { theme: 'dark', locale: 'zh_CN', title: '工作区笔记', fontSize: '18px' },
     });
 
     const channel = FakeMessageChannel.latest;
@@ -1034,7 +1045,7 @@ describe('SandboxToolPage', () => {
     );
     expect(channel.port1.postMessage).toHaveBeenCalledWith({
       type: 'context',
-      context: { theme: 'dark', locale: 'en', title: 'Workspace Notes' },
+      context: { theme: 'dark', locale: 'en', title: 'Workspace Notes', fontSize: '18px' },
     });
     expect(channel.port1.close).not.toHaveBeenCalled();
     expect(FakeMessageChannel.latest).toBe(channel);
