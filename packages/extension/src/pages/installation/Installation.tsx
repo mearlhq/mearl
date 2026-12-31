@@ -1063,7 +1063,7 @@ export function Installation({
   return embeddedSession ? (
     <Modal
       isOpen={!closing}
-      size="fullscreen"
+      size="default"
       topLayer
       ariaLabelledBy="preset-install-title"
       onClose={() => void cancel()}
