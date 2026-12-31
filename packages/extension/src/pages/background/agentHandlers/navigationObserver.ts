@@ -84,6 +84,7 @@ export async function startExtensionNavigationObserver(
     networkIdleMs?: number;
     contentReadyAfterMs?: number;
     trackOpenedTabs?: boolean;
+    groupOpenedTabs?: boolean;
     controlSource?: ControlSource;
     sourceTabId?: number;
   } = {},
@@ -101,7 +102,7 @@ export async function startExtensionNavigationObserver(
         existing?.grouped ??
         groupAgentNavigationTarget(
           { sourceTabId: openerTabId, tabId: openedTabId },
-          true,
+          options.groupOpenedTabs === true,
           options.controlSource,
         ),
     });

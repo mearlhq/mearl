@@ -65,7 +65,6 @@ import { bindAgentChatTabFromSource, getAgentChatTabBindings } from '../agentCha
 import { reloadContainerTopFrame } from '../utils/containerFrameTarget';
 import {
   getAgentGroupWindowId,
-  groupControlledAgentTab,
   groupOpenedAgentTab,
   handoffAgentTabGroups,
   ungroupManagedAgentTabs,
@@ -666,6 +665,7 @@ export async function handleTabOpen(
   data: TabOpenParams,
   controlSource: ControlSource = 'local',
   signal?: AbortSignal,
+  options?: { managedGroup?: boolean },
 ): Promise<{
   tabId: number;
   url: string;
@@ -750,13 +750,7 @@ export async function handleTabOpen(
       if (group) {
         await groupOpenedAgentTab(existing.id, group, false, controlSource);
       } else if (foreground) {
-        if ((existing.groupId ?? -1) < 0) {
-          await groupOpenedAgentTab(existing.id, undefined, true, controlSource);
-        } else {
-          await handoffAgentTabGroups([existing.id]);
-        }
-      } else {
-        await groupControlledAgentTab(existing.id, controlSource);
+        await handoffAgentTabGroups([existing.id]);
       }
       if (openerTabId !== undefined) {
         await bindAgentChatTabFromSource(openerTabId, existing.id);
@@ -821,6 +815,7 @@ export async function handleTabOpen(
   let targetWindowId: number | undefined;
   let openerTab: chrome.tabs.Tab | undefined;
   let replacedTabIds: number[] | undefined;
+  const managedGroup = options?.managedGroup === true;
   const restoreTarget =
     foreground && restoreFocusOnClose ? await getActiveTabForRestore() : undefined;
   const dedicatedWindowEnabled = await isAgentDedicatedWindowEnabled();
@@ -854,7 +849,9 @@ export async function handleTabOpen(
     if (closeExisting) {
       const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
       const replacement =
-        group === undefined && !foreground ? await getWorkWindowReplacement(scope) : undefined;
+        managedGroup && group === undefined && !foreground
+          ? await getWorkWindowReplacement(scope)
+          : undefined;
       if (replacement) {
         targetWindowId = replacement.windowId;
         replacedTabIds = replacement.tabIds;
@@ -869,7 +866,7 @@ export async function handleTabOpen(
       // tabs clustered in one window.
       targetWindowId = await getControlledWindowId();
     }
-    if (group === undefined && !replacedTabIds) {
+    if (managedGroup && group === undefined && !replacedTabIds) {
       targetWindowId = (await getAgentGroupWindowId(openerTab?.incognito)) ?? targetWindowId;
     }
 
@@ -897,7 +894,9 @@ export async function handleTabOpen(
     // if the navigation below fails.
     await markTabControlled(tabId);
 
-    await groupOpenedAgentTab(tabId, group, foreground, controlSource);
+    if (group !== undefined || managedGroup) {
+      await groupOpenedAgentTab(tabId, group, foreground, controlSource);
+    }
     // The replacement keeps the window and group open until the old tabs close.
     if (replacedTabIds) await closeControlledTabs(replacedTabIds);
 

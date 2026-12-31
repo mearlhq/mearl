@@ -7,4 +7,5 @@ export interface AgentHandlerContext {
   getActiveTabId(): number | null;
   signal?: AbortSignal;
   sessionInteractionSignal?: AbortSignal;
+  controlSession?: boolean;
 }

@@ -249,18 +249,6 @@ export function groupOpenedAgentTab(
   );
 }
 
-/** Place an ungrouped controlled tab in the Mearl group without disturbing custom groups or focus. */
-export async function groupControlledAgentTab(
-  tabId: number | null | undefined,
-  controlSource: ControlSource = 'local',
-): Promise<void> {
-  if (typeof tabId !== 'number' || !Number.isSafeInteger(tabId) || tabId < 0) return;
-  if (!chrome.tabGroups?.query || !chrome.tabs.group) return;
-  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-  if (!tab || (tab.groupId !== undefined && tab.groupId >= 0)) return;
-  await addTabsToNamedGroup([tabId], AGENT_GROUP_TITLE, undefined, controlSource);
-}
-
 export async function handoffAgentTabGroups(tabIds: number[]): Promise<void> {
   if (!chrome.tabGroups?.query) return;
   try {
