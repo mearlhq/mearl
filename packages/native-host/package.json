@@ -28,11 +28,7 @@
   },
   "files": [
     "README.en.md",
-    "dist/index.js",
-    "dist/install.js",
-    "dist/install.d.ts",
-    "dist/node-capabilities.js",
-    "dist/page-runtime.js",
+    "dist/*.js",
     "dist/browser-manager/index.html",
     "dist/**/*.d.ts",
     "dist/THIRD_PARTY_NOTICES.txt"

@@ -47,33 +47,22 @@ const sharedOptions = {
   ],
 };
 
-const builds = await Promise.all([
-  esbuild.build({
-    ...sharedOptions,
-    entryPoints: [resolve(__dirname, 'src/index.ts')],
-    outfile: resolve(__dirname, 'dist/index.js'),
-  }),
-  esbuild.build({
-    ...sharedOptions,
-    entryPoints: [resolve(__dirname, 'src/node-capabilities.ts')],
-    outfile: resolve(__dirname, 'dist/node-capabilities.js'),
-  }),
-  esbuild.build({
-    ...sharedOptions,
-    entryPoints: [resolve(__dirname, 'src/page-runtime.ts')],
-    outfile: resolve(__dirname, 'dist/page-runtime.js'),
-  }),
-  esbuild.build({
-    ...sharedOptions,
-    entryPoints: [resolve(__dirname, 'src/install.ts')],
-    outfile: resolve(__dirname, 'dist/install.js'),
-  }),
-]);
+const buildResult = await esbuild.build({
+  ...sharedOptions,
+  splitting: true,
+  entryPoints: [
+    resolve(__dirname, 'src/index.ts'),
+    resolve(__dirname, 'src/node-capabilities.ts'),
+    resolve(__dirname, 'src/page-runtime.ts'),
+    resolve(__dirname, 'src/install.ts'),
+  ],
+  outdir: resolve(__dirname, 'dist'),
+  chunkNames: '[name]-[hash]',
+});
 
-writeBundleNotices(builds.map(result => result.metafile), __dirname, resolve(__dirname, 'dist/THIRD_PARTY_NOTICES.txt'));
-const runtimeBuild = builds[0];
+writeBundleNotices([buildResult.metafile], __dirname, resolve(__dirname, 'dist/THIRD_PARTY_NOTICES.txt'));
 
-const forbiddenRuntimeImports = Object.values(runtimeBuild.metafile.outputs)
+const forbiddenRuntimeImports = Object.values(buildResult.metafile.outputs)
   .flatMap(output => output.imports)
   .map(entry => entry.path)
   .filter(path =>
