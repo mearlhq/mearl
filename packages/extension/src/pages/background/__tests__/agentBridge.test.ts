@@ -1082,35 +1082,6 @@ describe('AgentBridge native handshake', () => {
     }
   });
 
-  it.each([
-    { controlSession: true, expectedTargetId: undefined, expectedCtx: true },
-    { controlSession: undefined, expectedTargetId: undefined, expectedCtx: false },
-  ])('threads message.controlSession into handler context: %j', async input => {
-    bridge = new AgentBridge(new Map());
-    const internals = bridge as any;
-    internals.canHandleAgentActions = () => true;
-    permissionMocks.isAgentDomainAuthorized.mockResolvedValue(true);
-    const dispatchSpy = vi
-      .spyOn(internals, 'dispatchSingleAction')
-      .mockResolvedValue({ tabId: 7, url: 'https://example.test/', title: 'Test', opened: true });
-    const postMessage = vi.fn();
-    internals.nativePort = { postMessage, disconnect: vi.fn() };
-
-    await internals.handleAgentMessage({
-      id: 'req-cs',
-      action: 'tab_open',
-      data: { url: 'https://example.test/' },
-      controlSession: input.controlSession,
-    });
-
-    expect(dispatchSpy).toHaveBeenCalledWith(
-      'tab_open',
-      { url: 'https://example.test/' },
-      expect.objectContaining({ controlSession: input.expectedCtx }),
-      'local',
-    );
-  });
-
   it.each(['__control_cleanup', '__control_deactivate'])(
     'allows %s restoration when the user switched to an unauthorized page',
     async action => {

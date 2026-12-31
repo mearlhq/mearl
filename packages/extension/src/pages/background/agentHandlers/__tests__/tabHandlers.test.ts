@@ -393,16 +393,11 @@ describe('extension tab lifecycle', () => {
       update: vi.fn().mockResolvedValue(undefined),
     } as any;
 
-    await handleTabOpen(
-      {
-        url: 'https://example.test/target',
-        openerTabId: 11,
-        active: input.active,
-      },
-      'local',
-      undefined,
-      { managedGroup: true },
-    );
+    await handleTabOpen({
+      url: 'https://example.test/target',
+      openerTabId: 11,
+      active: input.active,
+    });
 
     expect(chrome.tabs.create).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -445,12 +440,7 @@ describe('extension tab lifecycle', () => {
         update: vi.fn().mockResolvedValue(undefined),
       } as any;
 
-      await handleTabOpen(
-        { url: 'https://example.test/target', closeExisting: true },
-        'local',
-        undefined,
-        { managedGroup: true },
-      );
+      await handleTabOpen({ url: 'https://example.test/target', closeExisting: true });
 
       expect(chrome.tabs.create).toHaveBeenCalledWith({
         url: 'about:blank',
@@ -546,49 +536,13 @@ describe('extension tab lifecycle', () => {
         update: vi.fn().mockResolvedValue(undefined),
       } as any;
 
-      await handleTabOpen(
-        { url: 'https://example.test/target', openerTabId: 11, active },
-        'local',
-        undefined,
-        { managedGroup: true },
-      );
+      await handleTabOpen({ url: 'https://example.test/target', openerTabId: 11, active });
 
       expect(chrome.tabs.create).toHaveBeenCalledWith({ url: 'about:blank', active, windowId: 9 });
       expect(bindAgentChatTabFromSource).toHaveBeenCalledWith(11, 7);
       if (active) expect(chrome.windows.update).toHaveBeenCalledWith(9, { focused: true });
     },
   );
-
-  it('does not create a Mearl tab group or redirect windows for standalone tab_open', async () => {
-    const source = { id: 11, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
-    const opened = { id: 7, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
-    chrome.tabs.create = vi.fn().mockResolvedValue(opened);
-    chrome.tabs.get = vi.fn((tabId: number, callback?: (tab: chrome.tabs.Tab) => void) => {
-      const tab = tabId === 11 ? source : opened;
-      if (callback) {
-        callback(tab);
-        return undefined;
-      }
-      return Promise.resolve(tab);
-    }) as any;
-    chrome.tabs.onUpdated = { addListener: vi.fn(), removeListener: vi.fn() } as any;
-    vi.mocked(chrome.tabs.query).mockResolvedValue([]);
-    chrome.tabs.group = vi.fn().mockResolvedValue(55);
-    chrome.tabGroups = {
-      query: vi.fn().mockResolvedValue([{ id: 44, title: 'Mearl', windowId: 9 }]),
-      update: vi.fn().mockResolvedValue(undefined),
-    } as any;
-
-    await handleTabOpen({ url: 'https://example.test/target', openerTabId: 11 });
-
-    expect(chrome.tabs.create).toHaveBeenCalledWith({
-      url: 'about:blank',
-      active: false,
-      windowId: 3,
-      openerTabId: 11,
-    });
-    expect(chrome.tabs.group).not.toHaveBeenCalled();
-  });
 
   it('ungroups Mearl-managed tabs before removing them in tab_close while preserving custom groups', async () => {
     chrome.tabs.ungroup = vi.fn().mockResolvedValue(undefined);
@@ -673,18 +627,36 @@ describe('extension tab lifecycle', () => {
     expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { collapsed: false });
   });
 
-  it('opens new tabs in the dedicated work window while keeping sidepanel chats in the main window', async () => {
+  it.each([
+    { active: false, title: 'Mearl', color: 'blue' },
+    { active: true, title: 'agentUserTabGroup', color: 'orange' },
+  ])('groups an ungrouped reused page (active=$active)', async ({ active, title, color }) => {
+    const page = {
+      id: 7,
+      windowId: 3,
+      url: 'https://example.test/page',
+      groupId: -1,
+    } as chrome.tabs.Tab;
+    vi.mocked(chrome.tabs.query).mockResolvedValue([page]);
+    vi.mocked(chrome.tabs.get).mockResolvedValue(page);
+    vi.mocked(chrome.tabs.update).mockImplementation(async () => page);
+    chrome.tabs.group = vi.fn().mockResolvedValue(55);
+    chrome.tabGroups = {
+      query: vi.fn().mockResolvedValue([]),
+      update: vi.fn().mockResolvedValue(undefined),
+    } as any;
+
+    await handleTabOpen({ url: page.url!, reuse: 'require', active });
+
+    expect(chrome.tabs.group).toHaveBeenCalledWith({
+      tabIds: [7],
+      createProperties: { windowId: 3 },
+    });
+    expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { title, color });
+  });
+
+  it('opens new tabs in the dedicated work window consistently', async () => {
     const sessionStore: Record<string, unknown> = {};
-    vi.mocked(getAgentChatTabBindings).mockResolvedValue({
-      bindings: {
-        '11': {
-          tabId: 11,
-          ownerTabId: 11,
-          sessionId: 'chat-1',
-          attachedAt: 1,
-        },
-      },
-    } as any);
     chrome.storage.sync = {
       get: vi.fn(async () => ({
         agentPreventForeground: true,
@@ -710,11 +682,11 @@ describe('extension tab lifecycle', () => {
       getCurrent: vi.fn(async () => ({ id: 3 })),
       update: vi.fn(async () => ({ focused: true, state: 'normal' })),
     } as any;
-    chrome.tabs.create = vi.fn().mockResolvedValue({ id: 71, windowId: 3, status: 'complete' });
+    chrome.tabs.create = vi.fn().mockResolvedValue({ id: 71, windowId: 50, status: 'complete' });
     chrome.tabs.get = vi.fn(async (tabId: number) => {
       if (tabId === 11) return { id: 11, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
       if (tabId === 70) return dedicatedTab;
-      return { id: tabId, windowId: 3, status: 'complete' } as chrome.tabs.Tab;
+      return { id: tabId, windowId: 50, status: 'complete' } as chrome.tabs.Tab;
     }) as any;
     chrome.tabs.onUpdated = { addListener: vi.fn(), removeListener: vi.fn() } as any;
     vi.mocked(chrome.tabs.query).mockResolvedValue([]);
@@ -724,12 +696,7 @@ describe('extension tab lifecycle', () => {
       update: vi.fn().mockResolvedValue(undefined),
     } as any;
 
-    const dedicatedResult = await handleTabOpen(
-      { url: 'https://example.test/work' },
-      'local',
-      undefined,
-      { managedGroup: true },
-    );
+    const dedicatedResult = await handleTabOpen({ url: 'https://example.test/work' });
     expect(dedicatedResult.tabId).toBe(70);
     expect(chrome.windows.create).toHaveBeenCalledWith({
       url: 'about:blank',
@@ -744,17 +711,17 @@ describe('extension tab lifecycle', () => {
     expect(chrome.tabGroups.update).toHaveBeenCalledWith(55, { title: 'Mearl', color: 'blue' });
     expect(chrome.tabGroups.update).not.toHaveBeenCalledWith(55, { collapsed: true });
 
-    const sidepanelResult = await handleTabOpen(
-      { url: 'https://example.test/chat-link', openerTabId: 11 },
-      'local',
-      undefined,
-      { managedGroup: true },
-    );
-    expect(sidepanelResult.tabId).toBe(71);
-    expect(chrome.tabs.create).toHaveBeenCalledWith(
-      expect.objectContaining({ windowId: 3, openerTabId: 11 }),
-    );
-    expect(chrome.tabs.group).toHaveBeenCalledTimes(1);
+    const followUpResult = await handleTabOpen({
+      url: 'https://example.test/chat-link',
+      openerTabId: 11,
+    });
+    expect(followUpResult.tabId).toBe(71);
+    expect(chrome.tabs.create).toHaveBeenCalledWith({
+      url: 'about:blank',
+      active: false,
+      windowId: 50,
+    });
+    expect(chrome.tabs.group).toHaveBeenCalledTimes(2);
   });
 
   it('replaces existing controlled tabs in place inside the dedicated window when closeExisting is true', async () => {

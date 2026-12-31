@@ -3,6 +3,7 @@ import {
   addTabsToNamedGroup,
   getAgentGroupWindowId,
   groupAgentNavigationTarget,
+  groupControlledAgentTab,
   groupOpenedAgentTab,
   handoffAgentTabGroups,
   resumeAgentTabGroups,
@@ -24,6 +25,7 @@ describe('agent tab presentation', () => {
   beforeEach(() => {
     tabs = new Map();
     groups = new Map();
+    chrome.storage = undefined as any;
     addTab(1, 1, true);
     addTab(2);
     addTab(3);
@@ -466,5 +468,19 @@ describe('agent tab presentation', () => {
     await groupAgentNavigationTarget({ sourceTabId: 1, tabId: 5 } as any, true, 'remote');
     expect(tabs.get(5)!.groupId).toBe(100);
     expect(groups.get(100)).toMatchObject({ title: 'Mearl', color: 'purple' });
+  });
+
+  it('groups an ungrouped controlled tab without stealing focus or disturbing custom groups', async () => {
+    await groupOpenedAgentTab(2, 'My task');
+    await groupControlledAgentTab(1, 'remote');
+    expect(tabs.get(1)!.active).toBe(true);
+    expect(groups.get(tabs.get(1)!.groupId)).toMatchObject({
+      title: 'Mearl',
+      color: 'purple',
+      collapsed: false,
+    });
+
+    await groupControlledAgentTab(2, 'local');
+    expect(groups.get(tabs.get(2)!.groupId)!.title).toBe('My task');
   });
 });

@@ -74,6 +74,7 @@ import {
 } from './agentHandlers/tabHandlers';
 import { markTabControlled } from './agentHandlers/controlledTabs';
 import {
+  groupControlledAgentTab,
   handoffAgentTabGroups,
   resumeAgentTabGroups,
   ungroupManagedAgentTabs,
@@ -1078,9 +1079,7 @@ export class AgentBridge {
       case 'page_screenshot':
         return handlePageScreenshot(data, () => this.getActiveTabId());
       case 'tab_open': {
-        const result = await handleTabOpen(data, controlSource, ctx.signal, {
-          managedGroup: ctx.controlSession === true,
-        });
+        const result = await handleTabOpen(data, controlSource, ctx.signal);
         const observation = watchExtensionWebMcp(result.tabId);
         void refreshExtensionWebMcp(result.tabId, observation);
         return { ...result, ...observation.fields(result.url) };
@@ -1381,7 +1380,6 @@ export class AgentBridge {
         getActiveTabId: () => this.getActiveTabId(),
         signal,
         sessionInteractionSignal: interaction && AbortSignal.any([signal, interaction.signal]),
-        controlSession: message.controlSession === true && expectedTargetId === undefined,
       };
 
       const targetTabId = actionData?.tabId;
@@ -1394,11 +1392,13 @@ export class AgentBridge {
           (message.action === 'set_cookie' && actionData?.reload === true)
         ) {
           await runPageScript(targetTabId, () => prepareTabForAgent(targetTabId));
+          await groupControlledAgentTab(targetTabId, controlSource);
         } else if (
           actionTargetsTab(message.action, actionData) &&
           typeof targetTabId === 'number'
         ) {
           markTabControlled(targetTabId).catch(() => {});
+          groupControlledAgentTab(targetTabId, controlSource).catch(() => {});
         }
 
         signal.throwIfAborted();
@@ -1493,6 +1493,7 @@ export class AgentBridge {
           !preparedTabIds.has(tabId)
         ) {
           await runPageScript(tabId, () => prepareTabForAgent(tabId));
+          await groupControlledAgentTab(tabId, controlSource);
           preparedTabIds.add(tabId);
         }
         return {
@@ -1571,7 +1572,6 @@ export class AgentBridge {
           startExtensionNavigationObserver(tabId, options.urlBefore, {
             ...options,
             ...(extensionCheckpoint?.containerFrameId ? { trackNetwork: false } : {}),
-            groupOpenedTabs: ctx.controlSession === true,
             controlSource,
           }),
         detectNavigation: (_checkpoint, timeoutMs) =>

@@ -65,6 +65,7 @@ import { bindAgentChatTabFromSource, getAgentChatTabBindings } from '../agentCha
 import { reloadContainerTopFrame } from '../utils/containerFrameTarget';
 import {
   getAgentGroupWindowId,
+  groupControlledAgentTab,
   groupOpenedAgentTab,
   handoffAgentTabGroups,
   ungroupManagedAgentTabs,
@@ -665,7 +666,6 @@ export async function handleTabOpen(
   data: TabOpenParams,
   controlSource: ControlSource = 'local',
   signal?: AbortSignal,
-  options?: { managedGroup?: boolean },
 ): Promise<{
   tabId: number;
   url: string;
@@ -724,6 +724,7 @@ export async function handleTabOpen(
 
   const active = data.active === true;
   const preventForeground = active && (await isAgentForegroundPrevented());
+  const foreground = active && !preventForeground;
 
   if (reuse !== 'never') {
     const bindingSnapshot = openerTabId === undefined ? null : await getAgentChatTabBindings();
@@ -748,8 +749,14 @@ export async function handleTabOpen(
       }
       if (group) {
         await groupOpenedAgentTab(existing.id, group, false, controlSource);
-      } else if (active && !preventForeground) {
-        await handoffAgentTabGroups([existing.id]);
+      } else if (foreground) {
+        if ((existing.groupId ?? -1) < 0) {
+          await groupOpenedAgentTab(existing.id, undefined, true, controlSource);
+        } else {
+          await handoffAgentTabGroups([existing.id]);
+        }
+      } else {
+        await groupControlledAgentTab(existing.id, controlSource);
       }
       if (openerTabId !== undefined) {
         await bindAgentChatTabFromSource(openerTabId, existing.id);
@@ -814,8 +821,6 @@ export async function handleTabOpen(
   let targetWindowId: number | undefined;
   let openerTab: chrome.tabs.Tab | undefined;
   let replacedTabIds: number[] | undefined;
-  const foreground = active && !preventForeground;
-  const managedGroup = options?.managedGroup === true;
   const restoreTarget =
     foreground && restoreFocusOnClose ? await getActiveTabForRestore() : undefined;
   const dedicatedWindowEnabled = await isAgentDedicatedWindowEnabled();
@@ -823,14 +828,9 @@ export async function handleTabOpen(
   if (openerTabId !== undefined) {
     openerTab = await chrome.tabs.get(openerTabId);
   }
-  const isSidepanelOpener =
-    dedicatedWindowEnabled && openerTabId !== undefined
-      ? Boolean((await getAgentChatTabBindings()).bindings[String(openerTabId)])
-      : false;
-  const useDedicatedWindow = dedicatedWindowEnabled && !isSidepanelOpener;
 
   let tab: chrome.tabs.Tab;
-  if (useDedicatedWindow) {
+  if (dedicatedWindowEnabled) {
     const incognito = Boolean(openerTab?.incognito);
     if (closeExisting) {
       const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
@@ -854,9 +854,7 @@ export async function handleTabOpen(
     if (closeExisting) {
       const scope: number[] | undefined = (data as any).__mearlSessionTabIds;
       const replacement =
-        managedGroup && group === undefined && !foreground
-          ? await getWorkWindowReplacement(scope)
-          : undefined;
+        group === undefined && !foreground ? await getWorkWindowReplacement(scope) : undefined;
       if (replacement) {
         targetWindowId = replacement.windowId;
         replacedTabIds = replacement.tabIds;
@@ -871,7 +869,7 @@ export async function handleTabOpen(
       // tabs clustered in one window.
       targetWindowId = await getControlledWindowId();
     }
-    if (managedGroup && group === undefined && !replacedTabIds && !isSidepanelOpener) {
+    if (group === undefined && !replacedTabIds) {
       targetWindowId = (await getAgentGroupWindowId(openerTab?.incognito)) ?? targetWindowId;
     }
 
@@ -899,9 +897,7 @@ export async function handleTabOpen(
     // if the navigation below fails.
     await markTabControlled(tabId);
 
-    if (group !== undefined || (managedGroup && !isSidepanelOpener)) {
-      await groupOpenedAgentTab(tabId, group, foreground, controlSource);
-    }
+    await groupOpenedAgentTab(tabId, group, foreground, controlSource);
     // The replacement keeps the window and group open until the old tabs close.
     if (replacedTabIds) await closeControlledTabs(replacedTabIds);
 
