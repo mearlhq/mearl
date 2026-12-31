@@ -1,7 +1,7 @@
 import { readHelpCapabilities, formatCapabilityHelp } from './capabilityHelp.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
-import { Command, CommanderError } from 'commander';
+import { Command, CommanderError, Option } from 'commander';
 import {
   browserProviderOpenOperations,
   declaresProviderTaskSessions,
@@ -166,40 +166,69 @@ interface ClientCliOptions {
   version?: boolean;
 }
 
-const PLUGIN_HOST_OPTIONS = new Set([
-  '--all',
+const PLUGIN_HOST_VALUE_OPTIONS = new Set([
   '--browser',
-  '--compact',
   '--connector',
-  '--help',
-  '--json',
-  '--local',
-  '--updates',
   '--output',
   '--payload',
   '--payload-file',
   '--server',
   '--session',
   '--timeout',
+]);
+
+const PLUGIN_HOST_OPTIONS = new Set([
+  ...PLUGIN_HOST_VALUE_OPTIONS,
+  '--all',
+  '--compact',
+  '--help',
+  '--json',
+  '--local',
+  '--updates',
   '--verbose',
   '--version',
 ]);
 
-function findPluginInputOptionNames(args: string[]): string[] {
-  const names = new Set<string>();
-  for (const argument of args) {
+interface PluginInputOption {
+  flagName: string;
+  inputKey: string;
+}
+
+function normalizePluginOptionName(name: string): string {
+  return name.replace(/-([a-zA-Z0-9_])/g, (_, char: string) => char.toUpperCase());
+}
+
+const PLUGIN_HOST_OPTION_KEYS = new Set(
+  [...PLUGIN_HOST_OPTIONS].map(option => normalizePluginOptionName(option.slice(2))),
+);
+
+function findPluginInputOptions(args: string[]): PluginInputOption[] {
+  const seenByKey = new Map<string, string>();
+  for (let index = 0; index < args.length; index += 1) {
+    const argument = args[index]!;
     if (argument === '--') break;
     if (!argument.startsWith('--')) continue;
     const equals = argument.indexOf('=');
     const option = equals === -1 ? argument : argument.slice(0, equals);
-    if (PLUGIN_HOST_OPTIONS.has(option)) continue;
-    const name = option.slice(2);
-    if (!/^[a-zA-Z][a-zA-Z0-9_]*$/.test(name)) {
+    if (PLUGIN_HOST_OPTIONS.has(option)) {
+      if (equals === -1 && PLUGIN_HOST_VALUE_OPTIONS.has(option)) index += 1;
+      continue;
+    }
+    const flagName = option.slice(2);
+    if (!/^[a-zA-Z][a-zA-Z0-9_]*(?:-[a-zA-Z0-9_]+)*$/.test(flagName)) {
       throw new Error(`Invalid plugin option: ${option}`);
     }
-    names.add(name);
+    const inputKey = normalizePluginOptionName(flagName);
+    if (PLUGIN_HOST_OPTION_KEYS.has(inputKey)) {
+      throw new Error(`Invalid plugin option: ${option}`);
+    }
+    const existingFlag = seenByKey.get(inputKey);
+    if (existingFlag !== undefined && existingFlag !== flagName) {
+      throw new Error(`Duplicate plugin option: --${existingFlag} and ${option}`);
+    }
+    seenByKey.set(inputKey, flagName);
   }
-  return [...names];
+  return [...seenByKey.entries()].map(([inputKey, flagName]) => ({ flagName, inputKey }));
 }
 
 function printUsage(commandName: string, version: string): void {
@@ -684,7 +713,7 @@ function actionInvocationFailed(action: string, result: any): boolean {
 }
 
 export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
-  const pluginInputOptionNames = plugin ? findPluginInputOptionNames(args) : [];
+  const pluginInputOptions = plugin ? findPluginInputOptions(args) : [];
   const program = new Command()
     .name('mearl')
     .helpOption(false)
@@ -711,7 +740,11 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
       .option('-h, --help')
       .option('-v, --version')
       .option('--verbose');
-  for (const name of pluginInputOptionNames) program.option(`--${name} [value]`);
+  for (const { flagName } of pluginInputOptions) {
+    const option = new Option(`--${flagName} [value]`);
+    option.negate = false;
+    program.addOption(option);
+  }
   try {
     program.parse(['node', 'mearl', ...args]);
   } catch (error) {
@@ -730,9 +763,9 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
   }
   const pluginInput = {
     ...Object.fromEntries(
-      pluginInputOptionNames
-        .filter(name => Object.hasOwn(options, name))
-        .map(name => [name, options[name]]),
+      pluginInputOptions
+        .filter(({ inputKey }) => Object.hasOwn(options, inputKey))
+        .map(({ inputKey }) => [inputKey, options[inputKey]]),
     ),
     ...(plugin && options.all === true ? { all: true } : {}),
   };

@@ -951,6 +951,100 @@ describe('parseClientArgs', () => {
     expect(() => parseClientArgs(['tab_list', '--auth=id-token'])).toThrow('unknown option');
   });
 
+  it('normalizes kebab-case plugin CLI options to camelCase input keys without Commander negation or host collisions', () => {
+    expect(
+      parseClientArgs(
+        [
+          'tdbank',
+          'mobile-link',
+          'demo',
+          'ios',
+          '--output-file=/tmp/login.url',
+          '--url-from-file',
+          '/tmp/source.url',
+          '--foo-2-bar=1',
+          '--no-cache=false',
+          '--no-browser',
+          '--browser',
+          'work',
+        ],
+        true,
+      ),
+    ).toMatchObject({
+      action: 'tdbank',
+      browser: 'work',
+      pluginArgs: ['mobile-link', 'demo', 'ios'],
+      pluginInput: {
+        outputFile: '/tmp/login.url',
+        urlFromFile: '/tmp/source.url',
+        foo2Bar: '1',
+        noCache: 'false',
+        noBrowser: true,
+      },
+    });
+    expect(
+      parseClientArgs(
+        [
+          'tdbank',
+          'mobile-link',
+          '--browser',
+          '--payloadFile',
+          '--output',
+          '--report.json',
+          '--output-file=/tmp/a',
+          '--output-file=/tmp/b',
+          '--foo',
+          '--no-foo',
+          'custom',
+          '--',
+          '--outputFile=/tmp/c',
+        ],
+        true,
+      ),
+    ).toMatchObject({
+      browser: '--payloadFile',
+      outputPath: '--report.json',
+      pluginArgs: ['mobile-link', '--outputFile=/tmp/c'],
+      pluginInput: {
+        outputFile: '/tmp/b',
+        foo: true,
+        noFoo: 'custom',
+      },
+    });
+    expect(
+      parseClientArgs(['tdbank', 'mobile-link', '--browser', '--', '--output-file=/tmp/a'], true),
+    ).toMatchObject({
+      browser: '--',
+      pluginInput: { outputFile: '/tmp/a' },
+    });
+    expect(parseClientArgs(['tdbank', 'mobile-link', 'demo', '--output-file'], true)).toMatchObject(
+      {
+        pluginInput: { outputFile: true },
+      },
+    );
+    expect(() =>
+      parseClientArgs(
+        ['tdbank', 'mobile-link', 'demo', '--output-file=/tmp/a', '--outputFile=/tmp/b'],
+        true,
+      ),
+    ).toThrow('Duplicate plugin option: --output-file and --outputFile');
+    expect(() => parseClientArgs(['tdbank', 'mobile-link', '--a-1=x', '--a1=y'], true)).toThrow(
+      'Duplicate plugin option: --a-1 and --a1',
+    );
+    for (const invalid of ['--output-', '--output--file', '---output', '--payloadFile=/tmp/p']) {
+      expect(() => parseClientArgs(['tdbank', 'mobile-link', invalid], true)).toThrow(
+        'Invalid plugin option',
+      );
+    }
+    expect(() =>
+      parseClientArgs(
+        ['tdbank', '--payload', '{"command":"mobile-link","input":{}}', '--output-file=/tmp/a'],
+        true,
+      ),
+    ).toThrow('cannot be used together with --payload');
+    expect(() => parseClientArgs(['tab_list', '--output-file=/tmp/a'])).toThrow('unknown option');
+  });
+
   it('keeps the control session as a host option for plugin payloads and business options', () => {
     for (const args of [
       ['jev', '--session', 's_test', '--payload', '{"command":"run","input":{"tabId":123}}'],

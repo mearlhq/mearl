@@ -1899,12 +1899,20 @@ describe('plugin CLI', () => {
     const write = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
 
     expect(
-      await runMearlCli(['sample', 'echo', '--count=2', '--enabled=true', '--responseType=json']),
+      await runMearlCli([
+        'sample',
+        'echo',
+        '--count=2',
+        '--enabled=true',
+        '--responseType=json',
+        '--output-file=/tmp/out.url',
+      ]),
     ).toBe(0);
     expect(JSON.parse(String(write.mock.calls.at(-1)?.[0]))).toEqual({
       count: '2',
       enabled: 'true',
       responseType: 'json',
+      outputFile: '/tmp/out.url',
     });
     expect(await runMearlCli(['sample', 'echo', '--all'])).toBe(0);
     expect(JSON.parse(String(write.mock.calls.at(-1)?.[0]))).toEqual({ all: true });
