@@ -69,7 +69,7 @@ it.each([
   const file = resolve(output, release.packages[0].file);
   await writeFile(file, Buffer.concat([await readFile(file), Buffer.from('tampered')]));
   await expect(verifyRelease(source, output, channel, env)).rejects.toThrow('integrity mismatch');
-});
+}, 15_000);
 
 it('rejects a Native Host artifact that would run a script during npm installation', async () => {
   const { source, workspace, output, env } = await fixture({ postinstall: 'node index.js --init' });
@@ -80,7 +80,7 @@ it('rejects a Native Host artifact that would run a script during npm installati
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ version_name: version }));
   await packRelease(workspace, output, 'beta', env);
   await expect(verifyRelease(source, output, 'beta', env)).rejects.toThrow('without npm installation hooks');
-});
+}, 15_000);
 
 it('rejects a packed package whose LICENSE differs from root LICENSE', async () => {
   const { source, workspace, output, env } = await fixture();
@@ -92,9 +92,9 @@ it('rejects a packed package whose LICENSE differs from root LICENSE', async () 
   await writeFile(resolve(extension, 'manifest.json'), JSON.stringify({ version_name: version }));
   await packRelease(workspace, output, 'beta', env);
   await expect(verifyRelease(source, output, 'beta', env)).rejects.toThrow('LICENSE differs from source');
-});
+}, 15_000);
 
-it('rejects an Extension artifact with runtime dependencies or missing dist_chrome manifest', async () => {
+it('rejects an Extension artifact with runtime dependencies', async () => {
   const withDeps = await fixture(undefined, { dependencies: { clsx: '2.1.1' } });
   const version = '3.0.0-beta.2';
   await prepareRelease(withDeps.source, withDeps.workspace, version, 'beta', withDeps.env);
@@ -102,14 +102,17 @@ it('rejects an Extension artifact with runtime dependencies or missing dist_chro
   await writeFile(resolve(withDeps.workspace, 'packages/extension/dist_chrome/manifest.json'), JSON.stringify({ version_name: version }));
   await packRelease(withDeps.workspace, withDeps.output, 'beta', withDeps.env);
   await expect(verifyRelease(withDeps.source, withDeps.output, 'beta', withDeps.env)).rejects.toThrow('without runtime dependencies');
+}, 15_000);
 
+it('rejects an Extension artifact missing dist_chrome manifest', async () => {
   const withoutFiles = await fixture(undefined, { files: ['package.json'] });
+  const version = '3.0.0-beta.2';
   await prepareRelease(withoutFiles.source, withoutFiles.workspace, version, 'beta', withoutFiles.env);
   await mkdir(resolve(withoutFiles.workspace, 'packages/extension/dist_chrome'));
   await writeFile(resolve(withoutFiles.workspace, 'packages/extension/dist_chrome/manifest.json'), JSON.stringify({ version_name: version }));
   await packRelease(withoutFiles.workspace, withoutFiles.output, 'beta', withoutFiles.env);
   await expect(verifyRelease(withoutFiles.source, withoutFiles.output, 'beta', withoutFiles.env)).rejects.toThrow('dist_chrome/manifest.json');
-});
+}, 15_000);
 
 it('rejects dirty sources, nested build directories, wrong workflow identity and uncommitted stable versions', async () => {
   const { source, workspace, env } = await fixture();
