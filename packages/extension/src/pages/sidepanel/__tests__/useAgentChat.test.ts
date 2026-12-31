@@ -99,6 +99,7 @@ describe('useAgentChat tab binding', () => {
         removeListener: vi.fn(),
       },
     } as any;
+    window.localStorage.clear();
     (chrome.storage.local.get as unknown as Mock).mockReset();
     (chrome.storage.local.set as unknown as Mock).mockReset().mockResolvedValue(undefined);
     (chrome.storage.local.remove as unknown as Mock).mockReset().mockResolvedValue(undefined);
@@ -309,158 +310,180 @@ describe('useAgentChat tab binding', () => {
     expect(result.current.activeTabId).toBe(33);
   });
 
-  it.each([provider, qoderProvider])('keeps one $name conversation across related tabs and sends the active tab context', async activeProvider => {
-    const providerId = activeProvider.id;
-    const savedUserEvent = { ...userEvent('tab11', 'session_11', '检查主页面'), providerId };
-    const bindings = {
-      '11': { ownerTabId: 11, sessionId: 'session_11' },
-      '22': { ownerTabId: 11, sessionId: 'session_11' },
-    };
-    (chrome.storage.local.get as unknown as Mock).mockResolvedValue({
-      'agentChatSidepanelTabStateV3:11': {
-        providerId,
-        providerSessionId: 'thread_11',
-        events: [savedUserEvent],
-        conversationEvents: [savedUserEvent],
-      },
-    });
-    (chrome.runtime.sendMessage as unknown as Mock).mockImplementation(
-      async (message: { action?: string }) => {
-        if (message.action === 'getAgentStatus') {
-          return {
-            success: true,
-            status: { nativeHostVersion: '1.40.0', extensionVersion: '1.40.0' },
-          };
-        }
-        if (message.action === 'getAgentChatTabBindings') {
-          return { success: true, data: { bindings } };
-        }
-        if (message.action === 'registerAgentChatTab') {
-          return { success: true, data: { bindings } };
-        }
-        if (message.action === 'agent_chat_status') {
-          return {
-            success: true,
-            data: {
-              providers: [activeProvider],
-              sessions: [
-                {
-                  id: 'session_11',
-                  providerId,
-                  providerSessionId: 'thread_11',
-                  status: 'idle',
-                  tabId: 11,
-                },
-              ],
-            },
-          };
-        }
-        if (message.action === 'agent_chat_events') {
-          return { success: true, data: { events: [savedUserEvent] } };
-        }
-        if (message.action === 'agent_chat_send') {
-          return { success: true, data: { turnId: 'turn_22' } };
-        }
-        return { success: true, data: {} };
-      },
-    );
-
-    const { result } = renderHook(() => useAgentChat(1));
-    await waitFor(() => expect(result.current.initializing).toBe(false));
-
-    act(() => activatedListener?.({ tabId: 22, windowId: 1 }));
-    expect(result.current.activeTabId).toBe(22);
-    expect(result.current.conversationTabId).toBe(11);
-    expect(chatMessages(result.current.conversationEvents)).toEqual([
-      { role: 'user', message: '检查主页面' },
-    ]);
-
-    await act(async () => result.current.send('继续检查当前页'));
-
-    expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
-      action: 'agent_chat_send',
-      data: expect.objectContaining({
-        sessionId: 'session_11',
-        message: expect.stringContaining(
-          '<current_browser_tab_context>\n{"tabId":22,"url":"https://example.com/tabs/22","title":"Tab 22"}',
-        ),
-        displayMessage: '继续检查当前页',
-        ...(providerId === 'qoder' ? { hasAdditionalContext: true } : {}),
-      }),
-    });
-    if (providerId === 'qoder') {
-      expect(result.current.conversationEvents.findLast(event => event.method === 'chat/userMessage')?.params)
-        .toMatchObject({ hasAdditionalContext: true });
-    }
-
-    act(() => {
-      runtimeMessageListener?.({
-        action: 'agentChatTabBindingsChanged',
-        data: {
-          bindings: {},
-          removed: {
-            tabId: 22,
-            ownerTabId: 11,
-            sessionId: 'session_11',
-            remainingTabIds: [],
-          },
+  it.each([provider, qoderProvider])(
+    'keeps one $name conversation across related tabs and sends the active tab context',
+    async activeProvider => {
+      const providerId = activeProvider.id;
+      const savedUserEvent = { ...userEvent('tab11', 'session_11', '检查主页面'), providerId };
+      const bindings = {
+        '11': { ownerTabId: 11, sessionId: 'session_11' },
+        '22': { ownerTabId: 11, sessionId: 'session_11' },
+      };
+      (chrome.storage.local.get as unknown as Mock).mockResolvedValue({
+        'agentChatSidepanelTabStateV3:11': {
+          providerId,
+          providerSessionId: 'thread_11',
+          events: [savedUserEvent],
+          conversationEvents: [savedUserEvent],
         },
       });
-    });
-    expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith({
-      action: 'agent_chat_close',
-      data: { sessionId: 'session_11' },
-    });
-  });
+      (chrome.runtime.sendMessage as unknown as Mock).mockImplementation(
+        async (message: { action?: string }) => {
+          if (message.action === 'getAgentStatus') {
+            return {
+              success: true,
+              status: { nativeHostVersion: '1.40.0', extensionVersion: '1.40.0' },
+            };
+          }
+          if (message.action === 'getAgentChatTabBindings') {
+            return { success: true, data: { bindings } };
+          }
+          if (message.action === 'registerAgentChatTab') {
+            return { success: true, data: { bindings } };
+          }
+          if (message.action === 'agent_chat_status') {
+            return {
+              success: true,
+              data: {
+                providers: [activeProvider],
+                sessions: [
+                  {
+                    id: 'session_11',
+                    providerId,
+                    providerSessionId: 'thread_11',
+                    status: 'idle',
+                    tabId: 11,
+                  },
+                ],
+              },
+            };
+          }
+          if (message.action === 'agent_chat_events') {
+            return { success: true, data: { events: [savedUserEvent] } };
+          }
+          if (message.action === 'agent_chat_send') {
+            return { success: true, data: { turnId: 'turn_22' } };
+          }
+          return { success: true, data: {} };
+        },
+      );
 
-  it.each(['codex', 'qoder'])('adopts a %s session bound by another chat surface', async providerId => {
-    const nextSession = {
-      id: 'session_next',
-      providerId,
-      providerSessionId: 'thread_next',
-      status: 'idle',
-      tabId: 11,
-    };
-    let bindings: Record<string, { ownerTabId: number; sessionId: string }> = {};
-    (chrome.storage.local.get as unknown as Mock).mockResolvedValue({
-      'agentChatSidepanelTabStateV4:11': {
-        version: 1,
-        activeProviderId: 'codex',
-        chats: Object.fromEntries(['codex', 'qoder'].map(id => [id, {
-          providerId: id,
-          providerSessionId: 'thread_previous',
-          events: [{ ...userEvent('old', 'session_previous', 'previous chat'), providerId: id }],
-        }])),
-      },
-    });
-    (chrome.runtime.sendMessage as unknown as Mock).mockImplementation(async message => {
-      switch (message.action) {
-        case 'agent_chat_status':
-          return {
-            success: true,
-            data: { providers: [provider, qoderProvider], sessions: bindings['11'] ? [nextSession] : [] },
-          };
-        case 'getAgentChatTabBindings':
-        case 'registerAgentChatTab':
-          return { success: true, data: { bindings } };
-        case 'agent_chat_events':
-          return {
-            success: true,
-            data: { events: [{ ...userEvent('new', nextSession.id, 'new chat'), providerId }] },
-          };
-        default:
-          return { success: true };
+      const { result } = renderHook(() => useAgentChat(1));
+      await waitFor(() => expect(result.current.initializing).toBe(false));
+
+      act(() => activatedListener?.({ tabId: 22, windowId: 1 }));
+      expect(result.current.activeTabId).toBe(22);
+      expect(result.current.conversationTabId).toBe(11);
+      expect(chatMessages(result.current.conversationEvents)).toEqual([
+        { role: 'user', message: '检查主页面' },
+      ]);
+
+      await act(async () => result.current.send('继续检查当前页'));
+
+      expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({
+        action: 'agent_chat_send',
+        data: expect.objectContaining({
+          sessionId: 'session_11',
+          message: expect.stringContaining(
+            '<current_browser_tab_context>\n{"tabId":22,"url":"https://example.com/tabs/22","title":"Tab 22"}',
+          ),
+          displayMessage: '继续检查当前页',
+          ...(providerId === 'qoder' ? { hasAdditionalContext: true } : {}),
+        }),
+      });
+      if (providerId === 'qoder') {
+        expect(
+          result.current.conversationEvents.findLast(event => event.method === 'chat/userMessage')
+            ?.params,
+        ).toMatchObject({ hasAdditionalContext: true });
       }
-    });
-    const { result } = renderHook(() => useAgentChat(1));
-    await waitFor(() => expect(result.current.initializing).toBe(false));
 
-    bindings = { '11': { ownerTabId: 11, sessionId: nextSession.id } };
-    act(() => runtimeMessageListener?.({ action: 'agentChatTabBindingsChanged', data: { bindings } }));
+      act(() => {
+        runtimeMessageListener?.({
+          action: 'agentChatTabBindingsChanged',
+          data: {
+            bindings: {},
+            removed: {
+              tabId: 22,
+              ownerTabId: 11,
+              sessionId: 'session_11',
+              remainingTabIds: [],
+            },
+          },
+        });
+      });
+      expect(chrome.runtime.sendMessage).not.toHaveBeenCalledWith({
+        action: 'agent_chat_close',
+        data: { sessionId: 'session_11' },
+      });
+    },
+  );
 
-    await waitFor(() => expect(result.current.session?.id).toBe(nextSession.id));
-    expect(chatMessages(result.current.conversationEvents)).toEqual([{ role: 'user', message: 'new chat' }]);
-  });
+  it.each(['codex', 'qoder'])(
+    'adopts a %s session bound by another chat surface',
+    async providerId => {
+      const nextSession = {
+        id: 'session_next',
+        providerId,
+        providerSessionId: 'thread_next',
+        status: 'idle',
+        tabId: 11,
+      };
+      let bindings: Record<string, { ownerTabId: number; sessionId: string }> = {};
+      (chrome.storage.local.get as unknown as Mock).mockResolvedValue({
+        'agentChatSidepanelTabStateV4:11': {
+          version: 1,
+          activeProviderId: 'codex',
+          chats: Object.fromEntries(
+            ['codex', 'qoder'].map(id => [
+              id,
+              {
+                providerId: id,
+                providerSessionId: 'thread_previous',
+                events: [
+                  { ...userEvent('old', 'session_previous', 'previous chat'), providerId: id },
+                ],
+              },
+            ]),
+          ),
+        },
+      });
+      (chrome.runtime.sendMessage as unknown as Mock).mockImplementation(async message => {
+        switch (message.action) {
+          case 'agent_chat_status':
+            return {
+              success: true,
+              data: {
+                providers: [provider, qoderProvider],
+                sessions: bindings['11'] ? [nextSession] : [],
+              },
+            };
+          case 'getAgentChatTabBindings':
+          case 'registerAgentChatTab':
+            return { success: true, data: { bindings } };
+          case 'agent_chat_events':
+            return {
+              success: true,
+              data: { events: [{ ...userEvent('new', nextSession.id, 'new chat'), providerId }] },
+            };
+          default:
+            return { success: true };
+        }
+      });
+      const { result } = renderHook(() => useAgentChat(1));
+      await waitFor(() => expect(result.current.initializing).toBe(false));
+
+      bindings = { '11': { ownerTabId: 11, sessionId: nextSession.id } };
+      act(() =>
+        runtimeMessageListener?.({ action: 'agentChatTabBindingsChanged', data: { bindings } }),
+      );
+
+      await waitFor(() => expect(result.current.session?.id).toBe(nextSession.id));
+      expect(chatMessages(result.current.conversationEvents)).toEqual([
+        { role: 'user', message: 'new chat' },
+      ]);
+    },
+  );
 
   it('starts fresh only in the active tab and keeps the sibling conversation', async () => {
     const savedUserEvent = userEvent('tab11', 'session_11', '保留原会话');
@@ -1380,7 +1403,7 @@ describe('useAgentChat tab binding', () => {
         initialCwd: '/repos/two',
       }),
     );
-    await waitFor(() => expect(second.result.current.initializing).toBe(false));
+    await waitFor(() => expect(second.result.current.conversationsLoaded).toBe(true));
     expect(second.result.current.workspaceDirectory).toBe('/repos/two');
     expect(chatMessages(second.result.current.conversationEvents)).toEqual([
       { role: 'user', message: '项目二' },
@@ -1951,5 +1974,57 @@ describe('useAgentChat tab binding', () => {
     expect(result.current.session).toBeNull();
     expect(result.current.hasConversationBinding).toBe(false);
     expect(result.current.conversationEvents).toEqual([]);
+  });
+
+  it('hydrates cached providers synchronously before native status returns and preserves optimistic edits', async () => {
+    window.localStorage.setItem(
+      'mearl.agentChat.providersCache',
+      JSON.stringify({ providers: [provider], defaultProviderId: 'codex' }),
+    );
+    let resolveStatus!: (value: unknown) => void;
+    (chrome.storage.local.get as unknown as Mock).mockResolvedValue({});
+    (chrome.runtime.sendMessage as unknown as Mock).mockImplementation(
+      (message: { action?: string }) => {
+        if (message.action === 'getAgentStatus') {
+          return Promise.resolve({
+            success: true,
+            status: { nativeHostVersion: '1.40.0', extensionVersion: '1.40.0' },
+          });
+        }
+        if (message.action === 'agent_chat_status') {
+          return new Promise(resolve => {
+            resolveStatus = resolve;
+          });
+        }
+        if (message.action === 'agent_chat_start') {
+          return Promise.resolve({
+            success: true,
+            data: { id: 'session_live', providerId: 'codex', status: 'running', tabId: 11 },
+          });
+        }
+        if (message.action === 'agent_chat_send') {
+          return Promise.resolve({ success: true, data: { turnId: 'turn_1' } });
+        }
+        return Promise.resolve({ success: true, data: { bindings: {} } });
+      },
+    );
+
+    const { result } = renderHook(() => useAgentChat(1));
+    expect(result.current.initializing).toBe(false);
+    expect(result.current.providers).toEqual([provider]);
+
+    await waitFor(() => expect(result.current.activeTabId).toBe(11));
+    await act(async () => {
+      await result.current.send('optimistic message');
+    });
+
+    await waitFor(() => expect(resolveStatus).toBeTypeOf('function'));
+    await act(async () => {
+      resolveStatus({ success: true, data: { providers: [provider], sessions: [] } });
+    });
+
+    expect(chatMessages(result.current.conversationEvents)).toEqual(
+      expect.arrayContaining([{ role: 'user', message: 'optimistic message' }]),
+    );
   });
 });

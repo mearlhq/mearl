@@ -594,15 +594,73 @@ interface RulesEditorProps {
   headerActions?: ReactNode;
 }
 
+const RULES_SNAPSHOT_STORAGE_KEY = 'mearl.rulesEditor.snapshot';
+
+interface RulesEditorSnapshot {
+  enabled: boolean;
+  dnrIndicatorMode: 'number' | 'dot' | 'off';
+  rulesCount: number;
+  forms: StoredRuleForm[];
+}
+
+function readRulesSnapshot(): RulesEditorSnapshot | null {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(RULES_SNAPSHOT_STORAGE_KEY) || 'null');
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.enabled !== 'boolean' ||
+      typeof parsed.rulesCount !== 'number' ||
+      !Array.isArray(parsed.forms)
+    ) {
+      return null;
+    }
+    const mode = parsed.dnrIndicatorMode;
+    const dnrIndicatorMode = mode === 'number' || mode === 'dot' || mode === 'off' ? mode : 'dot';
+    return {
+      enabled: parsed.enabled,
+      dnrIndicatorMode,
+      rulesCount: parsed.rulesCount,
+      forms: parsed.forms,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function writeRulesSnapshot(snapshot: Partial<RulesEditorSnapshot>): void {
+  try {
+    const prev = readRulesSnapshot() ?? {
+      enabled: true,
+      dnrIndicatorMode: 'dot' as const,
+      rulesCount: 0,
+      forms: [],
+    };
+    window.localStorage.setItem(
+      RULES_SNAPSHOT_STORAGE_KEY,
+      JSON.stringify({ ...prev, ...snapshot }),
+    );
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
 const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
   const { rulePresets = {} } = useBrowserUiSettings();
+  const [initialSnapshot] = useState(readRulesSnapshot);
   const [mode, setMode] = useState<'form' | 'json'>('form');
-  const [enabled, setEnabled] = useState<boolean | null>(null);
-  const [forms, setForms] = useState<RuleForm[]>([]);
-  const [jsonText, setJsonText] = useState('');
+  const [enabled, setEnabled] = useState<boolean | null>(initialSnapshot?.enabled ?? null);
+  const [forms, setForms] = useState<RuleForm[]>(() =>
+    initialSnapshot ? initialSnapshot.forms.map(s => storedToForm(s)) : [],
+  );
+  const [jsonText, setJsonText] = useState(() =>
+    initialSnapshot && initialSnapshot.forms.length > 0
+      ? JSON.stringify(initialSnapshot.forms.map(storedFormToRule), null, 2)
+      : '',
+  );
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [rulesCount, setRulesCount] = useState(0);
+  const [rulesCount, setRulesCount] = useState(initialSnapshot?.rulesCount ?? 0);
   const [presetOpen, setPresetOpen] = useState(false);
   const [permissions, setPermissions] = useState<RulePermissionCheck>({
     missingOrigins: [],
@@ -612,14 +670,14 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
   const [permissionError, setPermissionError] = useState(false);
   const permissionDialogRef = useRef<HTMLDialogElement>(null);
   const promptedOriginsRef = useRef(new Set<string>());
-  const permissionFormsRef = useRef<StoredRuleForm[]>([]);
+  const permissionFormsRef = useRef<StoredRuleForm[]>(initialSnapshot?.forms ?? []);
   const permissionCheckRef = useRef(0);
   const [localDnrIndicatorMode, setLocalDnrIndicatorMode] = useState<'number' | 'dot' | 'off'>(
-    'dot',
+    initialSnapshot?.dnrIndicatorMode ?? 'dot',
   );
   const presetRef = useRef<HTMLDivElement>(null);
-  const enabledRef = useRef(false);
-  const formsRef = useRef<RuleForm[]>([]);
+  const enabledRef = useRef(initialSnapshot?.enabled ?? false);
+  const formsRef = useRef<RuleForm[]>(forms);
   const editedRef = useRef(false);
   const mountedRef = useRef(true);
   const saveRevisionRef = useRef(0);
@@ -631,34 +689,55 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
       const storedMode = result['dnrIndicatorMode'];
       if (storedMode === 'number' || storedMode === 'dot' || storedMode === 'off') {
         setLocalDnrIndicatorMode(storedMode);
+        writeRulesSnapshot({ dnrIndicatorMode: storedMode });
       }
     });
   }, []);
 
   useEffect(() => {
     chrome.storage.local.get([DEV_RULES_STORAGE_KEY, 'devRulesEnabled'], result => {
+      if (!mountedRef.current || editedRef.current) return;
       const isEnabled = result['devRulesEnabled'] !== false;
       enabledRef.current = isEnabled;
       setEnabled(isEnabled);
       const stored: StoredRuleForm[] | undefined = result[DEV_RULES_STORAGE_KEY];
+      const existingKeyById = new Map(formsRef.current.map(f => [f.id, f._key]));
+      const reuseKey = (form: RuleForm): RuleForm => ({
+        ...form,
+        _key: existingKeyById.get(form.id) ?? form._key,
+      });
       if (stored && stored.length > 0) {
-        formsRef.current = stored.map(s => storedToForm(s));
+        formsRef.current = stored.map(s => reuseKey(storedToForm(s)));
         setForms(formsRef.current);
         setJsonText(JSON.stringify(stored.map(storedFormToRule), null, 2));
         permissionFormsRef.current = stored;
         if (isEnabled) void refreshPermissions();
       }
+      writeRulesSnapshot({ enabled: isEnabled, forms: stored ?? [] });
       // 从 DNR 获取实际应用的规则数，确保显示的是真正生效的规则数量
       chrome.declarativeNetRequest.getDynamicRules(rules => {
         // 仅显示用户可配置的 dev rules，隐藏内置规则（UA/redirect/MCP 临时规则）
         const userRules = filterDevRules(rules);
-        if (!editedRef.current) setRulesCount(userRules.length);
-        if (!editedRef.current && (!stored || stored.length === 0) && userRules.length > 0) {
-          formsRef.current = userRules.map(r => ruleToForm(r));
-          setForms(formsRef.current);
-          setJsonText(JSON.stringify(userRules, null, 2));
-          permissionFormsRef.current = formsRef.current.map(formToStored);
-          if (isEnabled) void refreshPermissions();
+        if (!editedRef.current) {
+          setRulesCount(userRules.length);
+          writeRulesSnapshot({ rulesCount: userRules.length });
+        }
+        if (!editedRef.current && (!stored || stored.length === 0)) {
+          if (userRules.length > 0) {
+            const nextForms = userRules.map(r => reuseKey(ruleToForm(r)));
+            const nextStored = nextForms.map(formToStored);
+            formsRef.current = nextForms;
+            setForms(nextForms);
+            setJsonText(JSON.stringify(userRules, null, 2));
+            permissionFormsRef.current = nextStored;
+            writeRulesSnapshot({ forms: nextStored });
+            if (isEnabled) void refreshPermissions();
+          } else if (formsRef.current.length > 0) {
+            formsRef.current = [];
+            setForms([]);
+            setJsonText('');
+            permissionFormsRef.current = [];
+          }
         }
       });
     });
@@ -696,6 +775,7 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
 
   const handleDnrIndicatorModeChange = (nextMode: 'number' | 'dot' | 'off') => {
     setLocalDnrIndicatorMode(nextMode);
+    writeRulesSnapshot({ dnrIndicatorMode: nextMode });
     chrome.storage.sync.set({ dnrIndicatorMode: nextMode });
   };
 
@@ -732,11 +812,19 @@ const RulesEditor: FC<RulesEditorProps> = ({ onBack, headerActions }) => {
     pendingSaveRef.current = null;
     if (!storedForms) return;
     const revision = saveRevisionRef.current;
+    writeRulesSnapshot({ enabled: enabledRef.current, forms: storedForms });
     void chrome.runtime
       .sendMessage({ action: 'saveDevRules', forms: storedForms, enabled: enabledRef.current })
       .then(result => {
         if (!mountedRef.current || revision !== saveRevisionRef.current) return;
-        if (typeof result?.rulesCount === 'number') setRulesCount(result.rulesCount);
+        if (typeof result?.rulesCount === 'number') {
+          setRulesCount(result.rulesCount);
+          writeRulesSnapshot({
+            enabled: enabledRef.current,
+            forms: storedForms,
+            rulesCount: result.rulesCount,
+          });
+        }
         if (!result?.success) throw new Error(result?.error || t('saveFailed'));
       })
       .catch(error => {

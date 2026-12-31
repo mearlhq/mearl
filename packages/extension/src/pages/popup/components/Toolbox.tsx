@@ -48,6 +48,7 @@ import {
 } from '../../../shared/toolboxPageBundle';
 import { GlobeCheck, ToolboxIcon, type ToolboxIconSource } from '../../../shared/toolboxIcons';
 import { requestToolbox, toolboxNativeHostUpdateInfo } from '../toolboxRequest';
+import { readToolboxNavigationCache } from '../toolboxNavigationCache';
 import { requestNativeHost } from '../../sidepanel/nativeHostRequest';
 import {
   DEFAULT_PINNED_TOOL_COUNT,
@@ -569,6 +570,7 @@ export function Toolbox({
       ? bootstrapToolboxTool.cached
       : null,
   );
+  const [cachedNavTools] = useState(readToolboxNavigationCache);
   const [tools, setTools] = useState<ToolboxPluginTool[]>([]);
   const [toolsLoaded, setToolsLoaded] = useState(false);
   const [internalToolOrder, setInternalToolOrder] = useState(readToolOrder);
@@ -662,6 +664,7 @@ export function Toolbox({
   const [installQueue, setInstallQueue] = useState<ToolboxInstallQueueState | null>(null);
   const installPortRef = useRef<chrome.runtime.Port | null>(null);
   const [loading, setLoading] = useState(true);
+  const [manualRefreshing, setManualRefreshing] = useState(false);
   const [showLoading, setShowLoading] = useState(false);
   const [selectedTool, setSelectedTool] = useState<SelectedTool | null>(() => {
     if (initialSelection?.kind === 'plugin') {
@@ -723,6 +726,7 @@ export function Toolbox({
       loadingToolsRef.current = true;
       clearLoadingDelay();
       setLoading(true);
+      setManualRefreshing(notify === 'all');
       setShowLoading(false);
       loadingDelayRef.current = window.setTimeout(() => {
         if (loadSequenceRef.current === sequence) setShowLoading(true);
@@ -749,6 +753,7 @@ export function Toolbox({
           clearLoadingDelay();
           setShowLoading(false);
           setLoading(false);
+          setManualRefreshing(false);
           setToolsLoaded(true);
           if (refreshAfterLoadRef.current) {
             refreshAfterLoadRef.current = false;
@@ -1059,6 +1064,7 @@ export function Toolbox({
     icon: ToolIcon;
     onClick: () => void;
     plugin?: ToolboxPluginTool;
+    displayMode?: ToolboxPluginTool['displayMode'];
   }> = [
     {
       id: 'builtin:formatter',
@@ -1081,17 +1087,26 @@ export function Toolbox({
       icon: GlobeCheck,
       onClick: () => onSelectBuiltIn?.('rules'),
     },
-    ...tools.map(tool => {
-      const localized = localizeToolboxMetadata(tool);
-      return {
-        id: tool.id,
-        title: localized.title,
-        description: localized.description,
-        icon: tool.icon ?? 'blocks',
-        onClick: () => void openPluginTool(localized),
-        plugin: tool,
-      };
-    }),
+    ...(toolsLoaded || tools.length > 0
+      ? tools.map(tool => {
+          const localized = localizeToolboxMetadata(tool);
+          return {
+            id: tool.id,
+            title: localized.title,
+            description: localized.description,
+            icon: tool.icon ?? 'blocks',
+            onClick: () => void openPluginTool(localized),
+            plugin: tool,
+          };
+        })
+      : cachedNavTools.map(tool => ({
+          id: tool.id,
+          title: tool.title,
+          description: tool.description,
+          icon: tool.icon ?? 'blocks',
+          onClick: () => void openPluginTool(tool),
+          displayMode: tool.displayMode,
+        }))),
   ];
   const sortedRows = sortToolsByOrder(
     rows.filter(row => row.id !== 'builtin:chat' || chatAvailable),
@@ -1137,7 +1152,9 @@ export function Toolbox({
       currentId={selectedTool.id}
       tools={sortedRows
         .slice(pinnedCount)
-        .filter(row => surface !== 'tab' || row.plugin?.displayMode !== 'popup')}
+        .filter(
+          row => surface !== 'tab' || (row.plugin?.displayMode ?? row.displayMode) !== 'popup',
+        )}
     />
   ) : null;
 
@@ -1263,7 +1280,7 @@ export function Toolbox({
             aria-label={t('toolboxRefresh')}
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 ${manualRefreshing || showLoading ? 'animate-spin' : ''}`}
               aria-hidden="true"
             />
           </button>
@@ -1278,7 +1295,7 @@ export function Toolbox({
               title={row.title}
               description={row.description}
               icon={row.icon}
-              unread={Boolean(row.plugin && unreadToolIds?.includes(row.plugin.id))}
+              unread={Boolean(row.id.startsWith('plugin:') && unreadToolIds?.includes(row.id))}
               onClick={row.onClick}
               pluginActions={
                 row.plugin

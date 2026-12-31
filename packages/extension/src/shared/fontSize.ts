@@ -12,6 +12,7 @@
 const FONT_SIZE_LEVELS = [15, 16, 17, 18] as const;
 const DEFAULT_LEVEL_INDEX = 1; // 16px — 标准浏览器默认值
 const STORAGE_KEY = 'fontSizeLevelIndex';
+const LOCAL_CACHE_KEY = 'mearl.fontSizeLevelIndex';
 
 let currentIndex = DEFAULT_LEVEL_INDEX;
 const listeners = new Set<(index: number) => void>();
@@ -24,9 +25,18 @@ function clamp(index: number): number {
   return Math.max(0, Math.min(index, FONT_SIZE_LEVELS.length - 1));
 }
 
+function writeLocalCache(index: number) {
+  try {
+    window.localStorage.setItem(LOCAL_CACHE_KEY, String(index));
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
 function apply(index: number) {
   currentIndex = clamp(index);
   document.documentElement.style.fontSize = `${FONT_SIZE_LEVELS[currentIndex]}px`;
+  writeLocalCache(currentIndex);
   listeners.forEach(fn => fn(currentIndex));
 }
 
@@ -112,13 +122,33 @@ export const fontSize = {
 // 自动初始化（import 即生效）
 // ---------------------------------------------------------------------------
 
-// 1. 从 storage 恢复（默认 16px 即浏览器默认值，无需显式设置）
+// 1. 先从 localStorage 同步恢复避免首帧字号跳变，再用 chrome.storage.local 对账
+try {
+  const cached = window.localStorage.getItem(LOCAL_CACHE_KEY);
+  if (cached !== null) {
+    const parsed = Number(cached);
+    if (Number.isInteger(parsed)) {
+      currentIndex = clamp(parsed);
+      if (currentIndex !== DEFAULT_LEVEL_INDEX) {
+        document.documentElement.style.fontSize = `${FONT_SIZE_LEVELS[currentIndex]}px`;
+      }
+    }
+  }
+} catch {
+  // 忽略存储不可用
+}
+
 try {
   chrome?.storage?.local?.get([STORAGE_KEY], (result: Record<string, unknown>) => {
-    if (STORAGE_KEY in result && typeof result[STORAGE_KEY] === 'number') {
-      apply(result[STORAGE_KEY] as number);
+    const next =
+      STORAGE_KEY in result && typeof result[STORAGE_KEY] === 'number'
+        ? clamp(result[STORAGE_KEY] as number)
+        : DEFAULT_LEVEL_INDEX;
+    if (next !== currentIndex) {
+      apply(next);
+    } else if (STORAGE_KEY in result) {
+      writeLocalCache(next);
     }
-    // 默认值 16px 不需要显式设置，浏览器本身就是 16px
   });
 } catch {
   // storage 不可用，保持浏览器默认

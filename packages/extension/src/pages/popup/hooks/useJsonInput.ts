@@ -55,6 +55,8 @@ const canParse = (text: string): boolean => {
   return !!format;
 };
 
+const POPUP_LAST_JSON_SESSION_KEY = 'mearl.popup.lastJsonSnapshot';
+
 export interface JsonInputSnapshot {
   /** The transferred or active-tab input before any automatic paste. */
   inputText?: string;
@@ -62,12 +64,13 @@ export interface JsonInputSnapshot {
   isStandalonePage: boolean;
   expandedPaths?: Record<string, boolean>;
   diffBaseText?: string;
+  previousInputText?: string;
 }
 
 /** Resolve the default input and any clipboard override before rendering. */
 export async function loadJsonInput(): Promise<JsonInputSnapshot> {
   const isStandaloneRoute = new URLSearchParams(window.location.search).get('standalone') === '1';
-  const [stored, tabs] = await Promise.all([
+  const [stored, tabs, sessionStored] = await Promise.all([
     new Promise<Record<string, any>>(resolve => {
       chrome.storage.local.get(
         ['jsonFormatterData', 'jsonFormatterExpandedPaths', 'jsonFormatterDiffBase'],
@@ -75,7 +78,14 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
       );
     }),
     chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []),
+    chrome.storage?.session?.get?.(POPUP_LAST_JSON_SESSION_KEY).catch(() => ({})) ??
+      Promise.resolve({} as Record<string, unknown>),
   ]);
+  const rawPreviousJson = (sessionStored as Record<string, unknown> | undefined)?.[
+    POPUP_LAST_JSON_SESSION_KEY
+  ];
+  const previousInputText =
+    typeof rawPreviousJson === 'string' && rawPreviousJson ? rawPreviousJson : undefined;
   const { jsonFormatterData, jsonFormatterExpandedPaths, jsonFormatterDiffBase } = stored;
   if (isStandaloneRoute && (jsonFormatterData === null || jsonFormatterData)) {
     const snapshot: JsonInputSnapshot = {
@@ -89,6 +99,7 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
         typeof jsonFormatterDiffBase === 'string' && jsonFormatterDiffBase
           ? jsonFormatterDiffBase
           : undefined,
+      previousInputText,
     };
     void chrome.storage.local.remove([
       'jsonFormatterData',
@@ -97,7 +108,7 @@ export async function loadJsonInput(): Promise<JsonInputSnapshot> {
     ]);
     return snapshot;
   }
-  const snapshot: JsonInputSnapshot = { isStandalonePage: false };
+  const snapshot: JsonInputSnapshot = { isStandalonePage: false, previousInputText };
   const url = tabs[0]?.url;
   if (url) {
     const inputText = normalizeForDisplay(url);

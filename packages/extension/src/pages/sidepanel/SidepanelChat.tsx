@@ -435,7 +435,7 @@ export function SidepanelChat({
     toolboxToolId && toolboxConversationKey
       ? `${TOOLBOX_COMPOSER_DRAFT_PREFIX}${encodeURIComponent(toolboxToolId)}:${encodeURIComponent(toolboxConversationKey)}:`
       : null;
-  const [i18nReady, setI18nReady] = useState(false);
+  const [i18nReady, setI18nReady] = useState(embedded);
   const [installedProviderId, setInstalledProviderId] = useState<string>();
   const [composerDraftsReady, setComposerDraftsReady] = useState(false);
   const [, forceUpdate] = useState({});
@@ -538,6 +538,7 @@ export function SidepanelChat({
     events,
     conversationEvents,
     initializing,
+    conversationsLoaded = true,
     nativeHostUpdate,
     submitting,
     error,
@@ -666,18 +667,20 @@ export function SidepanelChat({
 
   useEffect(() => {
     let active = true;
-    const initialize = async () => {
-      try {
-        const config = await getConfig();
-        await initI18n(config.language);
-      } catch {
-        await initI18n();
-      }
-      if (!active) return;
-      if (!embedded) setExtensionPageTitle(t('agentChatTitle'));
-      setI18nReady(true);
-    };
-    void initialize();
+    if (!embedded) {
+      const initialize = async () => {
+        try {
+          const config = await getConfig();
+          await initI18n(config.language);
+        } catch {
+          await initI18n();
+        }
+        if (!active) return;
+        setExtensionPageTitle(t('agentChatTitle'));
+        setI18nReady(true);
+      };
+      void initialize();
+    }
     const unsubscribe = onConfigChange(async changes => {
       if (!changes.language) return;
       await initI18n(changes.language);
@@ -1566,7 +1569,7 @@ export function SidepanelChat({
     }
   };
 
-  if (!i18nReady || !composerDraftsReady) {
+  if (!i18nReady || (!embedded && !composerDraftsReady)) {
     return <div className={`${embedded ? 'h-full w-full' : 'h-screen w-screen'} bg-bg-primary`} />;
   }
 
@@ -1808,7 +1811,8 @@ export function SidepanelChat({
                 setInstalledProviderId(selectedProvider.id);
               }}
             />
-          ) : chatMessages.length === 0 &&
+          ) : conversationsLoaded &&
+            chatMessages.length === 0 &&
             actionableRequests.length === 0 &&
             selectedProvider?.available ? (
             <div

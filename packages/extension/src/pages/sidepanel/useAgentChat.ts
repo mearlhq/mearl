@@ -66,6 +66,8 @@ import {
   legacyTabStorageKey,
   persistedChatGroup,
   readStoredConversations,
+  readCachedAgentChatProviders,
+  writeCachedAgentChatProviders,
 } from './agentChatStorage';
 import { selectChatSessions, restoreChatGroups } from './agentChatRecovery';
 
@@ -109,11 +111,15 @@ export function useAgentChat(
     toolboxToolId && toolboxConversationKey
       ? `${TOOLBOX_SCOPE_STORAGE_KEY_PREFIX}${encodeURIComponent(toolboxToolId)}:${encodeURIComponent(toolboxConversationKey)}`
       : null;
-  const [providers, setProviders] = useState<AgentChatProviderDescriptor[]>([]);
+  const [cachedProviders] = useState(readCachedAgentChatProviders);
+  const [providers, setProviders] = useState<AgentChatProviderDescriptor[]>(
+    cachedProviders.providers,
+  );
   const [activeTabId, setActiveTabId] = useState<number | null>(null);
   const [tabBindings, setTabBindings] = useState<Record<string, AgentChatTabBinding>>({});
   const [chats, setChats] = useState<Record<string, TabChatGroup>>({});
-  const [initializing, setInitializing] = useState(true);
+  const [initializing, setInitializing] = useState(cachedProviders.providers.length === 0);
+  const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
@@ -126,7 +132,7 @@ export function useAgentChat(
   const tabBindingsRef = useRef(tabBindings);
   const contextWindowIdRef = useRef<number | null>(windowId);
   const chatsRef = useRef(chats);
-  const defaultProviderIdRef = useRef('codex');
+  const defaultProviderIdRef = useRef(cachedProviders.defaultProviderId);
   const persistedProviderIdRef = useRef<string | null>(null);
   const initializationStartedRef = useRef(false);
   const externalSessionIdRef = useRef<string | null>(null);
@@ -300,6 +306,10 @@ export function useAgentChat(
     defaultProviderIdRef.current = providerId;
     if (persistedProviderIdRef.current === providerId) return;
     persistedProviderIdRef.current = providerId;
+    const cached = readCachedAgentChatProviders();
+    if (cached.providers.length > 0) {
+      writeCachedAgentChatProviders(cached.providers, providerId);
+    }
     chrome.storage.local.set({ [LAST_USED_PROVIDER_STORAGE_KEY]: providerId }).catch(() => {
       if (persistedProviderIdRef.current === providerId) {
         persistedProviderIdRef.current = null;
@@ -381,6 +391,7 @@ export function useAgentChat(
         const activeBinding = nextBindings[activeTabKey];
         if (
           activeBinding &&
+          hydrated &&
           !initializing &&
           previousBindings[activeTabKey]?.sessionId !== activeBinding.sessionId &&
           !sessionToTabRef.current.has(activeBinding.sessionId) &&
@@ -453,7 +464,7 @@ export function useAgentChat(
 
     chrome.runtime.onMessage.addListener(handleMessage);
     return () => chrome.runtime.onMessage.removeListener(handleMessage);
-  }, [applyTabDetachment, initializing, toolboxScopeStorageKey, updateChat]);
+  }, [applyTabDetachment, hydrated, initializing, toolboxScopeStorageKey, updateChat]);
 
   useEffect(() => {
     if (activeTabId === null || initializationStartedRef.current) return;
@@ -464,31 +475,88 @@ export function useAgentChat(
     const restore = async () => {
       setGlobalError(null);
       try {
-        const preflightUpdateInfo = nativeHostUpdateInfo(await getAgentBridgeRuntimeStatus());
-        if (preflightUpdateInfo) {
-          setNativeHostUpdate(preflightUpdateInfo);
-          return;
-        }
-
+        const preflightPromise = getAgentBridgeRuntimeStatus();
         const storedPromise = chrome.storage.local.get(null);
-        const statusPromise = requestNativeHost('agent_chat_status');
-        const openTabsPromise = chrome.tabs.query({});
         const bindingsPromise = toolboxScopeStorageKey
           ? Promise.resolve<AgentChatTabBindingSnapshot>({ bindings: {} })
           : requestAgentChatTabBindings().catch((): AgentChatTabBindingSnapshot => ({
               bindings: {},
             }));
         const [stored, bindingSnapshot] = await Promise.all([storedPromise, bindingsPromise]);
+        if (!mountedRef.current) return;
         tabBindingsRef.current = bindingSnapshot.bindings;
         setTabBindings(bindingSnapshot.bindings);
         const activeConversationTabId =
           bindingSnapshot.bindings[String(activeTabId)]?.ownerTabId ?? activeTabId;
-        const savedActiveGroup = stored[
+        const savedActiveGroup = stored?.[
           toolboxScopeStorageKey || tabStorageKey(activeConversationTabId)
         ] as PersistedTabChatGroup | undefined;
-        const legacySavedActiveChat = stored[legacyTabStorageKey(activeConversationTabId)] as
+        const legacySavedActiveChat = stored?.[legacyTabStorageKey(activeConversationTabId)] as
           PersistedTabChatState | undefined;
-        const storedProviderId = stored[LAST_USED_PROVIDER_STORAGE_KEY];
+        const storedProviderId = stored?.[LAST_USED_PROVIDER_STORAGE_KEY];
+        if (
+          cachedProviders.providers.length > 0 &&
+          !dirtyTabIdsRef.current.has(activeConversationTabId)
+        ) {
+          const chatsSource: Record<string, PersistedTabChatState> | null =
+            savedActiveGroup?.version === 1 &&
+            savedActiveGroup.activeProviderId &&
+            savedActiveGroup.chats
+              ? savedActiveGroup.chats
+              : legacySavedActiveChat?.providerId
+                ? { [legacySavedActiveChat.providerId]: legacySavedActiveChat }
+                : null;
+          if (chatsSource) {
+            const previewChats: Record<string, TabChatState> = {};
+            for (const [pid, saved] of Object.entries(chatsSource)) {
+              const rawEvents = Array.isArray(saved.events) ? saved.events : EMPTY_EVENTS;
+              const convEvents = Array.isArray(saved.conversationEvents)
+                ? saved.conversationEvents
+                : rebuildConversationEvents(rawEvents);
+              previewChats[pid] = {
+                providerId: pid,
+                ...(saved.providerSessionId && !saved.ephemeral
+                  ? { providerSessionId: saved.providerSessionId }
+                  : {}),
+                ...(saved.ephemeral !== undefined ? { ephemeral: saved.ephemeral } : {}),
+                ...(saved.cwd || initialCwd ? { cwd: saved.cwd || initialCwd } : {}),
+                session: null,
+                events: rawEvents,
+                conversationEvents: convEvents,
+                submitting: false,
+                error: null,
+                replyRequest: null,
+                updatedAt: saved.updatedAt || Date.now(),
+              };
+            }
+            const preferredPid =
+              savedActiveGroup?.activeProviderId || legacySavedActiveChat?.providerId || '';
+            const previewActivePid = previewChats[preferredPid]
+              ? preferredPid
+              : Object.keys(previewChats)[0] || defaultProviderIdRef.current;
+            updateChats(previous =>
+              previous[String(activeConversationTabId)]
+                ? previous
+                : {
+                    ...previous,
+                    [String(activeConversationTabId)]: {
+                      activeProviderId: previewActivePid,
+                      chats: previewChats,
+                    },
+                  },
+            );
+          }
+        }
+        setConversationsLoaded(true);
+
+        const preflightUpdateInfo = nativeHostUpdateInfo(await preflightPromise);
+        if (preflightUpdateInfo) {
+          setNativeHostUpdate(preflightUpdateInfo);
+          return;
+        }
+
+        const statusPromise = requestNativeHost('agent_chat_status');
+        const openTabsPromise = chrome.tabs.query({});
         const warmupProviderId =
           typeof savedActiveGroup?.activeProviderId === 'string'
             ? savedActiveGroup.activeProviderId
@@ -522,6 +590,7 @@ export function useAgentChat(
           status.providers.find(provider => provider.available)?.id ||
           status.providers[0]?.id ||
           'codex';
+        writeCachedAgentChatProviders(status.providers, defaultProviderIdRef.current);
 
         if (toolboxScopeStorageKey) {
           const savedGroup =
@@ -605,11 +674,14 @@ export function useAgentChat(
             activeProviderId,
             chats: restoredProviderChats,
           };
-          const restoredChats = { [String(activeTabId)]: restoredGroup };
+          const finalGroup =
+            (dirtyTabIdsRef.current.has(activeTabId) && chatsRef.current[String(activeTabId)]) ||
+            restoredGroup;
+          const restoredChats = { [String(activeTabId)]: finalGroup };
           chatsRef.current = restoredChats;
           setChats(restoredChats);
           await chrome.storage.local.set({
-            [toolboxScopeStorageKey]: persistedChatGroup(restoredGroup),
+            [toolboxScopeStorageKey]: persistedChatGroup(finalGroup),
           });
           return;
         }
@@ -713,8 +785,13 @@ export function useAgentChat(
         tabBindingsRef.current = refreshedBindings;
         setTabBindings(refreshedBindings);
 
+        const mergedChats: Record<string, TabChatGroup> = { ...restoredChats };
+        for (const dirtyTabId of dirtyTabIdsRef.current) {
+          const liveGroup = chatsRef.current[String(dirtyTabId)];
+          if (liveGroup) mergedChats[String(dirtyTabId)] = liveGroup;
+        }
         const migratedChats = Object.fromEntries(
-          Object.entries(restoredChats).map(([tabKey, group]) => [
+          Object.entries(mergedChats).map(([tabKey, group]) => [
             tabStorageKey(Number(tabKey)),
             persistedChatGroup(group),
           ]),
@@ -738,8 +815,8 @@ export function useAgentChat(
           await chrome.storage.local.remove(obsoleteStorageKeys);
         }
 
-        chatsRef.current = restoredChats;
-        setChats(restoredChats);
+        chatsRef.current = mergedChats;
+        setChats(mergedChats);
       } catch (cause) {
         if (!mountedRef.current) return;
         const message = cause instanceof Error ? cause.message : String(cause);
@@ -760,6 +837,7 @@ export function useAgentChat(
       } finally {
         if (mountedRef.current) {
           setInitializing(false);
+          setConversationsLoaded(true);
           setHydrated(true);
         }
       }
@@ -1700,6 +1778,7 @@ export function useAgentChat(
     events,
     conversationEvents,
     initializing,
+    conversationsLoaded,
     nativeHostUpdate,
     submitting: activeChat?.submitting || false,
     error: activeChat?.error || globalError,

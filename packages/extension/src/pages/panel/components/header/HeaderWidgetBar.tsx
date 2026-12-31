@@ -638,9 +638,12 @@ export const HeaderWidgetBar: FC<HeaderWidgetBarProps> = ({
               key={shell.key}
               aria-hidden="true"
               className={clsx(
-                'flex h-6 items-center justify-center gap-1 rounded px-1.5 py-0.5 text-xs select-none',
+                'flex h-6 items-center justify-center gap-1 rounded text-xs select-none',
+                shell.hasBadge ? 'px-1.5 py-0.5' : 'p-1',
                 shell.hasBadge
-                  ? clsx('bg-bg-secondary text-text-secondary', isHover && '@[640px]:w-28')
+                  ? isHover
+                    ? 'bg-bg-secondary text-text-secondary @[640px]:w-28'
+                    : 'border border-transparent text-text-secondary'
                   : 'text-text-secondary',
               )}
             >

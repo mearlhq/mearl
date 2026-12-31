@@ -23,13 +23,13 @@ describe('toolbox navigation cache', () => {
     window.localStorage.clear();
   });
 
-  it('stores only navigation metadata and restores it synchronously', () => {
+  it('stores only display metadata and restores it synchronously', () => {
     expect(readToolboxNavigationCache()).toEqual([]);
     cacheToolboxNavigation([tool]);
     expect(readToolboxNavigationCache()).toEqual([
-      { id: tool.id, title: tool.title, icon: tool.icon },
+      { id: tool.id, title: tool.title, icon: tool.icon, description: tool.description },
     ]);
-    expect(window.localStorage.getItem(storageKey)).not.toContain('description');
+    expect(window.localStorage.getItem(storageKey)).not.toContain('locales');
     cacheToolboxNavigation([]);
     expect(readToolboxNavigationCache()).toEqual([]);
   });

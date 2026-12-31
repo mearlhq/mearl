@@ -8,6 +8,8 @@ import {
   useCallback,
   lazy,
   Suspense,
+  type ComponentProps,
+  type ComponentType,
   FC,
 } from 'react';
 import {
@@ -20,7 +22,6 @@ import {
   Braces,
   ClipboardPaste,
   GitCompareArrows,
-  LoaderCircle,
   Monitor,
   Wrench,
   Maximize2,
@@ -103,13 +104,31 @@ const AgentStatusModal = lazy(() =>
   })),
 );
 
-const RulesEditor = lazy(() => import('../options/components/RulesEditor'));
+type RulesEditorComponent = ComponentType<
+  ComponentProps<typeof import('../options/components/RulesEditor').default>
+>;
+type AgentChatComponent = ComponentType<
+  ComponentProps<typeof import('../sidepanel/SidepanelChat').SidepanelChat>
+>;
 
-const AgentChat = lazy(() =>
+let loadedRulesEditor: RulesEditorComponent | null = null;
+const loadRulesEditor = () => import('../options/components/RulesEditor');
+export const preloadRulesEditor = () =>
+  loadRulesEditor().then(module => {
+    loadedRulesEditor = module.default;
+  });
+const LazyRulesEditor = lazy(loadRulesEditor);
+
+let loadedAgentChat: AgentChatComponent | null = null;
+const loadAgentChat = () =>
   import('../sidepanel/SidepanelChat').then(module => ({
     default: module.SidepanelChat,
-  })),
-);
+  }));
+export const preloadAgentChat = () =>
+  loadAgentChat().then(module => {
+    loadedAgentChat = module.default;
+  });
+const LazyAgentChat = lazy(loadAgentChat);
 
 interface PopupProps {
   isSidePanel?: boolean;
@@ -196,18 +215,6 @@ export function initialToolboxPluginId(isSidePanel: boolean): string | null {
   return readStoredPinnedPlugin()?.id ?? readStoredToolboxSelection()?.id ?? null;
 }
 
-function PopupViewFallback() {
-  return (
-    <div
-      role="status"
-      aria-label={t('loading')}
-      className="flex h-full w-full items-center justify-center text-text-secondary"
-    >
-      <LoaderCircle className="h-4 w-4 animate-spin" />
-    </div>
-  );
-}
-
 export const Popup: FC<PopupProps> = ({
   isSidePanel = false,
   bootstrapConfig,
@@ -286,7 +293,14 @@ export const Popup: FC<PopupProps> = ({
       : { phase: 'idle' },
   );
   const [diffOnlyChanges, setDiffOnlyChanges] = useState<boolean>(true);
-  const [previousInputText, setPreviousInputText] = useState<string | null>(null);
+  const [previousInputText, setPreviousInputText] = useState<string | null>(() => {
+    const candidate = bootstrapInput?.previousInputText;
+    const current = bootstrapInput?.clipboard?.text ?? bootstrapInput?.inputText;
+    if (!candidate || !current || candidate === current) return null;
+    const parsed = bootstrapInput?.clipboard?.parsed ?? tryParseJsonString(current);
+    if (!parsed.parsed || parsed.format?.id === 'url') return null;
+    return candidate;
+  });
   const enterNavigateRef = useRef<{
     isUrlFormat: boolean;
     urlForQRCode: string;
@@ -370,7 +384,7 @@ export const Popup: FC<PopupProps> = ({
   }, [autoPasteUndoInput, inputFormat?.id, pushSnapshot]);
 
   // 跨 Popup 重开记住上一份有效 JSON（仅会话内存，关闭浏览器自动清空）
-  const sessionJsonLoadedRef = useRef(false);
+  const sessionJsonLoadedRef = useRef(previousInputText !== null);
   useEffect(() => {
     if (!isInputInitialized || !inputSource || !parsedData || inputFormat?.id === 'url') return;
     const sessionStorage = chrome.storage?.session;
@@ -966,6 +980,9 @@ export const Popup: FC<PopupProps> = ({
     setTimeout(() => setQrCodeCopied(false), 2000);
   };
 
+  const ActiveAgentChat = loadedAgentChat ?? LazyAgentChat;
+  const ActiveRulesEditor = loadedRulesEditor ?? LazyRulesEditor;
+
   return (
     <div
       ref={containerRef}
@@ -1200,8 +1217,8 @@ export const Popup: FC<PopupProps> = ({
             </div>
           )}
           <div className="min-h-0 flex-1 overflow-hidden">
-            <Suspense fallback={<PopupViewFallback />}>
-              <AgentChat
+            <Suspense fallback={null}>
+              <ActiveAgentChat
                 windowId={sidePanelWindowId}
                 embedded
                 compact
@@ -1243,8 +1260,8 @@ export const Popup: FC<PopupProps> = ({
       )}
       {activeView === 'rules' && (
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Suspense fallback={<PopupViewFallback />}>
-            <RulesEditor
+          <Suspense fallback={null}>
+            <ActiveRulesEditor
               onBack={unpinnedBuiltIn ? returnToToolbox : undefined}
               headerActions={builtInHeaderActions}
             />

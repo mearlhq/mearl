@@ -30,13 +30,31 @@ const formatConnectorError = (error: unknown): string => {
   }
 };
 
+const CLOUD_CONNECTED_CACHE_KEY = 'mearl.cloudConnector.connected';
+
+function readCachedCloudConnected(): boolean {
+  try {
+    return window.localStorage.getItem(CLOUD_CONNECTED_CACHE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeCachedCloudConnected(connected: boolean): void {
+  try {
+    window.localStorage.setItem(CLOUD_CONNECTED_CACHE_KEY, connected ? '1' : '0');
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
 export const useCloudConnectorStatus = (enabled = true) => {
-  const [state, setState] = useState<CloudConnectorState>({
-    connected: false,
+  const [state, setState] = useState<CloudConnectorState>(() => ({
+    connected: enabled && readCachedCloudConnected(),
     serverUrl: null,
     name: null,
     pid: null,
-  });
+  }));
   const [loading, setLoading] = useState(false);
   const requestGenerationRef = useRef(0);
   const loadingRequestRef = useRef<number | null>(null);
@@ -55,9 +73,10 @@ export const useCloudConnectorStatus = (enabled = true) => {
   const canApplyRequest = (generation: number) =>
     enabledRef.current && requestGenerationRef.current === generation;
 
-  const applyConnectorList = (result?: CloudConnectorListResult | null) => {
+  const applyConnectorList = (result?: CloudConnectorListResult | null, persist = true) => {
     if (result?.connectors && result.connectors.length > 0) {
       const connector = result.connectors[0];
+      if (persist) writeCachedCloudConnected(true);
       setState({
         connected: true,
         serverUrl: connector.serverUrl,
@@ -65,6 +84,7 @@ export const useCloudConnectorStatus = (enabled = true) => {
         pid: connector.pid,
       });
     } else {
+      if (persist) writeCachedCloudConnected(false);
       setState({
         connected: false,
         serverUrl: null,
@@ -77,7 +97,7 @@ export const useCloudConnectorStatus = (enabled = true) => {
   const checkStatus = async () => {
     const generation = beginRequest();
     if (!enabled) {
-      applyConnectorList(null);
+      applyConnectorList(null, false);
       return;
     }
     try {
@@ -90,7 +110,7 @@ export const useCloudConnectorStatus = (enabled = true) => {
 
   useEffect(() => {
     if (!enabled) {
-      applyConnectorList(null);
+      applyConnectorList(null, false);
       loadingRequestRef.current = null;
       setLoading(false);
       return;

@@ -1,4 +1,4 @@
-import { FC, ReactNode } from 'react';
+import { FC, ReactNode, useEffect } from 'react';
 import { Command, Keyboard } from 'lucide-react';
 import { clsx } from 'clsx';
 import { t } from '../utils/i18n';
@@ -36,7 +36,28 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
   onDiff,
   rightSlot,
 }) => {
-  const [showShortcuts, setShowShortcuts] = useLocalStorage(storageKey, true);
+  const [showShortcuts, setShowShortcuts, shortcutsLoaded] = useLocalStorage(
+    storageKey,
+    (() => {
+      try {
+        const cached = window.localStorage.getItem(`mearl.ui.${storageKey}`);
+        if (cached === '0') return false;
+        if (cached === '1') return true;
+      } catch {
+        // 忽略存储不可用
+      }
+      return true;
+    })(),
+  );
+
+  useEffect(() => {
+    if (!shortcutsLoaded) return;
+    try {
+      window.localStorage.setItem(`mearl.ui.${storageKey}`, showShortcuts ? '1' : '0');
+    } catch {
+      // 忽略存储不可用
+    }
+  }, [shortcutsLoaded, showShortcuts, storageKey]);
 
   const clickableClassName =
     'cursor-pointer hover:bg-bg-hover hover:border-border-hover transition-colors';

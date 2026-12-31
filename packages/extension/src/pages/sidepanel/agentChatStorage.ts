@@ -1,4 +1,4 @@
-import type { AgentChatEvent } from '@mearl/browser-core';
+import type { AgentChatEvent, AgentChatProviderDescriptor } from '@mearl/browser-core';
 import { conversationEventsForStorage } from './conversationEvents';
 import type { AgentChatTabBindingSnapshot } from '../../shared/agentChatTabBindings';
 import type { TabChatState, TabChatGroup } from './agentChatState';
@@ -9,7 +9,54 @@ const TAB_STORAGE_KEY_PREFIX = 'agentChatSidepanelTabStateV4:';
 const LEGACY_TAB_STORAGE_KEY_PREFIX = 'agentChatSidepanelTabStateV3:';
 export const TOOLBOX_SCOPE_STORAGE_KEY_PREFIX = 'agentChatToolboxScopeStateV1:';
 export const LAST_USED_PROVIDER_STORAGE_KEY = 'agentChatSidepanelLastUsedProviderV1';
+const PROVIDERS_CACHE_KEY = 'mearl.agentChat.providersCache';
 const MAX_PERSISTED_CHARS = 1_500_000;
+
+export function readCachedAgentChatProviders(): {
+  providers: AgentChatProviderDescriptor[];
+  defaultProviderId: string;
+} {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(PROVIDERS_CACHE_KEY) || 'null');
+    if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.providers)) {
+      return { providers: [], defaultProviderId: 'codex' };
+    }
+    const providers = parsed.providers.filter(
+      (item: unknown): item is AgentChatProviderDescriptor =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as AgentChatProviderDescriptor).id === 'string' &&
+        typeof (item as AgentChatProviderDescriptor).name === 'string' &&
+        Boolean((item as AgentChatProviderDescriptor).capabilities),
+    );
+    const defaultProviderId =
+      typeof parsed.defaultProviderId === 'string' &&
+      providers.some(
+        (provider: AgentChatProviderDescriptor) => provider.id === parsed.defaultProviderId,
+      )
+        ? parsed.defaultProviderId
+        : providers.find((provider: AgentChatProviderDescriptor) => provider.available)?.id ||
+          providers[0]?.id ||
+          'codex';
+    return { providers, defaultProviderId };
+  } catch {
+    return { providers: [], defaultProviderId: 'codex' };
+  }
+}
+
+export function writeCachedAgentChatProviders(
+  providers: AgentChatProviderDescriptor[],
+  defaultProviderId: string,
+): void {
+  try {
+    window.localStorage.setItem(
+      PROVIDERS_CACHE_KEY,
+      JSON.stringify({ providers, defaultProviderId }),
+    );
+  } catch {
+    // 存储不可用时仅依赖实时宿主响应。
+  }
+}
 export interface PersistedTabChatState {
   providerId: string;
   providerSessionId?: string;

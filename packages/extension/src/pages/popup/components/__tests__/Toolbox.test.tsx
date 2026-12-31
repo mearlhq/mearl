@@ -1792,4 +1792,30 @@ describe('Toolbox', () => {
     await act(async () => {});
     expect(mocks.list).toHaveBeenCalledWith('toolbox_tool_open', { id: 'plugin:notebook' });
   });
+
+  it('renders cached plugin tools immediately before the live list resolves', () => {
+    window.localStorage.setItem(
+      'mearl.popup.toolbox.navigation',
+      JSON.stringify({
+        language: 'en',
+        tools: [
+          {
+            id: 'plugin:cached-notes',
+            title: 'Cached Notes',
+            icon: 'blocks',
+            description: 'Restored from local cache',
+          },
+        ],
+      }),
+    );
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
+    mocks.list.mockReturnValue(new Promise(() => {}));
+
+    render(<Toolbox />);
+
+    expect(screen.getByRole('button', { name: /Cached Notes/ })).toBeInTheDocument();
+    expect(screen.getByText('Restored from local cache')).toBeInTheDocument();
+    const refreshIcon = screen.getByRole('button', { name: 'toolboxRefresh' }).querySelector('svg');
+    expect(refreshIcon).not.toHaveClass('animate-spin');
+  });
 });

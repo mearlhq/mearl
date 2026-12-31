@@ -8,12 +8,16 @@ const mocks = vi.hoisted(() => ({
   cachedTool: vi.fn(),
   preloadSandbox: vi.fn(),
   preloadRuntime: vi.fn(),
+  preloadRules: vi.fn(),
+  preloadChat: vi.fn(),
 }));
 vi.mock('react-dom/client', () => ({ createRoot: () => ({ render: mocks.render }) }));
 vi.mock('../Popup', () => ({
   Popup: () => null,
   initialPopupView: mocks.view,
   initialToolboxPluginId: mocks.pluginId,
+  preloadRulesEditor: mocks.preloadRules,
+  preloadAgentChat: mocks.preloadChat,
 }));
 vi.mock('../hooks/useJsonInput', () => ({ loadJsonInput: mocks.input }));
 vi.mock('../components/Toolbox', () => ({ preloadSandboxToolPage: mocks.preloadSandbox }));
@@ -32,6 +36,8 @@ beforeEach(() => {
   mocks.pluginId.mockReturnValue(null);
   mocks.cachedTool.mockResolvedValue(null);
   mocks.preloadSandbox.mockResolvedValue(undefined);
+  mocks.preloadRules.mockResolvedValue(undefined);
+  mocks.preloadChat.mockResolvedValue(undefined);
   document.body.innerHTML = '<div id="root"></div>';
 });
 
@@ -65,5 +71,22 @@ it('keeps transferred formatter data in the initial render', async () => {
   mocks.input.mockResolvedValue(input);
   await mountPopup();
   expect(mocks.input).toHaveBeenCalledOnce();
+  expect(mocks.preloadRules).not.toHaveBeenCalled();
+  expect(mocks.preloadChat).not.toHaveBeenCalled();
   expect(mocks.render.mock.calls[0][0].props.bootstrapInput).toBe(input);
+});
+
+it('preloads only the matching lazy view chunk for rules and chat', async () => {
+  mocks.view.mockReturnValue('rules');
+  await mountPopup();
+  expect(mocks.preloadRules).toHaveBeenCalledOnce();
+  expect(mocks.preloadChat).not.toHaveBeenCalled();
+
+  vi.clearAllMocks();
+  mocks.pluginId.mockReturnValue(null);
+  mocks.preloadChat.mockResolvedValue(undefined);
+  mocks.view.mockReturnValue('chat');
+  await mountPopup();
+  expect(mocks.preloadChat).toHaveBeenCalledOnce();
+  expect(mocks.preloadRules).not.toHaveBeenCalled();
 });

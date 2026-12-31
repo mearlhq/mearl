@@ -1,6 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { sendMessageSafely } from '../utils/safeChrome';
 
+const AGENT_CONNECTED_CACHE_KEY = 'mearl.agentBridge.connected';
+
+function readCachedAgentConnected(): boolean {
+  try {
+    return window.localStorage.getItem(AGENT_CONNECTED_CACHE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeCachedAgentConnected(connected: boolean): void {
+  try {
+    window.localStorage.setItem(AGENT_CONNECTED_CACHE_KEY, connected ? '1' : '0');
+  } catch {
+    // 忽略存储不可用
+  }
+}
+
 interface UseAgentBridgeStatusOptions {
   tabId: number | null;
   configReady: boolean;
@@ -14,7 +32,9 @@ export const useAgentBridgeStatus = ({
   configReady,
   agentEnabled,
 }: UseAgentBridgeStatusOptions) => {
-  const [agentConnected, setAgentConnected] = useState<boolean>(false);
+  const [agentConnected, setAgentConnected] = useState<boolean>(() =>
+    Boolean(configReady && agentEnabled && readCachedAgentConnected()),
+  );
   const hasAutoResetRef = useRef<boolean>(false);
 
   // Panel 打开时幂等确认 Agent Bridge 已就绪。
@@ -44,6 +64,7 @@ export const useAgentBridgeStatus = ({
         .then(response => {
           if (response?.success && response.status) {
             setAgentConnected(response.status.connected);
+            writeCachedAgentConnected(response.status.connected);
 
             const attempts = response.status.attempts ?? 0;
             const maxAttempts = response.status.maxAttempts ?? 5;
@@ -63,6 +84,7 @@ export const useAgentBridgeStatus = ({
         })
         .catch(() => {
           setAgentConnected(false);
+          writeCachedAgentConnected(false);
         });
     };
 
@@ -73,6 +95,7 @@ export const useAgentBridgeStatus = ({
     const messageListener = (message: any) => {
       if (message.action === 'agentStatusChanged' && message.status) {
         setAgentConnected(message.status.connected);
+        writeCachedAgentConnected(message.status.connected);
       }
     };
 
