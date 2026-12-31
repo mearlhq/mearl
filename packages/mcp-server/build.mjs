@@ -2,22 +2,19 @@
 
 import * as esbuild from 'esbuild';
 import { writeBundleNotices } from '../../scripts/bundle-notices.mjs';
-import { execSync } from 'node:child_process';
-import { chmodSync } from 'node:fs';
+import { chmodSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const packageDir = dirname(fileURLToPath(import.meta.url));
-
-execSync('tsc', {
-  cwd: packageDir,
-  stdio: 'inherit',
-});
+const pkg = JSON.parse(readFileSync(resolve(packageDir, 'package.json'), 'utf8'));
+const runtimeDependencies = Object.keys(pkg.dependencies ?? {});
 
 // The server only uses MCP's stdio transport. Bundling those subpath imports avoids
 // installing the SDK's optional HTTP, SSE, and authentication dependency surface.
 const runtimeBuild = await esbuild.build({
   bundle: true,
+  splitting: true,
   absWorkingDir: packageDir,
   platform: 'node',
   format: 'esm',
@@ -26,8 +23,13 @@ const runtimeBuild = await esbuild.build({
   packages: 'bundle',
   minifySyntax: true,
   minifyWhitespace: true,
-  entryPoints: [resolve(packageDir, 'src/index.ts')],
-  outfile: resolve(packageDir, 'dist/index.js'),
+  entryPoints: [
+    resolve(packageDir, 'src/index.ts'),
+    resolve(packageDir, 'src/configure-bin.ts'),
+    resolve(packageDir, 'src/uninstall-bin.ts'),
+  ],
+  outdir: resolve(packageDir, 'dist'),
+  chunkNames: '[name]-[hash]',
   external: [
     'node:*',
     'fs',
@@ -36,8 +38,8 @@ const runtimeBuild = await esbuild.build({
     'child_process',
     'url',
     'module',
-    '@mearl/client',
-    'commander',
+    ...runtimeDependencies,
+    ...runtimeDependencies.map(dep => `${dep}/*`),
   ],
   metafile: true,
 });
@@ -53,7 +55,11 @@ if (externalImports.some(path => path.startsWith('@modelcontextprotocol/sdk'))) 
 }
 
 for (const file of ['dist/index.js', 'dist/configure-bin.js', 'dist/uninstall-bin.js']) {
-  chmodSync(resolve(packageDir, file), 0o755);
+  try {
+    chmodSync(resolve(packageDir, file), 0o755);
+  } catch {
+    // Windows — skip chmod
+  }
 }
 
-console.log('[mcp-server] Built stdio runtime and CLI declarations to dist/');
+console.log('[mcp-server] Built stdio runtime and CLI entry points to dist/');
