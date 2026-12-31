@@ -39,13 +39,16 @@ export const devicePreviewToolbarStyle = `
     transform: translateY(-2px) rotate(45deg); border: solid currentColor; border-width: 0 1px 1px 0; }
   .device-select-menu { position: fixed; inset: auto; margin: 0; box-sizing: border-box;
     padding: 4px; border: 1px solid var(--selector-border); border-radius: 4px;
-    overflow: auto; overscroll-behavior: contain; pointer-events: auto;
+    overflow: hidden; pointer-events: auto;
     background: var(--selector-bg); color: inherit; box-shadow: 0 4px 12px #070a1326; }
+  .device-select-menu:popover-open { display: flex; flex-direction: column; }
+  .device-select-body { min-height: 0; flex: 1 1 auto; overflow: auto; overscroll-behavior: contain; }
   .device-select-groups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
   .device-select-group:first-child { border-inline-end: 1px solid var(--selector-border); padding-inline-end: 4px; }
   .device-select-group + .device-select-group { padding-inline-start: 4px; }
   .device-select-adaptive { margin-bottom: 4px; padding-bottom: 4px; border-bottom: 1px solid var(--selector-border); }
-  .device-select-footer { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--selector-border); }
+  .device-select-footer { flex: none; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--selector-border); }
+  .device-select-footer:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
   .device-toolbar .device-select-menu button { display: block; width: 100%; min-height: 23px;
     padding: 4px 6px; text-align: start; overflow-wrap: anywhere; color: var(--selector-secondary); }
   .device-toolbar .device-select-menu button:hover:enabled { background: var(--selector-hover); color: inherit; }
@@ -140,7 +143,13 @@ function createToolbarSelect(
   const render = (
     items: Array<{ id: string; label: string }>,
     value: string,
-    groups?: QuickDeviceToolbarState['presetGroups'],
+    {
+      groups,
+      footerItems,
+    }: {
+      groups?: QuickDeviceToolbarState['presetGroups'];
+      footerItems?: Array<{ id: string; label: string }>;
+    } = {},
   ) => {
     close();
     alignEnd = Boolean(groups);
@@ -162,7 +171,10 @@ function createToolbarSelect(
       });
       return option;
     };
+    const nodes: HTMLElement[] = [];
     if (groups) {
+      const body = document.createElement('div');
+      body.className = 'device-select-body';
       const columns = document.createElement('div');
       columns.className = 'device-select-groups';
       for (const { adaptive, fixed } of groups) {
@@ -177,13 +189,21 @@ function createToolbarSelect(
         column.append(...fixed.map(createOption));
         columns.append(column);
       }
+      body.append(columns);
+      nodes.push(body);
+    } else if (items.length) {
+      const body = document.createElement('div');
+      body.className = 'device-select-body';
+      body.append(...items.map(createOption));
+      nodes.push(body);
+    }
+    if (footerItems?.length) {
       const footer = document.createElement('div');
       footer.className = 'device-select-footer';
-      footer.append(...items.map(createOption));
-      menu.replaceChildren(columns, footer);
-    } else {
-      menu.replaceChildren(...items.map(createOption));
+      footer.append(...footerItems.map(createOption));
+      nodes.push(footer);
     }
+    menu.replaceChildren(...nodes);
     options = [...menu.querySelectorAll('button')];
     setValue(value);
   };
@@ -334,8 +354,11 @@ export function createDevicePreviewToolbar(
     if (next.profile && !next.profiles.some(({ id }) => id === next.profile)) {
       profiles.push({ id: next.profile, label: next.profile });
     }
-    app.render([...profiles, disableSimulation], next.profile ?? '');
-    preset.render([disableSimulation], next.preset, next.presetGroups);
+    app.render(profiles, next.profile ?? '', { footerItems: [disableSimulation] });
+    preset.render([], next.preset, {
+      groups: next.presetGroups,
+      footerItems: [disableSimulation],
+    });
     const landscape = next.orientation === 'landscape';
     updateLabels(landscape);
     orientation.setAttribute('aria-pressed', String(landscape));

@@ -1569,8 +1569,15 @@ export const QuickSettingsMenu: FC<QuickSettingsMenuProps> = ({
                       type="button"
                       onClick={() => void handleAutoSimulationToggle()}
                       className={clsx(
-                        iconToggleButtonClass(autoSimulationEnabled, autoSimulationButtonDisabled),
-                        'h-6 w-6 self-center border border-border',
+                        'inline-flex h-6 w-6 shrink-0 self-center items-center justify-center rounded border transition-colors',
+                        autoSimulationEnabled
+                          ? 'border-blue-600 bg-blue-600 text-white'
+                          : 'border-border bg-bg-primary text-text-secondary',
+                        autoSimulationButtonDisabled
+                          ? 'cursor-not-allowed opacity-40'
+                          : autoSimulationEnabled
+                            ? 'cursor-pointer hover:bg-blue-700'
+                            : 'cursor-pointer hover:border-blue-400 hover:text-text-primary',
                       )}
                       title={autoSimulationHint}
                       aria-label={t('deviceSimulationAuto')}

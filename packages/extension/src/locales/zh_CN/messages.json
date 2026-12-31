@@ -725,7 +725,7 @@
     "message": "已为 $1 开启自动模拟，点击关闭"
   },
   "deviceSimulationAutoUnavailable": {
-    "message": "当前页面不支持按根域自动模拟"
+    "message": "当前页面不支持按域名自动模拟"
   },
   "deviceSimulationAutoChangeFailed": {
     "message": "自动模拟设置失败"

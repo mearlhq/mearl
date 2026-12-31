@@ -1,4 +1,3 @@
-import { getTopLevelDomain } from '@mearl/browser-core';
 import {
   getQuickDevicePresetModel,
   getQuickDevicePresetOs,
@@ -54,20 +53,12 @@ const normalizeHostname = (hostname: string): string =>
     .replace(/^\[|\]$/g, '')
     .replace(/\.$/, '');
 
-const isIpv4Address = (hostname: string): boolean =>
-  /^\d{1,3}(?:\.\d{1,3}){3}$/.test(hostname) &&
-  hostname.split('.').every(part => Number(part) <= 255);
-
-export function getQuickSimulationRootDomain(rawUrl: string): string | null {
+export function getQuickSimulationDomain(rawUrl: string): string | null {
   try {
     const url = new URL(rawUrl);
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return null;
     const hostname = normalizeHostname(url.hostname);
-    if (!hostname) return null;
-    if (hostname === 'localhost' || hostname.includes(':') || isIpv4Address(hostname)) {
-      return hostname;
-    }
-    return getTopLevelDomain(hostname);
+    return hostname || null;
   } catch {
     return null;
   }
@@ -112,7 +103,7 @@ const getTabUrl = async (tabId: number): Promise<string | undefined> =>
 export async function getQuickSimulationAutoRuleForUrl(
   url: string,
 ): Promise<QuickSimulationAutoRule | undefined> {
-  const domain = getQuickSimulationRootDomain(url);
+  const domain = getQuickSimulationDomain(url);
   if (!domain) return undefined;
   return (await readRules()).find(rule => rule.domain === domain);
 }
@@ -122,7 +113,7 @@ export async function getQuickSimulationAutoRuleForTab(tabId: number): Promise<{
   rule?: QuickSimulationAutoRule;
 }> {
   const url = await getTabUrl(tabId);
-  const domain = url ? getQuickSimulationRootDomain(url) : null;
+  const domain = url ? getQuickSimulationDomain(url) : null;
   if (!domain) return { domain: null };
   return { domain, rule: (await readRules()).find(candidate => candidate.domain === domain) };
 }
@@ -135,7 +126,7 @@ export function setQuickSimulationAutoRuleForTab(
     .catch(() => {})
     .then(async () => {
       const url = await getTabUrl(tabId);
-      const domain = url ? getQuickSimulationRootDomain(url) : null;
+      const domain = url ? getQuickSimulationDomain(url) : null;
       if (!domain) throw new Error('Automatic simulation requires an http(s) page');
       const rules = await readRules();
       const remaining = rules.filter(rule => rule.domain !== domain);
@@ -251,7 +242,7 @@ const autoRuleMatchesTab = async (
   );
 };
 
-/** 页面进入已启用的根域时恢复并应用其端与设备选择；同一 tab 的导航按顺序处理。 */
+/** 页面进入已启用的域名时恢复并应用其端与设备选择；同一 tab 的导航按顺序处理。 */
 export function applyQuickSimulationAutoRuleForTab(
   tabId: number,
   url?: string,

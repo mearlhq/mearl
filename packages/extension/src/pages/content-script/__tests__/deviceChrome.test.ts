@@ -484,7 +484,13 @@ describe('Quick device chrome', () => {
         '无客户端',
       );
       expect(
-        previewRoot.querySelector('#device-preview-preset button[value=""]'),
+        previewRoot.querySelector('#device-preview-app .device-select-body button[value="shop"]'),
+      ).toHaveTextContent('商店');
+      expect(
+        previewRoot.querySelector('#device-preview-app .device-select-footer button[value=""]'),
+      ).toHaveTextContent('关闭模拟');
+      expect(
+        previewRoot.querySelector('#device-preview-preset .device-select-footer button[value=""]'),
       ).toHaveTextContent('关闭模拟');
       expect(previewRoot.querySelector('.toolbar-toggle')).toHaveAttribute(
         'aria-label',

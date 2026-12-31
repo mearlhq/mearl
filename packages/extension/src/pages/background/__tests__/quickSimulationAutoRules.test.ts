@@ -20,7 +20,7 @@ vi.mock('../quickDeviceSimulationState', () => deviceStateMocks);
 import {
   applyQuickSimulationAutoRuleForTab,
   getQuickSimulationAutoRuleForTab,
-  getQuickSimulationRootDomain,
+  getQuickSimulationDomain,
   runQuickSimulationUpdateWithAutoRuleSync,
   setQuickAppSimulationWithAutoRuleSync,
   setQuickDeviceSimulationWithAutoRuleSync,
@@ -73,27 +73,27 @@ describe('quickSimulationAutoRules', () => {
     deviceStateMocks.hydrateQuickDeviceSimulationState.mockResolvedValue(undefined);
   });
 
-  it('resolves root domains without collapsing local and IP hosts', () => {
-    expect(getQuickSimulationRootDomain('https://market.m.shop.com/path')).toBe('shop.com');
-    expect(getQuickSimulationRootDomain('https://a.example.co.uk/path')).toBe('example.co.uk');
-    expect(getQuickSimulationRootDomain('http://localhost:3000/path')).toBe('localhost');
-    expect(getQuickSimulationRootDomain('http://127.0.0.1/path')).toBe('127.0.0.1');
-    expect(getQuickSimulationRootDomain('chrome://extensions')).toBeNull();
+  it('resolves normalized hostnames for http(s) pages only', () => {
+    expect(getQuickSimulationDomain('https://Market.M.Shop.com./path')).toBe('market.m.shop.com');
+    expect(getQuickSimulationDomain('https://a.example.co.uk/path')).toBe('a.example.co.uk');
+    expect(getQuickSimulationDomain('http://localhost:3000/path')).toBe('localhost');
+    expect(getQuickSimulationDomain('http://127.0.0.1/path')).toBe('127.0.0.1');
+    expect(getQuickSimulationDomain('chrome://extensions')).toBeNull();
   });
 
-  it('stores and removes one automatic selection for the current root domain', async () => {
+  it('stores and removes one automatic selection for the current domain', async () => {
     await expect(setQuickSimulationAutoRuleForTab(7, selection)).resolves.toMatchObject({
-      domain: 'shop.com',
+      domain: 'market.m.shop.com',
       ...selection,
     });
     await expect(getQuickSimulationAutoRuleForTab(7)).resolves.toMatchObject({
-      domain: 'shop.com',
-      rule: { domain: 'shop.com', ...selection },
+      domain: 'market.m.shop.com',
+      rule: { domain: 'market.m.shop.com', ...selection },
     });
 
     await expect(setQuickSimulationAutoRuleForTab(7, null)).resolves.toBeUndefined();
     await expect(getQuickSimulationAutoRuleForTab(7)).resolves.toEqual({
-      domain: 'shop.com',
+      domain: 'market.m.shop.com',
       rule: undefined,
     });
   });
@@ -103,7 +103,7 @@ describe('quickSimulationAutoRules', () => {
       version: 1,
       rules: [
         {
-          domain: 'shop.com',
+          domain: 'market.m.shop.com',
           ...selection,
           deviceSelection: {
             preset: 'ios-adaptive',
@@ -120,12 +120,17 @@ describe('quickSimulationAutoRules', () => {
     });
   });
 
-  it('applies the stored selection when a matching domain has no active simulation', async () => {
+  it('applies the stored selection only to the matching domain', async () => {
     await setQuickSimulationAutoRuleForTab(7, selection);
 
     await expect(
       applyQuickSimulationAutoRuleForTab(7, 'https://detail.m.shop.com/item.htm'),
-    ).resolves.toMatchObject({ domain: 'shop.com' });
+    ).resolves.toBeUndefined();
+    expect(quickSimulationMocks.setQuickAppSimulation).not.toHaveBeenCalled();
+
+    await expect(
+      applyQuickSimulationAutoRuleForTab(7, 'https://market.m.shop.com/item.htm'),
+    ).resolves.toMatchObject({ domain: 'market.m.shop.com' });
 
     expect(quickSimulationMocks.restoreQuickDeviceEmulationForTab).toHaveBeenCalledWith(7);
     expect(quickSimulationMocks.setQuickAppSimulation).toHaveBeenCalledWith({

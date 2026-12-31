@@ -45,7 +45,7 @@ vi.mock('../../../utils/i18n', () => ({
       deviceSimulationAuto: '自动开启端与设备模拟',
       deviceSimulationAutoHint: '访问 $1 下的页面时，自动开启最后选择的端与设备',
       deviceSimulationAutoEnabledHint: '已为 $1 开启自动模拟，点击关闭',
-      deviceSimulationAutoUnavailable: '当前页面不支持按根域自动模拟',
+      deviceSimulationAutoUnavailable: '当前页面不支持按域名自动模拟',
       deviceSimulationAutoChangeFailed: '自动模拟设置失败',
       deviceSimulationEnableLandscape: '开启横屏',
       deviceSimulationDisableLandscape: '关闭横屏',

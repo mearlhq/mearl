@@ -728,7 +728,7 @@
     "message": "Automatic simulation is enabled for $1; click to turn it off"
   },
   "deviceSimulationAutoUnavailable": {
-    "message": "Automatic simulation by root domain is unavailable on this page"
+    "message": "Automatic simulation by domain is unavailable on this page"
   },
   "deviceSimulationAutoChangeFailed": {
     "message": "Failed to update automatic simulation"
