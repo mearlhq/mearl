@@ -292,7 +292,7 @@ mearl example read "https://example.com"
 mearl example --payload '{"command":"read","input":{"url":"https://example.com"}}'
 ```
 
-`app.command(signature, handler, description?)` 注册一个子命令。signature 中 `<name>` 是必填位置参数，`[name]` 可选，最后一个 `<names...>` 或 `[names...]` 接收数组。CLI 可通过 `--name=value`（或 `--name value`）传入不依赖顺序的字符串业务字段，`--kebab-case` 会自动规范化为对应的驼峰 `input` 字段（如 `--output-file` → `outputFile`），同时兼容与 `input` 字段同名的驼峰或下划线写法；复杂类型使用 JSON payload。`browser`、`timeout`、`output` 等宿主选项保留原有含义，同名业务字段也使用 JSON payload。位置参数、业务选项与 JSON payload 最终传给同一个 handler；同一字段不能重复传入，`--payload` 不能与前两种形式混用。handler 应拒绝不支持的字段，避免拼写错误被静默忽略。
+`app.command(signature, handler, description?)` 注册一个子命令。signature 中 `<name>` 是必填位置参数，`[name]` 可选，最后一个 `<names...>` 或 `[names...]` 接收数组。CLI 业务选项统一采用 `--kebab-case`（如 `--output-file=<路径>`），由 `@mearl/client` 自动映射为对应的驼峰 `input` 字段（`outputFile`）；复杂类型使用 JSON payload。`browser`、`timeout`、`output` 等宿主选项保留原有含义，同名业务字段也使用 JSON payload。位置参数、业务选项与 JSON payload 最终传给同一个 handler；同一字段不能重复传入，`--payload` 不能与前两种形式混用。handler 应拒绝不支持的字段，避免拼写错误被静默忽略。
 
 公共层校验必填参数和多值数组；枚举、数值范围、互斥项和危险环境由 handler 校验。不要为复杂 input 维护另一套 flags 解析。可选 description 用于自动帮助，详细业务字段放在 skill 的相关说明中。
 
