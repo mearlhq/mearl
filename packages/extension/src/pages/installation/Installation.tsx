@@ -751,7 +751,7 @@ export function Installation({
                   <label
                     title={description || undefined}
                     className={clsx(
-                      'flex h-full min-w-0 flex-col gap-1 rounded border px-2.5 py-2 text-xs transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-blue',
+                      'group flex h-full min-w-0 flex-col gap-1 rounded border px-2.5 py-2 text-xs transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent-blue',
                       item.required ? 'cursor-default' : 'cursor-pointer',
                       checked
                         ? 'border-blue-600/60 bg-bg-primary'
@@ -785,7 +785,7 @@ export function Installation({
                           'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded border transition-colors',
                           checked
                             ? 'border-blue-600 bg-blue-600 text-white'
-                            : 'border-border bg-bg-secondary text-transparent',
+                            : 'border-gray-300 bg-bg-primary text-transparent group-hover:border-blue-500 dark:border-gray-500',
                           item.required && 'opacity-60',
                         )}
                       >
