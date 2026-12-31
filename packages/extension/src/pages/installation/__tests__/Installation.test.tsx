@@ -698,3 +698,52 @@ it('hydrates, toggles, syncs, and handles errors for the four agent preferences 
   });
   expect(preventForeground).toHaveAttribute('aria-checked', 'true');
 });
+
+it('reflects live installedComponents instead of stale snapshot componentSelection', async () => {
+  state.sourceRequest = {
+    catalogUrl: 'https://example.test/catalog.json',
+    requestingPage: 'https://example.test/installed.html',
+  };
+  state.installedPresetId = 'team';
+  state.componentSelection = { skills: { 'tdbank-account': true, 'agent-view': false } };
+  state.installedComponents = { skills: ['agent-view'], providers: ['mobile'] };
+  previews.team = {
+    purpose: { en: 'Inspect requests', zh_CN: '检查接口请求' },
+    appProfileCount: 0,
+    packageCount: 1,
+    skillCount: 2,
+    providerCount: 1,
+    items: [
+      {
+        kind: 'skills',
+        id: 'tdbank-account',
+        label: { en: 'TDBank Account', zh_CN: 'TDBank 测试账号' },
+        defaultEnabled: true,
+        required: false,
+      },
+      {
+        kind: 'skills',
+        id: 'agent-view',
+        label: { en: 'Multica', zh_CN: 'Multica 任务管理' },
+        defaultEnabled: false,
+        required: false,
+      },
+      {
+        kind: 'providers',
+        id: 'mobile',
+        label: { en: 'Mobile', zh_CN: '真机调试' },
+        defaultEnabled: false,
+        required: false,
+      },
+    ],
+  };
+
+  render(<Installation />);
+
+  const tdbankBox = (await screen.findByLabelText(/TDBank 测试账号/)) as HTMLInputElement;
+  const multicaBox = screen.getByLabelText(/Multica 任务管理/) as HTMLInputElement;
+  const mobileBox = screen.getByLabelText(/真机调试/) as HTMLInputElement;
+  expect(tdbankBox.checked).toBe(false);
+  expect(multicaBox.checked).toBe(true);
+  expect(mobileBox.checked).toBe(true);
+});

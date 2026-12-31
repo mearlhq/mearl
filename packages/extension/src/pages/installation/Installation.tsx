@@ -154,6 +154,11 @@ export function Installation({
   };
   const initialItemSelected = (presetId: string, item: InstallationPreviewItem) => {
     if (item.required) return true;
+    const installedList = view?.installedComponents?.[item.kind];
+    if (Array.isArray(installedList)) {
+      if (installedList.includes(item.id)) return true;
+      if (view?.installedPresetId === presetId) return false;
+    }
     const saved = view?.presetId === presetId ? view.componentSelection?.[item.kind] : undefined;
     return saved && Object.hasOwn(saved, item.id) ? saved[item.id] : item.defaultEnabled;
   };
@@ -1058,8 +1063,7 @@ export function Installation({
   return embeddedSession ? (
     <Modal
       isOpen={!closing}
-      size="compact"
-      contentStyle={{ maxWidth: 576, maxHeight: '90vh' }}
+      size="fullscreen"
       topLayer
       ariaLabelledBy="preset-install-title"
       onClose={() => void cancel()}

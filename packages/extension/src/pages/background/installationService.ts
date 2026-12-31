@@ -97,6 +97,7 @@ type InstallationSession = {
   nativeSelection?: string | null;
   nativePresetId?: string;
   nativeComponentSelection?: PresetComponentSelection;
+  nativeInstalledComponents?: { skills?: string[]; providers?: string[] };
   nativeReceipt?: string;
   browserRequired?: boolean;
   hostUpdateRequired?: boolean;
@@ -197,6 +198,7 @@ interface NativeInstallation {
   source?: string;
   browserRequired?: boolean;
   componentSelection?: PresetComponentSelection;
+  installedComponents?: { skills?: string[]; providers?: string[] };
 }
 export interface InstallationDependencies {
   native?: {
@@ -253,6 +255,7 @@ export function createInstallationService(dependencies: InstallationDependencies
     delete session.nativeSelection;
     delete session.nativePresetId;
     delete session.nativeComponentSelection;
+    delete session.nativeInstalledComponents;
     delete session.nativeReceipt;
     delete session.browserRequired;
     delete session.localComponentCount;
@@ -265,6 +268,26 @@ export function createInstallationService(dependencies: InstallationDependencies
           if (validated.skills || validated.providers) session.nativeComponentSelection = validated;
         } catch {
           // Ignore malformed optional metadata from older or third-party hosts.
+        }
+      }
+      if (
+        captured.installedComponents &&
+        typeof captured.installedComponents === 'object' &&
+        !Array.isArray(captured.installedComponents)
+      ) {
+        const skills = Array.isArray(captured.installedComponents.skills)
+          ? captured.installedComponents.skills.filter((id): id is string => typeof id === 'string')
+          : undefined;
+        const providers = Array.isArray(captured.installedComponents.providers)
+          ? captured.installedComponents.providers.filter(
+              (id): id is string => typeof id === 'string',
+            )
+          : undefined;
+        if (skills || providers) {
+          session.nativeInstalledComponents = {
+            ...(skills ? { skills } : {}),
+            ...(providers ? { providers } : {}),
+          };
         }
       }
     }
@@ -643,6 +666,10 @@ export function createInstallationService(dependencies: InstallationDependencies
         : {}),
       ...(session.nativeComponentSelection && session.nativePresetId === session.presetId
         ? { componentSelection: session.nativeComponentSelection }
+        : {}),
+      ...(session.nativePresetId ? { installedPresetId: session.nativePresetId } : {}),
+      ...(session.nativeInstalledComponents
+        ? { installedComponents: session.nativeInstalledComponents }
         : {}),
     };
   }

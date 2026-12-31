@@ -1,3 +1,8 @@
+import { readdirSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
+import { readInstalledSkillMetadata } from '@mearl/client/plugin';
+import { listInstalledProviders } from '@mearl/provider/host';
 import {
   readComponentSelection,
   validateComponentSelection,
@@ -22,8 +27,41 @@ import {
 export const PRESET_INSTALLATION_PROTOCOL = 2;
 interface Dependencies {
   directory?: string;
+  homeDirectory?: string;
+  listProviders?: typeof listInstalledProviders;
   request: (data: Record<string, unknown>, timeoutMs: number) => Promise<any>;
   invoke: NonNullable<PresetInstallerOptions['invoke']>;
+}
+
+function readInstalledComponents(
+  dependencies: Pick<Dependencies, 'homeDirectory' | 'listProviders'>,
+): {
+  skills: string[];
+  providers: string[];
+} {
+  const skills: string[] = [];
+  try {
+    const skillsDir = join(dependencies.homeDirectory ?? homedir(), '.agents', 'skills');
+    for (const entry of readdirSync(skillsDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue;
+      try {
+        if (readInstalledSkillMetadata(join(skillsDir, entry.name))) skills.push(entry.name);
+      } catch {
+        // Skip broken or conflicting skill entries without truncating the remaining scan.
+      }
+    }
+  } catch {
+    // Missing skills directory simply means no global skills are installed.
+  }
+  let providers: string[] = [];
+  try {
+    providers = (dependencies.listProviders ?? listInstalledProviders)().map(
+      provider => provider.providerId,
+    );
+  } catch {
+    // Ignore provider registry read failures during read-only inspection.
+  }
+  return { skills, providers };
 }
 function record(value: unknown, fields: string[]): Record<string, unknown> {
   if (
@@ -135,6 +173,7 @@ export class NativePresetInstallation {
       if (Object.keys(input).length !== 1) throw new Error('INVALID_PRESET_INSTALLATION_REQUEST');
       const current = await this.installer().store.current({ verifyResources: false });
       const componentSelection = readComponentSelection(current.receipt?.overrides);
+      const installedComponents = readInstalledComponents(this.dependencies);
       return {
         protocol: PRESET_INSTALLATION_PROTOCOL,
         selection: presetSelectionRevision(current),
@@ -145,6 +184,7 @@ export class NativePresetInstallation {
           current.receipt?.browserSyncRequired ?? current.legacy?.browserSyncRequired,
         ...(!current.receipt && current.legacy ? { legacy: true } : {}),
         ...(componentSelection ? { componentSelection } : {}),
+        installedComponents,
         uninstallSupported: true,
       };
     }

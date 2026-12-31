@@ -84,7 +84,7 @@ export const Modal: FC<ModalProps> = ({
   const sizeClasses = {
     compact: 'max-h-[calc(100%-2rem)] w-[calc(100%-2rem)] max-w-lg',
     default: 'max-w-2xl w-full mx-4',
-    fullscreen: 'w-[90%] h-[90%]',
+    fullscreen: 'w-full h-full md:w-[90%] md:h-[90%]',
   }[size];
   const panelMotion = clsx(
     'transition-[opacity,scale] duration-200 motion-reduce:transition-none',
@@ -98,7 +98,7 @@ export const Modal: FC<ModalProps> = ({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={clsx(
-          'fixed inset-0 m-auto flex-col bg-bg-primary text-text-primary shadow-2xl open:flex',
+          'fixed inset-0 m-auto max-h-none max-w-none flex-col bg-bg-primary text-text-primary shadow-2xl open:flex',
           'backdrop:transition-colors backdrop:duration-200 motion-reduce:backdrop:transition-none',
           isVisible ? 'backdrop:bg-black/50' : 'backdrop:bg-transparent',
           sizeClasses,
@@ -133,7 +133,8 @@ export const Modal: FC<ModalProps> = ({
         aria-label={ariaLabel}
         aria-labelledby={ariaLabelledBy}
         className={clsx(
-          'rounded-lg shadow-2xl flex flex-col bg-bg-primary',
+          size === 'fullscreen' ? 'md:rounded-lg' : 'rounded-lg',
+          'shadow-2xl flex flex-col bg-bg-primary',
           panelMotion,
           sizeClasses,
         )}

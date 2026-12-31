@@ -54,6 +54,8 @@ export interface InstallationView {
   needsSourceConfirmation?: boolean;
   presetChoices?: { id: string; label: string }[];
   componentSelection?: PresetComponentSelection;
+  installedPresetId?: string;
+  installedComponents?: { skills?: string[]; providers?: string[] };
 }
 
 export function setupPresetCommand(source: string, windows = false): string {

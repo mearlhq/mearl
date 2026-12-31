@@ -61,8 +61,21 @@ export function AgentPreferencesSection() {
   const [prefs, setPrefs] = useState<SyncPreferences>(SYNC_DEFAULTS);
   const [allowAllDomains, setAllowAllDomains] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [transitionsReady, setTransitionsReady] = useState(false);
   const [allDomainsBusy, setAllDomainsBusy] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let enableFrame: number | undefined;
+    const paintFrame = requestAnimationFrame(() => {
+      enableFrame = requestAnimationFrame(() => setTransitionsReady(true));
+    });
+    return () => {
+      cancelAnimationFrame(paintFrame);
+      if (enableFrame !== undefined) cancelAnimationFrame(enableFrame);
+    };
+  }, [hydrated]);
 
   useEffect(() => {
     let active = true;
@@ -224,13 +237,15 @@ export function AgentPreferencesSection() {
                   disabled={disabled}
                   onClick={onToggle}
                   className={clsx(
-                    'relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue focus-visible:ring-offset-1 focus-visible:ring-offset-bg-primary disabled:cursor-wait disabled:opacity-60',
+                    'relative inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-blue focus-visible:ring-offset-1 focus-visible:ring-offset-bg-primary disabled:cursor-wait disabled:opacity-60',
+                    transitionsReady && 'transition-colors',
                     checked ? 'bg-blue-600' : 'bg-gray-300 dark:bg-gray-600',
                   )}
                 >
                   <span
                     className={clsx(
-                      'inline-block h-3 w-3 transform rounded-full bg-white transition-transform',
+                      'inline-block h-3 w-3 transform rounded-full bg-white',
+                      transitionsReady && 'transition-transform',
                       checked ? 'translate-x-3.5' : 'translate-x-0.5',
                     )}
                   />

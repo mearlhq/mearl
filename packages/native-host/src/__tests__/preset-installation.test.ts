@@ -1,4 +1,4 @@
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -496,4 +496,28 @@ it('persists component selection overrides on apply, preserves other overrides, 
   expect((await new PresetInstallationStore({ directory }).current()).receipt?.overrides).toEqual({
     packages: { sample: { manager: 'custom' } },
   });
+});
+
+it('reports live installed skills and providers during inspect', async () => {
+  const home = await mkdtemp(join(tmpdir(), 'mearl-native-installed-home-'));
+  try {
+    const skillDir = join(home, '.agents', 'skills', 'helper-skill');
+    await mkdir(skillDir, { recursive: true });
+    await writeFile(join(skillDir, 'SKILL.md'), '---\nname: helper-skill\nversion: 1.0.0\n---\n');
+
+    const service = new NativePresetInstallation({
+      directory: join(home, 'cap'),
+      homeDirectory: home,
+      listProviders: () => [{ providerId: 'mobile' } as any],
+      request: vi.fn(),
+      invoke: vi.fn(),
+    });
+    const inspected = (await service.handle({ operation: 'inspect' })) as any;
+    expect(inspected.installedComponents).toEqual({
+      skills: ['helper-skill'],
+      providers: ['mobile'],
+    });
+  } finally {
+    await rm(home, { recursive: true, force: true });
+  }
 });
