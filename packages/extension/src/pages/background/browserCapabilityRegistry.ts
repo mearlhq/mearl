@@ -1,3 +1,4 @@
+import { invalidateBrowserTracking } from './browserTracking';
 import { invalidateRequestInspection } from './requestInspection';
 import { missingPresetPermissions } from '../../shared/presetPermissions';
 import {
@@ -82,6 +83,7 @@ function notifyRequestUiChanged() {
     }
   }
   bumpBrowserCapabilityRevision();
+  invalidateBrowserTracking();
   invalidateRequestInspection();
   try {
     void chrome.runtime.sendMessage({ action: BROWSER_REQUEST_UI_CHANGED }).catch(() => {});

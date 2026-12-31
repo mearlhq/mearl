@@ -5,6 +5,7 @@
 import {
   formatTrackingEvent,
   TRACKING_CAPTURE_ARMED_HINT,
+  TRACKING_ROUTED_TO_EVENTS_HINT,
   type CaptureCheckpointParams,
   type CaptureCheckpointResult,
   type ConsoleLog,
@@ -21,6 +22,7 @@ import {
   getCollectedEvents,
   getCollectedLogs,
   getCollectedRequests,
+  hasCollectedTrackingEvent,
   isCollecting,
 } from '../backgroundRequestCollector';
 import type { AgentHandlerContext } from './types';
@@ -63,9 +65,11 @@ export async function handleGetRequests(
     .map(req => serializeRequest(req, serializeOpts));
   const captureStatus = response.totalInBuffer === 0 ? 'armed' : 'active';
   const captureHint =
-    serialized.length === 0 && captureStatus === 'armed'
-      ? 'Request capture is active, but this tab has no captured history yet. Reload the current tab or repeat the triggering action, then call get_requests again.'
-      : undefined;
+    serialized.length === 0 && data.filter && hasCollectedTrackingEvent(tabId, data.filter)
+      ? TRACKING_ROUTED_TO_EVENTS_HINT
+      : serialized.length === 0 && captureStatus === 'armed'
+        ? 'Request capture is active, but this tab has no captured history yet. Reload the current tab or repeat the triggering action, then call get_requests again.'
+        : undefined;
 
   return {
     meta: {

@@ -229,6 +229,7 @@ export const COMMANDS = [
     ],
     notes: [
       'Streaming requests enter the buffer as soon as they start; protocol SSE sent by the page or the App bridge is classified as protocol. Service Worker requests that cannot be attributed to the current page target are not captured.',
+      'Tracking requests (such as analytics or RUM beacons) are parsed into get_events rather than get_requests.',
     ],
     result: [
       'nextCursor continues the same type of query, hasMore means more data exists, and gap means buffer eviction left a gap; a checkpoint cursor can serve as the starting boundary for each of the three query types.',
@@ -1560,6 +1561,7 @@ export const COMMANDS = [
           "Installed Profile ID (required when enabled=true); the current dynamic help lists the target browser's catalog directly",
       },
       { name: 'os', type: '"ios" | "android"', description: 'Container OS, default ios' },
+      { name: 'language', type: 'string', description: 'App container language override' },
       {
         name: 'refreshDefinition',
         type: 'boolean',
@@ -1766,6 +1768,11 @@ export const COMMANDS = [
         name: 'permission',
         type: 'string',
         description: 'Declared plugin permission to request, e.g. cookies.read',
+      },
+      {
+        name: 'title',
+        type: 'string',
+        description: 'Optional display title for the permission prompt',
       },
     ],
     notes: [

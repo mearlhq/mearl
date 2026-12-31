@@ -665,21 +665,39 @@ function parsePayload(payloadRaw?: string, payloadFile?: string): Record<string,
   if (payloadRaw !== undefined && payloadFile !== undefined) {
     throw new Error('--payload and --payload-file cannot be used together');
   }
+  let parsed: unknown = {};
   if (payloadRaw !== undefined) {
     try {
-      return JSON.parse(payloadRaw);
+      parsed = JSON.parse(payloadRaw);
     } catch (error) {
       throw new Error('Invalid JSON payload', { cause: error });
     }
-  }
-  if (payloadFile !== undefined) {
+  } else if (payloadFile !== undefined) {
     try {
-      return JSON.parse(readFileSync(resolve(payloadFile), 'utf8'));
+      parsed = JSON.parse(readFileSync(resolve(payloadFile), 'utf8'));
     } catch (error) {
       throw new Error(`Cannot read or parse payload file: ${payloadFile}`, { cause: error });
     }
   }
-  return {};
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error('Invalid JSON payload: expected a JSON object');
+  }
+  return parsed as Record<string, any>;
+}
+
+function validateBuiltinPayload(action: string, payload: Record<string, any>): void {
+  if (action === 'page_runtime') return;
+  const command = COMMAND_MAP.get(action);
+  if (!command) return;
+  const allowed = new Set((command.params ?? []).map(param => param.name));
+  const unknownKeys = Object.keys(payload).filter(key => !allowed.has(key));
+  if (unknownKeys.length === 0) return;
+  if (allowed.size === 0) {
+    throw new Error(`${action} does not accept payload parameters: ${unknownKeys.join(', ')}`);
+  }
+  throw new Error(
+    `Unknown parameter(s) for ${action}: ${unknownKeys.join(', ')}. Valid parameters: ${[...allowed].join(', ')}`,
+  );
 }
 
 function normalizeScreenshotOutput(
@@ -777,6 +795,7 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
   if (options.updates && action !== 'check') throw new Error('--updates only applies to check');
   const parsedPayload = parsePayload(options.payload, options.payloadFile);
   const { payload, outputPath } = normalizeScreenshotOutput(action, parsedPayload, options.output);
+  if (!plugin) validateBuiltinPayload(action, payload);
   const fallbackTimeout = resolveActionTimeoutSec(action, payload, 60);
   const local = options.local === true;
   const connector = options.connector;

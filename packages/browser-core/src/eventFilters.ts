@@ -4,6 +4,9 @@ import { encodeCaptureCursor, queryCapturedEntries, type CaptureSequenceState } 
 export const TRACKING_CAPTURE_ARMED_HINT =
   'Event capture is active, but this tab has no captured history yet. Reload the current tab or repeat the triggering action, then call get_events again.';
 
+export const TRACKING_ROUTED_TO_EVENTS_HINT =
+  'No matching business requests found, but captured tracking events match this filter. Tracking requests are routed to get_events; call get_events instead.';
+
 export interface TrackingEventQueryOptions {
   source?: RumEvent['source'] | 'all';
   event_type?: string;
@@ -52,6 +55,24 @@ export function matchesTextPattern(
   return pattern.regex ? pattern.regex.test(value) : value.toLowerCase().includes(pattern.fallback);
 }
 
+/** Check whether a tracking event matches a text/regex filter by URL, upload request URL, or name. */
+function matchesTrackingEventFilter(event: RumEvent, pattern: CompiledTextPattern): boolean {
+  return (
+    matchesTextPattern(event.name, pattern) ||
+    matchesTextPattern(event.url, pattern) ||
+    matchesTextPattern(event._context?.requestUrl, pattern)
+  );
+}
+
+/** Check whether any captured tracking event matches a text/regex filter by URL, name, or source. */
+export function hasMatchingTrackingEvent(events: readonly RumEvent[], filter: string): boolean {
+  const pattern = compileTextPattern(filter);
+  return events.some(
+    event =>
+      matchesTrackingEventFilter(event, pattern) || matchesTextPattern(event.source, pattern),
+  );
+}
+
 function compactEventUrl(value: string | undefined): string | undefined {
   if (!value) return undefined;
   try {
@@ -95,7 +116,7 @@ function matchesTrackingEvent(
   }
   if (filter) {
     const pattern = compileTextPattern(filter);
-    if (!matchesTextPattern(event.name, pattern) && !matchesTextPattern(event.url, pattern)) {
+    if (!matchesTrackingEventFilter(event, pattern)) {
       return false;
     }
   }
@@ -123,9 +144,7 @@ export function queryTrackingEvents(
   }
   if (filter) {
     const pattern = compileTextPattern(filter);
-    events = events.filter(
-      event => matchesTextPattern(event.name, pattern) || matchesTextPattern(event.url, pattern),
-    );
+    events = events.filter(event => matchesTrackingEventFilter(event, pattern));
   }
 
   return {

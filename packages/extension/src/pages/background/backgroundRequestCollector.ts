@@ -9,6 +9,7 @@
 
 import {
   compileTextPattern,
+  hasMatchingTrackingEvent,
   matchesTextPattern,
   queryCapturedTrackingEvents,
   appendCapturedTrackingBatch,
@@ -1152,6 +1153,17 @@ export function getCollectedEvents(
     state,
     options,
     state.droppedEventsThroughSequence,
+  );
+}
+
+/** 检查指定 tab 已提交的埋点事件是否命中指定过滤词。 */
+export function hasCollectedTrackingEvent(tabId: number, filter: string): boolean {
+  const buffer = eventBuffers.get(tabId);
+  if (!buffer?.length) return false;
+  const state = committedCaptureState(tabId);
+  return hasMatchingTrackingEvent(
+    buffer.filter(value => value.captureSequence! <= state.currentSequence),
+    filter,
   );
 }
 

@@ -3,6 +3,7 @@ import {
   appendCapturedTrackingBatch,
   compileTextPattern,
   formatTrackingEvent,
+  hasMatchingTrackingEvent,
   matchesTextPattern,
   queryCapturedTrackingEvents,
   queryTrackingEvents,
@@ -152,5 +153,23 @@ describe('queryTrackingEvents', () => {
     expect(formatTrackingEvent(event)).toMatchObject({
       url: 'file:///tmp/page.html',
     });
+  });
+
+  it('detects matching tracking events by url, requestUrl, name, or source', () => {
+    const events = [
+      {
+        ...createEvent('7', 'rum', 'view', 'checkout.open', 7_000),
+        url: 'https://app.example.com/checkout',
+        _context: { requestUrl: 'https://collect.example.com/rum/batch' },
+      },
+    ];
+
+    expect(hasMatchingTrackingEvent(events, 'collect\\.example\\.com')).toBe(true);
+    expect(hasMatchingTrackingEvent(events, 'checkout\\.open')).toBe(true);
+    expect(hasMatchingTrackingEvent(events, 'rum')).toBe(true);
+    expect(hasMatchingTrackingEvent(events, 'unmatched-api')).toBe(false);
+    expect(queryTrackingEvents(events, { filter: 'collect\\.example\\.com' }).events).toHaveLength(
+      1,
+    );
   });
 });

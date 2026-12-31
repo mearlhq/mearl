@@ -1,4 +1,5 @@
 import type { RequestCookie, RequestMetadata, ParsedSseEvent, RumEvent } from '@mearl/browser-core';
+import { createTrackingPlugin } from '@mearl/plugin-tracking';
 import { nativeCapabilities } from './native-capability-services.js';
 
 /** Protocol-specific fields remain opaque to the HTTP host. */
@@ -45,7 +46,7 @@ export interface TrackingCapability {
 export function getRequestProtocolCapability(): RequestProtocolCapability {
   return nativeCapabilities.require('request.protocol')();
 }
-const emptyTracking: TrackingCapability = Object.freeze({ matches: () => false, parse: () => [] });
+const builtinTracking: TrackingCapability = Object.freeze(createTrackingPlugin().tracking());
 export function getTrackingCapability(): TrackingCapability {
   const providers = nativeCapabilities.getAll?.('tracking.request') ?? [];
   if (providers.length > 1) {
@@ -62,5 +63,5 @@ export function getTrackingCapability(): TrackingCapability {
       },
     };
   }
-  return nativeCapabilities.get('tracking.request')?.() ?? emptyTracking;
+  return nativeCapabilities.get('tracking.request')?.() ?? builtinTracking;
 }

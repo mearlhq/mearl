@@ -812,4 +812,30 @@ describe('CDP capture buffers and installed event parsers', () => {
       nested: { count: 'number' },
     });
   });
+
+  it('hints to use get_events when a filtered get_requests query matches captured tracking events', async () => {
+    const buffers = createBuffers(92);
+    buffers.events.push({
+      id: 'rum-1',
+      source: 'rum',
+      batchId: 1,
+      batchTimestampMs: 1000,
+      batchTimestamp: '1970-01-01 00:00:01',
+      event_type: 'view',
+      name: 'checkout.open',
+      url: 'https://events.example.com/report',
+      timestamp: 1000,
+      captureSequence: 1,
+      _raw: {},
+      _context: { requestUrl: 'https://events.example.com/report' },
+    } as any);
+    const session = { tabId: 92, buffers } as any;
+
+    const matched = await cdpGetRequests(session, { tabId: 92, filter: 'events.example.com' });
+    expect(matched.requests).toEqual([]);
+    expect(matched.meta.hint).toContain('get_events');
+
+    const unmatched = await cdpGetRequests(session, { tabId: 92, filter: 'missing-api' });
+    expect(unmatched.meta.hint).toBeUndefined();
+  });
 });

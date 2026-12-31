@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   getCollectedLogs: vi.fn(),
   getCollectedRequests: vi.fn(),
   getCollectedEvents: vi.fn(),
+  hasCollectedTrackingEvent: vi.fn(),
 }));
 
 vi.mock('../../backgroundRequestCollector', () => ({
@@ -16,6 +17,7 @@ vi.mock('../../backgroundRequestCollector', () => ({
   getCollectedLogs: mocks.getCollectedLogs,
   getCollectedRequests: mocks.getCollectedRequests,
   getCollectedEvents: mocks.getCollectedEvents,
+  hasCollectedTrackingEvent: mocks.hasCollectedTrackingEvent,
 }));
 
 import {
@@ -25,7 +27,9 @@ import {
   handleGetRequests,
 } from '../requestHandlers';
 
-beforeEach(() => { mocks.flush.mockReset().mockResolvedValue(undefined); });
+beforeEach(() => {
+  mocks.flush.mockReset().mockResolvedValue(undefined);
+});
 
 describe('get_requests data source selection', () => {
   const request = {
@@ -45,6 +49,7 @@ describe('get_requests data source selection', () => {
   beforeEach(() => {
     mocks.isCollecting.mockReset();
     mocks.getCollectedRequests.mockReset();
+    mocks.hasCollectedTrackingEvent.mockReset().mockReturnValue(false);
   });
 
   it.each([undefined, true, false])(
@@ -88,6 +93,29 @@ describe('get_requests data source selection', () => {
     expect(queryPanel).not.toHaveBeenCalled();
     expect(result.meta.source).toBe('background_collector');
     expect(result.requests).toHaveLength(1);
+  });
+
+  it('hints to use get_events when a filtered request query matches captured tracking events', async () => {
+    mocks.isCollecting.mockReturnValue(true);
+    mocks.getCollectedRequests.mockReturnValue({
+      requests: [],
+      totalMatched: 0,
+      totalInBuffer: 1,
+    });
+    mocks.hasCollectedTrackingEvent.mockReturnValue(true);
+
+    const matched = await handleGetRequests(
+      { tabId: 7, filter: 'collect.example.com' },
+      { queryPanel: vi.fn(), getActiveTabId: () => null },
+    );
+    expect(matched.meta.hint).toContain('get_events');
+
+    mocks.hasCollectedTrackingEvent.mockReturnValue(false);
+    const unmatched = await handleGetRequests(
+      { tabId: 7, filter: 'missing-endpoint' },
+      { queryPanel: vi.fn(), getActiveTabId: () => null },
+    );
+    expect(unmatched.meta.hint).toBeUndefined();
   });
 
   it('keeps the background collector authoritative while it is armed', async () => {
@@ -331,17 +359,31 @@ describe('get_logs diagnostics collector', () => {
 it('waits for accepted decoding before querying the request history', async () => {
   let finish!: () => void;
   mocks.isCollecting.mockReturnValue(true);
-  mocks.flush.mockImplementationOnce(() => new Promise<void>(resolve => { finish = resolve; }));
-  mocks.getCollectedRequests.mockClear().mockReturnValue({ requests: [], totalMatched: 0, totalInBuffer: 0 });
-  const waiting = handleGetRequests({ tabId: 7 }, { queryPanel: vi.fn(), getActiveTabId: () => null });
+  mocks.flush.mockImplementationOnce(
+    () =>
+      new Promise<void>(resolve => {
+        finish = resolve;
+      }),
+  );
+  mocks.getCollectedRequests
+    .mockClear()
+    .mockReturnValue({ requests: [], totalMatched: 0, totalInBuffer: 0 });
+  const waiting = handleGetRequests(
+    { tabId: 7 },
+    { queryPanel: vi.fn(), getActiveTabId: () => null },
+  );
   expect(mocks.getCollectedRequests).not.toHaveBeenCalled();
-  finish(); await waiting;
+  finish();
+  await waiting;
   expect(mocks.getCollectedRequests).toHaveBeenCalledOnce();
 });
 it('keeps empty event capture armed without requiring a preset', async () => {
   mocks.isCollecting.mockReturnValue(true);
   mocks.getCollectedEvents.mockReturnValue({ events: [], totalMatched: 0, totalInBuffer: 0 });
-  const result = await handleGetEvents({ tabId: 7 }, { queryPanel: vi.fn().mockRejectedValue(new Error('no panel')), getActiveTabId: () => null });
+  const result = await handleGetEvents(
+    { tabId: 7 },
+    { queryPanel: vi.fn().mockRejectedValue(new Error('no panel')), getActiveTabId: () => null },
+  );
   expect(result.meta.captureStatus).toBe('armed');
   expect(result.meta.hint).not.toContain('preset');
 });

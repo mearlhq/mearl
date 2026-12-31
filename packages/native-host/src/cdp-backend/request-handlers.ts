@@ -6,11 +6,13 @@ import {
   compileTextPattern,
   captureCheckpoint,
   formatTrackingEvent,
+  hasMatchingTrackingEvent,
   matchesTextPattern,
   queryCapturedEntries,
   queryCapturedTrackingEvents,
   serializeRequest,
   TRACKING_CAPTURE_ARMED_HINT,
+  TRACKING_ROUTED_TO_EVENTS_HINT,
 } from '@mearl/browser-core';
 import type { SerializeOptions, CapturedRequest } from '@mearl/browser-core';
 import type {
@@ -75,6 +77,13 @@ export async function cdpGetRequests(session: PageSession, data: GetRequestsPara
     keysOnly: data.keysOnly === true,
   };
 
+  const hint =
+    captured.entries.length === 0 &&
+    data.filter &&
+    hasMatchingTrackingEvent(session.buffers.events, data.filter)
+      ? TRACKING_ROUTED_TO_EVENTS_HINT
+      : undefined;
+
   return {
     meta: {
       count: captured.entries.length,
@@ -86,6 +95,7 @@ export async function cdpGetRequests(session: PageSession, data: GetRequestsPara
       nextCursor: captured.nextCursor,
       hasMore: captured.hasMore,
       gap: captured.gap,
+      ...(hint ? { hint } : {}),
       source: 'cdp',
     },
     requests: captured.entries.map(r => serializeRequest(r, serializeOpts)),

@@ -395,6 +395,9 @@ importers:
       '@mearl/daemon-core':
         specifier: workspace:*
         version: link:../daemon-core
+      '@mearl/plugin-tracking':
+        specifier: workspace:*
+        version: link:../../plugins/tracking
       '@mearl/preset':
         specifier: workspace:*
         version: link:../preset

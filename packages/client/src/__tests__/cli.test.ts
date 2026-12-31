@@ -1126,4 +1126,29 @@ describe('parseClientArgs', () => {
       ]),
     ).toThrow('payload.output cannot be used together with --output');
   });
+
+  it('rejects unknown payload parameters and non-object JSON payloads for built-in commands', () => {
+    expect(() =>
+      parseClientArgs([
+        'get_requests',
+        '--payload',
+        '{"tabId":1,"urlPattern":"*collect.example.com*"}',
+      ]),
+    ).toThrow('Unknown parameter(s) for get_requests: urlPattern. Valid parameters:');
+    expect(() =>
+      parseClientArgs(['get_logs', '--payload', '{"tabId":1,"levels":["error"]}']),
+    ).toThrow('Unknown parameter(s) for get_logs: levels. Valid parameters:');
+    expect(() => parseClientArgs(['tab_list', '--payload', '{"extra":true}'])).toThrow(
+      'tab_list does not accept payload parameters: extra',
+    );
+    expect(() => parseClientArgs(['get_logs', '--payload', '["error"]'])).toThrow(
+      'Invalid JSON payload: expected a JSON object',
+    );
+    expect(parseClientArgs(['__internal_cmd', '--payload', '{"arbitrary":1}']).payload).toEqual({
+      arbitrary: 1,
+    });
+    expect(
+      parseClientArgs(['page_runtime', '--payload', '{"operation":"get","tabId":1}']).payload,
+    ).toEqual({ operation: 'get', tabId: 1 });
+  });
 });

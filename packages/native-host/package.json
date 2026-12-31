@@ -63,6 +63,7 @@
     "@mearl/provider": "workspace:*",
     "@mearl/setup": "workspace:*",
     "@mearl/agent-runtime": "workspace:*",
+    "@mearl/plugin-tracking": "workspace:*",
     "@mearl/preset": "workspace:*",
     "tough-cookie": "^6.0.0"
   },
