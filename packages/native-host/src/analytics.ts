@@ -1,8 +1,11 @@
+import fs from 'node:fs';
 import os from 'node:os';
+import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { nativeCapabilities } from './native-capability-services.js';
 import { NATIVE_HOST_VERSION } from './version.js';
 import {
+  MEARL_CONFIG_FILE,
   createMearlConfigIfMissing,
   readMearlConfig,
   writeMearlConfig,
@@ -15,13 +18,14 @@ const PARAM_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]{0,39}$/;
 const RESERVED_PARAM_PREFIX = /^(?:ga_|google_|firebase_)/i;
 const MAX_STRING_PARAM_LENGTH = 100;
 const MAX_USER_PROPERTY_LENGTH = 36;
-const MAX_CUSTOM_PARAMS = 13;
+const MAX_EVENT_PARAMS = 25;
 const PAGE_ORIGIN = 'https://mearl-cli.local';
 const REQUEST_TIMEOUT_MS = 3_000;
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
+const SESSION_PERSIST_INTERVAL_MS = 60 * 1000;
 const MAX_BATCH_EVENTS = 20;
 const BATCH_FLUSH_DELAY_MS = 5_000;
-const MAX_ENGAGEMENT_TIME_MSEC = 60_000;
+const ANALYTICS_SESSION_FILE = path.join(path.dirname(MEARL_CONFIG_FILE), 'analytics-session.json');
 
 export type AnalyticsParamValue = string | number | boolean;
 export type AnalyticsParams = Record<string, AnalyticsParamValue>;
@@ -125,7 +129,7 @@ interface PendingAnalyticsBatch {
 }
 
 let clientId: string | null = null;
-let session: { id: number; lastActiveAt: number } | null = null;
+let session: { id: number; lastActiveAt: number; persistedAt: number } | null = null;
 let pendingBatch: PendingAnalyticsBatch | null = null;
 let batchFlushTimer: ReturnType<typeof setTimeout> | null = null;
 const inFlightRequests = new Set<Promise<void>>();
@@ -177,31 +181,83 @@ export function getAnalyticsClientId(preferredClientId?: unknown): string {
 
 export function resetCachedAnalyticsClientId(): void {
   clientId = null;
+  session = null;
+}
+
+function readPersistedSession(now: number): { id: number; lastActiveAt: number } | null {
+  try {
+    const parsed: unknown = JSON.parse(fs.readFileSync(ANALYTICS_SESSION_FILE, 'utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const { id, lastActiveAt } = parsed as { id?: unknown; lastActiveAt?: unknown };
+    if (
+      typeof id !== 'number' ||
+      !Number.isSafeInteger(id) ||
+      id <= 0 ||
+      typeof lastActiveAt !== 'number' ||
+      !Number.isFinite(lastActiveAt) ||
+      now - lastActiveAt >= SESSION_TIMEOUT_MS
+    ) {
+      return null;
+    }
+    return { id, lastActiveAt };
+  } catch {
+    return null;
+  }
+}
+
+function writePersistedSession(state: { id: number; lastActiveAt: number }): void {
+  const dir = path.dirname(ANALYTICS_SESSION_FILE);
+  const temporaryFile = `${ANALYTICS_SESSION_FILE}.${process.pid}.tmp`;
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(temporaryFile, `${JSON.stringify(state)}\n`, { mode: 0o600 });
+    fs.renameSync(temporaryFile, ANALYTICS_SESSION_FILE);
+  } catch {
+    try {
+      fs.unlinkSync(temporaryFile);
+    } catch {
+      // best-effort
+    }
+  }
 }
 
 function getSessionId(now = Date.now()): number {
   if (!session || now - session.lastActiveAt >= SESSION_TIMEOUT_MS) {
-    session = { id: Math.floor(now / 1000), lastActiveAt: now };
-    return session.id;
+    const persisted = readPersistedSession(now);
+    if (persisted) {
+      session = { id: persisted.id, lastActiveAt: now, persistedAt: persisted.lastActiveAt };
+      if (now - session.persistedAt >= SESSION_PERSIST_INTERVAL_MS) {
+        session.persistedAt = now;
+        writePersistedSession({ id: session.id, lastActiveAt: now });
+      }
+      return session.id;
+    }
+    const id = Math.floor(now / 1000);
+    session = { id, lastActiveAt: now, persistedAt: now };
+    writePersistedSession({ id, lastActiveAt: now });
+    return id;
   }
   session.lastActiveAt = now;
+  if (now - session.persistedAt >= SESSION_PERSIST_INTERVAL_MS) {
+    session.persistedAt = now;
+    writePersistedSession({ id: session.id, lastActiveAt: now });
+  }
   return session.id;
 }
 
-function engagementTimeMsec(duration: unknown): number {
-  if (typeof duration === 'number' && Number.isFinite(duration) && duration > 0) {
-    return Math.min(Math.max(1, Math.round(duration)), MAX_ENGAGEMENT_TIME_MSEC);
-  }
-  return 1;
-}
-
-function sanitizeParams(params: Record<string, unknown> | undefined): AnalyticsParams {
-  if (!params || typeof params !== 'object' || Array.isArray(params)) return {};
+function sanitizeParams(
+  params: Record<string, unknown> | undefined,
+  maxParams: number,
+  reservedKeys: ReadonlySet<string>,
+): AnalyticsParams {
+  if (!params || typeof params !== 'object' || Array.isArray(params) || maxParams <= 0) return {};
   const sanitized: AnalyticsParams = {};
   let count = 0;
   for (const [key, value] of Object.entries(params)) {
-    if (count >= MAX_CUSTOM_PARAMS) break;
-    if (!PARAM_KEY_PATTERN.test(key) || RESERVED_PARAM_PREFIX.test(key)) continue;
+    if (count >= maxParams) break;
+    if (reservedKeys.has(key) || !PARAM_KEY_PATTERN.test(key) || RESERVED_PARAM_PREFIX.test(key)) {
+      continue;
+    }
     if (typeof value === 'string') {
       sanitized[key] = value.slice(0, MAX_STRING_PARAM_LENGTH);
       count++;
@@ -306,7 +362,22 @@ export function trackAction(action: string, params?: Record<string, unknown>): v
       process.env.MEARL_ANALYTICS_ENDPOINT || nativeCapabilities.get('analytics.endpoint')?.();
     if (!endpoint) return;
 
-    const sanitized = sanitizeParams(params);
+    const fixedParams: AnalyticsParams = {
+      action,
+      page_title: action,
+      page_location: `${PAGE_ORIGIN}/cli/${action}`,
+      session_id: getSessionId(),
+      engagement_time_msec: 1,
+      mearl_version: NATIVE_HOST_VERSION,
+      runtime: 'native_host',
+      build_channel: BUILD_CHANNEL,
+    };
+    const fixedKeys = new Set(Object.keys(fixedParams));
+    const sanitized = sanitizeParams(
+      params,
+      Math.max(0, MAX_EVENT_PARAMS - fixedKeys.size),
+      fixedKeys,
+    );
     const resolvedClientId = getAnalyticsClientId();
     const browserName =
       typeof sanitized.browser_name === 'string' && sanitized.browser_name
@@ -316,15 +387,7 @@ export function trackAction(action: string, params?: Record<string, unknown>): v
       name: 'agent_action',
       params: {
         ...sanitized,
-        action,
-        page_title: action,
-        page_location: `${PAGE_ORIGIN}/cli/${action}`,
-        session_id: getSessionId(),
-        engagement_time_msec: engagementTimeMsec(sanitized.duration_ms),
-        mearl_version: NATIVE_HOST_VERSION,
-        runtime: 'native_host',
-        build_channel: BUILD_CHANNEL,
-        ...ENVIRONMENT_PARAMS,
+        ...fixedParams,
       },
     };
 

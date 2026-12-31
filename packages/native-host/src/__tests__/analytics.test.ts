@@ -60,7 +60,7 @@ describe('native-host analytics', () => {
     vi.unstubAllEnvs();
   });
 
-  it('reports environment metadata, stable user_properties, capped engagement time, batches events and reuses session', async () => {
+  it('reports stable user_properties, fixed engagement time, batches events and reuses session', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date('2026-07-27T00:00:00.000Z'));
     try {
@@ -111,14 +111,10 @@ describe('native-host analytics', () => {
               duration_ms: 25,
               extension_version: '2.0.0',
               session_id: sessionId,
-              engagement_time_msec: 25,
+              engagement_time_msec: 1,
               mearl_version: '2.0.0',
               runtime: 'native_host',
               build_channel: 'production',
-              os_name: expectedOsName,
-              os_version: expectedOsVersion,
-              arch: expectedArch,
-              node_major: expectedNodeMajor,
             },
           },
         ],
@@ -141,7 +137,7 @@ describe('native-host analytics', () => {
       expect(batched.events[1].params.session_id).toBe(sessionId);
       expect(batched.events[1].params.engagement_time_msec).toBe(1);
       expect(batched.events[2].params.duration_ms).toBe(180_000);
-      expect(batched.events[2].params.engagement_time_msec).toBe(60_000);
+      expect(batched.events[2].params.engagement_time_msec).toBe(1);
       expect(batched.events[2].params.page_location).toBe('https://mearl-cli.local/cli/page_wait');
       expect(batched.events[2].params.page_title).toBe('page_wait');
 
@@ -150,10 +146,71 @@ describe('native-host analytics', () => {
       await flushAnalytics(100);
       const renewed = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string);
       expect(renewed.events[0].params.session_id).toBe(sessionId + 65 + 30 * 60);
-      expect(renewed.events[0].params.engagement_time_msec).toBe(10);
+      expect(renewed.events[0].params.engagement_time_msec).toBe(1);
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('persists session id across processes with throttled writes and falls back cleanly on fs errors', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-07-27T00:00:00.000Z'));
+    try {
+      const persistedId = Math.floor(Date.now() / 1000) - 120;
+      const persistedLastActiveAt = Date.now() - 30_000;
+      vi.mocked(fs.readFileSync).mockImplementation(filePath => {
+        if (String(filePath).includes('analytics-session.json')) {
+          return JSON.stringify({ id: persistedId, lastActiveAt: persistedLastActiveAt });
+        }
+        return JSON.stringify({ clientId: '1234567890.1785123456' });
+      });
+
+      trackAction('tab_list', { success: true });
+      await flushAnalytics(100);
+      const firstPayload = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+      expect(firstPayload.events[0].params.session_id).toBe(persistedId);
+      // 30s since persistedLastActiveAt < 60s throttle interval -> no write yet.
+      expect(fs.writeFileSync).not.toHaveBeenCalled();
+
+      vi.advanceTimersByTime(60_000);
+      trackAction('tab_list', { success: true });
+      await flushAnalytics(100);
+      expect(fs.writeFileSync).toHaveBeenCalledWith(
+        expect.stringContaining('analytics-session.json.'),
+        expect.stringContaining(`"id":${persistedId}`),
+        expect.objectContaining({ mode: 0o600 }),
+      );
+
+      // FS failure falls back to in-memory session without throwing.
+      resetCachedAnalyticsClientId();
+      vi.mocked(fs.readFileSync).mockImplementation(filePath => {
+        if (String(filePath).includes('analytics-session.json')) {
+          throw new Error('EACCES');
+        }
+        return JSON.stringify({ clientId: '1234567890.1785123456' });
+      });
+      vi.mocked(fs.writeFileSync).mockImplementationOnce(() => {
+        throw new Error('EROFS');
+      });
+
+      trackAction('tab_list', { success: true });
+      await flushAnalytics(100);
+      const fallbackPayload = JSON.parse(fetchMock.mock.calls[2]?.[1]?.body as string);
+      expect(fallbackPayload.events[0].params.session_id).toBe(Math.floor(Date.now() / 1000));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('enforces the GA4 25-parameter ceiling dynamically per event', async () => {
+    const manyParams: Record<string, string> = {};
+    for (let index = 0; index < 30; index++) {
+      manyParams[`custom_${index}`] = `value_${index}`;
+    }
+    trackAction('tab_list', manyParams);
+    await flushAnalytics(100);
+    const payload = JSON.parse(fetchMock.mock.calls[0]?.[1]?.body as string);
+    expect(Object.keys(payload.events[0].params).length).toBeLessThanOrEqual(25);
   });
 
   it('dispatches immediately when a batch reaches the 20-event limit and splits batches on browser change', async () => {

@@ -114,11 +114,7 @@ describe('analytics', () => {
         mearl_version: '2.0.0',
         runtime: 'extension',
         build_channel: 'development',
-        os_name: 'macos',
-        arch: 'arm64',
         browser_name: 'Chrome',
-        browser_major: '136',
-        locale: 'zh-CN',
         page_title: 'panel',
         page_location: 'https://mearl-extension.local/panel',
       },
@@ -146,11 +142,7 @@ describe('analytics', () => {
         mearl_version: '2.0.0',
         runtime: 'extension',
         build_channel: 'development',
-        os_name: 'macos',
-        arch: 'arm64',
         browser_name: 'Chrome',
-        browser_major: '136',
-        locale: 'zh-CN',
         engagement_time_msec: 2_500,
         result_count: 2,
         page_title: 'panel',
@@ -189,16 +181,53 @@ describe('analytics', () => {
         mearl_version: '2.0.0',
         runtime: 'extension',
         build_channel: 'development',
-        os_name: 'macos',
-        arch: 'arm64',
         browser_name: 'Chrome',
-        browser_major: '136',
-        locale: 'zh-CN',
         engagement_time_msec: 1_500,
         page_title: 'panel',
         page_location: 'https://mearl-extension.local/panel',
       },
     });
+  });
+
+  it('truncates idle page engagement at 60s and caps a single flush at 5 minutes', async () => {
+    await initAnalytics('panel');
+
+    // Leaving the page open without interaction for 10 minutes only counts 60s of active time.
+    vi.advanceTimersByTime(10 * 60 * 1000);
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(payloadAt(1).events[0].params.engagement_time_msec).toBe(60_000);
+
+    // Sustained user activity over 7 minutes is capped at 5 minutes per flush.
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'visible',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    for (let step = 0; step < 14; step++) {
+      vi.advanceTimersByTime(30_000);
+      window.dispatchEvent(new Event('pointerdown'));
+    }
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      value: 'hidden',
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+    expect(payloadAt(2).events[0].params.engagement_time_msec).toBe(5 * 60 * 1000);
+  });
+
+  it('enforces the GA4 25-parameter ceiling dynamically per event', async () => {
+    const manyParams: Record<string, string> = {};
+    for (let index = 0; index < 30; index++) {
+      manyParams[`custom_${index}`] = `value_${index}`;
+    }
+    await trackEvent('import_mock', manyParams);
+    expect(Object.keys(payloadAt(0).events[0].params).length).toBeLessThanOrEqual(25);
   });
 
   it('normalizes OS and architecture identifiers, clamps sub-ms engagement, and drops invalid event names', async () => {
@@ -401,7 +430,7 @@ describe('analytics', () => {
     expect(payloadAt(0).client_id).toBe('1234567890.1785123456');
   });
 
-  it('waits on extension-sourced ids, falls back after 2s timeout, and commits local before session settlement', async () => {
+  it('waits on extension-sourced ids, falls back after 5s timeout, and commits local before session settlement', async () => {
     localGet.mockResolvedValue({
       ga_client_id: '111111.222222',
       ga_client_source: 'extension',
@@ -412,7 +441,7 @@ describe('analytics', () => {
     await Promise.resolve();
     expect(fetchMock).not.toHaveBeenCalled();
 
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(5_000);
     await pendingTimeout;
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(payloadAt(0).client_id).toBe('111111.222222');

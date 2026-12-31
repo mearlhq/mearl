@@ -10,14 +10,16 @@ const ENDPOINT =
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000;
 const MIN_PAGE_ENGAGEMENT_MS = 1_000;
+const PAGE_IDLE_TIMEOUT_MS = 60_000;
+const MAX_PAGE_ENGAGEMENT_MS = 5 * 60 * 1000;
 const MAX_STRING_PARAM_LENGTH = 100;
 const MAX_USER_PROPERTY_LENGTH = 36;
-const MAX_CUSTOM_PARAMS = 13;
+const MAX_EVENT_PARAMS = 25;
 const CLIENT_ID_SOURCE_EXTENSION = 'extension';
 const CLIENT_ID_SOURCE_NATIVE = 'native';
 const ANALYTICS_DISABLED_KEY = 'ga_analytics_disabled';
 const NATIVE_IDENTITY_SETTLED_KEY = 'ga_native_identity_settled';
-const NATIVE_IDENTITY_WAIT_MS = 2_000;
+const NATIVE_IDENTITY_WAIT_MS = 5_000;
 const PAGE_ORIGIN = 'https://mearl-extension.local';
 const DEFAULT_PAGE_CONTEXT: Readonly<AnalyticsParams> = Object.freeze({
   page_title: 'background',
@@ -226,6 +228,17 @@ export function clearCachedAnalyticsClientId(): void {
   environmentPromise = null;
   fallbackSession = null;
   pageContext = null;
+  if (engagementTrackingStarted) {
+    document.removeEventListener('visibilitychange', handleVisibilityChange);
+    window.removeEventListener('pagehide', handlePageHide);
+    window.removeEventListener('pointerdown', handleUserActivity);
+    window.removeEventListener('keydown', handleUserActivity);
+    engagementTrackingStarted = false;
+  }
+  engagementStart = 0;
+  lastActivityAt = 0;
+  accumulatedEngagement = 0;
+  isVisible = false;
   if (identityListenerInstalled) {
     chrome.storage.onChanged?.removeListener?.(identityListener);
     identityListenerInstalled = false;
@@ -460,25 +473,57 @@ async function getOrCreateSession(): Promise<number> {
   }
 }
 
-// --- Engagement time tracking (visibility-based, per page) ---
+// --- Engagement time tracking (visibility & activity-based, per page) ---
 
 let engagementStart = 0;
+let lastActivityAt = 0;
 let accumulatedEngagement = 0;
 let isVisible = false;
 let engagementTrackingStarted = false;
 let pageContext: AnalyticsParams | null = null;
 
-function pauseEngagementTimer() {
-  if (isVisible) {
-    accumulatedEngagement += Date.now() - engagementStart;
+function accumulateActiveEngagement(now: number) {
+  if (!isVisible) return;
+  const activeEnd = Math.min(now, lastActivityAt + PAGE_IDLE_TIMEOUT_MS);
+  if (activeEnd > engagementStart) {
+    accumulatedEngagement += activeEnd - engagementStart;
   }
+}
+
+function pauseEngagementTimer() {
+  accumulateActiveEngagement(Date.now());
   isVisible = false;
 }
 
 function resumeEngagementTimer() {
-  engagementStart = Date.now();
+  const now = Date.now();
+  engagementStart = now;
+  lastActivityAt = now;
   isVisible = true;
 }
+
+const handleUserActivity = () => {
+  const now = Date.now();
+  if (isVisible) {
+    accumulateActiveEngagement(now);
+    engagementStart = now;
+  }
+  lastActivityAt = now;
+};
+
+const handleVisibilityChange = () => {
+  if (document.visibilityState === 'visible') {
+    resumeEngagementTimer();
+  } else {
+    pauseEngagementTimer();
+    flushPageEngagement();
+  }
+};
+
+const handlePageHide = () => {
+  pauseEngagementTimer();
+  flushPageEngagement();
+};
 
 function startEngagementTimer(page: string) {
   pageContext = {
@@ -487,35 +532,28 @@ function startEngagementTimer(page: string) {
   };
   if (engagementTrackingStarted) return;
 
+  const now = Date.now();
   engagementTrackingStarted = true;
-  engagementStart = Date.now();
+  engagementStart = now;
+  lastActivityAt = now;
   isVisible = document.visibilityState === 'visible';
 
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      resumeEngagementTimer();
-    } else {
-      pauseEngagementTimer();
-      flushPageEngagement();
-    }
-  });
-
-  window.addEventListener('pagehide', () => {
-    pauseEngagementTimer();
-    flushPageEngagement();
-  });
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+  window.addEventListener('pagehide', handlePageHide);
+  window.addEventListener('pointerdown', handleUserActivity, { passive: true });
+  window.addEventListener('keydown', handleUserActivity, { passive: true });
 }
 
 function consumeEngagementTime(): number {
   if (!engagementTrackingStarted) return 0;
 
-  let total = accumulatedEngagement;
-  if (isVisible) {
-    total += Date.now() - engagementStart;
-  }
+  const now = Date.now();
+  accumulateActiveEngagement(now);
+  const total = Math.min(Math.max(accumulatedEngagement, 0), MAX_PAGE_ENGAGEMENT_MS);
   accumulatedEngagement = 0;
-  engagementStart = Date.now();
-  return Math.max(total, 0);
+  engagementStart = now;
+  lastActivityAt = now;
+  return total;
 }
 
 function flushPageEngagement() {
@@ -529,13 +567,19 @@ function flushPageEngagement() {
 
 // --- Event sending ---
 
-function sanitizeEventParams(params: unknown): AnalyticsParams {
-  if (!params || typeof params !== 'object' || Array.isArray(params)) return {};
+function sanitizeEventParams(
+  params: unknown,
+  maxParams: number,
+  reservedKeys: ReadonlySet<string>,
+): AnalyticsParams {
+  if (!params || typeof params !== 'object' || Array.isArray(params) || maxParams <= 0) return {};
   const sanitized: AnalyticsParams = {};
   let count = 0;
   for (const [key, value] of Object.entries(params as Record<string, unknown>)) {
-    if (count >= MAX_CUSTOM_PARAMS) break;
-    if (!PARAM_KEY_PATTERN.test(key) || RESERVED_PARAM_PREFIX.test(key)) continue;
+    if (count >= maxParams) break;
+    if (reservedKeys.has(key) || !PARAM_KEY_PATTERN.test(key) || RESERVED_PARAM_PREFIX.test(key)) {
+      continue;
+    }
     if (typeof value === 'string') {
       sanitized[key] = value.slice(0, MAX_STRING_PARAM_LENGTH);
       count++;
@@ -590,21 +634,20 @@ export async function trackEvent(
     if (isAnalyticsDisabledCached() || !clientId) return;
 
     const version = getExtensionVersion();
-    const commonParams: AnalyticsParams = {
+    const fixedParams: AnalyticsParams = {
+      ...(pageContext ?? DEFAULT_PAGE_CONTEXT),
       session_id: sessionId,
       mearl_version: version,
       runtime: 'extension',
       build_channel: resolveBuildChannel(version),
-      ...env,
+      ...(env.browser_name ? { browser_name: env.browser_name } : {}),
+      ...(engagementTime > 0 ? { engagement_time_msec: engagementTime } : {}),
     };
-
+    const fixedKeys = new Set(Object.keys(fixedParams));
     const eventParams: AnalyticsParams = {
-      ...(pageContext ?? DEFAULT_PAGE_CONTEXT),
-      ...sanitizeEventParams(params),
-      ...commonParams,
+      ...sanitizeEventParams(params, Math.max(0, MAX_EVENT_PARAMS - fixedKeys.size), fixedKeys),
+      ...fixedParams,
     };
-    delete eventParams.engagement_time_msec;
-    if (engagementTime > 0) eventParams.engagement_time_msec = engagementTime;
 
     const payload = {
       client_id: clientId,
