@@ -525,6 +525,15 @@ const JsonTreeNode: FC<JsonTreeProps> = ({
 
   const handleContextMenu = (e: MouseEvent<HTMLDivElement>) => {
     if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target)) return;
+    // Blink dispatches touch-sourced contextmenu events on SelectAll (Cmd/Ctrl+A),
+    // double-tap selection, and GestureLongPress under touch emulation. Suppress them
+    // so neither the browser menu nor the JSON field menu opens; touch long-press on
+    // rows is handled explicitly by handleRowPointerDown.
+    if ((e.nativeEvent as Partial<PointerEvent>).pointerType === 'touch') {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
     if (e.target instanceof Element && e.target.closest(EDITABLE_TARGET_SELECTOR)) {
       return;
     }

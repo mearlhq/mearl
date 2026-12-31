@@ -366,17 +366,50 @@ describe('JsonTree 字段编辑', () => {
     expect(screen.getByPlaceholderText('key')).toBeInTheDocument();
   });
 
-  it('编辑输入框内触发 contextmenu（如触摸模式全选）不应弹出 JSON 字段菜单', () => {
+  it('编辑输入框内区分鼠标右键与触摸合成 contextmenu（如触摸模式 Cmd+A 全选）', () => {
     render(<JsonTree data={{ assignProcessActivity: 'old' }} editable onValueChange={vi.fn()} />);
 
     fireEvent.click(screen.getByTitle('renameKey'));
     const input = screen.getByRole('textbox');
-    const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
-    fireEvent(input, event);
 
-    expect(event.defaultPrevented).toBe(false);
+    const mouseEvent = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: 2,
+    });
+    Object.defineProperty(mouseEvent, 'pointerType', { value: 'mouse' });
+    fireEvent(input, mouseEvent);
+
+    expect(mouseEvent.defaultPrevented).toBe(false);
     expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
     expect(screen.queryByText('copyPath')).not.toBeInTheDocument();
+
+    const touchSelectAllEvent = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: -1,
+    });
+    Object.defineProperty(touchSelectAllEvent, 'pointerType', { value: 'touch' });
+    fireEvent(input, touchSelectAllEvent);
+
+    expect(touchSelectAllEvent.defaultPrevented).toBe(true);
+    expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
+    expect(screen.queryByText('copyPath')).not.toBeInTheDocument();
+
+    // Touch-sourced contextmenu on a non-editable row is also suppressed so Cmd+A
+    // after tapping a row never pops up either menu.
+    fireEvent.keyDown(input, { key: 'Escape', code: 'Escape' });
+    const row = screen.getByText('"old"').closest('[data-json-path]')!;
+    const rowTouchEvent = new MouseEvent('contextmenu', {
+      bubbles: true,
+      cancelable: true,
+      button: -1,
+    });
+    Object.defineProperty(rowTouchEvent, 'pointerType', { value: 'touch' });
+    fireEvent(row, rowTouchEvent);
+
+    expect(rowTouchEvent.defaultPrevented).toBe(true);
+    expect(screen.queryByText('copyValue')).not.toBeInTheDocument();
   });
 
   it('非编辑态下支持触摸长按弹出 JSON 字段菜单，拖动超过阈值取消', () => {

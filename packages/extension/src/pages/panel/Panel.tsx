@@ -376,6 +376,24 @@ export const Panel: FC<PanelProps> = ({ previewToken }) => {
     if (!isDevtools && configReady && tabId !== null) markPreviewReady();
   }, [configReady, isDevtools, markPreviewReady, tabId]);
 
+  // Device preview embeds the panel inside a touch-emulated tab where Blink
+  // dispatches touch-sourced contextmenu events on Cmd/Ctrl+A and double-tap
+  // text selection. Suppress those synthetic touch menus while keeping normal
+  // mouse right-click and keyboard context menus intact.
+  useEffect(() => {
+    if (isDevtools) return;
+    const suppressTouchContextMenu = (event: globalThis.MouseEvent) => {
+      if ((event as Partial<PointerEvent>).pointerType === 'touch') {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener('contextmenu', suppressTouchContextMenu, true);
+    return () => {
+      document.removeEventListener('contextmenu', suppressTouchContextMenu, true);
+    };
+  }, [isDevtools]);
+
   useEffect(() => {
     if (!isDevtools) return;
     chrome.devtools.network.onRequestFinished.addListener(handleDevtoolsRequest);
