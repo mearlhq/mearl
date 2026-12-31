@@ -454,6 +454,9 @@
   "welcomeTipSidepanel": {
     "message": "Agent 对话与浏览器自动化"
   },
+  "welcomeTipToolbox": {
+    "message": "Skill 工具箱与插件能力扩展"
+  },
   "openInNewTab": {
     "message": "在新标签页中打开"
   },

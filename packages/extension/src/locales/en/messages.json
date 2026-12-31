@@ -454,6 +454,9 @@
   "welcomeTipSidepanel": {
     "message": "Chat with agents and automate the browser"
   },
+  "welcomeTipToolbox": {
+    "message": "Skill toolbox and plugin extensions"
+  },
   "openInNewTab": {
     "message": "Open in new tab"
   },
