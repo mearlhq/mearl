@@ -23,6 +23,7 @@ export const guidePages = [
   'ego-lite',
   'skill-plugins',
   'bb-browser',
+  'opencli',
 ] as const;
 export type Guide = (typeof guidePages)[number];
 export type Reference = keyof typeof referenceDocs;
@@ -114,6 +115,7 @@ export function docsNavigation(locale: Locale) {
         { page: 'reference/mcp', label: t.mcp },
         { page: 'ego-lite', label: 'EgoLite' },
         { page: 'bb-browser', label: t.bbAdapters },
+        { page: 'opencli', label: t.opencliAdapters },
       ],
     },
   ] satisfies Array<{ label: string; links: Array<{ page: Page; label: string }> }>;

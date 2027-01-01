@@ -70,6 +70,11 @@ const adapterUpdate = 'mearl bbrowser site update';
 const adapterCommands = `mearl bbrowser site search bilibili
 mearl bbrowser site info bilibili/popular
 mearl bbrowser site bilibili/popular 10`;
+const opencliSetup = 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli';
+const opencliUpdate = 'mearl opencli site update';
+const opencliCommands = `mearl opencli site search hackernews
+mearl opencli site info hackernews/top
+mearl opencli site hackernews/top --limit 5`;
 
 export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   introduction: {
@@ -1207,6 +1212,94 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
             { label: 'bb-browser', url: 'https://github.com/epiral/bb-browser' },
             { label: 'bb-sites', url: 'https://github.com/epiral/bb-sites' },
           ],
+        },
+      ],
+    },
+  },
+  opencli: {
+    en: {
+      title: 'Run OpenCLI web adapters',
+      lead: 'Run OpenCLI community or private web and API site adapters through Mearl — reuse Mearl’s signed-in browser, per-domain permission prompts, and multi-target routing without installing another extension or daemon.',
+      sections: [
+        {
+          id: 'install',
+          title: 'Install the OpenCLI adapter plugin',
+          text: 'Install and register the mearl-opencli Skill plugin. It runs web and API adapters (PUBLIC, COOKIE, HEADER, INTERCEPT, and UI) over Mearl’s browser connection and per-domain permission checks.',
+          command: opencliSetup,
+        },
+        {
+          id: 'catalog',
+          title: 'Download or update the community catalog',
+          text: 'Clone or fast-forward the official jackwener/opencli adapter catalog into ~/.mearl/opencli/opencli.',
+          command: opencliUpdate,
+        },
+        {
+          id: 'run',
+          title: 'Search, inspect, and run an adapter',
+          text: 'Search the local catalog, inspect a command’s arguments with site info, and run it directly. PUBLIC adapters run without touching the browser; COOKIE, INTERCEPT, and UI adapters reuse or open a tab in your selected Mearl browser.',
+          command: opencliCommands,
+        },
+        {
+          id: 'scope',
+          title: 'Compatibility scope and trust boundary',
+          text: 'mearl-opencli supports web and API strategies (PUBLIC, COOKIE, HEADER, INTERCEPT, UI) and declarative pipelines. LOCAL/DESKTOP adapters, internal media download modules (use the community video-downloader Skill instead), and complex Playwright pseudo-selectors fail fast. OpenCLI adapters execute in the local Node.js process (including site info and site run) — only load adapters from the official catalog or trusted local directories.',
+          links: [
+            {
+              label: 'Adapter compatibility and trust reference',
+              path: 'skills/mearl-opencli/SKILL.md',
+              shared: true,
+            },
+            { label: 'Choose a browser', page: 'browsers' },
+          ],
+        },
+        {
+          id: 'credits',
+          title: 'Open source credits',
+          text: 'The Mearl plugin is compatible with the web and API site adapter format from the open-source OpenCLI project.',
+          links: [{ label: 'jackwener/opencli', url: 'https://github.com/jackwener/opencli' }],
+        },
+      ],
+    },
+    'zh-CN': {
+      title: '运行 OpenCLI 站点适配器',
+      lead: '通过 Mearl 直接运行 OpenCLI 社区或私有网页/接口站点适配器，统一复用 Mearl 登录态、按域授权与多端浏览器路由，无需再装一套扩展和后台 daemon。',
+      sections: [
+        {
+          id: 'install',
+          title: '安装 OpenCLI 适配器插件',
+          text: '安装并注册 mearl-opencli Skill 插件。它基于 Mearl 的浏览器连接与按域授权机制运行网页与接口类适配器（PUBLIC、COOKIE、HEADER、INTERCEPT、UI）。',
+          command: opencliSetup,
+        },
+        {
+          id: 'catalog',
+          title: '下载或更新社区目录',
+          text: '从官方 jackwener/opencli 仓库克隆或快进更新社区适配器目录到 ~/.mearl/opencli/opencli。',
+          command: opencliUpdate,
+        },
+        {
+          id: 'run',
+          title: '搜索、查看参数并运行适配器',
+          text: '先搜索本地目录，用 site info 查看参数，再直接运行。PUBLIC 适配器不惊动浏览器即可直跑；COOKIE、INTERCEPT 与 UI 适配器会自动复用或打开选定 Mearl 浏览器中的标签页。',
+          command: opencliCommands,
+        },
+        {
+          id: 'scope',
+          title: '兼容范围与信任边界',
+          text: 'mearl-opencli 支持网页/接口类策略（PUBLIC、COOKIE、HEADER、INTERCEPT、UI）及声明式 pipeline；LOCAL/DESKTOP 适配器、OpenCLI 内部媒体下载模块（视频/音频下载请改用社区 video-downloader Skill）与复杂 Playwright 伪选择器会明确报错。OpenCLI 适配器在本机 Node.js 进程执行（含 site info 与 site run），请仅加载官方目录或已审核的本地适配器。',
+          links: [
+            {
+              label: '适配器兼容范围与信任边界',
+              path: 'skills/mearl-opencli/SKILL.md',
+              shared: true,
+            },
+            { label: '选择浏览器', page: 'browsers' },
+          ],
+        },
+        {
+          id: 'credits',
+          title: '开源致谢',
+          text: 'Mearl 插件兼容开源项目 OpenCLI 的网页与接口类站点适配器格式。',
+          links: [{ label: 'jackwener/opencli', url: 'https://github.com/jackwener/opencli' }],
         },
       ],
     },
