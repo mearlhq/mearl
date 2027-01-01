@@ -44,10 +44,10 @@ https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
 - **Automate web pages**: Act on compact element-ref snapshots (`@e1`, `@e2`) to click, fill forms, upload/download files, and capture screenshots, with silent background execution, human handoff, and Chrome WebMCP support.
 - **Debug and mock in place**: Use checkpoints to capture only new requests and console errors from a repro, and mock API responses live to test empty or error states.
-- **Send authenticated requests**: Replay captured requests or call HTTP endpoints with browser cookies without opening or switching tabs.
+- **Tabless authenticated API calls**: Call HTTP endpoints or replay captured requests with browser cookies—no tabs opened, no focus stolen, millisecond response.
 - **Emulate mobile & WebViews**: Switch viewport, touch, user agent, and time zone in one call, or emulate App WebViews and JSBridge on desktop with [App Profiles](packages/app-profiles/README.en.md) ([Create a Profile](skills/mearl-profile-creator/SKILL.md)).
 - **Control desktop apps and phones**: Add official Providers to automate native macOS, Windows, and Linux apps plus real Android and iOS devices or simulators without extensions.
-- **Keep context lean and reuse workflows**: Use the CLI, Skills, and `mearl run` scripts (plus TypeScript SDK and optional MCP), and package recurring workflows as Skills with a Toolbox UI.
+- **Keep context lean and reuse workflows**: Turn captured APIs and recurring flows into tabless [Skills](skills/README.en.md) with optional Toolbox UIs (via CLI, `mearl run`, TS SDK, or MCP), while also running existing OpenCLI and bb-browser site adapters.
 
 ## Get started
 

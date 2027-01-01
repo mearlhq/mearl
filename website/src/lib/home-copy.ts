@@ -626,7 +626,10 @@ mearl browser_list`,
           id: 'http-request',
           capability: '无需打开网页即可发送带 Cookie 的请求',
           cells: {
-            mearl: { level: 'yes', text: '用 send_request 发送带浏览器 Cookie 的 HTTP 请求' },
+            mearl: {
+              level: 'yes',
+              text: '用 send_request 免开标签页、无感直调带 Cookie 接口（毫秒级，不抢焦点）',
+            },
             playwright: { level: 'no', text: '需在测试脚本中自行构造请求上下文' },
             agentBrowser: { level: 'no', text: '以页面会话操作为主' },
             opencli: { level: 'partial', text: '站点适配器可封装接口，无通用抓包重放' },
@@ -664,7 +667,7 @@ mearl browser_list`,
           cells: {
             mearl: {
               level: 'yes',
-              text: '支持人工接管，可将流程封装成 Skill、CLI 命令或工具箱插件',
+              text: '支持人工接管；可将接口与流程沉淀为免开页 Skill / 工具箱，也兼容 OpenCLI 与 bb-browser 现成适配器',
             },
             playwright: { level: 'no', text: '侧重生成可复现的 Playwright 测试代码' },
             agentBrowser: { level: 'partial', text: '用命令行脚本复用流程' },
@@ -1215,7 +1218,10 @@ mearl browser_list`,
           id: 'http-request',
           capability: 'Cookie-backed HTTP (no tab)',
           cells: {
-            mearl: { level: 'yes', text: 'send_request replays HTTP with browser cookies' },
+            mearl: {
+              level: 'yes',
+              text: 'Call cookie-authenticated APIs directly via send_request—no tabs opened, no focus stolen',
+            },
             playwright: { level: 'no', text: 'Requires scripting a separate request context' },
             agentBrowser: { level: 'no', text: 'Focused on browser session actions' },
             opencli: {
@@ -1259,7 +1265,7 @@ mearl browser_list`,
           cells: {
             mearl: {
               level: 'yes',
-              text: 'Pause/handoff sessions; package as Skill, CLI & Toolbox',
+              text: 'Human handoff; turn APIs & flows into tabless Skills/Toolbox, and also run existing OpenCLI & bb-browser adapters',
             },
             playwright: { level: 'no', text: 'Focused on generating Playwright test code' },
             agentBrowser: { level: 'partial', text: 'Composable shell scripts' },

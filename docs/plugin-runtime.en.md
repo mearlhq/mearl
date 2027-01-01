@@ -150,6 +150,14 @@ Plugins declare available URL scopes and activation entries. User rules control 
 
 User-initiated toolbox page attaches request missing site permissions through the host prompt and retry only the undispatched resolve after approval; background page runtimes, heartbeats, and events never prompt automatically.
 
+## Background schedules
+
+Plugin commands can manage extension-backed background scheduled jobs via `context.schedules(operation, input)` (supported in both Node and Python). The Native Host stamps `owner: "plugin:<name>"` and forwards through the private `__bg_jobs` channel without exposing a global CLI or MCP action.
+
+- **Operations and schema**: Supports `list` (optional `tag` filter), `upsert` (idempotent per-owner `key`), `update`, `remove`, and `run`. Currently executes `kind: 'http'` (`GET`/`HEAD` only, `credentials` defaults to `'omit'` with explicit `'include'` for keep-alive, `5–1440` minute interval, optional `pauseOnAuthError`, `maxConsecutiveErrors`, and bounded `meta <= 4 KiB`).
+- **Isolation and security guardrails**: Local callers only, strictly isolated by `owner` (20 jobs per owner, 100 global). Every fetch verifies both `isAgentDomainAuthorized` and `chrome.permissions.contains`, blocks loopback hosts (`localhost`/`127.*`/`[::1]`) for plugin owners against local SSRF, and uses `redirect: 'manual'` so cookies cannot leak cross-origin (auto-pausing as `auth_expired` on 401/403/3xx when `pauseOnAuthError` is enabled).
+- **Runtime boundaries**: Driven by MV3 `chrome.alarms` scheduled dynamically to `min(nextRunAt)` across enabled jobs, running up to 4 concurrent fetches per tick (10 s per-request cap, 20 s tick budget, immediate response-body cancel). Pure CDP or disconnected extension backends return `BACKGROUND_JOBS_UNSUPPORTED`.
+
 ## Cross-plugin calls
 
 Cross-plugin `app.invoke(name, { command, input })` inside a managed task creates an independent child task pinned to the target plugin's installation/revision and its own state/model/page/checkpoint ownership. Child calls may invoke public commands only (never toolbox or runtime-only commands); cycles and call depths beyond 16 fail explicitly. Parent cancellation, deadline, or completion cancels and awaits the full child tree. Child plugins cannot change browser routing or borrow parent page instances. Parents awaiting children yield their scheduler slot and reacquire it before resuming (up to 32 waiting parents). Plugins may export `dependencies` (mapping target plugin names to `{ source, skill, version? }`); missing declared dependencies are installed on demand on first invocation with `managedBy: "@mearl/setup:dependency"` and remain uninstalled when unused.
@@ -169,5 +177,6 @@ Reports omit business input, prompts, progress bodies, checkpoint data, result b
 | Document page runtime & activation | `PluginPageClient` | Plugin commands | `plugin_invoke` | `host.page.*` |
 | Transactional state | `PluginStateClient` | Plugin commands | `plugin_invoke` | `host.state.*` |
 | Managed models | `PluginModelClient` | Plugin commands | `plugin_invoke` | `host.model.*` |
+| Extension background schedules | `context.schedules` | Plugin commands | `plugin_invoke` | Via plugin commands |
 
 Tasks, models, state, page instances, and host diagnostics are not exposed as global CLI/MCP commands. `PluginHostConnection` manages shared RPC transport: pass `connection` in Task/Model/State constructor options (or as Page's second argument) to share a connection within one caller scope, with the creator responsible for closing it. Native Host caches connections separately by plugin, interaction channel, and source so sharing cannot alter permission prompts.

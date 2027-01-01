@@ -150,6 +150,14 @@ SDK 使用 `PluginPageClient`。工具箱调用 `host.page.*`，或 `window.mear
 
 工具箱用户发起的页面 attach 在缺少站点权限时复用宿主权限弹窗，批准后仅重试未派发的 resolve；后台页面运行时、心跳与事件不自动弹窗。
 
+## 后台定时任务
+
+插件命令可通过 `context.schedules(operation, input)`（Node 与 Python 均支持，底层由 Native Host 盖章 `owner: "plugin:<name>"` 并经私有通道 `__bg_jobs` 转发到扩展）管理浏览器扩展后台的定时任务，不暴露为全局 CLI/MCP action。
+
+- **操作与模型**：支持 `list`（按 `tag` 过滤）、`upsert`（可选按同插件 `key` 幂等更新）、`update`、`remove` 与 `run`。当前实现 `kind: 'http'`（`method` 限于 `GET`/`HEAD`，`credentials` 默认 `'omit'`、保活场景显式传 `'include'`，间隔 `5–1440` 分钟，支持 `pauseOnAuthError`、`maxConsecutiveErrors` 与有界 `meta <= 4 KiB`）。
+- **权限与安全护栏**：仅限本地调用，跨插件严格按 `owner` 隔离（单插件上限 20 条、全局上限 100 条）；每次请求前双检 `isAgentDomainAuthorized` 与 `chrome.permissions.contains`，插件任务拒绝回环地址（`localhost`/`127.*`/`[::1]`）防本地 SSRF，并使用 `redirect: 'manual'` 避免跨站重定向泄露 Cookie（`pauseOnAuthError` 开启时遇 401/403/3xx 自动暂停并标记 `auth_expired`）。
+- **运行时边界**：由扩展 MV3 `chrome.alarms` 按所有启用任务的 `min(nextRunAt)` 动态唤醒，单 tick 采用 4 并发、单请求最长 10 秒、总预算 20 秒并立即丢弃响应体。纯 CDP 或未连接扩展时明确返回 `BACKGROUND_JOBS_UNSUPPORTED`。
+
 ## 跨插件调用
 
 受管理任务的跨插件 `app.invoke(name, { command, input })` 建立独立子任务，固定子插件自己的 installation/revision 及 state/model/page/checkpoint 归属。子调用只可执行公开命令，不继承工具箱或 runtime 隐藏命令权限；循环调用和超过 16 层的调用明确失败。父任务取消、到期或结束时取消并等待整个子执行树。子插件不能换浏览器路由，也不能借用父插件页面实例。等待子任务的父命令让出调度名额并在继续前重新获取（最多 32 个等待中的父执行器）。插件可在入口导出 `dependencies`（按目标插件名声明 `{ source, skill, version? }`）；首次调用未注册的依赖插件时按需自动安装并标记 `managedBy: "@mearl/setup:dependency"`，未调用时不安装。
@@ -169,5 +177,6 @@ SDK 使用 `PluginPageClient`。工具箱调用 `host.page.*`，或 `window.mear
 | 固定文档运行时与激活 | `PluginPageClient` | 插件业务命令 | `plugin_invoke` | `host.page.*` |
 | 事务状态 | `PluginStateClient` | 插件业务命令 | `plugin_invoke` | `host.state.*` |
 | 受管理模型 | `PluginModelClient` | 插件业务命令 | `plugin_invoke` | `host.model.*` |
+| 扩展后台定时任务 | `context.schedules` | 插件业务命令 | `plugin_invoke` | 经插件命令调用 |
 
 任务、模型、状态、页面实例和宿主诊断不单独暴露为全局 CLI/MCP 命令。SDK 通过 `PluginHostConnection` 管理共享 RPC 连接：Task/Model/State 客户端可通过构造选项 `connection`（Page 客户端通过第二个参数）复用同一调用范围内的连接，注入连接由创建者负责关闭；Native Host 按插件、交互渠道和来源分别缓存连接，避免共享连接改变权限申请行为。

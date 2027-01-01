@@ -44,10 +44,10 @@ https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 
 - **操作网页**：基于元素编号快照（`@e1`、`@e2`）点击、填表、上传下载文件与截图，支持静默后台交互、人工接管与 Chrome WebMCP 工具。
 - **调试与实时 Mock**：用检查点只抓本次复现的新增请求与控制台报错，原地 Mock 接口响应以验证空态和异常分支。
-- **带登录态发请求**：无需打开或切换标签页，直接复用浏览器 Cookie 发送 HTTP 请求或重放已捕获请求。
+- **免开页无感直调接口**：无需打开或切换标签页、不抢焦点，直接复用浏览器 Cookie 发送 HTTP 请求或重放已捕获请求，毫秒级响应。
 - **移动端与端内模拟**：一键切换视口、触摸、User-Agent 与时区，或通过 [App Profile](packages/app-profiles/README.md) 在桌面端模拟 App WebView 与 JSBridge（[开发 Profile](skills/mearl-profile-creator/SKILL.md)）。
 - **控制桌面 App 与手机**：按需安装官方 Provider，免扩展操作 macOS / Windows / Linux 原生应用，以及 Android / iOS 真机与模拟器。
-- **低上下文复用流程**：默认使用 CLI、Skill 与 `mearl run` 批量脚本（亦提供 TS SDK 与可选 MCP），可将重复流程沉淀为带工具箱界面的 Skill。
+- **低上下文复用流程**：优先将抓到的接口与重复流程沉淀为免开页、可带工具箱界面的 [Skill](skills/README.md)（支持 CLI、`mearl run`、TS SDK 与可选 MCP），也兼容 OpenCLI 与 bb-browser 现成站点适配器。
 
 ## 开始使用
 
