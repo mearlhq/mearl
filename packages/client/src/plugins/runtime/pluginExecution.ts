@@ -9,8 +9,22 @@ import type {
 } from '@mearl/browser-core';
 import type { PluginApp } from '../sdk/plugin.js';
 import type { PluginTaskRecoveryContext } from '@mearl/browser-core';
+import type {
+  PluginSiteRequestOptions,
+  PluginSiteRequestResult,
+  PluginSiteTabHandle,
+  PluginSiteTabOptions,
+  PluginSiteTabTarget,
+} from './pluginSiteHelpers.js';
 
 export type { PluginExecutionHost, PluginInvocationIdentity, PluginInvocationSource };
+export type {
+  PluginSiteRequestOptions,
+  PluginSiteRequestResult,
+  PluginSiteTabHandle,
+  PluginSiteTabOptions,
+  PluginSiteTabTarget,
+};
 
 export interface PluginCommandContext extends Pick<PluginApp, 'invoke' | 'progress'> {
   readonly identity: Readonly<PluginInvocationIdentity>;
@@ -23,6 +37,11 @@ export interface PluginCommandContext extends Pick<PluginApp, 'invoke' | 'progre
     send(message: unknown, options?: { timeoutSec?: number }): Promise<unknown>;
     get(): Promise<unknown>;
   };
+  request(url: string, options?: PluginSiteRequestOptions): Promise<PluginSiteRequestResult>;
+  withTab<T>(
+    target: PluginSiteTabTarget,
+    fn: (tab: PluginSiteTabHandle) => T | Promise<T>,
+  ): Promise<T>;
 }
 
 const epoch = randomUUID();

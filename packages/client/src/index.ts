@@ -34,10 +34,19 @@ export {
   executeRegisteredPlugin,
   type PluginExecutorOptions,
   type PluginExecutorDependencies,
+  type PluginCommandArgSchema,
+  type PluginCommandArgType,
   type PluginCommandContext,
+  type PluginCommandOptions,
+  type PluginCommandSchema,
   type PluginExecutionHost,
   type PluginInvocationIdentity,
   type PluginInvocationSource,
+  type PluginSiteRequestOptions,
+  type PluginSiteRequestResult,
+  type PluginSiteTabHandle,
+  type PluginSiteTabOptions,
+  type PluginSiteTabTarget,
 } from './plugins/sdk/plugin.js';
 
 export {

@@ -1,3 +1,18 @@
+import {
+  formatCommandSchemaHelp,
+  normalizePluginCommandSchema,
+  validateAndCoerceCommandInput,
+  type PluginCommandArgSchema,
+  type PluginCommandArgType,
+  type PluginCommandOptions,
+  type PluginCommandSchema,
+} from './pluginCommandSchema.js';
+export type {
+  PluginCommandArgSchema,
+  PluginCommandArgType,
+  PluginCommandOptions,
+  PluginCommandSchema,
+} from './pluginCommandSchema.js';
 import { normalizePluginState, pluginStateSignature } from './pluginStateDefinition.js';
 import type { CommandRunner } from '@mearl/daemon-core';
 import {
@@ -55,6 +70,7 @@ import {
   type PluginInvocationIdentity,
   type PluginInvocationSource,
 } from '../runtime/pluginExecution.js';
+import { createSiteHelpers } from '../runtime/pluginSiteHelpers.js';
 import type { UnifiedInvokeOptions } from '../../unified.js';
 
 export type {
@@ -62,6 +78,11 @@ export type {
   PluginExecutionHost,
   PluginInvocationIdentity,
   PluginInvocationSource,
+  PluginSiteRequestOptions,
+  PluginSiteRequestResult,
+  PluginSiteTabHandle,
+  PluginSiteTabOptions,
+  PluginSiteTabTarget,
 } from '../runtime/pluginExecution.js';
 export {
   executeRegisteredPlugin,
@@ -164,11 +185,13 @@ export interface PluginExecutionContext {
 export interface PluginApp {
   readonly options: Readonly<PluginOptions>;
   /** Examples omit the `mearl <plugin>` prefix, which help adds when displayed. */
+  command(signature: string, handler: PluginHandler, options?: PluginCommandOptions): void;
   command(
     signature: string,
     handler: PluginHandler,
     description?: string,
     examples?: string[],
+    schema?: PluginCommandSchema,
   ): void;
   /** Registers a page-only command, also declared in toolbox.page.commands. */
   state(collection: string, operation: string, input?: Record<string, unknown>): Promise<any>;
@@ -176,11 +199,13 @@ export interface PluginApp {
     request: PluginModelRequest,
     options?: Pick<PluginInvokeOptions, 'onProgress'>,
   ): Promise<PluginModelResult>;
+  runtimeCommand(signature: string, handler: PluginHandler, options?: PluginCommandOptions): void;
   runtimeCommand(
     signature: string,
     handler: PluginHandler,
     description?: string,
     examples?: string[],
+    schema?: PluginCommandSchema,
   ): void;
   recoveryCommand(command: string, handler: PluginHandler): void;
   checkpointMigration(
@@ -192,11 +217,13 @@ export interface PluginApp {
   ): void;
   checkpoint(data: unknown, expectedSequence: number): Promise<PluginTaskCheckpoint>;
   page(operation: string, input?: Record<string, unknown>): Promise<any>;
+  toolboxCommand(signature: string, handler: PluginHandler, options?: PluginCommandOptions): void;
   toolboxCommand(
     signature: string,
     handler: PluginHandler,
     description?: string,
     examples?: string[],
+    schema?: PluginCommandSchema,
   ): void;
   invoke(
     action: string,
@@ -216,6 +243,7 @@ interface RegisteredCommand {
   signature: string;
   handler: PluginHandler;
   examples: string[];
+  schema?: PluginCommandSchema;
   toolboxOnly: boolean;
   runtimeOnly: boolean;
 }
@@ -384,12 +412,42 @@ export async function loadPlugin(
   const registerCommand = (
     signature: string,
     handler: PluginHandler,
-    description = '',
-    examples: string[] = [],
+    descriptionOrOptions: string | PluginCommandOptions = '',
+    examplesArg: string[] = [],
+    schemaArg?: PluginCommandSchema,
     toolboxOnly = false,
     runtimeOnly = false,
   ) => {
     if (!registering) throw new Error('Commands can only be declared during entry registration');
+    let description = '';
+    let examples = examplesArg;
+    let rawSchema: unknown = schemaArg;
+    if (typeof descriptionOrOptions === 'string') {
+      description = descriptionOrOptions;
+    } else if (isObject(descriptionOrOptions)) {
+      if (
+        descriptionOrOptions.description !== undefined &&
+        typeof descriptionOrOptions.description !== 'string'
+      ) {
+        throw new Error(`Invalid command description: ${signature}`);
+      }
+      description = descriptionOrOptions.description ?? '';
+      examples = descriptionOrOptions.examples ?? [];
+      rawSchema =
+        descriptionOrOptions.args !== undefined || descriptionOrOptions.allowUnknown !== undefined
+          ? {
+              ...(descriptionOrOptions.args !== undefined
+                ? { args: descriptionOrOptions.args }
+                : {}),
+              ...(descriptionOrOptions.allowUnknown !== undefined
+                ? { allowUnknown: descriptionOrOptions.allowUnknown }
+                : {}),
+            }
+          : undefined;
+    } else {
+      throw new Error(`Invalid command options: ${signature}`);
+    }
+    const schema = normalizePluginCommandSchema(rawSchema);
     const [name, ...args] = signature.trim().split(/\s+/);
     if (
       !/^[a-z][a-z0-9-]*$/.test(name) ||
@@ -415,6 +473,7 @@ export async function loadPlugin(
       signature,
       handler,
       examples: [...examples],
+      ...(schema ? { schema } : {}),
       toolboxOnly,
       runtimeOnly,
     });
@@ -424,15 +483,17 @@ export async function loadPlugin(
     command: (
       signature: string,
       handler: PluginHandler,
-      description = '',
+      descriptionOrOptions: string | PluginCommandOptions = '',
       examples: string[] = [],
-    ) => registerCommand(signature, handler, description, examples),
+      schema?: PluginCommandSchema,
+    ) => registerCommand(signature, handler, descriptionOrOptions, examples, schema),
     runtimeCommand: (
       signature: string,
       handler: PluginHandler,
-      description = '',
+      descriptionOrOptions: string | PluginCommandOptions = '',
       examples: string[] = [],
-    ) => registerCommand(signature, handler, description, examples, false, true),
+      schema?: PluginCommandSchema,
+    ) => registerCommand(signature, handler, descriptionOrOptions, examples, schema, false, true),
     recoveryCommand(command: string, handler: PluginHandler) {
       if (
         !registering ||
@@ -524,9 +585,10 @@ export async function loadPlugin(
     toolboxCommand: (
       signature: string,
       handler: PluginHandler,
-      description = '',
+      descriptionOrOptions: string | PluginCommandOptions = '',
       examples: string[] = [],
-    ) => registerCommand(signature, handler, description, examples, true),
+      schema?: PluginCommandSchema,
+    ) => registerCommand(signature, handler, descriptionOrOptions, examples, schema, true),
     invoke(action: string, payload: Record<string, unknown> = {}, options = {}) {
       if (!executing) throw new Error('app.invoke can only be called while a command is running');
       context.signal?.throwIfAborted();
@@ -599,6 +661,8 @@ export async function loadPlugin(
               command.runtimeOnly,
             ),
           command.description,
+          command.examples ?? [],
+          command.schema,
         );
       }
     } else {
@@ -797,7 +861,7 @@ export async function loadPlugin(
         throw new PluginError('PLUGIN_INVALID_INPUT', `Duplicate argument: ${name}`);
       }
     }
-    const input = { ...positionalInput, ...namedInput };
+    const rawInput = { ...positionalInput, ...namedInput };
     if (
       !envelope &&
       !command.registeredArguments.some(argument => argument.variadic) &&
@@ -806,7 +870,9 @@ export async function loadPlugin(
       throw new PluginError('PLUGIN_INVALID_INPUT', 'Too many positional arguments');
     }
     for (const argument of hidden ? [] : command.registeredArguments) {
-      const value = Object.hasOwn(input, argument.name()) ? input[argument.name()] : undefined;
+      const value = Object.hasOwn(rawInput, argument.name())
+        ? rawInput[argument.name()]
+        : undefined;
       if (
         argument.required &&
         (value === undefined ||
@@ -823,6 +889,13 @@ export async function loadPlugin(
         throw new PluginError('PLUGIN_INVALID_INPUT', `${argument.name()} must be an array`);
       }
     }
+    const input = hidden
+      ? rawInput
+      : validateAndCoerceCommandInput(
+          rawInput,
+          command.registeredArguments.map(argument => argument.name()),
+          selected.schema,
+        );
     if (executing)
       throw new PluginError('PLUGIN_BUSY', 'The same command instance cannot run concurrently');
     const signal = context.signal ?? new AbortController().signal;
@@ -840,6 +913,12 @@ export async function loadPlugin(
         throw new PluginError('PLUGIN_INVOCATION_ENDED', 'Command invocation has ended');
       signal.throwIfAborted();
     };
+    const siteHelpers = createSiteHelpers({
+      source: identity.source,
+      defaultOptions: app.options,
+      assertActive,
+      invoke: (action, payload, options) => app.invoke(action, payload, options),
+    });
     const commandContext = Object.freeze<PluginCommandContext>({
       identity,
       signal,
@@ -885,6 +964,8 @@ export async function loadPlugin(
         assertActive();
         app.progress(progress);
       },
+      request: siteHelpers.request,
+      withTab: siteHelpers.withTab,
     });
     checkpointDeclaration =
       taskRecovery && Object.hasOwn(taskRecovery.commands, commandName)
@@ -933,12 +1014,17 @@ export async function loadPlugin(
         return `${namespace} has no CLI commands.\n${location}`;
       }
       const examples = selected.flatMap(({ examples }) => examples);
+      const usageLines = selected.flatMap(({ command, signature, schema }) => {
+        const line = `  ${namespace} ${command.name() === defaultCommand ? signature.slice(defaultCommand.length).trim() : signature}  ${command.description()}`;
+        const optionLines = formatCommandSchemaHelp(
+          command.registeredArguments.map(argument => argument.name()),
+          schema,
+        );
+        return [line, ...optionLines];
+      });
       return [
         'Usage:',
-        ...selected.map(
-          ({ command, signature }) =>
-            `  ${namespace} ${command.name() === defaultCommand ? signature.slice(defaultCommand.length).trim() : signature}  ${command.description()}`,
-        ),
+        ...usageLines,
         ...(examples.length
           ? ['', 'Examples:', ...examples.map(example => `  ${namespace} ${example}`)]
           : []),

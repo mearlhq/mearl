@@ -2,7 +2,7 @@ import { pluginRecoverySignature } from '../sdk/pluginRecoveryDefinition.js';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { PluginError } from '../pluginRegistry.js';
-import type { PluginOptions, PluginApp } from '../sdk/plugin.js';
+import type { PluginOptions, PluginApp, PluginCommandSchema } from '../sdk/plugin.js';
 import type { PluginCommandContext } from './pluginExecution.js';
 import { pluginExecutionError, serializePluginExecutionError } from './pluginExecutorProtocol.js';
 import type { PluginExecutionError } from '@mearl/browser-core';
@@ -10,6 +10,8 @@ import type { PluginExecutionError } from '@mearl/browser-core';
 export interface PythonPluginCommand {
   description: string;
   signature: string;
+  examples?: string[];
+  schema?: PluginCommandSchema;
   toolboxOnly: boolean;
   runtimeOnly: boolean;
   recoveryOnly: boolean;
@@ -54,7 +56,9 @@ import json
 import os
 import signal
 import sys
+from contextlib import contextmanager
 from types import MappingProxyType
+from urllib.parse import urlparse
 
 _protocol_output = sys.stdout
 sys.stdout = sys.stderr
@@ -94,8 +98,99 @@ class _Signal:
             raise RuntimeError("Plugin command canceled")
 
 
+_TARGET_CHANGED = "Target tab closed or navigated to another origin after permission grant"
+
+
+def _http_origin(value):
+    if not isinstance(value, str):
+        return None
+    parsed = urlparse(value)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        return None
+    return parsed.scheme + "://" + parsed.netloc
+
+
+def _validate_domain(domain):
+    if not isinstance(domain, str) or not domain:
+        raise ValueError("Invalid domain: " + str(domain))
+    parsed = urlparse("https://" + domain)
+    if (
+        parsed.netloc != domain
+        or parsed.username
+        or parsed.password
+        or parsed.path not in ("", "/")
+        or parsed.query
+        or parsed.fragment
+    ):
+        raise ValueError("Invalid domain: " + domain)
+    return parsed
+
+
+def _domain_matches_url(url, domain):
+    expected = _validate_domain(domain)
+    if not isinstance(url, str):
+        return False
+    actual = urlparse(url)
+    if actual.scheme not in ("http", "https") or not actual.hostname or not expected.hostname:
+        return False
+    if actual.port != expected.port:
+        return False
+    return actual.hostname == expected.hostname or actual.hostname.endswith("." + expected.hostname)
+
+
+def _guard_origin_expression(expression, origin, has_args):
+    check = (
+        "const { ancestorOrigins, origin: frameOrigin } = window.location;"
+        "const topOrigin = ancestorOrigins?.[ancestorOrigins.length - 1] ?? frameOrigin;"
+        f"if (topOrigin !== {json.dumps(origin)}) throw new Error({json.dumps(_TARGET_CHANGED)});"
+    )
+    if has_args:
+        return f"async (...args) => {{ {check} const target = ({expression}); return typeof target === 'function' ? target(...args) : target; }}"
+    return f"(async () => {{ {check} const target = ({expression}); return typeof target === 'function' ? target() : target; }})()"
+
+
+class _SiteTabHandle:
+    def __init__(self, context, state, tab_id, url):
+        self._context = context
+        self._state = state
+        self.tabId = tab_id
+        self.url = url
+
+    @property
+    def browserId(self):
+        return self._state.get("browser")
+
+    @property
+    def sessionId(self):
+        return self._state.get("session")
+
+    def invoke(self, action, payload=None, options=None):
+        merged = {"tabId": self.tabId, **(payload or {})}
+        pre_origin = _http_origin(self.url)
+        permission_url = merged["url"] if action == "page_navigate" and isinstance(merged.get("url"), str) else (self.url or None)
+        result = self._context._invoke_with_retry(
+            self._state, action, merged, options or {}, permission_url, pre_origin
+        )
+        if action == "page_navigate" and isinstance(merged.get("url"), str):
+            self.url = (result or {}).get("url") or merged["url"]
+        return result
+
+    def eval(self, expression, *args):
+        payload = {"expression": expression}
+        if args:
+            payload["args"] = list(args)
+        result = self.invoke("page_eval", payload)
+        return result.get("result") if isinstance(result, dict) and "result" in result else result
+
+    def request(self, url, options=None):
+        return self._context._execute_request(
+            self._state, url, {"tabId": self.tabId, **(options or {})}, _http_origin(self.url)
+        )
+
+
 class _CommandContext:
     def __init__(self, app, identity):
+        self._app = app
         self.identity = MappingProxyType({**identity, "host": MappingProxyType(identity["host"])})
         self.signal = _Signal()
         self.invoke = app.invoke
@@ -110,6 +205,179 @@ class _CommandContext:
     def cancel(self, *_):
         self.signal.aborted = True
         self.signal.throw_if_aborted()
+
+    def _invoke_with_retry(self, state, action, payload, options, target_url=None, tab_origin=None, before_session=False):
+        self.signal.throw_if_aborted()
+        browser_bound = self.identity.get("source") == "toolbox"
+
+        def build_routing(omit_session=False, drop_timeout=False):
+            routing = {**dict(self._app.options), **(options or {})}
+            if state.get("browser"):
+                routing["browser"] = state["browser"]
+            if state.get("session"):
+                if omit_session:
+                    routing.pop("session", None)
+                else:
+                    routing["session"] = state["session"]
+            if drop_timeout:
+                routing.pop("timeoutSec", None)
+            return routing
+
+        def run():
+            req_payload = payload
+            if (
+                state.get("permissionGranted")
+                and action == "page_eval"
+                and isinstance(payload.get("expression"), str)
+                and tab_origin
+            ):
+                req_payload = {
+                    **payload,
+                    "awaitPromise": True,
+                    "expression": _guard_origin_expression(
+                        payload["expression"], tab_origin, "args" in payload and payload["args"] is not None
+                    ),
+                }
+            return self._app.invoke(action, req_payload, build_routing(before_session, False))
+
+        try:
+            result = run()
+        except _InvocationError as error:
+            parsed = urlparse(target_url) if isinstance(target_url, str) else None
+            retryable = (
+                not browser_bound
+                and action != "run_actions"
+                and error.code == "DOMAIN_PERMISSION_REQUIRED"
+                and getattr(error, "requestDispatched", None) is False
+                and getattr(error, "action", None) == action
+                and parsed is not None
+                and parsed.scheme in ("http", "https")
+                and parsed.hostname == getattr(error, "domain", None)
+            )
+            if not retryable:
+                raise
+            perm_routing = build_routing(state.get("session") == "new", True)
+            decision = self._app.invoke("request_permission", {"domain": error.domain}, perm_routing)
+            if not isinstance(decision, dict) or decision.get("granted") is not True:
+                raise _InvocationError("Permission denied for " + str(error.domain), code="DOMAIN_PERMISSION_REQUIRED", metadata={"domain": error.domain})
+            state["permissionGranted"] = True
+            if "tabId" in payload and tab_origin:
+                listed = self._app.invoke("tab_list", {}, perm_routing)
+                tabs = listed.get("tabs", []) if isinstance(listed, dict) else []
+                current = next((t for t in tabs if (t.get("tabId") if "tabId" in t else t.get("id")) == payload["tabId"]), None)
+                if not isinstance(current, dict) or _http_origin(current.get("url")) != tab_origin:
+                    raise RuntimeError(_TARGET_CHANGED)
+            result = run()
+
+        if isinstance(result, dict) and isinstance(result.get("session"), dict) and result["session"].get("sessionId"):
+            state["session"] = result["session"]["sessionId"]
+            if result["session"].get("browserId"):
+                state["browser"] = result["session"]["browserId"]
+        return result
+
+    def _execute_request(self, state, url, options=None, tab_origin=None):
+        opts = options or {}
+        parsed = urlparse(url) if isinstance(url, str) else None
+        if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
+            raise ValueError("context.request requires a valid http(s) URL")
+        expect_json = opts.get("expectJson") is True or opts.get("responseType") == "json"
+        payload = {
+            "url": url,
+            "method": str(opts.get("method", "GET")).upper(),
+            "responseType": opts.get("responseType") or ("json" if expect_json else "text"),
+        }
+        for key in ("headers", "body", "tabId", "files"):
+            if key in opts and opts[key] is not None:
+                payload[key] = opts[key]
+        routing = {k: opts[k] for k in ("browser", "session", "timeoutSec") if k in opts and opts[k] is not None}
+        response = self._invoke_with_retry(state, "send_request", payload, routing, url, tab_origin)
+        status = response.get("status", 0) if isinstance(response, dict) else 0
+        if opts.get("throwOnError", True) is not False and isinstance(status, int) and status >= 400:
+            raise RuntimeError(f"HTTP {status} requesting {parsed.scheme}://{parsed.netloc}{parsed.path}")
+        body = response.get("body") if isinstance(response, dict) else None
+        if expect_json and isinstance(body, str):
+            trimmed = body.lstrip()[:64].lower()
+            if trimmed.startswith("<!doctype html") or trimmed.startswith("<html"):
+                raise RuntimeError(f"Expected JSON from {parsed.hostname}, but received HTML (login or redirect may be required)")
+            try:
+                body = json.loads(body)
+            except Exception as error:
+                raise RuntimeError(f"Invalid JSON response from {parsed.hostname}: {error}") from error
+        result = {"status": status, "body": body, "raw": response}
+        if isinstance(response, dict) and response.get("headers") is not None:
+            result["headers"] = response["headers"]
+        if isinstance(response, dict) and isinstance(response.get("url"), str):
+            result["url"] = response["url"]
+        return result
+
+    def request(self, url, options=None):
+        opts = options or {}
+        state = {"browser": opts.get("browser", self._app.options.get("browser")), "session": opts.get("session", self._app.options.get("session")), "permissionGranted": False}
+        return self._execute_request(state, url, opts)
+
+    @contextmanager
+    def with_tab(self, target):
+        opts = {"url": target} if isinstance(target, str) else (dict(target) if isinstance(target, dict) else {})
+        if opts.get("domain") is not None:
+            _validate_domain(opts["domain"])
+        target_url = opts.get("url") or (f"https://{opts['domain']}/" if opts.get("domain") else None)
+        if target_url is not None and _http_origin(target_url) is None:
+            raise ValueError("Invalid target URL: " + str(target_url))
+        state = {"browser": opts.get("browser", self._app.options.get("browser")), "session": opts.get("session", self._app.options.get("session")), "permissionGranted": False}
+        before_session = state.get("session") == "new"
+        tab_id = opts.get("tabId")
+        current_url = target_url or ""
+        created = False
+        if tab_id is not None:
+            if isinstance(tab_id, bool) or not isinstance(tab_id, int) or tab_id < 0:
+                raise ValueError("Invalid tabId: " + str(tab_id))
+            listed = self._invoke_with_retry(state, "tab_list", {}, {}, before_session=before_session)
+            tabs = listed.get("tabs", []) if isinstance(listed, dict) else []
+            matched = next((t for t in tabs if isinstance(t, dict) and (t.get("tabId") if "tabId" in t else t.get("id")) == tab_id), None)
+            if not matched:
+                raise RuntimeError("Tab not found: " + str(tab_id))
+            current_url = matched.get("url") or current_url
+            if opts.get("domain") and current_url and not _domain_matches_url(current_url, opts["domain"]):
+                raise RuntimeError(f"Tab {tab_id} does not match domain {opts['domain']}")
+        elif target_url:
+            reuse = opts.get("reuse", "prefer")
+            if reuse != "never":
+                listed = self._invoke_with_retry(state, "tab_list", {}, {}, before_session=before_session)
+                tabs = listed.get("tabs", []) if isinstance(listed, dict) else []
+                expected_host = opts.get("domain") or urlparse(target_url).netloc
+                for tab in tabs:
+                    turl = tab.get("url") if isinstance(tab, dict) else None
+                    if isinstance(turl, str) and _domain_matches_url(turl, expected_host):
+                        tab_id = tab.get("tabId") if "tabId" in tab else tab.get("id")
+                        current_url = turl
+                        break
+            if tab_id is None:
+                if reuse == "always":
+                    raise RuntimeError("No existing tab found for target")
+                opened = self._invoke_with_retry(state, "tab_open", {"url": target_url}, {}, target_url)
+                tab_obj = opened.get("tab", {}) if isinstance(opened, dict) else {}
+                tab_id = opened.get("tabId") if isinstance(opened, dict) and "tabId" in opened else (tab_obj.get("tabId") or tab_obj.get("id"))
+                current_url = (opened.get("url") if isinstance(opened, dict) else None) or tab_obj.get("url") or target_url
+                created = True
+        else:
+            listed = self._invoke_with_retry(state, "tab_list", {}, {}, before_session=before_session)
+            tabs = listed.get("tabs", []) if isinstance(listed, dict) else []
+            active = next((t for t in tabs if isinstance(t, dict) and t.get("active")), tabs[0] if tabs else None)
+            if not active:
+                raise RuntimeError("No open browser tab available")
+            tab_id = active.get("tabId") if "tabId" in active else active.get("id")
+            current_url = active.get("url") or ""
+        if isinstance(tab_id, bool) or not isinstance(tab_id, int):
+            raise RuntimeError("Failed to resolve target tabId")
+        handle = _SiteTabHandle(self, state, tab_id, current_url)
+        try:
+            yield handle
+        finally:
+            if opts.get("closeOnExit") and created:
+                try:
+                    self._app.invoke("tab_close", {"tabId": tab_id}, {**dict(self._app.options), **({"browser": state["browser"]} if state.get("browser") else {}), **({"session": state["session"]} if state.get("session") else {})})
+                except Exception:
+                    pass
 
 
 class _BoundPage:
@@ -145,14 +413,14 @@ class _App:
         self.responses = {}
         self.observers = {}
 
-    def command(self, signature, handler=None, description=""):
-        return self._register_command(signature, handler, description, False)
+    def command(self, signature, handler=None, description="", examples=None, schema=None):
+        return self._register_command(signature, handler, description, False, examples=examples, schema=schema)
 
-    def toolboxCommand(self, signature, handler=None, description=""):
-        return self._register_command(signature, handler, description, True)
+    def toolboxCommand(self, signature, handler=None, description="", examples=None, schema=None):
+        return self._register_command(signature, handler, description, True, examples=examples, schema=schema)
 
-    def runtimeCommand(self, signature, handler=None, description=""):
-        return self._register_command(signature, handler, description, False, runtime_only=True)
+    def runtimeCommand(self, signature, handler=None, description="", examples=None, schema=None):
+        return self._register_command(signature, handler, description, False, runtime_only=True, examples=examples, schema=schema)
 
     def recoveryCommand(self, command, handler=None):
         return self._register_command(command, handler, "", False, True)
@@ -160,13 +428,17 @@ class _App:
     def checkpointMigration(self, command, handler=None):
         return self._register_command(command, handler, "", False, False, True)
 
-    def _register_command(self, signature, handler, description, toolbox_only, recovery_only=False, migration_only=False, runtime_only=False):
+    def _register_command(self, signature, handler, description, toolbox_only, recovery_only=False, migration_only=False, runtime_only=False, examples=None, schema=None):
         if not self.registering:
             raise RuntimeError("Commands can only be declared during entry registration")
         if not isinstance(signature, str):
             raise TypeError("Command signature must be a string")
         if not isinstance(description, str):
             raise TypeError("Command description must be a string")
+        if examples is not None and not isinstance(examples, list):
+            raise TypeError("Command examples must be a list of strings")
+        if schema is not None and not isinstance(schema, dict):
+            raise TypeError("Command schema must be a dict")
 
         def add(candidate):
             if not callable(candidate):
@@ -174,6 +446,8 @@ class _App:
             self.commands.append({
                 "signature": signature,
                 "description": description,
+                "examples": examples,
+                "schema": schema,
                 "handler": candidate,
                 "toolboxOnly": toolbox_only,
                 "runtimeOnly": runtime_only,
@@ -309,7 +583,16 @@ try:
     descriptor = {
         "type": "ready",
         "commands": [
-            {"signature": item["signature"], "description": item["description"], "toolboxOnly": item["toolboxOnly"], "runtimeOnly": item["runtimeOnly"], "recoveryOnly": item["recoveryOnly"], "migrationOnly": item["migrationOnly"]}
+            {
+                "signature": item["signature"],
+                "description": item["description"],
+                **({"examples": item["examples"]} if item.get("examples") is not None else {}),
+                **({"schema": item["schema"]} if item.get("schema") is not None else {}),
+                "toolboxOnly": item["toolboxOnly"],
+                "runtimeOnly": item["runtimeOnly"],
+                "recoveryOnly": item["recoveryOnly"],
+                "migrationOnly": item["migrationOnly"],
+            }
             for item in app.commands
         ],
     }
@@ -404,6 +687,8 @@ function parseDescriptor(message: PythonWorkerMessage): PythonPluginDescriptor {
     return {
       signature: value.signature,
       description: value.description,
+      ...(Array.isArray(value.examples) ? { examples: value.examples as string[] } : {}),
+      ...(isObject(value.schema) ? { schema: value.schema as PluginCommandSchema } : {}),
       toolboxOnly: value.toolboxOnly,
       runtimeOnly: value.runtimeOnly,
       recoveryOnly: value.recoveryOnly === true,

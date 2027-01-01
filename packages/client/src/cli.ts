@@ -29,6 +29,7 @@ import {
   isValidPluginName,
   listPluginNames,
   PluginError,
+  resolvePluginEntry,
 } from './plugins/pluginRegistry.js';
 import type {
   PluginExecutionContext,
@@ -827,7 +828,12 @@ export function parseClientArgs(args: string[], plugin = false): ParsedArgs {
   };
 }
 
-async function runPluginCli(args: string[], commandName: string, entry?: string): Promise<number> {
+async function runPluginCli(
+  args: string[],
+  commandName: string,
+  entry?: string,
+  displayNamespace?: string,
+): Promise<number> {
   let parsed: ParsedArgs;
   try {
     parsed = parseClientArgs(args, true);
@@ -879,7 +885,9 @@ async function runPluginCli(args: string[], commandName: string, entry?: string)
         !parsed.hasPayload &&
         !Object.keys(parsed.pluginInput ?? {}).length)
     ) {
-      console.error(plugin.help(`${commandName} ${parsed.action}`, parsed.pluginArgs?.[0]));
+      console.error(
+        plugin.help(displayNamespace ?? `${commandName} ${parsed.action}`, parsed.pluginArgs?.[0]),
+      );
       return 0;
     }
     const result = await plugin.run(
@@ -943,6 +951,49 @@ function writeOutput(action: string, result: any, outputPath: string): void {
   console.error(`✓ Output saved to: ${outputPath}`);
 }
 
+function printLocalPluginHelp(commandName: string): void {
+  console.error(
+    [
+      'Run a local Mearl Skill plugin directly from a directory or entry file without registering it (CLI debugging only).',
+      '',
+      'Usage:',
+      `  ${commandName} plugin run <skill-dir-or-entry> [command] [args...]`,
+      `  ${commandName} plugin run <skill-dir-or-entry> --help`,
+    ].join('\n'),
+  );
+}
+
+async function runLocalPluginCli(args: string[], commandName: string): Promise<number> {
+  if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
+    printLocalPluginHelp(commandName);
+    return 0;
+  }
+  if (args[0] !== 'run') {
+    console.error(`Unknown plugin subcommand: ${args[0]}`);
+    printLocalPluginHelp(commandName);
+    return 2;
+  }
+  const rest = args.slice(1);
+  if (rest.length === 0 || rest[0] === '--help' || rest[0] === '-h') {
+    printLocalPluginHelp(commandName);
+    return rest.length === 0 ? 2 : 0;
+  }
+  const target = rest[0]!;
+  let resolvedEntry: string;
+  try {
+    resolvedEntry = resolvePluginEntry(target);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 2;
+  }
+  return runPluginCli(
+    ['local-plugin', ...rest.slice(1)],
+    commandName,
+    resolvedEntry,
+    `${commandName} plugin run ${target}`,
+  );
+}
+
 export async function runMearlCli(args: string[], options: MearlCliOptions = {}): Promise<number> {
   const commandName = options.commandName ?? 'mearl';
   const clientVersion = options.clientVersion ?? CLIENT_VERSION;
@@ -953,6 +1004,9 @@ export async function runMearlCli(args: string[], options: MearlCliOptions = {})
   if (args[0] === 'run') {
     const { runScriptCli } = await import('./scriptCli.js');
     return runScriptCli(args.slice(1), commandName);
+  }
+  if (args[0] === 'plugin') {
+    return runLocalPluginCli(args.slice(1), commandName);
   }
   if (args[0] === 'capture_checkpoint') args = ['tab_checkpoint', ...args.slice(1)];
 

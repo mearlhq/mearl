@@ -177,7 +177,7 @@ const result = await invokePlugin(
 );
 ```
 
-- **入口与注册**：目录默认读取 `scripts/main.mjs` 或 `scripts/main.py`（均导出 `register(app)`；Python 要求 `python3 >= 3.9`，可用 `MEARL_PYTHON` 指定路径）。通过 `app.command(signature, handler, description?, examples?)` 注册公开命令，`app.toolboxCommand(...)` 注册仅供工具箱页面调用的内部命令，`app.invoke(...)` 复用当前浏览器上下文或调用其他插件，`app.progress(...)` 报告进度（CLI 传 `--verbose` 输出到 stderr）。
+- **入口与注册**：目录默认读取 `scripts/main.mjs` 或 `scripts/main.py`（均导出 `register(app)`；Python 要求 `python3 >= 3.9`，可用 `MEARL_PYTHON` 指定路径）。通过 `app.command(signature, handler, options | description?, examples?, schema?)` 注册公开命令（支持声明式参数 schema 与 `--help` 自动渲染），`app.toolboxCommand(...)` 注册仅供工具箱页面调用的内部命令，`context.request()` / `context.withTab()` 封装带单次域权限重试与防漂移校验的站点请求和标签页操作，`app.invoke(...)` 复用当前浏览器上下文或调用其他插件，`app.progress(...)` 报告进度（CLI 传 `--verbose` 输出到 stderr）。本地 CLI 调试可用 `mearl plugin run <目录或入口>` 免注册试跑。
 - **依赖准备**：JavaScript 入口可导出 `setup({ runCommand })` 在注册前准备自身依赖；首次使用时的依赖检查由 Skill 自行处理。
 - **参数约定**：CLI 支持位置参数、`--name=value` / `--name value` 字符串业务选项（标准 `--kebab-case` 自动映射为驼峰 `input` 字段），或包含 `{ command, input }` 的 `--payload`（复杂类型及与宿主选项同名的业务字段通过 `--payload` 传入）。调用失败返回非零退出码与 stderr JSON `{ "error": { "code", "message" } }`。
 - **执行位置与工具箱**：Node 插件在运行 CLI/SDK/MCP 的宿主执行。可选导出 `toolbox` 元数据，注册后页面资源会内联封装为不可变页面包并运行在扩展 Popup 的 sandbox iframe 中（通过 `window.mearl.ready()`、`window.mearl.invoke()` 与 `window.mearl.mountComponent()` 通信，可选 `page.runtime: 'preact'` 和 `page.components` 宿主覆盖组件，支持 `drawer` / `workspace` / `inline` Agent 面板布局和 `--mearl-*` 主题变量）。右键工具箱中的工具可单独禁用或启用对应 Skill（重命名 `SKILL.md`）。
