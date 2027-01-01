@@ -35,6 +35,7 @@ export interface PythonPluginApp {
   model?: PluginApp['model'];
   checkpoint?: PluginApp['checkpoint'];
   page?: PluginApp['page'];
+  schedules?: PluginApp['schedules'];
   readonly options: Readonly<PluginOptions>;
   invoke(action: string, payload?: Record<string, any>, options?: PluginOptions): Promise<any>;
   progress(message: string): void;
@@ -521,6 +522,14 @@ class _App:
             raise TypeError("app.page requires a non-empty operation and a dict payload")
         return self.invoke("plugin_page", {**payload, "plugin": self.identity["plugin"], "operation": operation})
 
+    def schedules(self, operation, payload=None):
+        if payload is None:
+            payload = {}
+        if not isinstance(operation, str) or not operation or not isinstance(payload, dict):
+            raise TypeError("app.schedules requires a non-empty operation and a dict payload")
+        cleaned = {k: v for k, v in payload.items() if k != "owner"}
+        return self.invoke("plugin_schedules", {**cleaned, "plugin": self.identity["plugin"], "operation": operation})
+
     def progress(self, message):
         if not self.executing:
             raise RuntimeError("app.progress can only be called while a command is running")
@@ -896,7 +905,9 @@ async function runPythonWorker(
                   ? app.state(payload.collection as string, payload.operation as string, payload)
                   : action === 'plugin_page' && app.page
                     ? app.page(payload.operation as string, payload)
-                    : app.invoke(action, payload, options),
+                    : action === 'plugin_schedules' && app.schedules
+                      ? app.schedules(payload.operation as any, payload)
+                      : app.invoke(action, payload, options),
           )
           .then(result => {
             write({

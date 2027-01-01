@@ -31,6 +31,7 @@ export interface PluginCommandContext extends Pick<PluginApp, 'invoke' | 'progre
   readonly signal: AbortSignal;
   readonly state: PluginApp['state'];
   readonly model: PluginApp['model'];
+  readonly schedules: PluginApp['schedules'];
   readonly recovery?: Readonly<PluginTaskRecoveryContext>;
   readonly checkpoint: PluginApp['checkpoint'];
   readonly page?: {

@@ -7,6 +7,8 @@ import {
   isExtensionUiServiceAction,
   isHostToExtensionAction,
   requiresExtensionAgentAccess,
+  type BackgroundJobManageParams,
+  type BackgroundJobManageResult,
   type BrowserReleaseParams,
   type BrowserReleaseResult,
   type ControlSource,
@@ -268,6 +270,13 @@ export class ExtensionBrowserProvider implements HostBrowserProvider {
   async exportCookies(domains: string[]) {
     const result = await this.request('__export_cookies', { domains }, 20000, true);
     return result.cookies ?? [];
+  }
+
+  manageBackgroundJobs(
+    params: BackgroundJobManageParams,
+    timeoutMs = 25_000,
+  ): Promise<BackgroundJobManageResult> {
+    return this.request('__bg_jobs', params, timeoutMs, true);
   }
 
   async requestPluginPermission(data: {

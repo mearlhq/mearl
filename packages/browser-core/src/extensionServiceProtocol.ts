@@ -26,6 +26,7 @@ import {
   type ToolboxTaskRequest,
   type ToolboxTaskResponse,
 } from './toolbox.js';
+import type { BackgroundJobManageParams, BackgroundJobManageResult } from './backgroundJobs.js';
 import type { BrowserCommandAction } from './browserActionProtocol.js';
 
 export const BROWSER_INSTANCE_INVOKE_ACTIONS = {
@@ -285,6 +286,7 @@ export interface HostToExtensionActionMap {
     };
   };
   __export_cookies: { request: { domains: string[] }; response: { cookies: unknown[] } };
+  __bg_jobs: { request: BackgroundJobManageParams; response: BackgroundJobManageResult };
   __capture_download: { request: PageDownloadParams; response: unknown };
   __page_record: {
     request:
@@ -355,6 +357,7 @@ export const HOST_TO_EXTENSION_ACTIONS = {
   __profile_install: true,
   __preset_browser: true,
   __export_cookies: true,
+  __bg_jobs: true,
   __capture_download: true,
   __page_record: true,
   __page_record_status: true,

@@ -29,7 +29,11 @@ import type { PluginModelRequest, PluginModelResult } from '@mearl/browser-core'
 import { normalizePluginPageRuntime } from './pluginPageDefinition.js';
 import type { PluginPageRuntime } from '@mearl/browser-core';
 import { loadPluginAppProfiles } from './pluginAppProfiles.js';
-import type { AppProfileContribution } from '@mearl/browser-core';
+import type {
+  AppProfileContribution,
+  BackgroundJobManageResult,
+  PluginScheduleOperation,
+} from '@mearl/browser-core';
 export type {
   AppProfileContribution,
   AppProfileDefinition,
@@ -217,6 +221,10 @@ export interface PluginApp {
   ): void;
   checkpoint(data: unknown, expectedSequence: number): Promise<PluginTaskCheckpoint>;
   page(operation: string, input?: Record<string, unknown>): Promise<any>;
+  schedules(
+    operation: PluginScheduleOperation,
+    input?: Record<string, unknown>,
+  ): Promise<BackgroundJobManageResult>;
   toolboxCommand(signature: string, handler: PluginHandler, options?: PluginCommandOptions): void;
   toolboxCommand(
     signature: string,
@@ -582,6 +590,16 @@ export async function loadPlugin(
       context.signal?.throwIfAborted();
       return context.invoke('plugin_page', { ...input, plugin: pluginName ?? name, operation });
     },
+    schedules(operation: PluginScheduleOperation, input: Record<string, unknown> = {}) {
+      if (!executing) throw new Error('app.schedules is only available during command execution');
+      context.signal?.throwIfAborted();
+      const { owner: _ignoredOwner, ...rest } = input;
+      return context.invoke('plugin_schedules', {
+        ...rest,
+        plugin: pluginName ?? name,
+        operation,
+      }) as Promise<BackgroundJobManageResult>;
+    },
     toolboxCommand: (
       signature: string,
       handler: PluginHandler,
@@ -593,7 +611,9 @@ export async function loadPlugin(
       if (!executing) throw new Error('app.invoke can only be called while a command is running');
       context.signal?.throwIfAborted();
       const effectivePayload =
-        action === 'plugin_read_cookies' ? { ...payload, plugin: pluginName ?? name } : payload;
+        action === 'plugin_read_cookies' || action === 'plugin_schedules'
+          ? { ...payload, plugin: pluginName ?? name }
+          : payload;
       return context.invoke(action, effectivePayload, options);
     },
     progress(progress: PluginProgress) {
@@ -959,6 +979,10 @@ export async function loadPlugin(
       model: (request, options) => {
         assertActive();
         return app.model(request, options);
+      },
+      schedules: (operation, input) => {
+        assertActive();
+        return app.schedules(operation, input);
       },
       progress: progress => {
         assertActive();

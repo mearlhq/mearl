@@ -1133,9 +1133,13 @@ export class PluginTaskManager {
             }
             // Plugin-owned services need the installation, revision and page guard held by this task.
             if (
-              ['plugin_state', 'plugin_model', 'plugin_page', 'plugin_task_checkpoint'].includes(
-                action,
-              ) &&
+              [
+                'plugin_state',
+                'plugin_model',
+                'plugin_page',
+                'plugin_schedules',
+                'plugin_task_checkpoint',
+              ].includes(action) &&
               payload.plugin !== request.plugin
             )
               throw error(

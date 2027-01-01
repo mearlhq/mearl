@@ -38,6 +38,9 @@ import { ensureInstalledProvidersRunning } from '@mearl/provider/runtime';
 import { createHostIpc, isSocketConnectionRefused, type HostDispatchResult } from './host-ipc.js';
 import {
   isAgentServiceAction,
+  BACKGROUND_JOBS_UNSUPPORTED,
+  type BackgroundJobManageParams,
+  type BackgroundJobManageResult,
   isExtensionBrowserAction,
   parseBrowserManageParams,
   parseSessionManageParams,
@@ -364,6 +367,30 @@ async function readAuthorizedPluginCookies(
   return { domains, cookies };
 }
 
+async function managePluginSchedules(
+  plugin: string,
+  payload: Record<string, any>,
+  localOnly: boolean,
+): Promise<BackgroundJobManageResult> {
+  if (!localOnly) {
+    throw new Error('plugin_schedules is only available to local clients');
+  }
+  const normalizedPlugin = typeof plugin === 'string' ? plugin.trim() : '';
+  if (!/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(normalizedPlugin)) {
+    throw new Error('plugin_schedules requires a valid plugin name');
+  }
+  if (!extensionProvider.connected) {
+    throw new Error(
+      `${BACKGROUND_JOBS_UNSUPPORTED}: background scheduled jobs require the Mearl Chrome extension`,
+    );
+  }
+  const { plugin: _ignoredPlugin, owner: _ignoredOwner, ...rest } = payload ?? {};
+  return extensionProvider.manageBackgroundJobs({
+    ...rest,
+    owner: `plugin:${normalizedPlugin}`,
+  } as BackgroundJobManageParams);
+}
+
 function createNativePluginContext(interactive: boolean, pluginScope?: string) {
   const invokeBrowser = extensionProvider.createPluginInvoker(interactive);
   return {
@@ -409,6 +436,13 @@ function createNativePluginContext(interactive: boolean, pluginScope?: string) {
       }
       if (pluginAction === 'plugin_read_cookies') {
         return readAuthorizedPluginCookies(pluginScope ?? '', payload, interactive);
+      }
+      if (pluginAction === 'plugin_schedules') {
+        const plugin = pluginScope ?? String(payload.plugin ?? '');
+        if (pluginScope && payload.plugin && payload.plugin !== pluginScope) {
+          throw new Error('Plugin schedule request is outside the tool scope');
+        }
+        return managePluginSchedules(plugin, payload, true);
       }
       if (pluginAction === 'agent_chat_run')
         return getAgentChatManager().runTask(payload as AgentChatRunOptions);
@@ -1942,6 +1976,12 @@ async function dispatchHostRequest(
     const plugin = typeof data?.plugin === 'string' ? data.plugin : '';
     return {
       data: await readAuthorizedPluginCookies(plugin, data ?? {}, controlSource === 'local'),
+    };
+  }
+  if (action === 'plugin_schedules') {
+    const plugin = typeof data?.plugin === 'string' ? data.plugin : '';
+    return {
+      data: await managePluginSchedules(plugin, data ?? {}, controlSource === 'local'),
     };
   }
   if (action === 'start_cloud_connector') {

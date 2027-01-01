@@ -157,6 +157,8 @@ export const ACTIONS_SKIP_DOMAIN_CHECK = new Set([
   '__page_record_status',
   '__toolbox_open',
   '__extension_reload',
+  // Background jobs enforce per-job domain authorization (Agent allowlist + host permissions) before every fetch.
+  '__bg_jobs',
   '__preset_browser',
   '__profile_install',
   // tab_list is a read-only enumeration; sensitive operations on specific

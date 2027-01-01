@@ -5,6 +5,7 @@ import { cleanupBrowserEnhancements } from './browserEnhancements';
 import { cleanupEnvironmentRevisions } from './environmentRevisions';
 import { resolveBrowserDocumentSender } from './browserDocuments';
 import { initializePresetAutoUpdate } from './presetAutoUpdate';
+import { initBackgroundJobScheduler } from './agentHandlers/backgroundJobHandlers';
 import { PRESET_MANAGEMENT_ACTION } from '../../shared/presetAutoUpdate';
 import { createInstallationService } from './installationService';
 import { createNativeInstallationClient } from './nativeInstallationClient';
@@ -327,6 +328,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, reply) => {
 });
 initializeBrowserPureCapabilities();
 initializeBrowserUiOperations();
+initBackgroundJobScheduler();
 void removeUnavailableBasicAppProfiles().catch(error => {
   console.warn('[AppProfile] Failed to remove unavailable UA-only bindings:', error);
 });

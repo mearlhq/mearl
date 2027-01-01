@@ -53,6 +53,7 @@ import {
   handleSendRequestFileStart,
 } from './agentHandlers/sendRequestFileTransfer';
 import { handleRequestPermission } from './agentHandlers/permissionHandlers';
+import { handleBackgroundJobsManage } from './agentHandlers/backgroundJobHandlers';
 import {
   handleExportCookies,
   handleGetCookie,
@@ -1286,6 +1287,8 @@ export class AgentBridge {
         return cleanupSessionRules(data.sessionId, { preserveTabIds: data.preserveTabIds });
       case 'request_permission':
         return handleRequestPermission(data);
+      case '__bg_jobs':
+        return handleBackgroundJobsManage(data);
       case '__export_cookies':
         return handleExportCookies(data);
       case '__send_request_files':

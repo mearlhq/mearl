@@ -50,6 +50,7 @@ const RESERVED_NAMES = new Set([
   'plugin_state',
   'plugin_model',
   'plugin_page',
+  'plugin_schedules',
   'plugin_invoke_child',
   'plugin_task_checkpoint',
 ]);
