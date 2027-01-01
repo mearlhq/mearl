@@ -567,4 +567,123 @@ cli({
       calls.some(c => c.action === 'plugin_schedules' && c.data.operation === 'remove' && c.data.id === 'job_1'),
     ).toBe(true);
   });
+
+  it('supports Jinja-style pipeline pipe filters without breaking JS || operators', async () => {
+    const home = createTempHome();
+    writeAdapter(
+      home,
+      'pipes/demo.js',
+      `import { cli, Strategy } from '@jackwener/opencli/registry';
+export default cli({
+  site: 'pipes',
+  name: 'demo',
+  strategy: Strategy.PUBLIC,
+  browser: false,
+  args: [{ name: 'q', type: 'string', default: 'hello world' }],
+  pipeline: [
+    { fetch: 'https://api.example.test/search?q=\${{ args.q | urlencode }}' },
+    {
+      map: {
+        title: '\${{ item.title || item.fallback }}',
+        tags: "\${{ item.tags | join(', ') }}",
+        raw: '\${{ item.meta | json }}',
+        trimmed: '\${{ item.note | trim | upper }}',
+      },
+    },
+  ],
+});
+`,
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify([
+          {
+            title: '',
+            fallback: 'Fallback Title',
+            tags: ['js', 'cli'],
+            meta: { ok: true },
+            note: '  hi  ',
+          },
+        ]),
+        { status: 200, headers: { 'content-type': 'application/json' } },
+      ),
+    );
+
+    const plugin = await loadPlugin(ENTRY, {
+      options: {},
+      source: 'cli',
+      progress: () => undefined,
+      invoke: async () => ({}),
+    });
+
+    const out = await plugin.run(['site', 'pipes/demo']);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://api.example.test/search?q=hello%20world',
+      expect.any(Object),
+    );
+    expect(out).toEqual({
+      result: [
+        {
+          title: 'Fallback Title',
+          tags: 'js, cli',
+          raw: '{"ok":true}',
+          trimmed: 'HI',
+        },
+      ],
+    });
+  });
+
+  it('supports OpenCLI CliError(code, message, hint), AuthRequiredError(site, hint), and browser/page Page import', async () => {
+    const home = createTempHome();
+    writeAdapter(
+      home,
+      'compat/errors.ts',
+      `import { cli, Strategy } from '@jackwener/opencli/registry';
+import { CliError, AuthRequiredError } from '@jackwener/opencli/errors';
+import { Page as BrowserPage } from '@jackwener/opencli/browser/page';
+
+export default cli({
+  site: 'compat',
+  name: 'errors',
+  strategy: Strategy.PUBLIC,
+  args: [{ name: 'mode', default: 'page' }],
+  func: async (_page: unknown, args: { mode: string }) => {
+    if (args.mode === 'cli') {
+      throw new CliError('FETCH_ERROR', 'Upstream returned HTTP 503', 'Try again later');
+    }
+    if (args.mode === 'auth') {
+      throw new AuthRequiredError('example.com', 'Set EXAMPLE_API_KEY first');
+    }
+    return { hasPageClass: typeof BrowserPage === 'function' };
+  },
+});
+`,
+    );
+
+    const plugin = await loadPlugin(ENTRY, {
+      options: {},
+      source: 'cli',
+      progress: () => undefined,
+      invoke: async () => ({}),
+    });
+
+    expect(await plugin.run(['site', 'compat/errors'])).toEqual({
+      result: { hasPageClass: true },
+    });
+    await expect(
+      plugin.run(['site', 'compat/errors'], undefined, { mode: 'cli' }),
+    ).rejects.toMatchObject({
+      code: 'FETCH_ERROR',
+      message: 'Upstream returned HTTP 503',
+      hint: 'Try again later',
+    });
+    await expect(
+      plugin.run(['site', 'compat/errors'], undefined, { mode: 'auth' }),
+    ).rejects.toMatchObject({
+      code: 'AUTH_REQUIRED',
+      message: 'example.com: Set EXAMPLE_API_KEY first',
+      hint: 'Set EXAMPLE_API_KEY first',
+    });
+  });
 });

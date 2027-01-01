@@ -1,10 +1,121 @@
 import { mapConcurrent, sleep } from './shim.mjs';
 
+const PIPE_FILTERS = Object.freeze({
+  join(value, sep = ', ') {
+    if (Array.isArray(value)) return value.join(sep == null ? ', ' : String(sep));
+    return value == null ? '' : String(value);
+  },
+  urlencode(value) {
+    return encodeURIComponent(value == null ? '' : String(value));
+  },
+  json(value) {
+    return JSON.stringify(value);
+  },
+  trim(value) {
+    return value == null ? '' : String(value).trim();
+  },
+  lower(value) {
+    return value == null ? '' : String(value).toLowerCase();
+  },
+  upper(value) {
+    return value == null ? '' : String(value).toUpperCase();
+  },
+  length(value) {
+    if (Array.isArray(value) || typeof value === 'string') return value.length;
+    if (value && typeof value === 'object') return Object.keys(value).length;
+    return 0;
+  },
+  first(value) {
+    return Array.isArray(value) ? value[0] : value;
+  },
+  last(value) {
+    return Array.isArray(value) ? value[value.length - 1] : value;
+  },
+  default(value, fallback = '') {
+    return value === undefined || value === null || value === '' ? fallback : value;
+  },
+});
+
+function splitTopLevelPipes(expr) {
+  const parts = [];
+  let start = 0;
+  let quote = null;
+  let escaped = false;
+  let parenDepth = 0;
+  let bracketDepth = 0;
+  let braceDepth = 0;
+
+  for (let i = 0; i < expr.length; i += 1) {
+    const ch = expr[i];
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      quote = ch;
+      continue;
+    }
+    if (ch === '(') parenDepth += 1;
+    else if (ch === ')') parenDepth = Math.max(0, parenDepth - 1);
+    else if (ch === '[') bracketDepth += 1;
+    else if (ch === ']') bracketDepth = Math.max(0, bracketDepth - 1);
+    else if (ch === '{') braceDepth += 1;
+    else if (ch === '}') braceDepth = Math.max(0, braceDepth - 1);
+    else if (
+      ch === '|' &&
+      parenDepth === 0 &&
+      bracketDepth === 0 &&
+      braceDepth === 0 &&
+      expr[i - 1] !== '|' &&
+      expr[i + 1] !== '|' &&
+      expr[i + 1] !== '='
+    ) {
+      parts.push(expr.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  parts.push(expr.slice(start).trim());
+  return parts;
+}
+
+function parsePipeFilter(segment) {
+  const match = segment.match(/^([a-zA-Z_][a-zA-Z0-9_]*)(?:\s*\(([\s\S]*)\))?$/);
+  if (!match) return null;
+  const [, name, rawArg] = match;
+  if (!(name in PIPE_FILTERS)) return null;
+  return { name, rawArg: rawArg !== undefined ? rawArg.trim() : undefined };
+}
+
+function evalJs(expr, keys, values) {
+  const fn = new Function(...keys, `return (${expr});`);
+  return fn(...values);
+}
+
 function evalExpression(expr, scope) {
   const keys = Object.keys(scope);
   const values = Object.values(scope);
-  const fn = new Function(...keys, `return (${expr});`);
-  return fn(...values);
+  const segments = splitTopLevelPipes(expr);
+  if (segments.length > 1) {
+    const parsedFilters = segments.slice(1).map(parsePipeFilter);
+    if (parsedFilters.every(Boolean)) {
+      let result = evalJs(segments[0], keys, values);
+      for (const filter of parsedFilters) {
+        const argVal =
+          filter.rawArg !== undefined && filter.rawArg !== ''
+            ? evalJs(filter.rawArg, keys, values)
+            : undefined;
+        result = PIPE_FILTERS[filter.name](result, argVal);
+      }
+      return result;
+    }
+  }
+  return evalJs(expr, keys, values);
 }
 
 function interpolateTemplate(value, scope) {

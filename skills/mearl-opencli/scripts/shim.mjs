@@ -29,7 +29,13 @@ export const EXIT_CODES = Object.freeze({
 });
 
 export class CliError extends Error {
-  constructor(message, code = 'CLI_ERROR', hint) {
+  constructor(first, second, third) {
+    const isCodeFirst =
+      second !== undefined &&
+      (third !== undefined || (typeof first === 'string' && /^[A-Z][A-Z0-9_]+$/.test(first)));
+    const code = isCodeFirst ? first : second || 'CLI_ERROR';
+    const message = isCodeFirst ? second : first;
+    const hint = third;
     super(message);
     this.name = 'CliError';
     this.code = code;
@@ -39,28 +45,30 @@ export class CliError extends Error {
 
 export class BrowserConnectError extends CliError {
   constructor(message, hint) {
-    super(message, 'BROWSER_CONNECT_ERROR', hint);
+    super('BROWSER_CONNECT_ERROR', message, hint);
     this.name = 'BrowserConnectError';
   }
 }
 
 export class CommandExecutionError extends CliError {
   constructor(message, hint) {
-    super(message, 'COMMAND_EXECUTION_ERROR', hint);
+    super('COMMAND_EXECUTION_ERROR', message, hint);
     this.name = 'CommandExecutionError';
   }
 }
 
 export class ConfigError extends CliError {
   constructor(message, hint) {
-    super(message, 'CONFIG_ERROR', hint);
+    super('CONFIG_ERROR', message, hint);
     this.name = 'ConfigError';
   }
 }
 
 export class AuthRequiredError extends CliError {
-  constructor(message, hint) {
-    super(message, 'AUTH_REQUIRED', hint);
+  constructor(siteOrMessage, hint) {
+    const raw = siteOrMessage == null ? 'Authentication required' : String(siteOrMessage);
+    const fullMessage = hint && !raw.includes(String(hint)) ? `${raw}: ${hint}` : raw;
+    super('AUTH_REQUIRED', fullMessage, hint);
     this.name = 'AuthRequiredError';
   }
 }
@@ -75,39 +83,41 @@ export class LoginWallError extends AuthRequiredError {
 
 export class TimeoutError extends CliError {
   constructor(message, hint) {
-    super(message, 'TIMEOUT', hint);
+    super('TIMEOUT', message, hint);
     this.name = 'TimeoutError';
   }
 }
 
 export class ArgumentError extends CliError {
   constructor(message, hint) {
-    super(message, 'ARGUMENT_ERROR', hint);
+    super('ARGUMENT_ERROR', message, hint);
     this.name = 'ArgumentError';
   }
 }
 
 export class SessionBusyError extends CliError {
   constructor(message, hint) {
-    super(message, 'SESSION_BUSY', hint);
+    super('SESSION_BUSY', message, hint);
     this.name = 'SessionBusyError';
   }
 }
 
 export class EmptyResultError extends CliError {
   constructor(message, hint) {
-    super(message, 'EMPTY_RESULT', hint);
+    super('EMPTY_RESULT', message, hint);
     this.name = 'EmptyResultError';
   }
 }
 
 export function adapterLoadError(message, hint) {
-  return new CliError(message, 'ADAPTER_LOAD_ERROR', hint);
+  return new CliError('ADAPTER_LOAD_ERROR', message, hint);
 }
 
 export function selectorError(message, hint) {
-  return new CliError(message, 'SELECTOR_ERROR', hint);
+  return new CliError('SELECTOR_ERROR', message, hint);
 }
+
+export class Page {}
 
 export function getErrorMessage(error) {
   return error instanceof Error ? error.message : String(error);
@@ -389,6 +399,7 @@ export default {
   ArgumentError,
   SessionBusyError,
   EmptyResultError,
+  Page,
   log,
   isRecord,
   sleep,
