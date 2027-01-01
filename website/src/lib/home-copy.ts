@@ -40,6 +40,15 @@ export interface SkillHighlight {
   badge?: string;
 }
 
+export interface AdapterHighlight {
+  id: 'opencli' | 'bb-browser';
+  name: string;
+  summary: string;
+  command: string;
+  page: Page;
+  cta: string;
+}
+
 export type ComparisonSupport = 'yes' | 'partial' | 'no';
 export type ComparisonToolKey = 'mearl' | 'playwright' | 'agentBrowser' | 'opencli';
 
@@ -107,6 +116,9 @@ export interface HomeCopy {
   skillsAllCta: string;
   skillsBuildCta: string;
   skillsList: SkillHighlight[];
+  adaptersEyebrow: string;
+  adaptersLead: string;
+  adaptersList: AdapterHighlight[];
 
   comparison: ComparisonCopy;
 
@@ -130,7 +142,7 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     heroTitleLine2: '让 Agent 实景验证',
     heroTitleAccent: '实景验证',
     heroLead:
-      '从你已登录的 Chrome 起步，无需下载浏览器——一条命令接入 CLI、Skill 或可选 MCP，操作页面、查看请求、原地 Mock 接口以验证异常分支，或免开标签页带 Cookie 调接口。需要跨端时，按需安装 Provider，用同一套命令延伸到桌面原生 App 与手机真机。',
+      '直接复用已登录的浏览器，让 Agent 操作页面、调试验证并沉淀为可复用流程，也可按需延伸至桌面 App 与手机真机。',
     ctaPrimary: '开始安装',
     shortcuts: [
       {
@@ -515,21 +527,6 @@ mearl browser_list`,
         summary: '读取浏览器内的终端面板、发送控制键并捕获脚本退出码。',
       },
       {
-        id: 'design-overlay',
-        name: '设计稿对比',
-        summary: '把设计稿叠在网页上，对齐后截图，逐像素比较差异。',
-      },
-      {
-        id: 'immersive-translate',
-        name: '沉浸式翻译',
-        summary: '通过本机模型或浏览器翻译网页，边浏览边看双语对照。',
-      },
-      {
-        id: 'browser-tab-manager',
-        name: '标签管理',
-        summary: '汇总并分组打开的标签页，一键清理 Mearl 控制的任务标签。',
-      },
-      {
         id: 'agent-monkey',
         name: 'AI 油猴',
         summary: '兼容 Tampermonkey 的网页用户脚本管理器，支持 Agent 创建、调试与工具箱管理。',
@@ -555,6 +552,26 @@ mearl browser_list`,
         badge: '社区',
         href: 'https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md',
         summary: '通过本地 yt-dlp 与页面流直取，下载 B站、抖音、YouTube 等视频与音频。',
+      },
+    ],
+    adaptersEyebrow: '生态适配器',
+    adaptersLead: '一条命令接入现成站点脚本，直接复用 Mearl 登录态，无需再装额外扩展。',
+    adaptersList: [
+      {
+        id: 'opencli',
+        name: 'OpenCLI',
+        summary: '运行 OpenCLI 社区与私有 Web / API 站点适配器，沿用按域名授权与多端路由。',
+        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli',
+        page: 'opencli',
+        cta: '接入指南',
+      },
+      {
+        id: 'bb-browser',
+        name: 'bb-browser',
+        summary: '直接复用 bb-browser（bb-sites）社区与私有站点脚本，免从零编写页面抓取。',
+        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-bbrowser',
+        page: 'bb-browser',
+        cta: '接入指南',
       },
     ],
 
@@ -702,7 +719,7 @@ mearl browser_list`,
     heroTitleLine2: 'web, desktop & mobile',
     heroTitleAccent: 'verify',
     heroLead:
-      'Start right in your signed-in Chrome—no extra browser download. One command sets up CLI, Skill, or optional MCP to operate pages, inspect traffic, mock live APIs, and send cookie-backed requests. Add optional Providers whenever you need native desktop apps or real phones.',
+      'Start right in your signed-in browser. Let agents operate pages, debug and verify, save reusable workflows, and extend on demand to desktop apps and phones.',
     ctaPrimary: 'Get started',
     shortcuts: [
       {
@@ -1097,22 +1114,6 @@ mearl browser_list`,
         summary: 'Read browser-hosted terminals, send control keys, and capture exit codes.',
       },
       {
-        id: 'design-overlay',
-        name: 'Design Overlay',
-        summary: 'Overlay mockups onto live pages and diff viewport pixels with one click.',
-      },
-      {
-        id: 'immersive-translate',
-        name: 'Immersive Translate',
-        summary:
-          'Translate web pages with local models or browser engines for side-by-side reading.',
-      },
-      {
-        id: 'browser-tab-manager',
-        name: 'Tab Manager',
-        summary: 'Group open tabs and clean up Mearl-controlled task tabs in one step.',
-      },
-      {
         id: 'agent-monkey',
         name: 'Agentmonkey',
         summary:
@@ -1141,6 +1142,29 @@ mearl browser_list`,
         href: 'https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md',
         summary:
           'Download video and audio from Bilibili, Douyin, YouTube, and more via local yt-dlp.',
+      },
+    ],
+    adaptersEyebrow: 'Site adapters',
+    adaptersLead:
+      'Install ready-made community site scripts in one command—reuse Mearl’s signed-in browser with no extra extension.',
+    adaptersList: [
+      {
+        id: 'opencli',
+        name: 'OpenCLI',
+        summary:
+          'Run community or private OpenCLI web & API adapters with Mearl’s per-domain permissions and multi-target routing.',
+        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli',
+        page: 'opencli',
+        cta: 'Setup guide',
+      },
+      {
+        id: 'bb-browser',
+        name: 'bb-browser',
+        summary:
+          'Reuse ready-made bb-browser (bb-sites) community or private site scripts directly in your signed-in browser.',
+        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-bbrowser',
+        page: 'bb-browser',
+        cta: 'Setup guide',
       },
     ],
 

@@ -307,13 +307,16 @@ try {
     await evaluate('document.querySelector("#skills-ecosystem").scrollIntoView({ behavior: "instant" })');
     const summary = await evaluate(`(() => {
       const items = [...document.querySelectorAll('#skills-ecosystem .skill-list > li')];
+      const adapters = [...document.querySelectorAll('#skills-ecosystem .skill-adapter-card')];
       return {
         count: items.length,
         hasCommunityBadge: items.some(li => Boolean(li.querySelector('.skill-badge'))),
+        adapterCount: adapters.length,
       };
     })()`);
-    assert.equal(summary.count, 9, `Expected 9 homepage skill cards, got ${summary.count}`);
+    assert.equal(summary.count, 6, `Expected 6 homepage skill cards, got ${summary.count}`);
     assert.ok(summary.hasCommunityBadge, 'Expected community skill badge on homepage');
+    assert.equal(summary.adapterCount, 2, `Expected 2 homepage adapter cards, got ${summary.adapterCount}`);
     if (values.artifacts) {
       const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
       await report.saveArtifact('screenshots/home-skills-light.png', Buffer.from(shot.data, 'base64'));
