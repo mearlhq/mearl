@@ -525,11 +525,6 @@ mearl browser_list`,
         summary: '通过本机模型或浏览器翻译网页，边浏览边看双语对照。',
       },
       {
-        id: 'notes-memory',
-        name: '记事本',
-        summary: '保存笔记和图片，方便 Agent 在下次对话时查阅。',
-      },
-      {
         id: 'browser-tab-manager',
         name: '标签管理',
         summary: '汇总并分组打开的标签页，一键清理 Mearl 控制的任务标签。',
@@ -1108,11 +1103,6 @@ mearl browser_list`,
         name: 'Immersive Translate',
         summary:
           'Translate web pages with local models or browser engines for side-by-side reading.',
-      },
-      {
-        id: 'notes-memory',
-        name: 'Notes Memory',
-        summary: 'Capture notes and image attachments that agents can recall across sessions.',
       },
       {
         id: 'browser-tab-manager',

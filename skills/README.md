@@ -10,35 +10,23 @@
 
   `mearl`
 
-- [格式转换](format-converter/SKILL.md)
+- [OpenCLI 适配器](mearl-opencli/SKILL.md)
 
-  在本地转换时间戳，以及对 Base64、图片和 URL 编解码。
+  通过 Mearl 运行 OpenCLI 格式的网页/接口站点适配器（1,200+ 社区命令），内置工具箱试用与后台登录态保活。
 
-  `format-converter`
+  `mearl-opencli`
 
-- [记事本](notes-memory/SKILL.md)
+- [bb-browser 适配器](mearl-bbrowser/SKILL.md)
 
-  记笔记、添加图片附件，让 Agent 在不同会话间复用记忆。
+  通过 Mearl 扩展或 CDP 运行 bb-browser 站点适配器，支持社区库浏览、按域授权与工具箱一键试用。
 
-  `notes-memory`
+  `mearl-bbrowser`
 
-- [标签管理](browser-tab-manager/SKILL.md)
+- [AI 油猴](agent-monkey/SKILL.md)
 
-  汇总并分组标签页，清理 Mearl 控制的标签页。
+  兼容 Tampermonkey 的用户脚本管理器，支持 Agent 创建调试与工具箱管理。
 
-  `browser-tab-manager`
-
-- [Web 终端](web-terminal/SKILL.md)
-
-  用 `mearl terminal` 读取浏览器里的终端、发送控制键，并在支持的终端获取脚本退出码。
-
-  `web-terminal`
-
-- [图片压缩](tinypng-compress/SKILL.md)
-
-  在工具箱粘贴或拖入 PNG、JPEG 或 WebP 图片，通过 TinyPNG 压缩后下载。
-
-  `tinypng-compress`
+  `agent-monkey`
 
 - [设计稿对比](design-overlay/SKILL.md)
 
@@ -52,11 +40,11 @@
 
   `immersive-translate`
 
-- [AI 油猴](agent-monkey/SKILL.md)
+- [Web 终端](web-terminal/SKILL.md)
 
-  兼容 Tampermonkey 的用户脚本管理器，支持 Agent 创建调试与工具箱管理。
+  用 `mearl terminal` 读取浏览器里的终端、发送控制键，并在支持的终端获取脚本退出码。
 
-  `agent-monkey`
+  `web-terminal`
 
 - [Host 管理](host-manager/SKILL.md)
 
@@ -64,11 +52,29 @@
 
   `host-manager`
 
-- [OpenCLI 适配器](mearl-opencli/SKILL.md)
+- [标签管理](browser-tab-manager/SKILL.md)
 
-  通过 Mearl 运行 OpenCLI 格式的网页/接口站点适配器，统一复用 Mearl 浏览器连接与按域授权。
+  汇总并分组标签页，清理 Mearl 控制的标签页。
 
-  `mearl-opencli`
+  `browser-tab-manager`
+
+- [格式转换](format-converter/SKILL.md)
+
+  在本地转换时间戳，以及对 Base64、图片和 URL 编解码。
+
+  `format-converter`
+
+- [图片压缩](tinypng-compress/SKILL.md)
+
+  在工具箱粘贴或拖入 PNG、JPEG 或 WebP 图片，通过 TinyPNG 压缩后下载。
+
+  `tinypng-compress`
+
+- [记事本](notes-memory/SKILL.md)
+
+  记笔记、添加图片附件，让 Agent 在不同会话间复用记忆。
+
+  `notes-memory`
 
 ## 社区 Skills
 

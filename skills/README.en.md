@@ -10,35 +10,23 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `mearl`
 
-- [Format converter](format-converter/SKILL.md)
+- [OpenCLI Adapters](mearl-opencli/SKILL.md)
 
-  Convert timestamps and encode or decode Base64, images, and URLs locally.
+  Run OpenCLI-format web and API site adapters (1,200+ community commands) through Mearl with Toolbox UI and background session keep-alive.
 
-  `format-converter`
+  `mearl-opencli`
 
-- [Notes](notes-memory/SKILL.md)
+- [bb-browser Adapters](mearl-bbrowser/SKILL.md)
 
-  Keep notes with image attachments and give agents memory across sessions.
+  Run bb-browser site adapters over Mearl’s extension or CDP connection with community catalog browsing, per-domain authorization, and Toolbox UI.
 
-  `notes-memory`
+  `mearl-bbrowser`
 
-- [Tab Manager](browser-tab-manager/SKILL.md)
+- [Agentmonkey](agent-monkey/SKILL.md)
 
-  Summarize and group tabs, and close tabs controlled by Mearl.
+  Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.
 
-  `browser-tab-manager`
-
-- [Web Terminal](web-terminal/SKILL.md)
-
-  Use `mearl terminal` to read browser terminals, send control keys, and get script exit codes from supported terminals.
-
-  `web-terminal`
-
-- [Image compression](tinypng-compress/SKILL.md)
-
-  Paste or drop PNG, JPEG, or WebP images into the Toolbox, then download the files compressed by TinyPNG.
-
-  `tinypng-compress`
+  `agent-monkey`
 
 - [Design Overlay](design-overlay/SKILL.md)
 
@@ -52,11 +40,11 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `immersive-translate`
 
-- [Agentmonkey](agent-monkey/SKILL.md)
+- [Web Terminal](web-terminal/SKILL.md)
 
-  Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.
+  Use `mearl terminal` to read browser terminals, send control keys, and get script exit codes from supported terminals.
 
-  `agent-monkey`
+  `web-terminal`
 
 - [Host Manager](host-manager/SKILL.md)
 
@@ -64,11 +52,29 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `host-manager`
 
-- [OpenCLI Adapters](mearl-opencli/SKILL.md)
+- [Tab Manager](browser-tab-manager/SKILL.md)
 
-  Run OpenCLI-format web and API site adapters through Mearl with shared browser sessions and per-domain permission checks.
+  Summarize and group tabs, and close tabs controlled by Mearl.
 
-  `mearl-opencli`
+  `browser-tab-manager`
+
+- [Format converter](format-converter/SKILL.md)
+
+  Convert timestamps and encode or decode Base64, images, and URLs locally.
+
+  `format-converter`
+
+- [Image compression](tinypng-compress/SKILL.md)
+
+  Paste or drop PNG, JPEG, or WebP images into the Toolbox, then download the files compressed by TinyPNG.
+
+  `tinypng-compress`
+
+- [Notes](notes-memory/SKILL.md)
+
+  Keep notes with image attachments and give agents memory across sessions.
+
+  `notes-memory`
 
 ## Community Skills
 
