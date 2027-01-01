@@ -197,6 +197,9 @@ export function createMearlPage(tab) {
     url() {
       return tab.url;
     },
+    async getCurrentUrl() {
+      return tab.url;
+    },
     async goto(url, options = {}) {
       const result = await tab.invoke('page_navigate', { url });
       if (typeof options?.waitMs === 'number' && options.waitMs > 0) {
@@ -214,7 +217,16 @@ export function createMearlPage(tab) {
       }
       return tab.eval(String(fnOrExpr), ...args);
     },
+    evaluateOnce(fnOrExpr, ...args) {
+      return this.evaluate(fnOrExpr, ...args);
+    },
+    evaluateWithArgs(fnOrExpr, ...args) {
+      return this.evaluate(fnOrExpr, ...args);
+    },
     click(selector) {
+      return tab.invoke('page_click', { selector: assertSupportedSelector(selector) });
+    },
+    nativeClick(selector) {
       return tab.invoke('page_click', { selector: assertSupportedSelector(selector) });
     },
     fill(selector, value) {
@@ -224,12 +236,30 @@ export function createMearlPage(tab) {
         clearFirst: true,
       });
     },
+    async fillText(selector, value) {
+      await tab.invoke('page_type', {
+        selector: assertSupportedSelector(selector),
+        text: String(value),
+        clearFirst: true,
+      });
+      return { ok: true };
+    },
     type(selector, value) {
       return tab.invoke('page_type', {
         selector: assertSupportedSelector(selector),
         text: String(value),
         clearFirst: false,
       });
+    },
+    nativeType(selector, value) {
+      return tab.invoke('page_type', {
+        selector: assertSupportedSelector(selector),
+        text: String(value),
+        clearFirst: false,
+      });
+    },
+    insertText(text) {
+      return tab.invoke('page_type', { text: String(text), clearFirst: false });
     },
     async press(selectorOrKey, maybeKey) {
       if (maybeKey !== undefined) {
@@ -238,6 +268,12 @@ export function createMearlPage(tab) {
       }
       return tab.invoke('page_press', { key: String(selectorOrKey) });
     },
+    pressKey(key) {
+      return tab.invoke('page_press', { key: String(key) });
+    },
+    nativeKeyPress(key) {
+      return tab.invoke('page_press', { key: String(key) });
+    },
     waitForSelector(selector, options = {}) {
       return tab.invoke('page_wait', {
         selector: assertSupportedSelector(selector),
@@ -245,12 +281,46 @@ export function createMearlPage(tab) {
         ...(typeof options?.timeout === 'number' ? { timeout: options.timeout } : {}),
       });
     },
-    wait(seconds) {
+    wait(secondsOrOptions) {
+      if (secondsOrOptions && typeof secondsOrOptions === 'object') {
+        const opts = secondsOrOptions;
+        return tab.invoke('page_wait', {
+          ...(opts.selector ? { selector: assertSupportedSelector(opts.selector) } : {}),
+          ...(opts.text ? { text: String(opts.text) } : {}),
+          ...(opts.state ? { state: opts.state } : {}),
+          ...(typeof opts.timeout === 'number' ? { timeout: opts.timeout } : {}),
+          ...(typeof opts.time === 'number' ? { time: opts.time } : {}),
+        });
+      }
+      const ms = Math.max(0, Math.round(Number(secondsOrOptions) * 1000));
+      return tab.invoke('page_wait', { time: ms });
+    },
+    sleep(seconds) {
       const ms = Math.max(0, Math.round(Number(seconds) * 1000));
       return tab.invoke('page_wait', { time: ms });
     },
     waitForTimeout(ms) {
       return tab.invoke('page_wait', { time: Math.max(0, Math.round(Number(ms))) });
+    },
+    async autoScroll(options = {}) {
+      const times = Math.max(1, Math.min(20, Number(options?.times ?? 3)));
+      const delayMs = Math.max(100, Number(options?.delayMs ?? 500));
+      for (let i = 0; i < times; i++) {
+        await tab.eval('window.scrollBy(0, window.innerHeight || 800)');
+        await tab.invoke('page_wait', { time: delayMs });
+      }
+    },
+    screenshot(options = {}) {
+      return tab.invoke('page_screenshot', options);
+    },
+    setFileInput(selector, files) {
+      return tab.invoke('page_upload', {
+        selector: assertSupportedSelector(selector),
+        files: Array.isArray(files) ? files : [files],
+      });
+    },
+    uploadFiles(selector, files) {
+      return this.setFileInput(selector, files);
     },
     title() {
       return tab.eval('document.title');
@@ -270,7 +340,10 @@ export function createMearlPage(tab) {
         checkpoint?.checkpoint;
       interceptors.push({ pattern, checkpointId });
     },
-    async getInterceptedRequests() {
+    startNetworkCapture(pattern) {
+      return this.installInterceptor(pattern);
+    },
+    async getInterceptedRequests(patternOverride) {
       const earliest = interceptors.find(item => item.checkpointId !== undefined);
       const response = await tab.invoke('get_requests', {
         ...(earliest?.checkpointId !== undefined ? { after: earliest.checkpointId } : {}),
@@ -283,14 +356,32 @@ export function createMearlPage(tab) {
         : Array.isArray(response)
           ? response
           : [];
-      const activePatterns = interceptors.map(item => item.pattern).filter(Boolean);
+      const activePatterns = patternOverride
+        ? [patternOverride]
+        : interceptors.map(item => item.pattern).filter(Boolean);
       const filtered = activePatterns.length
         ? list.filter(req => activePatterns.some(pattern => matchesPattern(req?.url ?? '', pattern)))
         : list;
       return filtered.map(normalizeInterceptedRequest);
     },
+    readNetworkCapture(pattern) {
+      return this.getInterceptedRequests(pattern);
+    },
+    async waitForCapture(pattern, timeoutSec = 10) {
+      const deadline = Date.now() + Math.max(1, Number(timeoutSec)) * 1000;
+      while (Date.now() < deadline) {
+        const matched = await this.getInterceptedRequests(pattern);
+        if (matched.length > 0) return matched;
+        await tab.invoke('page_wait', { time: 400 });
+      }
+      return [];
+    },
     request(url, options) {
       return tab.request(url, options);
+    },
+    async fetchJson(url, options = {}) {
+      const res = await tab.request(url, { ...options, expectJson: true });
+      return res.body;
     },
     async getCookies(url) {
       const targetUrl = url || tab.url;

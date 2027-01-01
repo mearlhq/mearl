@@ -71,10 +71,10 @@ const adapterCommands = `mearl bbrowser site search bilibili
 mearl bbrowser site info bilibili/popular
 mearl bbrowser site bilibili/popular 10`;
 const opencliSetup = 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli';
-const opencliUpdate = 'mearl opencli site update';
-const opencliCommands = `mearl opencli site search hackernews
-mearl opencli site info hackernews/top
-mearl opencli site hackernews/top --limit 5`;
+const opencliUpdate = 'mearl opencli update';
+const opencliCommands = `mearl opencli search hackernews
+mearl opencli info hackernews top
+mearl opencli hackernews top --limit 5`;
 
 export const guideContent: Record<Topic, Record<Locale, TopicCopy>> = {
   introduction: {
@@ -1236,7 +1236,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'run',
           title: 'Search, inspect, and run an adapter',
-          text: 'Search the local catalog, inspect a command’s arguments with site info, and run it directly. PUBLIC adapters run without touching the browser; COOKIE, INTERCEPT, and UI adapters reuse or open a tab in your selected Mearl browser.',
+          text: 'Search the local catalog, inspect a command’s arguments with info, and run it directly. PUBLIC adapters run without touching the browser; COOKIE, INTERCEPT, and UI adapters reuse or open a tab in your selected Mearl browser.',
           command: opencliCommands,
         },
         {
@@ -1279,7 +1279,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'run',
           title: '搜索、查看参数并运行适配器',
-          text: '先搜索本地目录，用 site info 查看参数，再直接运行。PUBLIC 适配器不惊动浏览器即可直跑；COOKIE、INTERCEPT 与 UI 适配器会自动复用或打开选定 Mearl 浏览器中的标签页。',
+          text: '先搜索本地目录，用 info 查看参数，再直接运行。PUBLIC 适配器不惊动浏览器即可直跑；COOKIE、INTERCEPT 与 UI 适配器会自动复用或打开选定 Mearl 浏览器中的标签页。',
           command: opencliCommands,
         },
         {

@@ -6,8 +6,8 @@ import { loadPlugin } from '@mearl/client/plugin';
 const version = JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')).version;
 
 it.each([
-  ['bbrowser', 'mearl-bbrowser', ['site'], [], []],
-  ['opencli', 'mearl-opencli', ['site', 'probe'], [], []],
+  ['bbrowser', 'mearl-bbrowser', ['[tokens...]'], ['catalog', 'execute'], []],
+  ['opencli', 'mearl-opencli', ['[tokens...]', 'probe', 'keepalive'], ['catalog', 'execute'], []],
   ['translate', 'immersive-translate', [], ['preferences', 'settings', 'start', 'state', 'stop', 'display', 'retry'], []],
   ['overlay', 'design-overlay', ['tabs', 'state', 'update', 'apply', 'clear', 'compare', 'import'], ['pick', 'cancel-pick', 'capture', 'begin-import', 'import-chunk', 'resource-chunk'], ['initialize', 'sync']],
   ['monkey', 'agent-monkey', ['list', 'get', 'validate', 'create', 'update', 'delete', 'status', 'run', 'logs', 'storage'], ['page-list', 'tabs', 'check-user-scripts', 'global-toggle', 'permissions-list', 'permissions-update', 'restore', 'purge', 'empty-trash', 'check-update', 'apply-update', 'export-begin', 'export-chunk', 'import-begin', 'import-chunk', 'import-cancel'], ['initialize-monkey', 'ingest-log', 'sync-menu', 'handle-gm-call']],

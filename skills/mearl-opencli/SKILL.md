@@ -14,23 +14,28 @@ version: "3.15.0"
 ## CLI 命令
 
 ```bash
-mearl opencli site list
-mearl opencli site search hackernews
-mearl opencli site info hackernews/top
-mearl opencli site hackernews/top --limit 5
-mearl opencli site run hackernews/top --limit 5
-mearl opencli site update
+mearl opencli list
+mearl opencli search hackernews
+mearl opencli info hackernews top
+mearl opencli hackernews top --limit 5
+mearl opencli update
 mearl opencli probe https://api.example.com/v1/items
+mearl opencli keepalive list
+mearl opencli keepalive add https://example.com/api/me --interval 30 --name Example
+mearl opencli keepalive ping
+mearl opencli keepalive pause Example
+mearl opencli keepalive resume Example
+mearl opencli keepalive remove Example
 ```
 
-与宿主选项同名的适配器参数或复杂入参，可通过 `--payload` 传入：
+也兼容 `mearl opencli site hackernews/top --limit 5` 写法。与宿主选项同名的适配器参数或复杂入参，可通过 `--payload` 传入：
 
 ```bash
 mearl opencli --payload '{"command":"site","input":{"tokens":["hackernews/top"],"args":{"limit":5}}}'
 ```
 
 - `site update` 固定从官方 `jackwener/opencli` 克隆或快进更新到 `~/.mearl/opencli/opencli`，有本地修改或 origin 不符时停止。
-- 扫描顺序（同名由后者覆盖）：`~/.mearl/opencli/opencli/src/clis` → `~/.mearl/opencli/opencli/clis` → `~/.opencli/clis` → `~/.mearl/opencli/clis`。
+- 扫描顺序（同名由后者覆盖）：`~/.mearl/opencli/opencli/clis` → `~/.mearl/opencli/opencli/src/clis` → `~/.opencli/clis` → `~/.mearl/opencli/clis`。
 - 仅支持网页与接口类策略（`PUBLIC` / `COOKIE` / `HEADER` / `INTERCEPT` / `UI`）；`LOCAL` / `DESKTOP` / `DAEMON`、OpenCLI 内部媒体下载模块（`@jackwener/opencli/download/*`，视频/音频下载请改用 Mearl 社区 `video-downloader` Skill）与复杂 Playwright 选择器语法糖（如 `xpath=`、`>>`、`:has-text`）会明确报错退出。
 - `probe <url>` 仅作开发期只读 GET 诊断（先从本机 Node 发起无 Cookie GET，再走浏览器 `COOKIE` 请求），辅助确定适配策略，不作为运行时自动降级兜底。
 - 运行 TypeScript（`.ts`）适配器需要 **Node.js ≥ 22.13.0**（使用 Node 内置类型剥离，零第三方依赖）；`.js`/`.mjs` 适配器兼容 Node.js ≥ 20.18.0。转译结果按内容哈希缓存在 `~/.mearl/opencli/.cache/`，可随时删除清理。

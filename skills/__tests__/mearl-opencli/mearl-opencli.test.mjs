@@ -471,5 +471,100 @@ cli({
     expect(await plugin.run(['site', 'pkg/info', 'vitest'])).toEqual({
       result: { pkg: 'vitest' },
     });
+    // Also supports official OpenCLI style omitting `site` and using space-separated `<site> <command>`.
+    expect(await plugin.run(['pkg', 'info', 'vitest'])).toEqual({
+      result: { pkg: 'vitest' },
+    });
+    expect(await plugin.run(['info', 'pkg', 'info'])).toMatchObject({ id: 'pkg/info' });
+  });
+
+  it('manages session keep-alive rules via context.schedules (plugin_schedules)', async () => {
+    const calls = [];
+    const jobs = [
+      {
+        id: 'job_1',
+        owner: 'plugin:opencli',
+        key: 'https://example.com/api/me',
+        tag: 'keepalive',
+        name: 'Example',
+        kind: 'http',
+        intervalMinutes: 30,
+        enabled: true,
+        http: {
+          url: 'https://example.com/api/me',
+          origin: 'https://example.com',
+          method: 'GET',
+          credentials: 'include',
+          timeoutMs: 10000,
+          pauseOnAuthError: true,
+          maxConsecutiveErrors: 5,
+        },
+        state: {
+          status: 'ok',
+          lastRunAt: 1000,
+          lastHttpStatus: 200,
+          consecutiveErrors: 0,
+        },
+        createdAt: 1,
+        updatedAt: 1000,
+      },
+    ];
+    const plugin = await loadPlugin(ENTRY, {
+      options: {},
+      source: 'cli',
+      progress: () => undefined,
+      invoke: async (action, data) => {
+        calls.push({ action, data });
+        if (action === 'plugin_schedules') {
+          if (data.operation === 'upsert') return { operation: 'upsert', job: jobs[0], jobs };
+          if (data.operation === 'run') return { operation: 'run', job: jobs[0], ran: jobs, jobs };
+          if (data.operation === 'update')
+            return { operation: 'update', job: { ...jobs[0], enabled: data.enabled }, jobs };
+          if (data.operation === 'remove') return { operation: 'remove', removed: 1, jobs: [] };
+          return { operation: 'list', jobs };
+        }
+        return {};
+      },
+    });
+
+    const listRes = await plugin.run(['keepalive', 'list']);
+    expect(listRes.rules).toHaveLength(1);
+    expect(listRes.rules[0]).toMatchObject({ id: 'job_1', url: 'https://example.com/api/me', status: 'ok' });
+
+    await plugin.run(['keepalive', 'add', 'https://example.com/api/me'], undefined, {
+      interval: '15',
+      name: 'Example',
+    });
+    expect(
+      calls.some(
+        c =>
+          c.action === 'plugin_schedules' &&
+          c.data.plugin === 'opencli' &&
+          c.data.operation === 'upsert' &&
+          c.data.tag === 'keepalive' &&
+          c.data.intervalMinutes === 15 &&
+          c.data.http?.credentials === 'include' &&
+          c.data.http?.pauseOnAuthError === true,
+      ),
+    ).toBe(true);
+    expect(
+      calls.some(c => c.action === 'plugin_schedules' && c.data.operation === 'run' && c.data.id === 'job_1'),
+    ).toBe(true);
+
+    await plugin.run(['keepalive', 'pause', 'Example']);
+    expect(
+      calls.some(
+        c =>
+          c.action === 'plugin_schedules' &&
+          c.data.operation === 'update' &&
+          c.data.id === 'job_1' &&
+          c.data.enabled === false,
+      ),
+    ).toBe(true);
+
+    await plugin.run(['keepalive', 'remove', 'Example']);
+    expect(
+      calls.some(c => c.action === 'plugin_schedules' && c.data.operation === 'remove' && c.data.id === 'job_1'),
+    ).toBe(true);
   });
 });
