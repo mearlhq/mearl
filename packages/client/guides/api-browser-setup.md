@@ -110,7 +110,7 @@ A Provider's parameters, configuration, and lifecycle evolve with its own packag
 
 For commonly used optional Providers' tasks, commands, and npm install entry points, see the [main Mearl Skill](https://github.com/mearlhq/mearl/blob/main/skills/mearl/SKILL.md#on-demand-browser-providers). The `providers` field of the local list shows registered external Providers, even if no instance is connected yet.
 
-Do not create an instance when only asked about capabilities or configuration. Before running a task, run `mearl browser_list` first. If an instance already matches the target and has `status: "connected"`, reuse it. When you need to create, pair, attach, or wrap up, follow the corresponding Provider command help. Use the global `browserId` returned by the instance to select the target. Without a session, later unified page actions keep using that ID.
+Do not create an instance when only asked about capabilities or configuration. Before running a task, run `mearl browser_list` first. When targeting a Provider, match by `provider.id` with `transport: "provider"` rather than display `name`—a browser that also has the Mearl extension connected can appear twice under the same name (`regular` extension ahead of `managed` Provider). If a matching Provider instance has `status: "connected"`, reuse its global `browserId`. When you need to create, pair, attach, or wrap up, follow the corresponding Provider command help. Without a session, later unified page actions keep using that ID.
 
 When Provider help requires querying devices or other candidates first, use `browser_list --local` with JSON parameters to query the dynamic form:
 

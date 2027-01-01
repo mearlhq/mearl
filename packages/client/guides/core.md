@@ -7,10 +7,11 @@ This guide covers the general workflow. Parameters and return fields follow the 
 When the target and action are clear, act directly without a prior environment check. Use `mearl check` only when a command is unavailable or the connection fails; local connections recover on demand, so don't start or keep alive the native host by hand. For installation and troubleshooting, see [Connection troubleshooting](./troubleshooting.md).
 
 ```bash
-mearl tab_open --payload '{"url":"https://example.com","reuse":"prefer"}'
-# Use the tabId from the open result; observe first, then pick a ref from this snapshot.
-mearl page_snapshot --payload '{"tabId":12345,"mode":"viewport"}'
-mearl page_click --payload '{"tabId":12345,"selector":"@e3"}'
+mearl tab_open --session new --payload '{"url":"https://example.com","reuse":"prefer"}'
+# Reuse session.sessionId and tabId from the open result; observe first, then pick a ref.
+mearl page_snapshot --session '<sessionId>' --payload '{"tabId":12345,"mode":"viewport"}'
+mearl page_click --session '<sessionId>' --payload '{"tabId":12345,"selector":"@e3"}'
+mearl session_manage --session '<sessionId>' --payload '{"operation":"end"}'
 ```
 
 ## Targets and control ownership

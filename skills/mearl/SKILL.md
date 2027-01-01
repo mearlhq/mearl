@@ -14,7 +14,7 @@ Use Mearl to operate browsers, prepare test environments, or debug network traff
 
 Before operating Electron renderer pages, read the Electron/CDP section in `mearl guide browsers` and confirm the app exposes CDP. For native menus or window controls, use the `desktop` Provider below.
 
-Read the matching core guide the first time you use the current CLI version:
+Before running browser actions in a new session (or after a CLI upgrade), read the matching core guide:
 
 ```bash
 mearl guide

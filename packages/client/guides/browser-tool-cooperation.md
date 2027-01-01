@@ -8,7 +8,7 @@ Tab IDs and element references from external tools are managed by those tools. B
 
 Install and register the standalone Ego Provider with `{{setup}} provider install @mearl/provider-ego`. On hosts that support Provider task sessions, `browser_list` discovers running EgoLite instances.
 
-- Run `session_manage` with `new` using the full `browserId`, and save the returned `sessionId`. The optional `providerOptions.name` names a new Space; a numeric `providerOptions.spaceId` attaches to an existing Agent Space.
+- Pick the `browserId` whose entry has `provider.id: "ego"` and `transport: "provider"` (not a same-named `regular` extension entry), then run `session_manage` with `new` and save the returned `sessionId`. The optional `providerOptions.name` names a new Space; a numeric `providerOptions.spaceId` attaches to an existing Agent Space.
 - When the extension is connected, the Agent service is on, and it can match the same physical page, Mearl prefers to run page actions through the extension. The Provider manages the Space lifecycle and tab scope. The page channel is fixed when the session is created; see `session.task.pageTransport`.
 - For later actions, pass `--session <sessionId>` and the page `tabId` returned by the current session. Check the current channel's capabilities with `get_capabilities`.
 - Use `handoff`, `resume`, and `end` of `session_manage` for handoff, resume, and completion. Resume only after the user explicitly hands control back. Existing pages are kept; use `keepTabIds` to keep result pages created in this session.
