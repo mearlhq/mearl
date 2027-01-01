@@ -18,6 +18,7 @@ When both the site or business object and the task intent match, prefer an insta
 | Manage, create, test, and debug Tampermonkey-compatible `.user.js` userscripts | agent-monkey |
 | Manage local `/etc/hosts` profiles, remote subscriptions, `host://` resolution, and macOS `/etc/resolver` DNS | host-manager |
 | Run bb-browser site adapters | mearl-bbrowser |
+| Run OpenCLI web/API site adapters | mearl-opencli |
 | Create, edit or review App WebView app profile configs | mearl-profile-creator |
 | Develop or review external browser and real-device Providers | mearl-provider-creator |
 | Turn website operations into a reusable Skill, CLI or toolbox GUI | mearl-skill-creator |

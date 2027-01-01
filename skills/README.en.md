@@ -64,6 +64,12 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `host-manager`
 
+- [OpenCLI Adapters](mearl-opencli/SKILL.md)
+
+  Run OpenCLI-format web and API site adapters through Mearl with shared browser sessions and per-domain permission checks.
+
+  `mearl-opencli`
+
 ## Community Skills
 
 Standalone Skills maintained by the community. Install them with the CLI below or in one click from **Mearl Toolbox → Install tools → Community**.

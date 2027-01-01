@@ -64,6 +64,12 @@
 
   `host-manager`
 
+- [OpenCLI 适配器](mearl-opencli/SKILL.md)
+
+  通过 Mearl 运行 OpenCLI 格式的网页/接口站点适配器，统一复用 Mearl 浏览器连接与按域授权。
+
+  `mearl-opencli`
+
 ## 社区 Skills
 
 由社区维护的独立扩展 Skill，安装方式与官方 Skill 一致，也可直接在 Mearl 工具箱的「安装工具 → 社区」中一键安装。
