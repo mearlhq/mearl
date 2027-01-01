@@ -377,14 +377,9 @@ export async function handleSendRequest(
     }
 
     const userProvidedXsrf = Object.keys(headers).some(key => key.toLowerCase() === 'x-xsrf-token');
-    const dnrHeaders = buildDnrHeaders(
-      targetUrl,
-      cookies,
-      userProvidedXsrf,
-      headers,
-      csrfCookie,
-      normalizedMethod,
-    );
+    const dnrHeaders = csrfCookie
+      ? buildDnrHeaders(targetUrl, cookies, userProvidedXsrf, headers, csrfCookie, normalizedMethod)
+      : buildDnrHeaders(targetUrl, cookies, userProvidedXsrf, headers);
     signal.throwIfAborted();
     return await fetchWithDnr(
       targetUrl,
