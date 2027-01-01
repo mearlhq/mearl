@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import type { SendRequestCsrfCookie } from '@mearl/browser-core';
 import type { CdpSession } from './cdp-session.js';
 import type { CdpChildSession } from './client.js';
 
@@ -9,6 +10,7 @@ export interface BrowserRequest {
   headers: Record<string, string>;
   body?: string;
   withCookies: boolean;
+  csrfCookie?: SendRequestCsrfCookie;
 }
 
 interface BrowserResponse {
@@ -120,12 +122,51 @@ async function installController(input: {
       return;
     }
     const headers = Object.entries(request.headers).map(([name, value]) => ({ name, value }));
-    if (request.withCookies && !headers.some(({ name }) => /^x-xsrf-token$/i.test(name))) {
-      const { cookies } = await command('Network.getCookies', { urls: [request.url] }, child);
-      const token = (cookies as { name: string; value: string; path: string }[])
-        .filter(cookie => cookie.name === 'XSRF-TOKEN')
-        .sort((a, b) => b.path.length - a.path.length)[0];
-      if (token) headers.push({ name: 'X-XSRF-TOKEN', value: token.value });
+    if (request.withCookies) {
+      const csrfSpec = request.csrfCookie;
+      const normalizedMethod = request.method.toUpperCase();
+      const shouldInjectCsrf = csrfSpec
+        ? Array.isArray(csrfSpec.methods) && csrfSpec.methods.length > 0
+          ? csrfSpec.methods.some(item => String(item).toUpperCase() === normalizedMethod)
+          : !['GET', 'HEAD', 'OPTIONS'].includes(normalizedMethod)
+        : true;
+      const targetHeader = csrfSpec ? csrfSpec.header.trim() : 'X-XSRF-TOKEN';
+      if (
+        shouldInjectCsrf &&
+        !headers.some(({ name }) => name.toLowerCase() === targetHeader.toLowerCase())
+      ) {
+        const { cookies } = await command('Network.getCookies', { urls: [request.url] }, child);
+        const cookieList = cookies as {
+          name: string;
+          value: string;
+          path: string;
+          httpOnly?: boolean;
+        }[];
+        const cookieNames = csrfSpec
+          ? Array.isArray(csrfSpec.cookie)
+            ? csrfSpec.cookie
+            : [csrfSpec.cookie]
+          : ['XSRF-TOKEN'];
+        for (const cookieName of cookieNames) {
+          const token = cookieList
+            .filter(
+              cookie => cookie.name === cookieName && cookie.httpOnly !== true && cookie.value,
+            )
+            .sort((a, b) => b.path.length - a.path.length)[0];
+          if (token) {
+            let value = token.value;
+            if (csrfSpec?.decode) {
+              try {
+                value = decodeURIComponent(value);
+              } catch {
+                // Keep raw value when cookie contains literal '%'.
+              }
+            }
+            headers.push({ name: targetHeader, value });
+            break;
+          }
+        }
+      }
     }
     businessNetworkId = event.networkId;
     state.released = true;

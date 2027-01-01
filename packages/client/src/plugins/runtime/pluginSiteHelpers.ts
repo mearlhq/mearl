@@ -1,14 +1,39 @@
 import { invokePageEvalWithArgs } from '../../pageEvalArguments.js';
 import type { UnifiedInvokeOptions } from '../../unified.js';
-import type { PluginInvocationSource } from '@mearl/browser-core';
+import {
+  redactSensitiveUrl,
+  type PluginInvocationSource,
+  type SendRequestCsrfCookie,
+  type SendRequestFormValue,
+} from '@mearl/browser-core';
+
+export type AuthExpiredReason = 'http_401' | 'login_redirect' | 'html_login_page';
+
+export interface PluginSiteRequestRetryOptions {
+  /** Maximum attempts including the initial try (clamped to 1..3, default 2 when retry=true). */
+  maxAttempts?: number;
+  /** Base delay in ms before the first retry (default 200). */
+  baseDelayMs?: number;
+}
 
 export interface PluginSiteRequestOptions {
   method?: string;
   headers?: Record<string, string>;
+  /** Query string parameters appended to the URL (null/undefined values omitted). */
+  params?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
-  responseType?: 'text' | 'json' | 'base64';
+  /** application/x-www-form-urlencoded payload (mutually exclusive with body/formData/files). */
+  form?: Record<string, SendRequestFormValue>;
+  /** multipart/form-data fields forwarded to send_request. */
+  formData?: Record<string, SendRequestFormValue>;
+  /** Copy a non-HttpOnly cookie into a target header inside the browser backend. */
+  csrfCookie?: SendRequestCsrfCookie;
+  withCookies?: boolean;
+  responseType?: 'text' | 'json' | 'base64' | 'auto';
   expectJson?: boolean;
   throwOnError?: boolean;
+  /** Opt-in retry for safe HTTP methods (GET/HEAD/OPTIONS) on network errors or 429/502/503/504. */
+  retry?: boolean | PluginSiteRequestRetryOptions;
   tabId?: number;
   files?: unknown;
   browser?: string;
@@ -21,6 +46,10 @@ export interface PluginSiteRequestResult {
   headers?: Record<string, string>;
   body: any;
   url?: string;
+  redirected?: boolean;
+  authExpired?: boolean;
+  authExpiredReason?: AuthExpiredReason;
+  loginUrl?: string;
   raw?: unknown;
 }
 
@@ -95,9 +124,71 @@ function httpOrigin(value: string | undefined): string | undefined {
   return new URL(value).origin;
 }
 
+const SAFE_RETRY_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+const RETRYABLE_HTTP_STATUSES = new Set([429, 502, 503, 504]);
+const LOGIN_ROUTE_RE =
+  /(?:^|[/._-])(login|signin|sign-in|sso|oauth|cas|authorize|auth)(?:$|[/._?-])/i;
+const GATEWAY_ERROR_HTML_RE =
+  /\b(502|503|504)\b|bad gateway|service unavailable|gateway time-?out/i;
+const LOGIN_HTML_MARKER_RE =
+  /<input[^>]+type=["']?password|<title>[^<]*(login|sign\s*in|sso|认证|登录)|location\.(href|replace)\s*=/i;
+
 function looksLikeHtml(text: string): boolean {
   const trimmed = text.trimStart().slice(0, 64).toLowerCase();
   return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
+}
+
+function detectAuthExpired(params: {
+  requestUrl: string;
+  finalUrl?: string;
+  redirected: boolean;
+  status: number;
+  body: unknown;
+  expectJson: boolean;
+}): { authExpired: boolean; authExpiredReason?: AuthExpiredReason; loginUrl?: string } {
+  const { requestUrl, finalUrl, redirected, status, body, expectJson } = params;
+  const safeFinalUrl = finalUrl ? redactSensitiveUrl(finalUrl) : undefined;
+
+  if (status === 401) {
+    return {
+      authExpired: true,
+      authExpiredReason: 'http_401',
+      ...(redirected && safeFinalUrl ? { loginUrl: safeFinalUrl } : {}),
+    };
+  }
+
+  if (redirected && finalUrl && finalUrl !== requestUrl) {
+    try {
+      const req = new URL(requestUrl);
+      const res = new URL(finalUrl);
+      const targetSig = `${res.hostname}${res.pathname}`;
+      const sourceSig = `${req.hostname}${req.pathname}`;
+      const crossOrigin = res.origin !== req.origin;
+      const loginPath = LOGIN_ROUTE_RE.test(targetSig) && !LOGIN_ROUTE_RE.test(sourceSig);
+      if (loginPath || (crossOrigin && expectJson)) {
+        return {
+          authExpired: true,
+          authExpiredReason: 'login_redirect',
+          loginUrl: safeFinalUrl,
+        };
+      }
+    } catch {
+      // Ignore malformed redirect URLs.
+    }
+  }
+
+  if (expectJson && typeof body === 'string' && looksLikeHtml(body)) {
+    const sample = body.slice(0, 2048);
+    if (status < 500 && !GATEWAY_ERROR_HTML_RE.test(sample) && LOGIN_HTML_MARKER_RE.test(sample)) {
+      return {
+        authExpired: true,
+        authExpiredReason: 'html_login_page',
+        loginUrl: safeFinalUrl ?? redactSensitiveUrl(requestUrl),
+      };
+    }
+  }
+
+  return { authExpired: false };
 }
 
 function assertValidDomain(domain: string): URL {
@@ -256,12 +347,49 @@ export function createSiteHelpers(host: SiteHelperHost) {
     }
     const expectJson = options.expectJson === true || options.responseType === 'json';
     const method = (options.method ?? 'GET').toUpperCase();
+    const requestHeaders: Record<string, string> = options.headers ? { ...options.headers } : {};
+    let requestBody = options.body;
+
+    if (options.form !== undefined) {
+      if (
+        options.body !== undefined ||
+        options.formData !== undefined ||
+        options.files !== undefined
+      ) {
+        throw new Error('context.request form cannot be combined with body, formData, or files');
+      }
+      const encoded = new URLSearchParams();
+      for (const [key, value] of Object.entries(options.form)) {
+        encoded.set(key, String(value));
+      }
+      requestBody = encoded.toString();
+      if (!Object.keys(requestHeaders).some(key => key.toLowerCase() === 'content-type')) {
+        requestHeaders['Content-Type'] = 'application/x-www-form-urlencoded';
+      }
+    }
+
+    let queryParams: Record<string, string> | undefined;
+    if (options.params) {
+      queryParams = {};
+      for (const [key, value] of Object.entries(options.params)) {
+        if (value === undefined || value === null) continue;
+        queryParams[key] = String(value);
+      }
+    }
+
+    // Use 'auto' when expectJson is true without explicit responseType so both Extension and CDP
+    // return HTML login pages as text for structured AUTH_EXPIRED classification.
+    const sendResponseType = options.responseType ?? (expectJson ? 'auto' : 'text');
     const payload: Record<string, any> = {
       url,
       method,
-      responseType: options.responseType ?? (expectJson ? 'json' : 'text'),
-      ...(options.headers ? { headers: options.headers } : {}),
-      ...(options.body !== undefined ? { body: options.body } : {}),
+      responseType: sendResponseType,
+      ...(Object.keys(requestHeaders).length ? { headers: requestHeaders } : {}),
+      ...(queryParams && Object.keys(queryParams).length ? { params: queryParams } : {}),
+      ...(requestBody !== undefined ? { body: requestBody } : {}),
+      ...(options.formData !== undefined ? { formData: options.formData } : {}),
+      ...(options.csrfCookie !== undefined ? { csrfCookie: options.csrfCookie } : {}),
+      ...(options.withCookies !== undefined ? { withCookies: options.withCookies } : {}),
       ...(options.tabId !== undefined ? { tabId: options.tabId } : {}),
       ...(options.files !== undefined ? { files: options.files } : {}),
     };
@@ -270,35 +398,113 @@ export function createSiteHelpers(host: SiteHelperHost) {
       ...(options.session ? { session: options.session } : {}),
       ...(options.timeoutSec !== undefined ? { timeoutSec: options.timeoutSec } : {}),
     };
-    const response = await invokeWithPermissionRetry(state, 'send_request', payload, routing, {
-      permissionTargetUrl: url,
-      tabOrigin,
-    });
-    const status = typeof response?.status === 'number' ? response.status : 0;
-    if (options.throwOnError !== false && status >= 400) {
-      throw new Error(`HTTP ${status} requesting ${new URL(url).origin}${new URL(url).pathname}`);
+
+    const retryConfig =
+      options.retry && SAFE_RETRY_METHODS.has(method)
+        ? {
+            maxAttempts: Math.min(
+              3,
+              Math.max(1, typeof options.retry === 'object' ? (options.retry.maxAttempts ?? 2) : 2),
+            ),
+            baseDelayMs:
+              typeof options.retry === 'object' && options.retry.baseDelayMs !== undefined
+                ? Math.max(0, options.retry.baseDelayMs)
+                : 200,
+          }
+        : { maxAttempts: 1, baseDelayMs: 0 };
+
+    let response: any;
+    for (let attempt = 1; attempt <= retryConfig.maxAttempts; attempt++) {
+      try {
+        response = await invokeWithPermissionRetry(state, 'send_request', payload, routing, {
+          permissionTargetUrl: url,
+          tabOrigin,
+        });
+        const attemptStatus = typeof response?.status === 'number' ? response.status : 0;
+        if (
+          attempt < retryConfig.maxAttempts &&
+          (attemptStatus === 0 || RETRYABLE_HTTP_STATUSES.has(attemptStatus))
+        ) {
+          await new Promise(resolve => setTimeout(resolve, retryConfig.baseDelayMs * attempt));
+          continue;
+        }
+        break;
+      } catch (error) {
+        const errCode = (error as any)?.code;
+        if (attempt >= retryConfig.maxAttempts || errCode === 'DOMAIN_PERMISSION_REQUIRED') {
+          throw error;
+        }
+        await new Promise(resolve => setTimeout(resolve, retryConfig.baseDelayMs * attempt));
+      }
     }
+
+    const status = typeof response?.status === 'number' ? response.status : 0;
+    const finalUrl = typeof response?.url === 'string' ? response.url : undefined;
+    const redirected = response?.redirected === true;
+    const safeRequestUrl = redactSensitiveUrl(url);
+    const auth = detectAuthExpired({
+      requestUrl: url,
+      finalUrl,
+      redirected,
+      status,
+      body: response?.body,
+      expectJson,
+    });
+
+    if (auth.authExpired && options.throwOnError !== false) {
+      const hint = auth.loginUrl ? ` (sign in at ${auth.loginUrl})` : '';
+      throw Object.assign(new Error(`Authentication expired requesting ${safeRequestUrl}${hint}`), {
+        code: 'AUTH_EXPIRED',
+        metadata: {
+          status,
+          url: safeRequestUrl,
+          ...(finalUrl ? { finalUrl: redactSensitiveUrl(finalUrl) } : {}),
+          redirected,
+          reason: auth.authExpiredReason,
+          ...(auth.loginUrl ? { loginUrl: auth.loginUrl } : {}),
+        },
+      });
+    }
+
+    if (options.throwOnError !== false && status >= 400) {
+      throw new Error(`HTTP ${status} requesting ${safeRequestUrl}`);
+    }
+
     let body = response?.body;
     if (expectJson && typeof body === 'string') {
       if (looksLikeHtml(body)) {
-        throw new Error(
-          `Expected JSON from ${new URL(url).hostname}, but received HTML (login or redirect may be required)`,
-        );
-      }
-      try {
-        body = JSON.parse(body);
-      } catch (error) {
-        throw new Error(
-          `Invalid JSON response from ${new URL(url).hostname}: ${error instanceof Error ? error.message : String(error)}`,
-          { cause: error },
-        );
+        if (options.throwOnError !== false) {
+          throw new Error(
+            `Expected JSON from ${new URL(url).hostname}, but received HTML (HTTP ${status || 'unknown'})`,
+          );
+        }
+      } else {
+        try {
+          body = JSON.parse(body);
+        } catch (error) {
+          if (options.throwOnError !== false) {
+            throw new Error(
+              `Invalid JSON response from ${new URL(url).hostname}: ${error instanceof Error ? error.message : String(error)}`,
+              { cause: error },
+            );
+          }
+        }
       }
     }
+
     return {
       status,
       ...(response?.headers ? { headers: response.headers } : {}),
       body,
-      ...(typeof response?.url === 'string' ? { url: response.url } : {}),
+      ...(finalUrl ? { url: redactSensitiveUrl(finalUrl) } : {}),
+      ...(redirected ? { redirected: true } : {}),
+      ...(auth.authExpired
+        ? {
+            authExpired: true,
+            authExpiredReason: auth.authExpiredReason,
+            ...(auth.loginUrl ? { loginUrl: auth.loginUrl } : {}),
+          }
+        : {}),
       raw: response,
     };
   };

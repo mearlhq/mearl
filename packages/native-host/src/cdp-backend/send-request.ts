@@ -7,6 +7,7 @@ import {
   getSendRequestBodyFile,
   getSendRequestSourceHeaders,
   isBinarySendRequestContentType,
+  resolveCsrfHeader,
   type ControlSource,
   type SendRequestParams,
 } from '@mearl/browser-core';
@@ -181,12 +182,18 @@ export async function prepareBrowserRequest(data: SendRequestParams): Promise<Br
       setHeader(requestHeaders, 'Content-Type', text ? 'text/plain' : 'application/json');
   }
 
+  if (data.csrfCookie) {
+    // Validate csrfCookie header/cookie names upfront before dispatching to the browser.
+    resolveCsrfHeader([{ name: '__probe__', value: '' }], data.csrfCookie, {}, normalizedMethod);
+  }
+
   return {
     url: targetUrl.href,
     method: normalizedMethod,
     headers: requestHeaders,
     ...(requestBody === undefined ? {} : { body: requestBody.toString('base64') }),
     withCookies: data.withCookies !== false,
+    ...(data.csrfCookie ? { csrfCookie: data.csrfCookie } : {}),
   };
 }
 
@@ -228,10 +235,8 @@ async function sendHostFallbackRequest(
     attachedCookieCount = cookies.length;
     if (cookies.length) {
       headers.Cookie = cookies.map(cookie => `${cookie.name}=${cookie.value}`).join('; ');
-      if (!findSendRequestHeaderName(headers, 'x-xsrf-token')) {
-        const token = cookies.find(cookie => cookie.name === 'XSRF-TOKEN');
-        if (token) headers['X-XSRF-TOKEN'] = token.value;
-      }
+      const csrfHeader = resolveCsrfHeader(cookies, request.csrfCookie, headers, request.method);
+      if (csrfHeader) headers[csrfHeader.name] = csrfHeader.value;
     }
   }
 
@@ -316,10 +321,25 @@ export async function cdpSendRequest(
     }
   }
 
+  let finalUrl = request.url;
+  const locationHeader = result.headers.location;
+  if (locationHeader) {
+    try {
+      finalUrl = new URL(locationHeader, request.url).toString();
+    } catch {
+      finalUrl = locationHeader;
+    }
+  }
+  const redirected = Boolean(
+    result.opaqueRedirect || (result.status >= 300 && result.status < 400 && locationHeader),
+  );
+
   return {
     success: true,
     status: result.status,
     statusText: result.statusText,
+    url: finalUrl,
+    redirected,
     headers: result.headers,
     body: responseBody,
     bodyType,

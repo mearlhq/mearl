@@ -282,33 +282,78 @@ class _CommandContext:
         if parsed is None or parsed.scheme not in ("http", "https") or not parsed.netloc:
             raise ValueError("context.request requires a valid http(s) URL")
         expect_json = opts.get("expectJson") is True or opts.get("responseType") == "json"
+        method = str(opts.get("method", "GET")).upper()
+        req_headers = dict(opts.get("headers") or {})
+        req_body = opts.get("body")
+        if opts.get("form") is not None:
+            if any(opts.get(k) is not None for k in ("body", "formData", "files")):
+                raise ValueError("context.request form cannot be combined with body, formData, or files")
+            from urllib.parse import urlencode
+            req_body = urlencode({str(k): str(v) for k, v in opts["form"].items()})
+            if not any(k.lower() == "content-type" for k in req_headers):
+                req_headers["Content-Type"] = "application/x-www-form-urlencoded"
         payload = {
             "url": url,
-            "method": str(opts.get("method", "GET")).upper(),
-            "responseType": opts.get("responseType") or ("json" if expect_json else "text"),
+            "method": method,
+            "responseType": opts.get("responseType") or ("auto" if expect_json else "text"),
         }
-        for key in ("headers", "body", "tabId", "files"):
+        if req_headers:
+            payload["headers"] = req_headers
+        if opts.get("params") is not None:
+            cleaned_params = {str(k): str(v) for k, v in opts["params"].items() if v is not None}
+            if cleaned_params:
+                payload["params"] = cleaned_params
+        if req_body is not None:
+            payload["body"] = req_body
+        for key in ("formData", "csrfCookie", "withCookies", "tabId", "files"):
             if key in opts and opts[key] is not None:
                 payload[key] = opts[key]
         routing = {k: opts[k] for k in ("browser", "session", "timeoutSec") if k in opts and opts[k] is not None}
         response = self._invoke_with_retry(state, "send_request", payload, routing, url, tab_origin)
         status = response.get("status", 0) if isinstance(response, dict) else 0
+        final_url = response.get("url") if isinstance(response, dict) and isinstance(response.get("url"), str) else None
+        redirected = isinstance(response, dict) and response.get("redirected") is True
+        body = response.get("body") if isinstance(response, dict) else None
+        auth_expired = False
+        auth_reason = None
+        if status == 401:
+            auth_expired, auth_reason = True, "http_401"
+        elif redirected and final_url and final_url != url:
+            fp = urlparse(final_url)
+            login_re = re.compile(r"(?:^|[/._-])(login|signin|sign-in|sso|oauth|cas|authorize|auth)(?:$|[/._?-])", re.I)
+            if (login_re.search(f"{fp.hostname or ''}{fp.path}") and not login_re.search(f"{parsed.hostname or ''}{parsed.path}")) or (expect_json and (fp.scheme, fp.netloc) != (parsed.scheme, parsed.netloc)):
+                auth_expired, auth_reason = True, "login_redirect"
+        elif expect_json and isinstance(body, str):
+            trimmed = body.lstrip()[:64].lower()
+            if (trimmed.startswith("<!doctype html") or trimmed.startswith("<html")) and status < 500:
+                sample = body[:2048]
+                if not re.search(r"\b(502|503|504)\b|bad gateway|service unavailable|gateway time-?out", sample, re.I) and re.search(r"<input[^>]+type=[\"']?password|<title>[^<]*(login|sign\s*in|sso|认证|登录)|location\.(href|replace)\s*=", sample, re.I):
+                    auth_expired, auth_reason = True, "html_login_page"
+        if auth_expired and opts.get("throwOnError", True) is not False:
+            raise _InvocationError(f"Authentication expired requesting {parsed.scheme}://{parsed.netloc}{parsed.path}", code="AUTH_EXPIRED", metadata={"status": status, "reason": auth_reason})
         if opts.get("throwOnError", True) is not False and isinstance(status, int) and status >= 400:
             raise RuntimeError(f"HTTP {status} requesting {parsed.scheme}://{parsed.netloc}{parsed.path}")
-        body = response.get("body") if isinstance(response, dict) else None
         if expect_json and isinstance(body, str):
             trimmed = body.lstrip()[:64].lower()
             if trimmed.startswith("<!doctype html") or trimmed.startswith("<html"):
-                raise RuntimeError(f"Expected JSON from {parsed.hostname}, but received HTML (login or redirect may be required)")
-            try:
-                body = json.loads(body)
-            except Exception as error:
-                raise RuntimeError(f"Invalid JSON response from {parsed.hostname}: {error}") from error
+                if opts.get("throwOnError", True) is not False:
+                    raise RuntimeError(f"Expected JSON from {parsed.hostname}, but received HTML (HTTP {status})")
+            else:
+                try:
+                    body = json.loads(body)
+                except Exception as error:
+                    if opts.get("throwOnError", True) is not False:
+                        raise RuntimeError(f"Invalid JSON response from {parsed.hostname}: {error}") from error
         result = {"status": status, "body": body, "raw": response}
         if isinstance(response, dict) and response.get("headers") is not None:
             result["headers"] = response["headers"]
-        if isinstance(response, dict) and isinstance(response.get("url"), str):
-            result["url"] = response["url"]
+        if final_url:
+            result["url"] = final_url
+        if redirected:
+            result["redirected"] = True
+        if auth_expired:
+            result["authExpired"] = True
+            result["authExpiredReason"] = auth_reason
         return result
 
     def request(self, url, options=None):

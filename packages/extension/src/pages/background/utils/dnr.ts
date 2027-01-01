@@ -13,8 +13,10 @@ import {
   getSendRequestSourceHeaders,
   findSendRequestHeaderName,
   filterCookiesForUrl,
+  resolveCsrfHeader,
   serializeRequestCookies,
   type RequestCookie,
+  type SendRequestCsrfCookie,
 } from '@mearl/browser-core';
 import { getChromiumMajorVersion } from '../../../shared/chromiumVersion';
 
@@ -200,6 +202,8 @@ export function buildDnrHeaders(
   cookies?: readonly RequestCookie[],
   skipXsrfHeader = false,
   requestHeaders: Record<string, string> = {},
+  csrfCookie?: SendRequestCsrfCookie,
+  method = 'GET',
 ): chrome.declarativeNetRequest.ModifyHeaderInfo[] {
   const sourceHeaders = getSendRequestSourceHeaders(targetUrl, requestHeaders);
   const headers: chrome.declarativeNetRequest.ModifyHeaderInfo[] = [];
@@ -239,13 +243,13 @@ export function buildDnrHeaders(
       ...(cookies.length ? { value: serializeRequestCookies(cookies) } : {}),
     });
 
-    if (!skipXsrfHeader) {
-      const xsrfTokenValue = cookies.find(cookie => cookie.name === 'XSRF-TOKEN')?.value;
-      if (xsrfTokenValue) {
+    if (!skipXsrfHeader || csrfCookie) {
+      const csrfHeader = resolveCsrfHeader(cookies, csrfCookie, requestHeaders, method);
+      if (csrfHeader) {
         headers.push({
-          header: 'X-XSRF-TOKEN',
+          header: csrfHeader.name,
           operation: chrome.declarativeNetRequest.HeaderOperation.SET,
-          value: xsrfTokenValue,
+          value: csrfHeader.value,
         });
       }
     }

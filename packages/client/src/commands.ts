@@ -487,6 +487,12 @@ export const COMMANDS = [
         type: '"json" | "text" | "auto"',
         description: 'Response parsing mode, default auto',
       },
+      {
+        name: 'csrfCookie',
+        type: '{ cookie: string | string[]; header: string; decode?: boolean; methods?: string[] }',
+        description:
+          'Copy a non-HttpOnly browser cookie into a target header inside the browser backend (defaults to non-safe HTTP methods)',
+      },
       { name: 'timeout', type: 'number', description: 'Timeout in milliseconds, default 30000' },
     ],
     notes: [
@@ -496,7 +502,7 @@ export const COMMANDS = [
       'filePath belongs to the host executing the request; use base64 when a remote path cannot be referenced.',
     ],
     result: [
-      'Returns status, statusText, headers, body, bodyType, attachedCookieCount; bodyType is json/text/base64, and binary bodies must be decoded before saving.',
+      'Returns status, statusText, url, redirected, headers, body, bodyType, attachedCookieCount; bodyType is json/text/base64, and binary bodies must be decoded before saving.',
     ],
     examples: [
       `send_request --payload '{"url":"https://api.example.com/data","method":"GET"}'`,

@@ -326,6 +326,7 @@ export async function handleSendRequest(
     formData,
     files,
     withCookies = true,
+    csrfCookie,
     responseType = 'auto',
     timeout = 30000,
   } = data;
@@ -376,7 +377,14 @@ export async function handleSendRequest(
     }
 
     const userProvidedXsrf = Object.keys(headers).some(key => key.toLowerCase() === 'x-xsrf-token');
-    const dnrHeaders = buildDnrHeaders(targetUrl, cookies, userProvidedXsrf, headers);
+    const dnrHeaders = buildDnrHeaders(
+      targetUrl,
+      cookies,
+      userProvidedXsrf,
+      headers,
+      csrfCookie,
+      normalizedMethod,
+    );
     signal.throwIfAborted();
     return await fetchWithDnr(
       targetUrl,
@@ -497,6 +505,8 @@ export async function handleSendRequest(
         return {
           status: response.status,
           statusText: response.statusText,
+          url: response.url || targetUrl.toString(),
+          redirected: Boolean(response.redirected),
           headers: responseHeaders,
           body: responseBody,
           bodyType,

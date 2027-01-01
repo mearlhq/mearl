@@ -111,6 +111,17 @@ export type SendRequestBinaryBody = { contentType?: string } & (
   { filePath: string; base64?: never } | { filePath?: never; base64: string }
 );
 
+export interface SendRequestCsrfCookie {
+  /** Cookie name or fallback list of cookie names (first non-HttpOnly match wins). */
+  cookie: string | string[];
+  /** Target HTTP header name (forbidden/sensitive headers are rejected). */
+  header: string;
+  /** Decode URL-encoded cookie value via decodeURIComponent (default false). */
+  decode?: boolean;
+  /** HTTP methods on which to inject the header; defaults to non-safe methods (!GET/HEAD/OPTIONS). */
+  methods?: string[];
+}
+
 export interface SendRequestParams {
   url: string;
   method?: string;
@@ -122,6 +133,8 @@ export interface SendRequestParams {
   formData?: Record<string, SendRequestFormValue>;
   files?: SendRequestFile[];
   withCookies?: boolean;
+  /** Copy a non-HttpOnly cookie into a target header inside the browser backend. */
+  csrfCookie?: SendRequestCsrfCookie;
   responseType?: 'json' | 'text' | 'auto';
   timeout?: number;
 }
