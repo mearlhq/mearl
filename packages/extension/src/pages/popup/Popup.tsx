@@ -373,6 +373,7 @@ export const Popup: FC<PopupProps> = ({
     agentEnabled && !isSidePanel && !isStandalonePage && !isStandaloneRoute && !isJsonPageEmbed;
   const {
     currentHost: activeTabHost,
+    isJsonPage: isActiveTabJsonPage,
     needsPermission: needsActiveTabHostPermission,
     granting: grantingActiveTabHostPermission,
     grantCurrentHostPermission: grantActiveTabHostPermission,
@@ -1165,25 +1166,6 @@ export const Popup: FC<PopupProps> = ({
                 <span>agent</span>
               </button>
             )}
-            {needsActiveTabHostPermission && activeTabHost && (
-              <button
-                type="button"
-                disabled={grantingActiveTabHostPermission}
-                onClick={async () => {
-                  const granted = await grantActiveTabHostPermission();
-                  if (!granted) {
-                    showToast(t('hostPermissionGrantFailed'), 'error');
-                    return;
-                  }
-                  showToast(t('hostPermissionGranted'), 'success');
-                }}
-                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/35"
-                title={t('hostPermissionNoticeDesc', activeTabHost)}
-              >
-                <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
-                <span>{t('hostPermissionGrant')}</span>
-              </button>
-            )}
           </div>
           <Banner config={remoteConfig} />
           <div className="flex min-w-0 items-center justify-end gap-2">
@@ -1614,7 +1596,7 @@ export const Popup: FC<PopupProps> = ({
 
       {/* 底部工具栏：快捷键提示 + 对比上一份 + URL query 快捷参数 */}
       {activeView === 'formatter' && (
-        <div className="px-2.5 py-1.5 border-t border-border bg-toolbar flex items-center gap-2">
+        <div className="px-2.5 py-1.5 border-t border-border bg-toolbar flex items-center gap-1.5">
           <div className="flex flex-1 min-w-0 items-center gap-1 overflow-hidden">
             <div className="flex-1 min-w-0 overflow-hidden">
               <JsonKeyboardHints
@@ -1630,16 +1612,45 @@ export const Popup: FC<PopupProps> = ({
                 }
                 onDiff={!isDiffActive && !isUrlFormat && parsedData ? handlePinDiffBase : undefined}
                 rightSlot={
-                  i18nReady && canComparePrevious ? (
-                    <button
-                      type="button"
-                      onClick={handleComparePrevious}
-                      className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-border bg-bg-primary px-1.5 py-0.5 text-3xs leading-3 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
-                      title={t('jsonDiffComparePrevious')}
-                    >
-                      <GitCompareArrows className="h-2.5 w-2.5 text-accent-blue" />
-                      <span>{t('jsonDiffComparePrevious')}</span>
-                    </button>
+                  (i18nReady && canComparePrevious) ||
+                  (needsActiveTabHostPermission && activeTabHost) ? (
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {i18nReady && canComparePrevious && (
+                        <button
+                          type="button"
+                          onClick={handleComparePrevious}
+                          className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-border bg-bg-primary px-1.5 py-0.5 text-3xs leading-3 text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+                          title={t('jsonDiffComparePrevious')}
+                        >
+                          <GitCompareArrows className="h-2.5 w-2.5 text-accent-blue" />
+                          <span>{t('jsonDiffComparePrevious')}</span>
+                        </button>
+                      )}
+                      {needsActiveTabHostPermission && activeTabHost && (
+                        <button
+                          type="button"
+                          disabled={grantingActiveTabHostPermission}
+                          onClick={async () => {
+                            const granted = await grantActiveTabHostPermission();
+                            if (!granted) {
+                              showToast(t('hostPermissionGrantFailed'), 'error');
+                              return;
+                            }
+                            showToast(t('hostPermissionGranted'), 'success');
+                          }}
+                          className={
+                            isActiveTabJsonPage
+                              ? 'inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-3xs font-medium leading-3 text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/35'
+                              : 'inline-flex shrink-0 cursor-pointer items-center rounded p-0.5 text-amber-600 transition-colors hover:bg-bg-hover hover:text-amber-700 disabled:opacity-50 dark:text-amber-400 dark:hover:text-amber-300'
+                          }
+                          title={t('hostPermissionNoticeDesc', activeTabHost)}
+                          aria-label={t('hostPermissionGrant')}
+                        >
+                          <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          {isActiveTabJsonPage && <span>{t('hostPermissionGrant')}</span>}
+                        </button>
+                      )}
+                    </div>
                   ) : undefined
                 }
               />

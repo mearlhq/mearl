@@ -47,7 +47,11 @@ const inputClass =
 export const UrlQueryPresetButton: FC<UrlQueryPresetButtonProps> = ({ query, onToggle }) => {
   // 展开/收起状态持久化，仅由触发按钮点击切换
   const ui = useBrowserUiSettings();
-  const presetLabel = (preset: UrlQueryPreset): string => preset.label ?? (ui.queryPresets?.[preset.id] ? browserUiText(ui.queryPresets[preset.id].label, getCurrentLanguage()) : preset.id);
+  const presetLabel = (preset: UrlQueryPreset): string =>
+    preset.label ??
+    (ui.queryPresets?.[preset.id]
+      ? browserUiText(ui.queryPresets[preset.id].label, getCurrentLanguage())
+      : preset.id);
   const [open, setOpen] = useLocalStorage('query-presets-open', false);
   const [presets, setPresets] = useState<UrlQueryPreset[]>([]);
   const [adding, setAdding] = useState(false);
@@ -62,7 +66,10 @@ export const UrlQueryPresetButton: FC<UrlQueryPresetButtonProps> = ({ query, onT
       const merged = mergeMissingBuiltinPresets(
         config.queryPresets ?? [],
         config.seenBuiltinPresetIds ?? [],
-        Object.entries(ui.queryPresets ?? {}).map(([id, preset]) => ({ id, params: preset.params })),
+        Object.entries(ui.queryPresets ?? {}).map(([id, preset]) => ({
+          id,
+          params: preset.params,
+        })),
       );
       setPresets(merged.presets);
       if (merged.changed) {
@@ -137,12 +144,12 @@ export const UrlQueryPresetButton: FC<UrlQueryPresetButtonProps> = ({ query, onT
 
   return (
     // 仅点击触发按钮切换展开/收起，状态持久化
-    <div className="relative shrink-0">
+    <div className="relative flex shrink-0 items-center">
       <button
         onClick={togglePanel}
         className={clsx(
           // 背景随展开/hover 变化；icon 颜色仅由是否有预设生效决定
-          'p-0.5 rounded transition-colors cursor-pointer hover:bg-bg-hover',
+          'inline-flex items-center justify-center p-0.5 rounded transition-colors cursor-pointer hover:bg-bg-hover',
           open && 'bg-bg-hover',
           anyActive ? 'text-blue-600 dark:text-blue-400' : 'text-text-secondary/60',
         )}

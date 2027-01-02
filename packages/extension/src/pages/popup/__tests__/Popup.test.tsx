@@ -1395,7 +1395,7 @@ describe('Popup Agent side panel shortcut', () => {
     expect(toastMocks.showToast).toHaveBeenCalledWith('toolboxUnpinnedFromHeader', 'success');
   });
 
-  it('shows a grant button when the active tab lacks host permission and hides it after granting', async () => {
+  it('shows a labeled grant button in the footer for JSON pages and icon-only for regular pages', async () => {
     let granted = false;
     const contains = vi.fn((_query, cb?: (result: boolean) => void) => cb?.(granted));
     const request = vi.fn((_query, cb?: (result: boolean) => void) => {
@@ -1403,10 +1403,11 @@ describe('Popup Agent side panel shortcut', () => {
       cb?.(true);
     });
     const storedOrigins: Record<string, unknown> = {};
+    const query = vi.fn().mockResolvedValue([{ id: 1, url: 'https://www.reddit.com/' }]);
     const chromeObj = (globalThis as unknown as { chrome: Record<string, unknown> }).chrome;
     chromeObj.tabs = {
       ...(chromeObj.tabs as Record<string, unknown>),
-      query: vi.fn().mockResolvedValue([{ id: 1, url: 'https://api.example.com/v1/items.json' }]),
+      query,
     };
     chromeObj.permissions = {
       contains,
@@ -1423,10 +1424,17 @@ describe('Popup Agent side panel shortcut', () => {
       },
     };
 
+    const { unmount } = render(<Popup bootstrapConfig={bootstrapConfig} />);
+    const iconOnlyButton = await screen.findByRole('button', { name: 'hostPermissionGrant' });
+    expect(iconOnlyButton).toHaveTextContent('');
+    unmount();
+
+    query.mockResolvedValue([{ id: 2, url: 'https://api.example.com/v1/items.json' }]);
     render(<Popup bootstrapConfig={bootstrapConfig} />);
 
-    const grantButton = await screen.findByRole('button', { name: 'hostPermissionGrant' });
-    fireEvent.click(grantButton);
+    const labeledButton = await screen.findByRole('button', { name: 'hostPermissionGrant' });
+    expect(labeledButton).toHaveTextContent('hostPermissionGrant');
+    fireEvent.click(labeledButton);
 
     await waitFor(() => {
       expect(request).toHaveBeenCalledWith(

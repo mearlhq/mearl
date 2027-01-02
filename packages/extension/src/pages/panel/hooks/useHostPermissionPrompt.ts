@@ -173,8 +173,26 @@ export function useHostPermissionPrompt(tabId: number | null) {
   };
 }
 
+async function detectJsonTab(tabId: number | undefined, pathname: string): Promise<boolean> {
+  if (pathname.toLowerCase().endsWith('.json')) return true;
+  if (typeof tabId !== 'number' || !chrome.scripting?.executeScript) return false;
+  try {
+    const [res] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: () => /(?:^|[+/])json$/i.test((document.contentType || '').split(';', 1)[0].trim()),
+    });
+    return Boolean(res?.result);
+  } catch {
+    return false;
+  }
+}
+
 export function usePopupHostPermission(enabled: boolean) {
-  const [missing, setMissing] = useState<{ host: string; origin: string } | null>(null);
+  const [missing, setMissing] = useState<{
+    host: string;
+    origin: string;
+    isJsonPage: boolean;
+  } | null>(null);
   const [granting, setGranting] = useState(false);
 
   const refresh = useCallback(async () => {
@@ -195,7 +213,8 @@ export function usePopupHostPermission(enabled: boolean) {
     const origin = isIp
       ? checkOrigin
       : (normalizeDomainInputToOrigin(getWildcardHost(parsed.hostname)) ?? checkOrigin);
-    setMissing({ host: isIp ? parsed.hostname : formatOriginHost(origin), origin });
+    const isJsonPage = await detectJsonTab(tab?.id, parsed.pathname);
+    setMissing({ host: isIp ? parsed.hostname : formatOriginHost(origin), origin, isJsonPage });
   }, [enabled]);
 
   useEffect(() => {
@@ -235,6 +254,7 @@ export function usePopupHostPermission(enabled: boolean) {
 
   return {
     currentHost: missing?.host ?? '',
+    isJsonPage: missing?.isJsonPage ?? false,
     needsPermission: missing !== null,
     granting,
     grantCurrentHostPermission,

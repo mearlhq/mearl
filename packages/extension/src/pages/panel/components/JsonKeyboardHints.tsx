@@ -134,7 +134,7 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
         {rightSlot}
         <button
           onClick={() => setShowShortcuts(!showShortcuts)}
-          className="p-0.5 rounded transition-colors cursor-pointer hover:bg-bg-secondary text-text-secondary/60 hover:text-text-secondary"
+          className="inline-flex items-center justify-center p-0.5 rounded transition-colors cursor-pointer hover:bg-bg-secondary text-text-secondary/60 hover:text-text-secondary"
           title={showShortcuts ? t('hideShortcuts') : t('showShortcuts')}
         >
           <Keyboard className="w-3 h-3" />
