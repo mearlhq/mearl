@@ -1,5 +1,6 @@
 export const JSON_PAGE_FORMATTER_SCRIPT_ID = 'mearl-json-page-formatter';
 const JSON_PAGE_FORMATTER_JS = 'src/pages/content-script/json-page-formatter.js';
+const JSON_PAGE_FORMATTER_RUN_AT = 'document_start' as const;
 const ALL_URLS_ORIGIN = '<all_urls>';
 
 async function resolveGrantedMatches(): Promise<string[]> {
@@ -33,11 +34,12 @@ async function runSync(): Promise<void> {
 
     if (matches.length > 0) {
       const currentMatches = existing[0]?.matches ?? [];
-      const sameMatches =
+      const sameRegistration =
         existing.length > 0 &&
+        existing[0]?.runAt === JSON_PAGE_FORMATTER_RUN_AT &&
         currentMatches.length === matches.length &&
         matches.every(match => currentMatches.includes(match));
-      if (!sameMatches) {
+      if (!sameRegistration) {
         if (existing.length > 0) {
           await chrome.scripting.unregisterContentScripts({
             ids: [JSON_PAGE_FORMATTER_SCRIPT_ID],
@@ -48,7 +50,7 @@ async function runSync(): Promise<void> {
             id: JSON_PAGE_FORMATTER_SCRIPT_ID,
             matches,
             js: [JSON_PAGE_FORMATTER_JS],
-            runAt: 'document_idle',
+            runAt: JSON_PAGE_FORMATTER_RUN_AT,
             allFrames: false,
             persistAcrossSessions: true,
           },

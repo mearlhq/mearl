@@ -116,7 +116,12 @@ export const JsonKeyboardHints: FC<JsonKeyboardHintsProps> = ({
   );
 
   return (
-    <div className="flex items-center justify-between w-full">
+    <div
+      className={clsx(
+        'flex w-full items-center justify-between',
+        compact ? 'min-h-[calc(1rem+2px)]' : 'min-h-[calc(0.875rem+2px)]',
+      )}
+    >
       <div
         className={clsx(
           'text-text-secondary/80 flex items-center gap-1',

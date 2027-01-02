@@ -47,6 +47,20 @@ describe('syncJsonPageFormatterRegistration', () => {
     await syncJsonPageFormatterRegistration();
     expect(register).toHaveBeenCalledTimes(1);
     expect(register.mock.calls[0][0][0].id).toBe(JSON_PAGE_FORMATTER_SCRIPT_ID);
+    expect(register.mock.calls[0][0][0].runAt).toBe('document_start');
+
+    // Upgrades an existing document_idle registration to document_start
+    register.mockClear();
+    getRegistered.mockResolvedValue([
+      {
+        id: JSON_PAGE_FORMATTER_SCRIPT_ID,
+        matches: ['http://*/*', 'https://*/*'],
+        runAt: 'document_idle',
+      },
+    ]);
+    await syncJsonPageFormatterRegistration();
+    expect(unregister).toHaveBeenCalledWith({ ids: [JSON_PAGE_FORMATTER_SCRIPT_ID] });
+    expect(register).toHaveBeenCalledTimes(1);
 
     contains.mockResolvedValue(false);
     getRegistered.mockResolvedValue([{ id: JSON_PAGE_FORMATTER_SCRIPT_ID }]);
