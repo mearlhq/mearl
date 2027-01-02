@@ -3116,5 +3116,41 @@
   },
   "hintDiffTooltip": {
     "message": "设为对比基准，再粘贴新内容即可对比差异"
+  },
+  "toolboxHostedModeBanner": {
+    "message": "未连接本地服务；支持浏览器运行的工具可直接安装，其余工具需配置本地服务。"
+  },
+  "toolboxSetupLocalService": {
+    "message": "配置本地服务"
+  },
+  "toolboxRequiresLocalService": {
+    "message": "需本地服务"
+  },
+  "toolboxUpgradeLocal": {
+    "message": "安装本地版"
+  },
+  "toolboxHostedLoadFailed": {
+    "message": "工具页面加载失败，请检查网络连接后重试"
+  },
+  "toolboxHostedCommandUnsupported": {
+    "message": "当前工具以浏览器模式运行，此操作需要安装本地版"
+  },
+  "toolboxUninstallHostedLocalRemains": {
+    "message": "已移除浏览器版；本地服务恢复后，本地安装的版本仍会出现"
+  },
+  "jsonPageAutoFormat": {
+    "message": "网页 JSON 自动美化"
+  },
+  "jsonPageAutoFormatDesc": {
+    "message": "访问返回原始 JSON 的网页时自动以树形结构美化展示，支持搜索、BigInt 无损与原样切换"
+  },
+  "jsonViewerRaw": {
+    "message": "原样"
+  },
+  "jsonViewerDownload": {
+    "message": "下载 JSON"
+  },
+  "jsonViewerDownloaded": {
+    "message": "已开始下载"
   }
 }

@@ -145,6 +145,13 @@ export interface ToolboxSandboxPage {
   chunks: number;
 }
 
+export interface ToolboxHostedPage {
+  type: 'hosted';
+  url: string;
+}
+
+export type ToolboxToolPage = ToolboxSandboxPage | ToolboxHostedPage;
+
 export interface ToolboxAgentConfig {
   enabled: true;
   layout?: 'drawer' | 'workspace';
@@ -164,7 +171,7 @@ export interface ToolboxToolOpenResult {
   agent?: ToolboxAgentConfig;
   skillUpdate?: ToolboxSkillUpdate;
   permissions?: ToolboxPluginPermissions;
-  page: ToolboxSandboxPage;
+  page: ToolboxToolPage;
 }
 
 export interface ToolboxToolInvokeOptions {

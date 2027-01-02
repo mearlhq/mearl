@@ -68,6 +68,7 @@
       "title": "格式转换",
       "description": "时间戳、Base64、图片与 URL 双向转换",
       "icon": "wrench",
+      "hostedUrl": "tools/format-converter/",
       "locales": {
         "en": {
           "title": "Format converter",

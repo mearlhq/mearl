@@ -19,10 +19,11 @@ import {
   Search,
   Copy,
   Check,
+  Code2,
+  Download,
   Braces,
   ClipboardPaste,
   GitCompareArrows,
-  Monitor,
   Wrench,
   Maximize2,
   QrCode,
@@ -47,6 +48,8 @@ import {
   type BootstrapToolboxTool,
 } from './components/Toolbox';
 import { requestToolbox } from './toolboxRequest';
+import { mergeToolboxTools, readInstalledHostedTools } from '../../shared/hostedToolbox';
+import { formatJsonLossless, parseJsonLossless } from '../json-viewer/parseJsonLossless';
 import type { ToolboxPluginTool } from '@mearl/browser-core';
 import { cacheToolboxNavigation, readToolboxNavigationCache } from './toolboxNavigationCache';
 import {
@@ -268,7 +271,11 @@ export const Popup: FC<PopupProps> = ({
     },
     [toolboxSelectionOverride],
   );
-  const [activeView, setActiveView] = useState<PopupView>(() => initialPopupView(isSidePanel));
+  const isJsonPageEmbed = new URLSearchParams(window.location.search).get('mode') === 'json-page';
+  const [jsonPageSourceUrl, setJsonPageSourceUrl] = useState('');
+  const [activeView, setActiveView] = useState<PopupView>(() =>
+    isJsonPageEmbed ? 'formatter' : initialPopupView(isSidePanel),
+  );
   const [toolboxEntryId, setToolboxEntryId] = useState<string | null>(
     () => initialToolboxSelection?.id ?? null,
   );
@@ -318,19 +325,45 @@ export const Popup: FC<PopupProps> = ({
     parsedClipboardInput,
     processInputText,
   } = useJsonInput({
-    enableAutoLoad: activeView === 'formatter',
+    enableAutoLoad: activeView === 'formatter' && !isJsonPageEmbed,
     initialInput: bootstrapInput,
     onExpandedPathsRestore: setExpandedPaths,
   });
+
+  useEffect(() => {
+    if (!isJsonPageEmbed) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (event.source !== window.parent) return;
+      const message = event.data as { type?: string; raw?: unknown; url?: unknown } | undefined;
+      if (message?.type === 'mearl-json-viewer-data' && typeof message.raw === 'string') {
+        setInputText(message.raw);
+        if (typeof message.url === 'string') setJsonPageSourceUrl(message.url);
+      }
+    };
+    window.addEventListener('message', handleMessage);
+    window.parent.postMessage({ type: 'mearl-json-viewer-ready' }, '*');
+    return () => window.removeEventListener('message', handleMessage);
+  }, [isJsonPageEmbed, setInputText]);
+
   const topLevelParsed = useMemo(() => {
-    if (!isInputInitialized || !inputText) return undefined;
+    if ((!isInputInitialized && !isJsonPageEmbed) || !inputText) return undefined;
+    if (isJsonPageEmbed) {
+      try {
+        return { parsed: parseJsonLossless(inputText) };
+      } catch {
+        // Fallback to general parser when user edits or pastes non-JSON content.
+      }
+    }
     return parsedClipboardInput ?? tryParseJsonString(inputText);
-  }, [inputText, isInputInitialized, parsedClipboardInput]);
+  }, [inputText, isInputInitialized, isJsonPageEmbed, parsedClipboardInput]);
   const parsedData = topLevelParsed?.parsed ?? null;
-  const inputFormat = topLevelParsed?.format;
-  const inputPrefix = topLevelParsed?.prefix;
+  const inputFormat =
+    topLevelParsed && 'format' in topLevelParsed ? topLevelParsed.format : undefined;
+  const inputPrefix =
+    topLevelParsed && 'prefix' in topLevelParsed ? topLevelParsed.prefix : undefined;
   const isStandaloneRoute = new URLSearchParams(window.location.search).get('standalone') === '1';
-  const chatAvailable = agentEnabled && !isSidePanel && !isStandalonePage && !isStandaloneRoute;
+  const chatAvailable =
+    agentEnabled && !isSidePanel && !isStandalonePage && !isStandaloneRoute && !isJsonPageEmbed;
 
   // 撤销和重做同时恢复输入文本和展开状态。
   const { pushSnapshot, undo, redo } = useUndoHistory<{
@@ -445,11 +478,19 @@ export const Popup: FC<PopupProps> = ({
     setExtensionPageTitle(popupViewTitle(activeView));
   }, [activeView, i18nReady, i18nRevision]);
 
-  const handleToolboxToolsChange = useCallback((tools: ToolboxPluginTool[]) => {
-    setPluginTools(tools);
-    cacheToolboxNavigation(tools);
-    setUnreadToolIds(syncToolboxUnreadTools(tools.map(tool => tool.id)));
-  }, []);
+  const handleToolboxToolsChange = useCallback(
+    (tools: ToolboxPluginTool[], options?: { nativeHostAvailable?: boolean }) => {
+      setPluginTools(tools);
+      cacheToolboxNavigation(tools);
+      setUnreadToolIds(
+        syncToolboxUnreadTools(
+          tools.map(tool => tool.id),
+          { pruneMissing: options?.nativeHostAvailable !== false },
+        ),
+      );
+    },
+    [],
+  );
 
   const handleMarkToolboxToolRead = useCallback((toolId: string) => {
     setUnreadToolIds(markToolboxToolRead(toolId));
@@ -460,11 +501,22 @@ export const Popup: FC<PopupProps> = ({
 
     let active = true;
     const refreshAvailability = async () => {
+      const hostedTools = await readInstalledHostedTools();
       try {
         const result = await requestToolbox('toolbox_tools_list');
-        if (active) handleToolboxToolsChange(result.tools);
+        if (active) {
+          handleToolboxToolsChange(
+            mergeToolboxTools(result.tools, hostedTools, { nativeHostAvailable: true }),
+            { nativeHostAvailable: true },
+          );
+        }
       } catch {
-        // 本地宿主暂不可用时仍保留内置工具与工具箱入口。
+        if (active && hostedTools.length > 0) {
+          handleToolboxToolsChange(
+            mergeToolboxTools([], hostedTools, { nativeHostAvailable: false }),
+            { nativeHostAvailable: false },
+          );
+        }
       }
     };
     void refreshAvailability();
@@ -631,14 +683,52 @@ export const Popup: FC<PopupProps> = ({
   };
 
   const handleCopy = () => {
-    // 使用 serialize 方法保持格式一致性
-    const content = parsedData ? serialize(parsedData) : inputText;
+    let content: string | null;
+    if (isJsonPageEmbed && inputText) {
+      try {
+        content = formatJsonLossless(inputText);
+      } catch {
+        content = parsedData ? serialize(parsedData) : inputText;
+      }
+    } else {
+      content = parsedData ? serialize(parsedData) : inputText;
+    }
 
     if (content) {
       copyToClipboard(content);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     }
+  };
+
+  const handleDownloadJsonPage = () => {
+    if (!inputText) return;
+    let content = inputText;
+    try {
+      content = formatJsonLossless(inputText);
+    } catch {
+      if (parsedData) content = serialize(parsedData);
+    }
+    let fileName = 'data.json';
+    try {
+      const seg = new URL(jsonPageSourceUrl).pathname.split('/').filter(Boolean).pop() ?? 'data';
+      const clean = seg.replace(/[^a-zA-Z0-9._-]/g, '_');
+      fileName = clean.endsWith('.json') ? clean : `${clean}.json`;
+    } catch {
+      // Keep default filename.
+    }
+    const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = objectUrl;
+    link.download = fileName;
+    link.click();
+    URL.revokeObjectURL(objectUrl);
+    showToast(t('jsonViewerDownloaded'), 'success');
+  };
+
+  const handleToggleJsonPageRaw = () => {
+    window.parent.postMessage({ type: 'mearl-json-viewer-toggle-raw', rawMode: true }, '*');
   };
 
   const handlePaste = async (notifyWhenEmpty = false) => {
@@ -696,6 +786,37 @@ export const Popup: FC<PopupProps> = ({
     setInputText(nextInput);
     setDiffMode({ phase: 'comparing', baseText: currentText });
   };
+
+  const [hasAllUrlsPermission, setHasAllUrlsPermission] = useState(true);
+
+  useEffect(() => {
+    let active = true;
+    void chrome.permissions
+      ?.contains?.({ origins: ['<all_urls>'] })
+      .then(granted => {
+        if (active) setHasAllUrlsPermission(Boolean(granted));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleToggleJsonPageAutoFormat = useCallback(async () => {
+    const currentlyActive = config.jsonPageAutoFormatEnabled && hasAllUrlsPermission;
+    const nextEnabled = !currentlyActive;
+    if (nextEnabled) {
+      const granted = await chrome.permissions
+        ?.request?.({ origins: ['<all_urls>'] })
+        .catch(() => false);
+      if (!granted) return;
+      setHasAllUrlsPermission(true);
+    }
+    void chrome.storage.sync.set({ jsonPageAutoFormatEnabled: nextEnabled });
+    if (isJsonPageEmbed && !nextEnabled) {
+      window.parent.postMessage({ type: 'mearl-json-viewer-toggle-raw', rawMode: true }, '*');
+    }
+  }, [config.jsonPageAutoFormatEnabled, hasAllUrlsPermission, isJsonPageEmbed]);
 
   const handleOpenInTab = async () => {
     const payload: Record<string, unknown> = {
@@ -987,82 +1108,86 @@ export const Popup: FC<PopupProps> = ({
     <div
       ref={containerRef}
       style={
-        isSidePanel || isStandaloneRoute
+        isSidePanel || isStandaloneRoute || isJsonPageEmbed
           ? { width: '100vw', height: '100vh' }
           : { width: 680, height: 560 }
       }
       className="flex flex-col overflow-hidden bg-bg-primary text-text-primary"
     >
       {/* 头部 */}
-      <div className="@container flex items-center justify-between border-b border-border bg-toolbar px-3 py-1.5">
-        <div className="flex items-center gap-2">
-          <h1 className="text-sm font-medium">
-            <a href={MEARL_DOC_URL} target="_blank">
-              Mearl
-            </a>
-          </h1>
-          {agentEnabled && (
-            <button
-              onClick={() => {
-                setHasOpenedAgentModal(true);
-                setShowAgentModal(true);
-              }}
-              className={clsx(
-                'px-1 rounded text-3xs font-semibold -mt-1 -ml-1 cursor-pointer inline-flex items-center gap-0.5',
-                agentConnected
-                  ? 'bg-green-500/20 text-green-600 hover:bg-green-500/30 dark:bg-green-500/30 dark:text-green-400 dark:hover:bg-green-500/40'
-                  : 'bg-gray-500/20 text-gray-600 hover:bg-gray-500/30 dark:bg-gray-500/30 dark:text-gray-400 dark:hover:bg-gray-500/40',
-              )}
-              title={`${agentConnected ? t('mcpIntegrationConnected') : t('mcpIntegrationDisconnected')}`}
-            >
-              {cloudConnectorState.connected && <Cloud className="w-2.5 h-2.5" />}
-              <span>agent</span>
-            </button>
-          )}
-        </div>
-        <Banner config={remoteConfig} />
-        <div className="flex min-w-0 items-center justify-end gap-2">
-          {!isSidePanel && (
-            <ToolNavigationBar
-              items={navigationItems.map(tool => {
-                const isActive =
-                  (tool.id === 'toolbox' && Boolean(unpinnedBuiltIn)) ||
-                  (activeView === tool.view &&
-                    (tool.view !== 'toolbox' ||
-                      (tool.id === 'toolbox'
-                        ? !selectedToolboxIsPinned
-                        : selectedToolboxId === tool.id)));
-                const hasUnreadDot =
-                  tool.id === 'toolbox'
-                    ? unreadToolIds.some(id => !pinnedTools.some(pinned => pinned.id === id))
-                    : unreadToolIds.includes(tool.id);
-                return {
-                  id: tool.id,
-                  icon: tool.icon,
-                  label: tool.label,
-                  title:
-                    tool.id === 'toolbox' ? (selectedToolboxTool?.label ?? tool.label) : tool.label,
-                  isActive,
-                  hasUnreadDot,
-                  draggable: tool.id !== 'toolbox',
-                };
-              })}
-              pinnedCount={pinnedTools.length}
-              onSelect={id => {
-                const target = navigationItems.find(tool => tool.id === id);
-                if (target) openNavigationTool(target);
-              }}
-              onReorderPinned={reorderPinnedTool}
+      {!isJsonPageEmbed && (
+        <div className="@container flex items-center justify-between border-b border-border bg-toolbar px-3 py-1.5">
+          <div className="flex items-center gap-2">
+            <h1 className="text-sm font-medium">
+              <a href={MEARL_DOC_URL} target="_blank">
+                Mearl
+              </a>
+            </h1>
+            {agentEnabled && (
+              <button
+                onClick={() => {
+                  setHasOpenedAgentModal(true);
+                  setShowAgentModal(true);
+                }}
+                className={clsx(
+                  'px-1 rounded text-3xs font-semibold -mt-1 -ml-1 cursor-pointer inline-flex items-center gap-0.5',
+                  agentConnected
+                    ? 'bg-green-500/20 text-green-600 hover:bg-green-500/30 dark:bg-green-500/30 dark:text-green-400 dark:hover:bg-green-500/40'
+                    : 'bg-gray-500/20 text-gray-600 hover:bg-gray-500/30 dark:bg-gray-500/30 dark:text-gray-400 dark:hover:bg-gray-500/40',
+                )}
+                title={`${agentConnected ? t('mcpIntegrationConnected') : t('mcpIntegrationDisconnected')}`}
+              >
+                {cloudConnectorState.connected && <Cloud className="w-2.5 h-2.5" />}
+                <span>agent</span>
+              </button>
+            )}
+          </div>
+          <Banner config={remoteConfig} />
+          <div className="flex min-w-0 items-center justify-end gap-2">
+            {!isSidePanel && (
+              <ToolNavigationBar
+                items={navigationItems.map(tool => {
+                  const isActive =
+                    (tool.id === 'toolbox' && Boolean(unpinnedBuiltIn)) ||
+                    (activeView === tool.view &&
+                      (tool.view !== 'toolbox' ||
+                        (tool.id === 'toolbox'
+                          ? !selectedToolboxIsPinned
+                          : selectedToolboxId === tool.id)));
+                  const hasUnreadDot =
+                    tool.id === 'toolbox'
+                      ? unreadToolIds.some(id => !pinnedTools.some(pinned => pinned.id === id))
+                      : unreadToolIds.includes(tool.id);
+                  return {
+                    id: tool.id,
+                    icon: tool.icon,
+                    label: tool.label,
+                    title:
+                      tool.id === 'toolbox'
+                        ? (selectedToolboxTool?.label ?? tool.label)
+                        : tool.label,
+                    isActive,
+                    hasUnreadDot,
+                    draggable: tool.id !== 'toolbox',
+                  };
+                })}
+                pinnedCount={pinnedTools.length}
+                onSelect={id => {
+                  const target = navigationItems.find(tool => tool.id === id);
+                  if (target) openNavigationTool(target);
+                }}
+                onReorderPinned={reorderPinnedTool}
+              />
+            )}
+            <HeaderWidgetBar surface="popup" />
+            <QuickSettingsMenu
+              onShowSettings={() => setShowSettingsModal(true)}
+              dropdownAlign="far-right"
+              remoteConfig={remoteConfig}
             />
-          )}
-          <HeaderWidgetBar surface="popup" />
-          <QuickSettingsMenu
-            onShowSettings={() => setShowSettingsModal(true)}
-            dropdownAlign="far-right"
-            remoteConfig={remoteConfig}
-          />
+          </div>
         </div>
-      </div>
+      )}
 
       {/* 搜索栏 */}
       {activeView === 'formatter' && !isDiffComparing && showSearch && parsedData && (
@@ -1318,11 +1443,13 @@ export const Popup: FC<PopupProps> = ({
                 data-testid="formatter-tools"
                 className={clsx(
                   'absolute top-0 right-0 z-20 flex items-center gap-1 pb-2 pointer-events-auto transition-opacity',
-                  parsedData && !showQrCode
-                    ? 'opacity-0 group-hover:opacity-100'
-                    : showQrCode
-                      ? 'opacity-0 group-has-[:hover]/qrzone:opacity-100'
-                      : 'opacity-0',
+                  isJsonPageEmbed && parsedData
+                    ? 'opacity-100'
+                    : parsedData && !showQrCode
+                      ? 'opacity-0 group-hover:opacity-100'
+                      : showQrCode
+                        ? 'opacity-0 group-has-[:hover]/qrzone:opacity-100'
+                        : 'opacity-0',
                   showQrCode && 'left-0 justify-end',
                 )}
               >
@@ -1367,14 +1494,38 @@ export const Popup: FC<PopupProps> = ({
                     >
                       <Search size={12} />
                     </button>
-                    {!isStandaloneRoute && !isStandalonePage && (
-                      <button
-                        onClick={() => void handleOpenInTab()}
-                        className="p-1 rounded transition-colors cursor-pointer bg-toolbar text-text-secondary hover:bg-bg-hover hover:text-text-primary"
-                        title={t('openInNewTab')}
-                      >
-                        <Maximize2 size={12} />
-                      </button>
+                    {isJsonPageEmbed ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={handleDownloadJsonPage}
+                          className="p-1 rounded transition-colors cursor-pointer bg-toolbar text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+                          title={t('jsonViewerDownload')}
+                          aria-label={t('jsonViewerDownload')}
+                        >
+                          <Download size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleToggleJsonPageRaw}
+                          className="p-1 rounded transition-colors cursor-pointer bg-toolbar text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+                          title={t('jsonViewerRaw')}
+                          aria-label={t('jsonViewerRaw')}
+                        >
+                          <Code2 size={12} />
+                        </button>
+                      </>
+                    ) : (
+                      !isStandaloneRoute &&
+                      !isStandalonePage && (
+                        <button
+                          onClick={() => void handleOpenInTab()}
+                          className="p-1 rounded transition-colors cursor-pointer bg-toolbar text-text-secondary hover:bg-bg-hover hover:text-text-primary"
+                          title={t('openInNewTab')}
+                        >
+                          <Maximize2 size={12} />
+                        </button>
+                      )
                     )}
                   </>
                 )}
@@ -1389,7 +1540,7 @@ export const Popup: FC<PopupProps> = ({
                 onlyChanges={diffOnlyChanges}
                 onShowAll={() => setDiffOnlyChanges(false)}
               />
-            ) : isInputInitialized && inputText ? (
+            ) : (isInputInitialized || isJsonPageEmbed) && inputText ? (
               <JsonTree
                 data={inputText}
                 parsedInput={topLevelParsed}
@@ -1449,6 +1600,24 @@ export const Popup: FC<PopupProps> = ({
               query={typeof parsedData.query === 'string' ? parsedData.query : ''}
               onToggle={handleToggleQueryPreset}
             />
+          )}
+          {i18nReady && !isSidePanel && (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={config.jsonPageAutoFormatEnabled && hasAllUrlsPermission}
+              aria-label={t('jsonPageAutoFormat')}
+              onClick={() => void handleToggleJsonPageAutoFormat()}
+              className={clsx(
+                'inline-flex shrink-0 cursor-pointer items-center justify-center rounded p-1 transition-colors hover:bg-bg-hover',
+                config.jsonPageAutoFormatEnabled && hasAllUrlsPermission
+                  ? 'text-accent-blue'
+                  : 'text-text-secondary hover:text-text-primary',
+              )}
+              title={t('jsonPageAutoFormat')}
+            >
+              <Braces className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
           )}
         </div>
       )}

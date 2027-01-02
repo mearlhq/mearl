@@ -1,6 +1,10 @@
 import { parseToolboxCatalogs, type ToolboxCatalogConfigs } from '@mearl/preset';
 import { INSTALLATION_SITE } from './installation';
-import { parseToolboxIcon, type ToolboxPluginToolLocale } from '@mearl/browser-core';
+import {
+  parseToolboxIcon,
+  type ToolboxDisplayMode,
+  type ToolboxPluginToolLocale,
+} from '@mearl/browser-core';
 
 export interface ToolboxInstallableTool {
   id: string;
@@ -11,6 +15,8 @@ export interface ToolboxInstallableTool {
   description: string;
   icon: string;
   url?: string;
+  hostedUrl?: string;
+  displayMode?: ToolboxDisplayMode;
   locales?: Record<string, ToolboxPluginToolLocale>;
 }
 
@@ -150,12 +156,57 @@ function validToolUrl(value: string): string | null {
   }
 }
 
+const RESERVED_HOSTED_PLUGINS = new Set(['browser-manager']);
+
+function isLoopbackHost(hostname: string): boolean {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+/** Validate and resolve a hosted tool page URL against an optional catalog base URL. */
+export function isValidHostedToolUrl(value: string, baseUrl?: string): string | null {
+  if (
+    typeof value !== 'string' ||
+    !value.trim() ||
+    value.length > 2048 ||
+    /[\s\x00-\x1f\x7f]/.test(value)
+  ) {
+    return null;
+  }
+  try {
+    const parsed = baseUrl ? new URL(value, baseUrl) : new URL(value);
+    if (
+      parsed.username ||
+      parsed.password ||
+      !parsed.hostname ||
+      parsed.hostname.includes('..') ||
+      !/[a-zA-Z0-9]/.test(parsed.hostname)
+    ) {
+      return null;
+    }
+    if (parsed.protocol === 'https:') return parsed.href;
+    if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) {
+      if (!baseUrl) return parsed.href;
+      const base = new URL(baseUrl);
+      if (
+        base.protocol === 'http:' &&
+        isLoopbackHost(base.hostname) &&
+        parsed.origin === base.origin
+      ) {
+        return parsed.href;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 /** Validate website metadata before rendering or caching the install list. */
-export function parseToolboxCatalog(value: unknown): ToolboxInstallableTool[] {
+export function parseToolboxCatalog(value: unknown, baseUrl?: string): ToolboxInstallableTool[] {
   if (!isRecord(value) || !Array.isArray(value.tools) || value.tools.length > 256) {
     throw new Error('Invalid toolbox catalog');
   }
@@ -187,6 +238,15 @@ export function parseToolboxCatalog(value: unknown): ToolboxInstallableTool[] {
       if (!normalized) throw new Error('Invalid toolbox catalog entry');
       url = normalized;
     }
+    let hostedUrl: string | undefined;
+    if (typeof tool.hostedUrl === 'string' && !RESERVED_HOSTED_PLUGINS.has(tool.plugin)) {
+      const normalized = isValidHostedToolUrl(tool.hostedUrl, baseUrl);
+      if (normalized) hostedUrl = normalized;
+    }
+    const displayMode =
+      tool.displayMode === 'popup' || tool.displayMode === 'tab' || tool.displayMode === 'both'
+        ? tool.displayMode
+        : undefined;
     if (
       tool.locales !== undefined &&
       (!isRecord(tool.locales) ||
@@ -209,6 +269,8 @@ export function parseToolboxCatalog(value: unknown): ToolboxInstallableTool[] {
       description: tool.description,
       icon: tool.icon,
       ...(url ? { url } : {}),
+      ...(hostedUrl ? { hostedUrl } : {}),
+      ...(displayMode ? { displayMode } : {}),
       ...(tool.locales ? { locales: tool.locales as Record<string, ToolboxPluginToolLocale> } : {}),
     };
   });
@@ -249,5 +311,5 @@ export async function fetchToolboxCatalog(
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return parseToolboxCatalog(JSON.parse(new TextDecoder().decode(bytes)));
+  return parseToolboxCatalog(JSON.parse(new TextDecoder().decode(bytes)), url);
 }

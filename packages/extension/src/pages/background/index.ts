@@ -17,6 +17,8 @@ import { handleBrowserUiService, initializeBrowserUiOperations } from './browser
 import { handleExtensionServiceRequest } from './extensionServiceHandler';
 import { createToolboxInstallQueue } from './toolboxInstallQueue';
 import { initializeToolboxContextMenu } from './toolboxContextMenu';
+import { initializeJsonPageFormatterRegistration } from './jsonPageFormatterRegistration';
+import { mergeToolboxTools, readInstalledHostedTools } from '../../shared/hostedToolbox';
 import { createToolboxUrlInterceptor } from './toolboxUrlIntercept';
 import { TOOLBOX_INSTALL_QUEUE_PORT } from '../../shared/toolboxInstallQueue';
 import {
@@ -302,6 +304,7 @@ installAgentChatTabBindingObservers(async removed => {
 initializeHeaderWidgetCookieWatch();
 initializeBrowserRequestLogins();
 initializeBrowserControllers();
+initializeJsonPageFormatterRegistration();
 // Chrome extension service workers require static imports for installation modules.
 const installationService = createInstallationService({
   native: createNativeInstallationClient(() => ensureNativeBridge(false)),
@@ -310,9 +313,22 @@ const toolboxUrlInterceptor = createToolboxUrlInterceptor();
 const toolboxContextMenu = initializeToolboxContextMenu(
   async () => {
     await agentServiceReady;
-    return ensureNativeBridge(false).requestNativeHost('toolbox_tools_list');
+    const hostedTools = await readInstalledHostedTools();
+    try {
+      const localResult = await ensureNativeBridge(false).requestNativeHost('toolbox_tools_list');
+      return {
+        tools: mergeToolboxTools(localResult.tools, hostedTools, { nativeHostAvailable: true }),
+      };
+    } catch {
+      return {
+        tools: mergeToolboxTools([], hostedTools, { nativeHostAvailable: false }),
+      };
+    }
   },
-  tools => toolboxUrlInterceptor.updateTools(tools),
+  tools =>
+    toolboxUrlInterceptor.updateTools(
+      tools.filter(tool => (tool as { hasLocal?: boolean }).hasLocal !== false),
+    ),
 );
 const presetAutoUpdate = initializePresetAutoUpdate(() => installationService.autoUpdate(), {
   hasPendingRecovery: reason => installationService.hasPendingDefaultRecovery(reason),

@@ -30,6 +30,7 @@ export type GlobalTranslationTarget = 'none' | 'en' | 'zh-TW';
 export interface ExtensionConfig extends ExternalServiceConfig {
   language: Language;
   sseMonitoringEnabled: boolean;
+  jsonPageAutoFormatEnabled: boolean;
   agentEnabled: boolean;
   agentPreventForeground: boolean;
   agentDedicatedWindow: boolean;
@@ -47,6 +48,7 @@ export interface ExtensionConfig extends ExternalServiceConfig {
 export const DEFAULT_CONFIG: ExtensionConfig = {
   language: 'zh_CN',
   sseMonitoringEnabled: true,
+  jsonPageAutoFormatEnabled: true,
   agentEnabled: true,
   agentPreventForeground: true,
   agentDedicatedWindow: false,

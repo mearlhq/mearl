@@ -52,7 +52,7 @@ export function useToolboxCatalog(enabled: boolean) {
         .then(result => {
           const cached = result?.[key];
           if (cancelled || remoteLoaded || !cached) return;
-          const tools = parseToolboxCatalog(cached);
+          const tools = parseToolboxCatalog(cached, source.url);
           setDirectories(current => ({
             ...current,
             [source.url]: { ...current[source.url], tools: current[source.url]?.tools ?? tools },

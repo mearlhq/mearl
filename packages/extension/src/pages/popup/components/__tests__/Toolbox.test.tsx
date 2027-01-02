@@ -525,7 +525,33 @@ describe('Toolbox', () => {
     },
   );
 
-  it('hides the catalog and skips fetching it while the Native Host is missing', async () => {
+  it('allows installing browser-hosted tools while guiding local-only tools to Native Host setup', async () => {
+    mocks.catalog.mockReturnValue({
+      tools: [
+        {
+          id: 'plugin:convert',
+          plugin: 'convert',
+          repository: 'mearlhq/mearl',
+          skill: 'format-converter',
+          title: 'Format converter',
+          description: 'Convert formats',
+          icon: 'wrench',
+          hostedUrl: 'https://mearlhq.github.io/mearl/tools/format-converter/',
+        },
+        {
+          id: 'plugin:tinypng',
+          plugin: 'tinypng',
+          repository: 'mearlhq/mearl',
+          skill: 'tinypng-compress',
+          title: 'Image compression',
+          description: 'Compress images',
+          icon: 'package',
+        },
+      ],
+      loading: false,
+      failed: false,
+      retry: vi.fn(),
+    });
     mocks.list.mockRejectedValue(new Error('Native Host not connected'));
     vi.mocked(chrome.runtime.sendMessage).mockImplementation(async (message: unknown) =>
       (message as { action?: string })?.action === 'getAgentStatus'
@@ -536,29 +562,34 @@ describe('Toolbox', () => {
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'toolboxRefresh' })).not.toBeDisabled(),
     );
-    expect(screen.queryByText('toolboxNativeHostInstallDescription')).toBeNull();
     fireEvent.click(screen.getAllByRole('button', { name: 'toolboxInstallTools' })[0]);
     const dialog = screen.getByRole('dialog', { name: 'toolboxInstallTools' });
-    expect(within(dialog).getByText('npx @mearl/setup')).toBeInTheDocument();
-    expect(within(dialog).queryByText('Image compression')).toBeNull();
-    expect(within(dialog).queryByRole('button', { name: 'toolboxInstallTool' })).toBeNull();
-    expect(mocks.catalog).not.toHaveBeenCalledWith(true);
+    expect(within(dialog).getByText('toolboxHostedModeBanner')).toBeInTheDocument();
+    const hostedRow = within(dialog).getByText('Format converter').closest('li')!;
+    const localOnlyRow = within(dialog).getByText('Image compression').closest('li')!;
+    expect(
+      within(hostedRow).getByRole('button', { name: 'toolboxInstallTool' }),
+    ).not.toBeDisabled();
+    expect(
+      within(localOnlyRow).getByRole('button', { name: 'toolboxRequiresLocalService' }),
+    ).toBeInTheDocument();
 
+    // Clicking local-only guide button expands the Native Host setup guide
+    fireEvent.click(
+      within(localOnlyRow).getByRole('button', { name: 'toolboxRequiresLocalService' }),
+    );
+    expect(within(dialog).getByText('npx @mearl/setup')).toBeInTheDocument();
+
+    // Reconnecting unlocks local installation for all catalog tools
     mocks.list.mockResolvedValue({ tools: [] });
     fireEvent.click(
       within(dialog).getByRole('button', { name: 'agentChatNativeHostInstallReconnect' }),
     );
-    await waitFor(() =>
-      expect(within(dialog).queryByText('toolboxNativeHostInstallDescription')).toBeNull(),
-    );
+    await waitFor(() => expect(within(dialog).queryByText('toolboxHostedModeBanner')).toBeNull());
     expect(chrome.runtime.sendMessage).toHaveBeenCalledWith({ action: 'resetAgentBridge' });
-    expect(mocks.catalog).toHaveBeenCalledWith(true);
-    expect(within(dialog).getByText('Image compression')).toBeInTheDocument();
     expect(
-      within(dialog)
-        .getAllByRole('button', { name: 'toolboxInstallTool' })
-        .every(button => !button.hasAttribute('disabled')),
-    ).toBe(true);
+      within(localOnlyRow).getByRole('button', { name: 'toolboxInstallTool' }),
+    ).not.toBeDisabled();
   });
 
   it('offers a host update for an unavailable Skill install interface and permits retry after failures', async () => {

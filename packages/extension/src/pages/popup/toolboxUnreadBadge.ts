@@ -45,7 +45,10 @@ function writeToolboxUnreadState(state: ToolboxUnreadState): void {
  * - First run: records existing tools as baseline with zero unread dots (avoids spamming on upgrade).
  * - Subsequent runs: newly registered tools are marked unread; uninstalled tools are pruned.
  */
-export function syncToolboxUnreadTools(toolIds: string[]): string[] {
+export function syncToolboxUnreadTools(
+  toolIds: string[],
+  options?: { pruneMissing?: boolean },
+): string[] {
   const currentIds = uniqueStrings(toolIds);
   const previous = readToolboxUnreadState();
   if (!previous) {
@@ -53,15 +56,19 @@ export function syncToolboxUnreadTools(toolIds: string[]): string[] {
     return [];
   }
 
+  const pruneMissing = options?.pruneMissing !== false;
   const currentSet = new Set(currentIds);
   const prevKnownSet = new Set(previous.knownIds);
   const addedIds = currentIds.filter(id => !prevKnownSet.has(id));
+  const nextKnownIds = pruneMissing
+    ? currentIds
+    : uniqueStrings([...previous.knownIds, ...currentIds]);
   const nextUnreadIds = uniqueStrings([
-    ...previous.unreadIds.filter(id => currentSet.has(id)),
+    ...(pruneMissing ? previous.unreadIds.filter(id => currentSet.has(id)) : previous.unreadIds),
     ...addedIds,
   ]);
   writeToolboxUnreadState({
-    knownIds: currentIds,
+    knownIds: nextKnownIds,
     unreadIds: nextUnreadIds,
   });
   return nextUnreadIds;

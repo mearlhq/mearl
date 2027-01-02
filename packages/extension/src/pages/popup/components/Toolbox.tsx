@@ -19,7 +19,6 @@ import {
   Check,
   ListOrdered,
   LoaderCircle,
-  Monitor,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -65,6 +64,16 @@ import {
   toolboxToolUrl,
   type ToolboxInstallableTool,
 } from '../../../shared/toolboxCatalog';
+import {
+  findHostedFallbackTool,
+  installHostedTool,
+  mergeToolboxTools,
+  readInstalledHostedTools,
+  syncHostedToolsMetadata,
+  toHostedOpenResult,
+  uninstallHostedTool,
+  type ResolvedToolboxTool,
+} from '../../../shared/hostedToolbox';
 import {
   TOOLBOX_INSTALL_QUEUE_PORT,
   type ToolboxInstallJob,
@@ -135,7 +144,7 @@ interface ToolboxProps {
   chatAvailable?: boolean;
   unreadToolIds?: string[];
   onToolOpened?: (toolId: string) => void;
-  onToolsChange?: (tools: ToolboxPluginTool[]) => void;
+  onToolsChange?: (tools: ToolboxPluginTool[], options?: { nativeHostAvailable?: boolean }) => void;
   onSelectionChange?: (toolId: string | null) => void;
   onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules') => void;
   toolOrder?: string[];
@@ -403,10 +412,15 @@ function ToolRow({ description, icon, onClick, pluginActions, title, unread }: T
 
 interface InstallableToolRowProps {
   tool: ToolboxInstallableTool;
-  installed: boolean;
+  catalogSourceId: string;
+  localInstalled: boolean;
+  hostedInstalled: boolean;
+  nativeHostUnavailable: boolean;
   phase?: 'queued' | 'installing';
   disabled: boolean;
-  onInstall: (job: ToolboxInstallJob) => void;
+  onInstallLocal: (job: ToolboxInstallJob) => void;
+  onInstallHosted: (tool: ToolboxInstallableTool, catalogSourceId: string) => void;
+  onShowLocalGuide: () => void;
 }
 
 function catalogSourceLabel(source: { id: string; label: string; kind?: string }): string {
@@ -417,13 +431,40 @@ function catalogSourceLabel(source: { id: string; label: string; kind?: string }
 
 function InstallableToolRow({
   tool,
-  installed,
+  catalogSourceId,
+  localInstalled,
+  hostedInstalled,
+  nativeHostUnavailable,
   phase,
   disabled,
-  onInstall,
+  onInstallLocal,
+  onInstallHosted,
+  onShowLocalGuide,
 }: InstallableToolRowProps) {
   const localized = localizeToolboxMetadata(tool);
   const href = toolboxToolUrl(tool);
+  const canUpgradeLocal = !localInstalled && hostedInstalled && !nativeHostUnavailable;
+  const fullyInstalled = localInstalled || (hostedInstalled && nativeHostUnavailable);
+  const requiresLocalOnly = !fullyInstalled && nativeHostUnavailable && !tool.hostedUrl;
+
+  const handleActionClick = () => {
+    if (requiresLocalOnly) {
+      onShowLocalGuide();
+      return;
+    }
+    if (nativeHostUnavailable && tool.hostedUrl) {
+      onInstallHosted(tool, catalogSourceId);
+      return;
+    }
+    onInstallLocal({
+      id: tool.id,
+      plugin: tool.plugin,
+      repository: tool.repository,
+      skill: tool.skill,
+      title: localized.title,
+    });
+  };
+
   return (
     <li
       className={`group relative flex min-w-0 flex-col gap-1.5 rounded-md border border-border/50 bg-bg-primary px-3 py-2 transition-colors hover:border-border ${href ? 'has-[a:focus-visible]:border-border has-[a:focus-visible]:ring-1 has-[a:focus-visible]:ring-accent' : ''}`}
@@ -453,36 +494,40 @@ function InstallableToolRow({
         </div>
         <button
           type="button"
-          disabled={installed || Boolean(phase) || disabled}
-          onClick={() =>
-            onInstall({
-              id: tool.id,
-              plugin: tool.plugin,
-              repository: tool.repository,
-              skill: tool.skill,
-              title: localized.title,
-            })
-          }
-          aria-busy={!installed && phase === 'installing'}
+          disabled={fullyInstalled || Boolean(phase) || (!requiresLocalOnly && disabled)}
+          onClick={handleActionClick}
+          aria-busy={!fullyInstalled && phase === 'installing'}
           aria-label={
-            installed
+            fullyInstalled
               ? t('toolboxToolInstalled', localized.title)
               : phase
                 ? undefined
-                : t('toolboxInstallTool', localized.title)
+                : requiresLocalOnly
+                  ? t('toolboxRequiresLocalService')
+                  : t('toolboxInstallTool', localized.title)
           }
-          className={`relative z-10 flex h-5.5 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 text-3xs transition-colors disabled:cursor-default ${installed ? 'text-text-secondary/55' : 'bg-bg-secondary text-text-primary'} ${!phase && !installed ? 'enabled:hover:bg-bg-hover disabled:opacity-40' : ''}`}
+          className={`relative z-10 flex h-5.5 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-1 rounded px-2 text-3xs transition-colors disabled:cursor-default ${
+            fullyInstalled
+              ? 'text-text-secondary/55'
+              : requiresLocalOnly
+                ? 'border border-border bg-bg-primary text-text-secondary hover:bg-bg-hover hover:text-text-primary'
+                : 'bg-bg-secondary text-text-primary'
+          } ${!phase && !fullyInstalled && !requiresLocalOnly ? 'enabled:hover:bg-bg-hover disabled:opacity-40' : ''}`}
         >
-          {!installed && phase === 'installing' && (
+          {!fullyInstalled && phase === 'installing' && (
             <LoaderCircle className="w-3 h-3 animate-spin" aria-hidden="true" />
           )}
-          {installed
+          {fullyInstalled
             ? t('toolboxInstalled')
             : phase === 'installing'
               ? t('toolboxInstalling')
               : phase === 'queued'
                 ? t('toolboxInstallQueued')
-                : t('toolboxInstall')}
+                : requiresLocalOnly
+                  ? t('toolboxRequiresLocalService')
+                  : canUpgradeLocal
+                    ? t('toolboxUpgradeLocal')
+                    : t('toolboxInstall')}
         </button>
       </div>
       <p className="truncate text-3xs leading-4 text-text-secondary" title={localized.description}>
@@ -571,15 +616,17 @@ export function Toolbox({
       : null,
   );
   const [cachedNavTools] = useState(readToolboxNavigationCache);
-  const [tools, setTools] = useState<ToolboxPluginTool[]>([]);
+  const [tools, setTools] = useState<ResolvedToolboxTool[]>([]);
   const [toolsLoaded, setToolsLoaded] = useState(false);
   const [internalToolOrder, setInternalToolOrder] = useState(readToolOrder);
   const toolOrder = controlledToolOrder ?? internalToolOrder;
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
   const [sortDialogOpen, setSortDialogOpen] = useState(false);
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
+  const [showLocalGuide, setShowLocalGuide] = useState(false);
   const [nativeHostUpdate, setNativeHostUpdate] = useState<NativeHostUpdateInfo | null>(null);
-  const catalogEnabled = installDialogOpen && toolsLoaded && !nativeHostUpdate;
+  const [nativeHostAvailable, setNativeHostAvailable] = useState(true);
+  const catalogEnabled = installDialogOpen;
   const catalog = useToolboxCatalog(catalogEnabled);
   const installableTools = catalog.tools ?? [];
   const issuesBySource = new Map<
@@ -615,6 +662,7 @@ export function Toolbox({
       return [
         {
           key: group.source.id,
+          sourceId: group.source.id,
           title: sourceLabel,
           tooltip: undefined as string | undefined,
           pendingPriority: group.pendingPriority,
@@ -628,6 +676,7 @@ export function Toolbox({
       return [
         {
           key: group.source.id,
+          sourceId: group.source.id,
           title: sourceLabel,
           tooltip: undefined as string | undefined,
           pendingPriority: group.pendingPriority,
@@ -639,6 +688,7 @@ export function Toolbox({
     }
     return [...new Set(group.tools.map(tool => tool.repository))].map((repository, index) => ({
       key: `${group.source.id}:${repository}`,
+      sourceId: group.source.id,
       title: `${sourceLabel} · ${formatToolboxRepository(repository)}`,
       tooltip: repository,
       pendingPriority: group.pendingPriority,
@@ -653,6 +703,7 @@ export function Toolbox({
     if (!issueSource) continue;
     installableSections.push({
       key: sourceId,
+      sourceId,
       title: catalogSourceLabel(issueSource),
       tooltip: undefined,
       pendingPriority: false,
@@ -712,16 +763,25 @@ export function Toolbox({
   }, []);
 
   const acceptTools = useCallback(
-    (nextTools: ToolboxPluginTool[]) => {
+    (nextTools: ResolvedToolboxTool[], hostAvailable = true) => {
       setTools(nextTools);
-      setNativeHostUpdate(null);
-      onToolsChange?.(nextTools);
+      setNativeHostAvailable(hostAvailable);
+      if (hostAvailable) {
+        setNativeHostUpdate(null);
+        setShowLocalGuide(false);
+        onToolsChange?.(nextTools);
+      } else {
+        onToolsChange?.(nextTools, { nativeHostAvailable: false });
+      }
     },
     [onToolsChange],
   );
 
   const loadTools = useCallback(
-    async function loadTools(notify: 'all' | 'error' | 'none' = 'error') {
+    async function loadTools(
+      notify: 'all' | 'error' | 'none' = 'error',
+      options?: { replaceOnOffline?: boolean },
+    ) {
       const sequence = ++loadSequenceRef.current;
       loadingToolsRef.current = true;
       clearLoadingDelay();
@@ -731,20 +791,33 @@ export function Toolbox({
       loadingDelayRef.current = window.setTimeout(() => {
         if (loadSequenceRef.current === sequence) setShowLoading(true);
       }, LOADING_INDICATOR_DELAY_MS);
+      const hostedTools = await readInstalledHostedTools();
       try {
         const result = await requestToolbox('toolbox_tools_list');
         if (loadSequenceRef.current !== sequence) return false;
-        acceptTools(result.tools);
+        const merged = mergeToolboxTools(result.tools, hostedTools, {
+          nativeHostAvailable: true,
+        });
+        acceptTools(merged, true);
         if (notify === 'all') showToast(t('toolboxRefreshSuccess'), 'success');
         return result;
       } catch (loadError) {
         const update = await toolboxNativeHostUpdateInfo(loadError);
         if (loadSequenceRef.current !== sequence) return false;
         const message = loadError instanceof Error ? loadError.message : String(loadError);
+        const merged = mergeToolboxTools([], hostedTools, {
+          nativeHostAvailable: false,
+        });
         setNativeHostUpdate(update);
+        setNativeHostAvailable(false);
+        if (merged.length > 0 || options?.replaceOnOffline) {
+          acceptTools(merged, false);
+        }
         if (!update) {
           if (notify === 'all') showToast(t('toolboxRefreshFailed', message), 'error');
-          else if (notify === 'error') showToast(t('toolboxUnavailable', message), 'error');
+          else if (notify === 'error' && merged.length === 0) {
+            showToast(t('toolboxUnavailable', message), 'error');
+          }
         }
         return false;
       } finally {
@@ -765,6 +838,11 @@ export function Toolbox({
     [acceptTools, clearLoadingDelay],
   );
 
+  useEffect(() => {
+    if (!catalog.tools || catalog.tools.length === 0) return;
+    void syncHostedToolsMetadata(catalog.tools);
+  }, [catalog.tools]);
+
   const connectInstallQueue = useCallback(() => {
     if (installPortRef.current) return installPortRef.current;
     const port = chrome.runtime.connect({ name: TOOLBOX_INSTALL_QUEUE_PORT });
@@ -778,7 +856,18 @@ export function Toolbox({
         if (loadingToolsRef.current) {
           refreshAfterLoadRef.current = true;
         } else {
-          acceptTools(event.tools);
+          const hostedTools = await readInstalledHostedTools();
+          if (installPortRef.current !== port) return;
+          if (loadingToolsRef.current) {
+            refreshAfterLoadRef.current = true;
+          } else {
+            acceptTools(
+              mergeToolboxTools(event.tools, hostedTools, {
+                nativeHostAvailable: true,
+              }),
+              true,
+            );
+          }
         }
         const listed = event.tools.some(
           tool => tool.id === event.job.id || tool.plugin === event.job.plugin,
@@ -854,7 +943,7 @@ export function Toolbox({
 
   const openPluginTool = useCallback(
     async (
-      tool: Pick<ToolboxPluginTool, 'id' | 'title'>,
+      tool: Pick<ToolboxPluginTool, 'id' | 'title'> & Partial<ResolvedToolboxTool>,
       preserveQuery = false,
       preloadedCache?: CachedToolboxTool | null,
     ) => {
@@ -864,6 +953,48 @@ export function Toolbox({
       const sequence = ++openSequenceRef.current;
       setPendingToolUpdate(null);
       if (!preserveQuery) setSelectedToolQuery({});
+
+      const knownTool = tools.find(candidate => candidate.id === tool.id);
+      const isHostedOnly =
+        (tool.runtime === 'hosted' || knownTool?.runtime === 'hosted') &&
+        tool.hasLocal !== true &&
+        knownTool?.hasLocal !== true;
+      const directHostedUrl = tool.hostedUrl ?? knownTool?.hostedUrl;
+      if (isHostedOnly && directHostedUrl) {
+        try {
+          const hostedResult = toHostedOpenResult({
+            title: knownTool?.title ?? tool.title,
+            displayMode: knownTool?.displayMode,
+            icon: knownTool?.icon,
+            locales: knownTool?.locales,
+            hostedUrl: directHostedUrl,
+          });
+          if (hostedResult.displayMode === 'popup' && surface === 'tab') {
+            setSelectedTool(null);
+            showToast(t('toolboxPopupOnly'), 'error');
+            return;
+          }
+          if (hostedResult.displayMode === 'tab') {
+            await openToolboxToolTab(tool.id, preserveQuery ? (initialSelection?.query ?? {}) : {});
+            if (openSequenceRef.current !== sequence) return;
+            setSelectedTool(null);
+            return;
+          }
+          const localizedResult = localizeToolboxMetadata(hostedResult);
+          setSelectedTool({
+            kind: 'plugin',
+            id: tool.id,
+            title: localizedResult.title,
+            tool: hostedResult,
+          });
+          return;
+        } catch (openError) {
+          setSelectedTool(null);
+          showToast(openError instanceof Error ? openError.message : String(openError), 'error');
+          return;
+        }
+      }
+
       let usableCache: CachedToolboxTool | null = preloadedCache ?? null;
       if (!usableCache) {
         const cached = await readCachedToolboxTool(tool.id);
@@ -885,7 +1016,11 @@ export function Toolbox({
         const result = await requestToolbox('toolbox_tool_open', { id: tool.id });
         if (openSequenceRef.current !== sequence) return;
         if (usableCache) {
-          if (!sameToolboxToolMetadata(result, usableCache.tool)) {
+          if (
+            result.page.type === 'sandbox' &&
+            usableCache.tool.page.type === 'sandbox' &&
+            !sameToolboxToolMetadata(result, usableCache.tool)
+          ) {
             const html =
               result.page.hash === usableCache.tool.page.hash
                 ? usableCache.html
@@ -894,6 +1029,15 @@ export function Toolbox({
             await cacheToolboxTool(tool.id, result);
             if (openSequenceRef.current !== sequence) return;
             setPendingToolUpdate({ id: tool.id, tool: result, html });
+          } else if (result.page.type === 'sandbox' && usableCache.tool.page.type === 'hosted') {
+            const localizedResult = localizeToolboxMetadata(result);
+            void cacheToolboxTool(tool.id, result);
+            setSelectedTool({
+              kind: 'plugin',
+              id: tool.id,
+              title: localizedResult.title,
+              tool: result,
+            });
           } else if (
             JSON.stringify(result.permissions ?? null) !==
             JSON.stringify(usableCache.tool.permissions ?? null)
@@ -929,12 +1073,43 @@ export function Toolbox({
         });
       } catch (openError) {
         if (openSequenceRef.current !== sequence) return;
+        if (usableCache?.tool.page.type === 'sandbox') return;
+        const fallback = await findHostedFallbackTool(tool.id);
+        if (openSequenceRef.current !== sequence) return;
+        if (fallback) {
+          if (
+            usableCache?.tool.page.type === 'hosted' &&
+            fallback.page.type === 'hosted' &&
+            fallback.page.url === usableCache.tool.page.url
+          ) {
+            return;
+          }
+          if (fallback.displayMode === 'popup' && surface === 'tab') {
+            setSelectedTool(null);
+            showToast(t('toolboxPopupOnly'), 'error');
+            return;
+          }
+          if (fallback.displayMode === 'tab') {
+            await openToolboxToolTab(tool.id, preserveQuery ? (initialSelection?.query ?? {}) : {});
+            if (openSequenceRef.current !== sequence) return;
+            setSelectedTool(null);
+            return;
+          }
+          const localizedFallback = localizeToolboxMetadata(fallback);
+          setSelectedTool({
+            kind: 'plugin',
+            id: tool.id,
+            title: localizedFallback.title,
+            tool: fallback,
+          });
+          return;
+        }
         if (usableCache) return;
         setSelectedTool(null);
         showToast(openError instanceof Error ? openError.message : String(openError), 'error');
       }
     },
-    [initialSelection, onToolOpened, surface],
+    [initialSelection, onToolOpened, surface, tools],
   );
 
   const restoredSelectionRef = useRef(false);
@@ -968,7 +1143,7 @@ export function Toolbox({
   };
 
   const managePlugin = async (
-    tool: ToolboxPluginTool,
+    tool: ResolvedToolboxTool,
     action: 'update' | 'uninstall' | 'skill',
   ) => {
     if (pluginActionLockRef.current) return;
@@ -1009,10 +1184,25 @@ export function Toolbox({
           'success',
         );
       } else {
-        await requestToolbox('toolbox_plugin_uninstall', { id: tool.id });
-        await removeCachedToolboxTool(tool.id).catch(() => {});
+        if (tool.hasLocal === false) {
+          await uninstallHostedTool(tool.id);
+          await removeCachedToolboxTool(tool.id).catch(() => {});
+          if (selectedTool?.id === tool.id) closeSelectedTool();
+        } else if (!nativeHostAvailable && tool.hasHosted) {
+          await uninstallHostedTool(tool.id);
+          await removeCachedToolboxTool(tool.id).catch(() => {});
+          if (selectedTool?.id === tool.id) closeSelectedTool();
+          showToast(t('toolboxUninstallHostedLocalRemains'), 'info');
+        } else {
+          await requestToolbox('toolbox_plugin_uninstall', { id: tool.id });
+          await uninstallHostedTool(tool.id).catch(() => {});
+          await removeCachedToolboxTool(tool.id).catch(() => {});
+          if (selectedTool?.id === tool.id) closeSelectedTool();
+        }
       }
-      const reloaded = await loadTools(action === 'update' ? 'none' : 'error');
+      const reloaded = await loadTools('none', {
+        replaceOnOffline: action === 'uninstall',
+      });
       if (action === 'update') {
         showToast(
           reloaded
@@ -1029,6 +1219,19 @@ export function Toolbox({
     } finally {
       pluginActionLockRef.current = false;
       setBusyPlugin(null);
+    }
+  };
+
+  const installHosted = async (tool: ToolboxInstallableTool, catalogSourceId: string) => {
+    try {
+      await installHostedTool(tool, catalogSourceId);
+      await loadTools('none');
+      showToast(t('toolboxInstallSuccess', localizeToolboxMetadata(tool).title), 'success');
+    } catch (cause) {
+      showToast(
+        t('toolboxInstallFailed', cause instanceof Error ? cause.message : String(cause)),
+        'error',
+      );
     }
   };
 
@@ -1063,7 +1266,7 @@ export function Toolbox({
     description?: string;
     icon: ToolIcon;
     onClick: () => void;
-    plugin?: ToolboxPluginTool;
+    plugin?: ResolvedToolboxTool;
     displayMode?: ToolboxPluginTool['displayMode'];
   }> = [
     {
@@ -1174,7 +1377,7 @@ export function Toolbox({
             }
           >
             <ActiveSandboxToolPage
-              key={`${selectedTool.id}:${selectedTool.tool.page.hash}:${selectedTool.revision ?? 0}`}
+              key={`${selectedTool.id}:${selectedTool.tool.page.type === 'hosted' ? selectedTool.tool.page.url : selectedTool.tool.page.hash}:${selectedTool.revision ?? 0}`}
               agent={selectedTool.tool.agent}
               permissions={selectedTool.tool.permissions}
               skillUpdate={selectedTool.tool.skillUpdate}
@@ -1397,7 +1600,9 @@ export function Toolbox({
           onClose={() => setInstallDialogOpen(false)}
         />
         <ModalContent>
-          {nativeHostUpdate ? (
+          {nativeHostUpdate &&
+          !catalog.loading &&
+          !installableTools.some(tool => Boolean(tool.hostedUrl)) ? (
             <NativeHostUpdateGuide
               context="toolbox"
               update={nativeHostUpdate}
@@ -1405,6 +1610,29 @@ export function Toolbox({
             />
           ) : (
             <>
+              {nativeHostUpdate && (
+                <div className="mb-3 rounded-md border border-warning-border bg-warning-bg px-3 py-2 text-xs text-warning-text">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="min-w-0 leading-4">{t('toolboxHostedModeBanner')}</p>
+                    <button
+                      type="button"
+                      onClick={() => setShowLocalGuide(open => !open)}
+                      className="shrink-0 cursor-pointer rounded border border-warning-border bg-bg-primary px-2 py-0.5 text-3xs font-medium text-warning-btn transition-colors hover:bg-bg-hover"
+                    >
+                      {t('toolboxSetupLocalService')}
+                    </button>
+                  </div>
+                  {showLocalGuide && (
+                    <div className="mt-2 border-t border-warning-border/60 pt-2">
+                      <NativeHostUpdateGuide
+                        context="toolbox"
+                        update={nativeHostUpdate}
+                        retry={reconnectNativeHost}
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
               {(!toolsLoaded || (catalog.tools === null && catalog.loading)) && (
                 <p role="status" className="py-4 text-center text-xs text-text-secondary">
                   {t('toolboxLoading')}
@@ -1439,6 +1667,7 @@ export function Toolbox({
                   {installableSections.map(
                     ({
                       key,
+                      sourceId,
                       title,
                       tooltip,
                       pendingPriority,
@@ -1497,25 +1726,38 @@ export function Toolbox({
                           )}
                           {availableTools.length > 0 && (
                             <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                              {availableTools.map(tool => (
-                                <InstallableToolRow
-                                  key={tool.id}
-                                  tool={tool}
-                                  installed={tools.some(
-                                    candidate =>
-                                      candidate.id === tool.id || candidate.plugin === tool.plugin,
-                                  )}
-                                  phase={
-                                    installQueue?.installing === tool.id
-                                      ? 'installing'
-                                      : installQueue?.queued.includes(tool.id)
-                                        ? 'queued'
-                                        : undefined
-                                  }
-                                  disabled={loading || pendingPriority}
-                                  onInstall={installTool}
-                                />
-                              ))}
+                              {availableTools.map(tool => {
+                                const matched = tools.find(
+                                  candidate =>
+                                    candidate.id === tool.id || candidate.plugin === tool.plugin,
+                                );
+                                return (
+                                  <InstallableToolRow
+                                    key={tool.id}
+                                    tool={tool}
+                                    catalogSourceId={sourceId}
+                                    localInstalled={Boolean(matched && matched.hasLocal !== false)}
+                                    hostedInstalled={Boolean(matched && matched.hasHosted)}
+                                    nativeHostUnavailable={
+                                      !nativeHostAvailable || Boolean(nativeHostUpdate)
+                                    }
+                                    phase={
+                                      installQueue?.installing === tool.id
+                                        ? 'installing'
+                                        : installQueue?.queued.includes(tool.id)
+                                          ? 'queued'
+                                          : undefined
+                                    }
+                                    disabled={loading || pendingPriority}
+                                    onInstallLocal={installTool}
+                                    onInstallHosted={installHosted}
+                                    onShowLocalGuide={() => {
+                                      if (nativeHostUpdate) setShowLocalGuide(true);
+                                      else void reconnectNativeHost();
+                                    }}
+                                  />
+                                );
+                              })}
                             </ul>
                           )}
                         </section>

@@ -8,6 +8,7 @@ import type { ToolboxToolOpenResult } from '@mearl/browser-core';
 import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
 import { toolboxToolIdFromHash } from '../../shared/toolboxTab';
 import { SandboxToolPage } from './SandboxToolPage';
+import { findHostedFallbackTool } from '../../shared/hostedToolbox';
 
 const LOADING_INDICATOR_DELAY_MS = 300;
 
@@ -48,7 +49,14 @@ export function ToolHost() {
     const loadingTimer = window.setTimeout(() => setShowLoading(true), LOADING_INDICATOR_DELAY_MS);
     const openTool = async () => {
       try {
-        const result = await requestToolbox('toolbox_tool_open', { id: toolId });
+        let result: ToolboxToolOpenResult;
+        try {
+          result = await requestToolbox('toolbox_tool_open', { id: toolId });
+        } catch (openError) {
+          const fallback = await findHostedFallbackTool(toolId);
+          if (!fallback) throw openError;
+          result = fallback;
+        }
         if (!active) return;
         if (result.displayMode === 'popup') throw new Error(t('toolboxPopupOnly'));
         const localizedResult = localizeToolboxMetadata(result);

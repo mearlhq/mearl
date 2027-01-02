@@ -26,9 +26,10 @@ import {
   type PluginPermission,
   type ToolboxAgentConfig,
   type ToolboxPluginPermissions,
-  type ToolboxSandboxPage,
   type ToolboxSkillUpdate,
+  type ToolboxToolPage,
 } from '@mearl/browser-core';
+import { isValidHostedToolUrl } from '../../shared/toolboxCatalog';
 import { getCurrentLanguage, t } from '../panel/utils/i18n';
 import { useFontSize } from '../../shared/hooks/useFontSize';
 import { Modal, ModalContent, ModalHeader } from '../panel/components/modal/Modal';
@@ -73,6 +74,15 @@ function AgentPanelFallback() {
 }
 
 const LOADING_INDICATOR_DELAY_MS = 300;
+const HOSTED_LOAD_TIMEOUT_MS = 10_000;
+const HOSTED_ALLOWED_CAPABILITIES = new Set([
+  'host.toast',
+  'host.clipboard.read',
+  'host.clipboard.writeText',
+  'host.clipboard.writeImage',
+  'host.link.open',
+]);
+const HOSTED_ALLOWED_MESSAGE_TYPES = new Set(['ready', 'invoke', 'page-header']);
 
 interface SandboxToolPageProps {
   agent?: ToolboxAgentConfig;
@@ -81,7 +91,7 @@ interface SandboxToolPageProps {
   onOpenInTab?: () => void;
   headerActions?: ReactNode;
   onQueryChange?: (query: Record<string, string>) => void;
-  page: ToolboxSandboxPage;
+  page: ToolboxToolPage;
   permissions?: ToolboxPluginPermissions;
   initialHtml?: string;
   query?: Record<string, string>;
@@ -479,13 +489,21 @@ export function SandboxToolPage({
   title,
   toolId,
 }: SandboxToolPageProps) {
+  const isHosted = page.type === 'hosted';
+  const pageIdentity = page.type === 'hosted' ? page.url : page.hash;
+  const pageComponents = page.type === 'sandbox' ? page.components : undefined;
+  const pageRef = useRef(page);
+  pageRef.current = page;
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const portRef = useRef<MessagePort | null>(null);
+  const loadingTimerRef = useRef<number | null>(null);
+  const hostedTimeoutRef = useRef<number | null>(null);
+  const [hostedReady, setHostedReady] = useState(false);
   const [pageHeader, setPageHeader] = useState<PluginPageHeader>({ actions: [] });
 
   useEffect(() => {
     setPageHeader({ actions: [] });
-  }, [toolId, page.hash]);
+  }, [toolId, pageIdentity]);
   const agentTaskSequenceRef = useRef(0);
   // Port requests can arrive before React commits the latest panel key.
   const activeAgentPanelKeyRef = useRef<string | null>(null);
@@ -510,7 +528,11 @@ export function SandboxToolPage({
   const defaultAgentPanelLayout = agent?.layout ?? 'drawer';
   const configuredWorkspaceAgent = defaultAgentPanelLayout === 'workspace';
   const [html, setHtml] = useState<string | null>(() =>
-    initialHtml !== undefined && canUseToolboxPageHtmlDirectly(page.runtime) ? initialHtml : null,
+    page.type === 'sandbox' &&
+    initialHtml !== undefined &&
+    canUseToolboxPageHtmlDirectly(page.runtime)
+      ? initialHtml
+      : null,
   );
   const [error, setError] = useState<string | null>(null);
   const [needsUserScripts, setNeedsUserScripts] = useState(false);
@@ -821,21 +843,54 @@ export function SandboxToolPage({
     setHostComponents(emptyHostComponents);
     setAgentGuides(undefined);
     setAgentTasks([]);
-    let timer: number | undefined;
-    if (initialHtml !== undefined && canUseToolboxPageHtmlDirectly(page.runtime)) {
+    const currentPage = pageRef.current;
+    if (loadingTimerRef.current !== null) {
+      window.clearTimeout(loadingTimerRef.current);
+      loadingTimerRef.current = null;
+    }
+    if (hostedTimeoutRef.current !== null) {
+      window.clearTimeout(hostedTimeoutRef.current);
+      hostedTimeoutRef.current = null;
+    }
+    setError(null);
+    setHostedReady(false);
+    if (currentPage.type === 'hosted') {
+      setHtml(null);
+      if (!isValidHostedToolUrl(currentPage.url)) {
+        setError(t('toolboxHostedLoadFailed'));
+        setShowLoading(false);
+      } else {
+        loadingTimerRef.current = window.setTimeout(
+          () => setShowLoading(true),
+          LOADING_INDICATOR_DELAY_MS,
+        );
+        hostedTimeoutRef.current = window.setTimeout(() => {
+          if (active) {
+            setShowLoading(false);
+            setError(t('toolboxHostedLoadFailed'));
+          }
+        }, HOSTED_LOAD_TIMEOUT_MS);
+      }
+    } else if (initialHtml !== undefined && canUseToolboxPageHtmlDirectly(currentPage.runtime)) {
       setHtml(initialHtml);
       setShowLoading(false);
     } else {
-      timer = window.setTimeout(() => setShowLoading(true), LOADING_INDICATOR_DELAY_MS);
+      loadingTimerRef.current = window.setTimeout(
+        () => setShowLoading(true),
+        LOADING_INDICATOR_DELAY_MS,
+      );
       const load = async () => {
         try {
-          const content = initialHtml ?? (await loadToolboxPageBundle(toolId, page));
-          const preparedContent = await prepareToolboxPageHtml(content, page.runtime);
+          const content = initialHtml ?? (await loadToolboxPageBundle(toolId, currentPage));
+          const preparedContent = await prepareToolboxPageHtml(content, currentPage.runtime);
           if (active) setHtml(preparedContent);
         } catch (loadError) {
           if (active) setError(loadError instanceof Error ? loadError.message : String(loadError));
         } finally {
-          window.clearTimeout(timer);
+          if (loadingTimerRef.current !== null) {
+            window.clearTimeout(loadingTimerRef.current);
+            loadingTimerRef.current = null;
+          }
           if (active) setShowLoading(false);
         }
       };
@@ -843,13 +898,28 @@ export function SandboxToolPage({
     }
     return () => {
       active = false;
-      if (timer !== undefined) window.clearTimeout(timer);
+      if (loadingTimerRef.current !== null) {
+        window.clearTimeout(loadingTimerRef.current);
+        loadingTimerRef.current = null;
+      }
+      if (hostedTimeoutRef.current !== null) {
+        window.clearTimeout(hostedTimeoutRef.current);
+        hostedTimeoutRef.current = null;
+      }
       rejectPendingHostCallbacks('Toolbox page closed');
       hostComponentsRef.current = Object.create(null) as Record<string, MountedHostComponentState>;
       portRef.current?.close();
       portRef.current = null;
     };
-  }, [defaultAgentPanelLayout, initialHtml, page, rejectPendingHostCallbacks, toolId]);
+  }, [
+    defaultAgentPanelLayout,
+    initialHtml,
+    page.type,
+    pageIdentity,
+    pageRevision,
+    rejectPendingHostCallbacks,
+    toolId,
+  ]);
 
   useEffect(() => {
     if (!agentPanelVisible || agentPanelLayout !== 'drawer') return;
@@ -888,10 +958,11 @@ export function SandboxToolPage({
   );
 
   const loadPage = useCallback(() => {
+    if (isHosted) return;
     const frameWindow = iframeRef.current?.contentWindow;
     if (!frameWindow || !html) return;
     frameWindow.postMessage({ type: 'mearl-plugin-load', html }, '*');
-  }, [html]);
+  }, [html, isHosted]);
 
   // The sandbox host and HTML load in parallel; either may become ready first.
   useLayoutEffect(() => {
@@ -939,6 +1010,24 @@ export function SandboxToolPage({
     setPageModalRect(null);
     channel.port1.onmessage = event => {
       const message = event.data as Partial<PluginHostMessage> | undefined;
+      if (isHosted) {
+        const messageType = typeof message?.type === 'string' ? message.type : '';
+        if (!HOSTED_ALLOWED_MESSAGE_TYPES.has(messageType)) {
+          const requestId =
+            message && 'requestId' in message && typeof message.requestId === 'string'
+              ? message.requestId
+              : null;
+          if (requestId) {
+            postReply({
+              type: 'result',
+              requestId,
+              ok: false,
+              error: t('toolboxHostedCommandUnsupported'),
+            });
+          }
+          return;
+        }
+      }
       if (message?.type === 'page-modal' && typeof message.open === 'boolean') {
         const open = message.open;
         const closing = open && message.closing === true;
@@ -1035,7 +1124,7 @@ export function SandboxToolPage({
         return;
       }
       if (message?.type === 'host-component-mount' && typeof message.requestId === 'string') {
-        const allowedComponents = page.components ?? [];
+        const allowedComponents = pageComponents ?? [];
         if (!isToolboxUiComponent(message.kind) || !allowedComponents.includes(message.kind)) {
           postReply({
             type: 'result',
@@ -1514,6 +1603,18 @@ export function SandboxToolPage({
           if (!message.input || typeof message.input !== 'object' || Array.isArray(message.input)) {
             if (message.input !== undefined) throw new Error('Plugin input must be an object');
           }
+          if (isHosted) {
+            if (!HOSTED_ALLOWED_CAPABILITIES.has(message.command!)) {
+              throw new Error(t('toolboxHostedCommandUnsupported'));
+            }
+            const result = await invokeToolboxHostCapability(
+              toolId,
+              message.command!,
+              message.input ?? {},
+            );
+            postReply({ type: 'result', requestId: message.requestId, ok: true, result });
+            return;
+          }
           if (message.command!.startsWith('host.')) {
             const result = await invokeToolboxHostCapability(
               toolId,
@@ -1559,7 +1660,8 @@ export function SandboxToolPage({
     agent,
     defaultAgentPanelLayout,
     fontSize,
-    page.components,
+    isHosted,
+    pageComponents,
     rejectPendingHostCallbacks,
     theme,
     title,
@@ -1570,12 +1672,27 @@ export function SandboxToolPage({
   useLayoutEffect(() => {
     const handlePageReady = (event: MessageEvent) => {
       if (event.source && event.source !== iframeRef.current?.contentWindow) return;
-      if (event.data?.type === 'mearl-plugin-host-ready') loadPage();
-      if (event.data?.type === 'mearl-plugin-ready') connect();
+      if (isHosted && event.origin && event.origin !== 'null') return;
+      if (!isHosted && event.data?.type === 'mearl-plugin-host-ready') loadPage();
+      if (event.data?.type === 'mearl-plugin-ready') {
+        if (isHosted) {
+          if (loadingTimerRef.current !== null) {
+            window.clearTimeout(loadingTimerRef.current);
+            loadingTimerRef.current = null;
+          }
+          if (hostedTimeoutRef.current !== null) {
+            window.clearTimeout(hostedTimeoutRef.current);
+            hostedTimeoutRef.current = null;
+          }
+          setShowLoading(false);
+          setHostedReady(true);
+        }
+        connect();
+      }
     };
     window.addEventListener('message', handlePageReady);
     return () => window.removeEventListener('message', handlePageReady);
-  }, [connect, loadPage]);
+  }, [connect, isHosted, loadPage]);
 
   return (
     <div
@@ -1724,9 +1841,21 @@ export function SandboxToolPage({
       ) : null}
       {error ? (
         <div className="flex min-h-0 flex-1 items-center justify-center bg-bg-primary p-8 text-text-primary">
-          <p className="max-w-lg rounded-lg border border-red-500/30 bg-red-500/5 p-5 text-center text-xs text-red-500">
-            {error}
-          </p>
+          <div className="max-w-lg rounded-lg border border-red-500/30 bg-red-500/5 p-5 text-center">
+            <p className="text-xs text-red-500">{error}</p>
+            {isHosted && (
+              <button
+                type="button"
+                onClick={() => {
+                  setError(null);
+                  setPageRevision(revision => revision + 1);
+                }}
+                className="mt-3 cursor-pointer rounded border border-border bg-bg-primary px-3 py-1 text-xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary"
+              >
+                {t('retry')}
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <main className="@container relative min-h-0 flex-1 overflow-hidden">
@@ -1735,17 +1864,17 @@ export function SandboxToolPage({
             ref={iframeRef}
             inert={needsUserScripts}
             aria-hidden={needsUserScripts}
-            src={chrome.runtime.getURL('plugin/sandbox.html')}
+            src={page.type === 'hosted' ? page.url : chrome.runtime.getURL('plugin/sandbox.html')}
             title={title}
             className="block h-full w-full border-0 bg-bg-primary"
             style={{ colorScheme: theme }}
             sandbox={TOOLBOX_SANDBOX_PERMISSIONS}
             referrerPolicy="no-referrer"
             onLoad={() => {
-              loadPage();
+              if (!isHosted) loadPage();
             }}
           />
-          {!html && showLoading && (
+          {(isHosted ? !hostedReady : !html) && showLoading && (
             <div
               role="status"
               className="absolute inset-0 flex items-center justify-center gap-2 bg-bg-primary text-xs text-text-secondary"
@@ -1876,7 +2005,7 @@ export function SandboxToolPage({
               </section>
             </div>
           ) : null}
-          {page.components?.length && Object.keys(hostComponents).length > 0 ? (
+          {pageComponents?.length && Object.keys(hostComponents).length > 0 ? (
             <Suspense fallback={null}>
               {Object.values(hostComponents).map(component => {
                 const hiddenByBounds = component.bounds.width <= 0 || component.bounds.height <= 0;

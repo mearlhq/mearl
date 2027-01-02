@@ -3116,5 +3116,41 @@
   },
   "hintDiffTooltip": {
     "message": "Pin as diff base, then paste new content to compare"
+  },
+  "toolboxHostedModeBanner": {
+    "message": "Local service is not connected; browser-ready tools can be installed directly, while others require the local service."
+  },
+  "toolboxSetupLocalService": {
+    "message": "Set up local service"
+  },
+  "toolboxRequiresLocalService": {
+    "message": "Local service"
+  },
+  "toolboxUpgradeLocal": {
+    "message": "Install local"
+  },
+  "toolboxHostedLoadFailed": {
+    "message": "Failed to load the hosted tool page. Check your network connection and retry."
+  },
+  "toolboxHostedCommandUnsupported": {
+    "message": "This tool is running in browser mode; this action requires the local version."
+  },
+  "toolboxUninstallHostedLocalRemains": {
+    "message": "Removed the browser version; your local installation will reappear when the local service reconnects."
+  },
+  "jsonPageAutoFormat": {
+    "message": "Auto-format JSON pages"
+  },
+  "jsonPageAutoFormatDesc": {
+    "message": "Automatically render raw JSON webpages as a searchable tree with lossless BigInt display and raw view toggle"
+  },
+  "jsonViewerRaw": {
+    "message": "Raw"
+  },
+  "jsonViewerDownload": {
+    "message": "Download JSON"
+  },
+  "jsonViewerDownloaded": {
+    "message": "Download started"
   }
 }

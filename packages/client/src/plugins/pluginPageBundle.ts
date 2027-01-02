@@ -201,8 +201,59 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
     port.postMessage({ type: 'page-modal', open: false });
   };
 
+  const showStandaloneToast = (message, toastType = 'info', duration = 2400) => {
+    const text = String(message ?? '').trim();
+    if (!text || !document.body) return;
+    const node = document.createElement('div');
+    node.textContent = text;
+    node.setAttribute('role', 'status');
+    node.style.cssText =
+      'position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:2147483647;' +
+      'padding:6px 12px;border-radius:6px;font-size:12px;line-height:1.4;max-width:85vw;' +
+      'box-shadow:0 4px 16px rgba(0,0,0,0.2);pointer-events:none;border:1px solid var(--mearl-border);' +
+      'background:var(--mearl-bg-primary);color:var(--mearl-text-primary);';
+    if (toastType === 'error') node.style.borderColor = '#ef4444';
+    document.body.appendChild(node);
+    const ms = Number.isFinite(duration) ? Math.min(Math.max(Number(duration), 800), 8000) : 2400;
+    window.setTimeout(() => node.remove(), ms);
+  };
+
+  const standaloneRequestHost = async (type, payload = {}) => {
+    if (type !== 'invoke') return null;
+    const { command, input = {} } = payload;
+    if (command === 'host.toast') {
+      showStandaloneToast(input.message, input.type, input.duration);
+      return null;
+    }
+    if (command === 'host.clipboard.writeText') {
+      await navigator.clipboard?.writeText?.(String(input.text ?? ''));
+      return null;
+    }
+    if (command === 'host.clipboard.writeImage') {
+      const dataUrl = typeof input.dataUrl === 'string' ? input.dataUrl : '';
+      if (!dataUrl || typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+        throw new Error('Clipboard image write is unavailable');
+      }
+      const response = await fetch(dataUrl);
+      const blob = await response.blob();
+      await navigator.clipboard.write([new ClipboardItem({ [blob.type || 'image/png']: blob })]);
+      return null;
+    }
+    if (command === 'host.clipboard.read') {
+      const text = (await navigator.clipboard?.readText?.()) ?? '';
+      return { type: 'text', data: text };
+    }
+    if (command === 'host.link.open') {
+      const url = typeof input.url === 'string' ? input.url : '';
+      if (/^https?:\/\//i.test(url)) window.open(url, '_blank', 'noopener,noreferrer');
+      return null;
+    }
+    throw new Error('This action requires Mearl extension host');
+  };
+
   const requestHost = async (type, payload = {}) => {
     await ready;
+    if (!port) return standaloneRequestHost(type, payload);
     const requestId = String(++requestSequence);
     return new Promise((resolve, reject) => {
       pending.set(requestId, { resolve, reject });
@@ -897,8 +948,25 @@ const PAGE_BRIDGE_SCRIPT = String.raw`(() => {
     document.addEventListener('toggle', syncPageModal, true);
     document.addEventListener('close', syncPageModal, true);
   };
-  window.addEventListener('message', connect);
-  window.parent.postMessage({ type: 'mearl-plugin-ready' }, '*');
+  if (window.parent === window) {
+    const media = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    const query = {};
+    try {
+      for (const [key, value] of new URLSearchParams(window.location.search)) query[key] = value;
+    } catch {}
+    const resolveStandaloneTheme = () => (media?.matches ? 'dark' : 'light');
+    applyContext({
+      theme: resolveStandaloneTheme(),
+      locale: navigator.language || 'en',
+      title: document.title || '',
+      query,
+    });
+    media?.addEventListener?.('change', () => applyContext({ theme: resolveStandaloneTheme() }));
+    resolveReady(context);
+  } else {
+    window.addEventListener('message', connect);
+    window.parent.postMessage({ type: 'mearl-plugin-ready' }, '*');
+  }
 })();`;
 
 const PAGE_SECURITY_META =
@@ -1020,7 +1088,16 @@ function escapeScriptText(value: string): string {
   return value.replace(/<\/script/gi, '<\\/script');
 }
 
-export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPluginPageBundle {
+export interface BuildPluginPageBundleOptions {
+  runtimeScript?: string;
+  noindex?: boolean;
+}
+
+export function buildPluginPageBundle(
+  entry: string,
+  pageEntry: string,
+  options?: BuildPluginPageBundleOptions,
+): BuiltPluginPageBundle {
   const root = realpathSync(pluginRoot(entry));
   let sourceBytes = 0;
   const countedFiles = new Set<string>();
@@ -1124,7 +1201,11 @@ export function buildPluginPageBundle(entry: string, pageEntry: string): BuiltPl
       `${prefix}${quote}${dataUrl(reference, absoluteEntry)}${quote}`,
   );
 
-  const injection = `<meta name="color-scheme" content="light dark">${PAGE_SECURITY_META}${PAGE_THEME_STYLE}<script data-mearl-bridge>${escapeScriptText(PAGE_BRIDGE_SCRIPT)}</script>`;
+  const robotsMeta = options?.noindex ? '<meta name="robots" content="noindex, nofollow">' : '';
+  const runtimeTag = options?.runtimeScript
+    ? `<script data-mearl-runtime>${escapeScriptText(options.runtimeScript)}</script>`
+    : '';
+  const injection = `<meta name="color-scheme" content="light dark">${robotsMeta}${PAGE_SECURITY_META}${PAGE_THEME_STYLE}${runtimeTag}<script data-mearl-bridge>${escapeScriptText(PAGE_BRIDGE_SCRIPT)}</script>`;
   html = /<head\b[^>]*>/i.test(html)
     ? html.replace(/<head\b[^>]*>/i, tag => `${tag}${injection}`)
     : html.replace(/<html\b[^>]*>/i, tag => `${tag}<head>${injection}</head>`);

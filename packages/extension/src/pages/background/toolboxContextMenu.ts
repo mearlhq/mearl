@@ -3,6 +3,7 @@ import { loadMessages, t } from '../../shared/i18n';
 import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
 import { openToolboxToolTab } from '../../shared/toolboxTab';
 import { DEFAULT_CONFIG } from '../panel/utils/config';
+import { HOSTED_TOOLBOX_STORAGE_KEY } from '../../shared/hostedToolbox';
 
 const MENU_ID = 'toolboxOpenInTab';
 const TOOL_MENU_PREFIX = `${MENU_ID}:`;
@@ -78,7 +79,12 @@ export function initializeToolboxContextMenu(
     if (windowId !== chrome.windows.WINDOW_ID_NONE) refresh();
   });
   chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'sync' && changes.language) refresh();
+    if (
+      (area === 'sync' && changes.language) ||
+      (area === 'local' && HOSTED_TOOLBOX_STORAGE_KEY in changes)
+    ) {
+      refresh();
+    }
   });
   chrome.contextMenus.onClicked.addListener(({ menuItemId }) => {
     if (typeof menuItemId !== 'string' || !menuItemId.startsWith(TOOL_MENU_PREFIX)) return;

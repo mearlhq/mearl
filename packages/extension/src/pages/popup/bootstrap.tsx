@@ -13,6 +13,7 @@ import { getConfig } from '../panel/utils/config';
 import { loadJsonInput } from './hooks/useJsonInput';
 import { initI18n } from '../panel/utils/i18n';
 import { readCachedToolboxTool } from '../../shared/toolboxPageBundle';
+import { readInstalledHostedTools, toHostedOpenResult } from '../../shared/hostedToolbox';
 import { preloadToolboxUiRuntime } from '../../shared/toolboxUiRuntime';
 import { preloadSandboxToolPage } from './components/Toolbox';
 
@@ -21,21 +22,31 @@ export async function mountPopup(): Promise<void> {
   const container = document.getElementById('root');
   if (!container) return;
   const root = createRoot(container);
-  const view = initialPopupView(false);
-  const initialPluginId = initialToolboxPluginId(false);
+  const isJsonPageEmbed = new URLSearchParams(window.location.search).get('mode') === 'json-page';
+  const view = isJsonPageEmbed ? 'formatter' : initialPopupView(false);
+  const initialPluginId = isJsonPageEmbed ? null : initialToolboxPluginId(false);
   if (initialPluginId) preloadToolboxUiRuntime();
   const [config, input, cachedToolboxTool] = await Promise.all([
     getConfig().catch(error => {
       console.warn('[Popup] Failed to load bootstrap config:', error);
       return undefined;
     }),
-    view === 'formatter'
+    view === 'formatter' && !isJsonPageEmbed
       ? loadJsonInput().catch(error => {
           console.warn('[Popup] Failed to load initial input:', error);
           return { isStandalonePage: false };
         })
       : undefined,
-    initialPluginId ? readCachedToolboxTool(initialPluginId).catch(() => null) : undefined,
+    initialPluginId
+      ? readCachedToolboxTool(initialPluginId)
+          .then(async cached => {
+            if (cached) return cached;
+            const hostedTools = await readInstalledHostedTools();
+            const hosted = hostedTools.find(item => item.id === initialPluginId);
+            return hosted ? { tool: toHostedOpenResult(hosted), html: '' } : null;
+          })
+          .catch(() => null)
+      : undefined,
     initialPluginId ? preloadSandboxToolPage().catch(() => undefined) : undefined,
     view === 'rules' ? preloadRulesEditor().catch(() => undefined) : undefined,
     view === 'chat' ? preloadAgentChat().catch(() => undefined) : undefined,

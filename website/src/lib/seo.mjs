@@ -99,6 +99,7 @@ export function buildRobotsTxt(siteUrl) {
     'User-agent: *',
     'Allow: /',
     `Disallow: ${basePath}bridge.html`,
+    `Disallow: ${basePath}tools/`,
     '',
     `Sitemap: ${sitemapUrl}`,
     '',

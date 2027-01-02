@@ -327,6 +327,18 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
     void saveConfig({ sseMonitoringEnabled: newConfig.sseMonitoringEnabled });
   };
 
+  const handleJsonPageAutoFormatToggle = async () => {
+    const nextEnabled = !config.jsonPageAutoFormatEnabled;
+    if (nextEnabled) {
+      const granted = await chrome.permissions
+        .request({ origins: ['<all_urls>'] })
+        .catch(() => false);
+      if (!granted) return;
+    }
+    setConfig(previous => ({ ...previous, jsonPageAutoFormatEnabled: nextEnabled }));
+    void saveConfig({ jsonPageAutoFormatEnabled: nextEnabled });
+  };
+
   const handleAgentEnabledToggle = () => {
     const newConfig = { ...config, agentEnabled: !config.agentEnabled };
     setConfig(newConfig);
@@ -702,6 +714,26 @@ const Options: FC<OptionsProps> = ({ embeddedTabId }) => {
                       aria-checked={config.sseMonitoringEnabled}
                     >
                       <span className={switchThumbClass(config.sseMonitoringEnabled)} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Webpage JSON Auto Format */}
+                <div className="bg-bg-secondary border border-border rounded p-4">
+                  <div className="flex items-start justify-between">
+                    <div className="flex-1">
+                      <h2 className="text-xs font-medium mb-1.5 text-text-primary">
+                        {t('jsonPageAutoFormat')}
+                      </h2>
+                      <p className="text-xs text-text-secondary">{t('jsonPageAutoFormatDesc')}</p>
+                    </div>
+                    <button
+                      onClick={() => void handleJsonPageAutoFormatToggle()}
+                      className={switchClass(config.jsonPageAutoFormatEnabled)}
+                      role="switch"
+                      aria-checked={config.jsonPageAutoFormatEnabled}
+                    >
+                      <span className={switchThumbClass(config.jsonPageAutoFormatEnabled)} />
                     </button>
                   </div>
                 </div>

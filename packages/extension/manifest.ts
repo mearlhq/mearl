@@ -25,8 +25,14 @@ export const customWebsite = customWebsiteUrl(
   loadEnv(process.env.__DEV__ === 'true' ? 'development' : 'production', import.meta.dirname, 'MEARL_WEBSITE_URL').MEARL_WEBSITE_URL,
 );
 
+const hostedToolsExcludeMatches = [
+  new URL('tools/*', installationSite.url).href,
+  ...(customWebsite ? [new URL('tools/*', customWebsite).href] : []),
+];
+
 interface ContentScriptDefinition {
   matches: string[];
+  exclude_matches?: string[];
   js: string[];
   run_at: 'document_start';
   all_frames: boolean;
@@ -37,6 +43,7 @@ interface ContentScriptDefinition {
 const contentScripts: ContentScriptDefinition[] = [
   {
     matches: contentScriptMatches,
+    exclude_matches: hostedToolsExcludeMatches,
     js: EARLY_CONTENT_SCRIPT_FILES,
     run_at: 'document_start',
     all_frames: true,
@@ -45,6 +52,7 @@ const contentScripts: ContentScriptDefinition[] = [
   },
   {
     matches: contentScriptMatches,
+    exclude_matches: hostedToolsExcludeMatches,
     js: ['src/pages/content-script/index.js'],
     run_at: 'document_start',
     all_frames: true,
@@ -111,7 +119,7 @@ const manifest: ManifestV3Export = {
   },
   content_scripts: contentScripts,
   web_accessible_resources: [{
-    resources: [DEVICE_PREVIEW_PANEL_PAGE, 'plugin/sandbox.html'],
+    resources: [DEVICE_PREVIEW_PANEL_PAGE, 'plugin/sandbox.html', 'src/pages/popup/index.html'],
     matches: ['http://*/*', 'https://*/*'],
   }],
   externally_connectable: { ids: ['*'], matches: [new URL('*', installationSite.url).href] },

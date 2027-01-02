@@ -54,6 +54,10 @@ export default mergeConfig(
             __dirname,
             'src/pages/content-script/frameVisualIsolatedRuntime.ts',
           ),
+          'json-page-formatter': resolve(
+            __dirname,
+            'src/pages/content-script/jsonPageFormatter.ts',
+          ),
         },
         output: {
           codeSplitting: {
@@ -82,6 +86,9 @@ export default mergeConfig(
             }
             if (chunkInfo.name === 'frame-visual-runtime') {
               return 'src/pages/content-script/frame-visual-runtime.js';
+            }
+            if (chunkInfo.name === 'json-page-formatter') {
+              return 'src/pages/content-script/json-page-formatter.js';
             }
             return 'assets/[name]-[hash].js';
           },

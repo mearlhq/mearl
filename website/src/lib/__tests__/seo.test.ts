@@ -83,6 +83,7 @@ describe('website SEO generation', () => {
           'User-agent: *',
           'Allow: /',
           'Disallow: /mearl/bridge.html',
+          'Disallow: /mearl/tools/',
           '',
           'Sitemap: https://mearlhq.github.io/mearl/sitemap.xml',
           '',

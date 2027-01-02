@@ -9,6 +9,7 @@ import { cacheToolboxNavigation } from '../toolboxNavigationCache';
 const bootstrapConfig: ExtensionConfig = {
   language: 'en',
   sseMonitoringEnabled: true,
+  jsonPageAutoFormatEnabled: false,
   agentEnabled: true,
   agentPreventForeground: false,
   agentDedicatedWindow: false,

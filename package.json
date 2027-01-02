@@ -29,8 +29,8 @@
     "check:docs": "node scripts/check-docs.mjs",
     "check:preset-browser": "node scripts/check-preset-browser.mjs",
     "check:core-browser": "node scripts/check-core-browser.mjs",
-    "dev:website": "pnpm --filter @mearl/preset build && pnpm --filter @mearl/website dev",
-    "build:website": "pnpm --filter @mearl/website... build",
+    "dev:website": "pnpm --filter @mearl/preset --filter @mearl/client... build && pnpm --filter @mearl/website dev",
+    "build:website": "pnpm --filter @mearl/client... build && pnpm --filter @mearl/website... build",
     "bump": "node scripts/bump-version.mjs"
   },
   "lint-staged": {

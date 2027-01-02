@@ -68,6 +68,7 @@ export class PluginError extends Error {
 export interface PluginToolboxSandboxPage {
   type: 'sandbox';
   runtime?: 'preact';
+  standalone?: boolean;
   components?: ToolboxUiComponent[];
   entry: string;
   commands: string[];
@@ -401,6 +402,10 @@ export function normalizePluginToolboxContribution(
   ) {
     throw new Error('toolbox.page.entry must be a relative HTML path inside the plugin directory');
   }
+  if (pageCandidate.standalone !== undefined && typeof pageCandidate.standalone !== 'boolean') {
+    throw new Error('toolbox.page.standalone must be a boolean');
+  }
+  const standalone = pageCandidate.standalone === true;
   if (!Array.isArray(pageCandidate.commands)) {
     throw new Error('toolbox.page.commands must be an array of command names');
   }
@@ -408,16 +413,21 @@ export function normalizePluginToolboxContribution(
     typeof command === 'string' ? command.trim() : '',
   );
   if (
-    commands.length === 0 ||
+    (!standalone && commands.length === 0) ||
     commands.length > 64 ||
     new Set(commands).size !== commands.length ||
     commands.some(command => !/^[a-z][a-z0-9-]*$/.test(command))
   ) {
-    throw new Error('toolbox.page.commands must contain 1-64 unique plugin command names');
+    throw new Error(
+      standalone
+        ? 'toolbox.page.commands must contain 0-64 unique plugin command names when standalone is true'
+        : 'toolbox.page.commands must contain 1-64 unique plugin command names',
+    );
   }
   const page: PluginToolboxSandboxPage = {
     type: 'sandbox',
     ...(pageCandidate.runtime ? { runtime: pageCandidate.runtime } : {}),
+    ...(standalone ? { standalone: true } : {}),
     ...(components ? { components } : {}),
     entry: pageEntry,
     commands,
@@ -470,7 +480,19 @@ export function normalizePluginToolboxContribution(
     }
     permissions = normalized;
   }
+  if (standalone && components) {
+    throw new Error('toolbox.page.standalone cannot be combined with toolbox.page.components');
+  }
+  if (standalone && agent) {
+    throw new Error('toolbox.page.standalone cannot be combined with toolbox.agent');
+  }
+  if (standalone && permissions) {
+    throw new Error('toolbox.page.standalone cannot be combined with toolbox.permissions');
+  }
   const urlHandlers = normalizeToolboxUrlHandlers(candidate.urlHandlers);
+  if (standalone && urlHandlers) {
+    throw new Error('toolbox.page.standalone cannot be combined with toolbox.urlHandlers');
+  }
   if (urlHandlers && candidate.displayMode === 'popup') {
     throw new Error('toolbox.urlHandlers cannot be used with displayMode "popup"');
   }
