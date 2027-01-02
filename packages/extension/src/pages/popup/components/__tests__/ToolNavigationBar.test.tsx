@@ -155,9 +155,116 @@ describe('ToolNavigationBar', () => {
     expect(onReorderPinned).toHaveBeenCalledExactlyOnceWith('a', 2);
   });
 
-  it('disables dragging when fewer than two tools are pinned', () => {
+  it('disables dragging when fewer than two tools are pinned unless unpinning is enabled', () => {
     const { button } = setup([baseItems[0], baseItems[3]], 1);
     expect(button('a')).toHaveAttribute('draggable', 'false');
     expect(button('toolbox')).toHaveAttribute('draggable', 'false');
+
+    const onDragStateChange = vi.fn();
+    const { container } = render(
+      <ToolNavigationBar
+        items={[baseItems[0], baseItems[3]]}
+        pinnedCount={1}
+        canUnpin
+        onSelect={vi.fn()}
+        onReorderPinned={vi.fn()}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    const singlePinned = container.querySelector('[data-nav-tool-id="a"]')!;
+    expect(singlePinned).toHaveAttribute('draggable', 'true');
+    const transfer = dataTransfer();
+    fireEvent.dragStart(singlePinned, { dataTransfer: transfer });
+    expect(onDragStateChange).toHaveBeenCalledWith({ id: 'a', source: 'header' });
+  });
+
+  it('highlights and accepts incoming toolbox drags at the targeted slot including empty header', () => {
+    const onPinTool = vi.fn();
+    const onDragStateChange = vi.fn();
+    const { container, rerender } = render(
+      <ToolNavigationBar
+        items={baseItems}
+        pinnedCount={3}
+        activeDrag={{ id: 'd', source: 'toolbox' }}
+        onSelect={vi.fn()}
+        onReorderPinned={vi.fn()}
+        onPinTool={onPinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    const nav = container.querySelector('[data-testid="popup-tool-nav"]')!;
+    const button = (id: string) => container.querySelector(`[data-nav-tool-id="${id}"]`)!;
+    baseItems.forEach(({ id }, index) => {
+      vi.spyOn(button(id), 'getBoundingClientRect').mockReturnValue({
+        left: index * 30,
+        width: 24,
+      } as DOMRect);
+    });
+
+    expect(nav).toHaveAttribute('data-drop-ready', 'true');
+    const transfer = dataTransfer();
+    dragOver(button('b'), transfer, 34);
+    expect(nav).toHaveAttribute('data-drop-active', 'true');
+    expect(container.querySelector('[data-nav-drop-indicator]')).toBeInTheDocument();
+    fireEvent.drop(button('b'), { dataTransfer: transfer });
+    expect(onPinTool).toHaveBeenCalledExactlyOnceWith('d', 1);
+    expect(onDragStateChange).toHaveBeenCalledWith(null);
+
+    // Clearing activeDrag externally (e.g. Escape during drag over nav) resets stale drop indicator
+    rerender(
+      <ToolNavigationBar
+        items={baseItems}
+        pinnedCount={3}
+        activeDrag={{ id: 'd', source: 'toolbox' }}
+        onSelect={vi.fn()}
+        onReorderPinned={vi.fn()}
+        onPinTool={onPinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    dragOver(button('b'), transfer, 34);
+    expect(container.querySelector('[data-nav-drop-indicator]')).toBeInTheDocument();
+    rerender(
+      <ToolNavigationBar
+        items={baseItems}
+        pinnedCount={3}
+        activeDrag={null}
+        onSelect={vi.fn()}
+        onReorderPinned={vi.fn()}
+        onPinTool={onPinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    rerender(
+      <ToolNavigationBar
+        items={baseItems}
+        pinnedCount={3}
+        activeDrag={{ id: 'd', source: 'toolbox' }}
+        onSelect={vi.fn()}
+        onReorderPinned={vi.fn()}
+        onPinTool={onPinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    expect(nav).not.toHaveAttribute('data-drop-active');
+    expect(container.querySelector('[data-nav-drop-indicator]')).toBeNull();
+
+    // Dropping onto an empty header (pinnedCount = 0) pins at index 0
+    onPinTool.mockClear();
+    rerender(
+      <ToolNavigationBar
+        items={[baseItems[3]]}
+        pinnedCount={0}
+        activeDrag={{ id: 'd', source: 'toolbox' }}
+        onSelect={vi.fn()}
+        onReorderPinned={vi.fn()}
+        onPinTool={onPinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    dragOver(button('toolbox'), transfer, 10);
+    expect(container.querySelector('[data-nav-drop-indicator]')).toBeInTheDocument();
+    fireEvent.drop(button('toolbox'), { dataTransfer: transfer });
+    expect(onPinTool).toHaveBeenCalledExactlyOnceWith('d', 0);
   });
 });

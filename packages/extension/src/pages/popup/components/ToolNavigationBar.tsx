@@ -1,7 +1,8 @@
-import { useRef, useState, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { Bot } from 'lucide-react';
 import { clsx } from 'clsx';
 import { ToolboxIcon, type ToolboxIconSource } from '../../../shared/toolboxIcons';
+import type { ToolboxDragItem } from '../toolboxOrder';
 
 export interface ToolNavigationItem {
   id: string;
@@ -18,6 +19,10 @@ interface ToolNavigationBarProps {
   pinnedCount: number;
   onSelect: (id: string) => void;
   onReorderPinned: (id: string, targetIndex: number) => void;
+  canUnpin?: boolean;
+  activeDrag?: ToolboxDragItem | null;
+  onDragStateChange?: (item: ToolboxDragItem | null) => void;
+  onPinTool?: (id: string, targetIndex: number) => void;
 }
 
 export function ToolNavigationBar({
@@ -25,29 +30,45 @@ export function ToolNavigationBar({
   pinnedCount,
   onSelect,
   onReorderPinned,
+  canUnpin = false,
+  activeDrag = null,
+  onDragStateChange,
+  onPinTool,
 }: ToolNavigationBarProps) {
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
   // 原生拖放事件可能连续触发，提交位置使用同步引用，渲染状态只负责提示。
   const dragRef = useRef<{ id: string | null; index: number | null }>({ id: null, index: null });
   const canReorder = pinnedCount > 1;
+  const canDragPinned = canReorder || canUnpin;
+  const isIncomingToolboxDrag = activeDrag?.source === 'toolbox';
+  const effectiveDraggedId = draggedId ?? (activeDrag?.source === 'header' ? activeDrag.id : null);
+
+  useEffect(() => {
+    if (activeDrag) return;
+    dragRef.current = { id: null, index: null };
+    setDraggedId(null);
+    setDropIndex(null);
+  }, [activeDrag]);
 
   const clearDrag = () => {
     dragRef.current = { id: null, index: null };
     setDraggedId(null);
     setDropIndex(null);
+    onDragStateChange?.(null);
   };
 
-  const startDrag = (event: DragEvent, id: string) => {
-    dragRef.current = { id, index: null };
-    setDraggedId(id);
+  const startDrag = (event: DragEvent, item: ToolNavigationItem) => {
+    dragRef.current = { id: item.id, index: null };
+    setDraggedId(item.id);
     setDropIndex(null);
+    onDragStateChange?.({ id: item.id, source: 'header' });
     event.dataTransfer.effectAllowed = 'move';
-    event.dataTransfer.setData('text/plain', id);
+    event.dataTransfer.setData('text/plain', item.id);
   };
 
   const dragOver = (event: DragEvent, index: number) => {
-    if (!dragRef.current.id) return;
+    if (!dragRef.current.id && !isIncomingToolboxDrag) return;
     event.preventDefault();
     event.dataTransfer.dropEffect = 'move';
     dragRef.current.index = index;
@@ -55,8 +76,10 @@ export function ToolNavigationBar({
   };
 
   const isDropTarget = (index: number) => {
-    if (dropIndex !== index || !draggedId) return false;
-    const from = items.slice(0, pinnedCount).findIndex(item => item.id === draggedId);
+    if (dropIndex !== index) return false;
+    if (isIncomingToolboxDrag) return true;
+    if (!effectiveDraggedId) return false;
+    const from = items.slice(0, pinnedCount).findIndex(item => item.id === effectiveDraggedId);
     return from >= 0 && index !== from && index !== from + 1;
   };
 
@@ -75,7 +98,18 @@ export function ToolNavigationBar({
   return (
     <div
       data-testid="popup-tool-nav"
+      data-drop-ready={isIncomingToolboxDrag ? 'true' : undefined}
+      data-drop-active={isIncomingToolboxDrag && dropIndex !== null ? 'true' : undefined}
       onDragOver={event => {
+        if (isIncomingToolboxDrag) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          if (dragRef.current.index === null) {
+            dragRef.current.index = pinnedCount;
+            setDropIndex(pinnedCount);
+          }
+          return;
+        }
         if (!dragRef.current.id || dragRef.current.index === null) return;
         event.preventDefault();
         event.dataTransfer.dropEffect = 'move';
@@ -87,6 +121,13 @@ export function ToolNavigationBar({
         }
       }}
       onDrop={event => {
+        if (isIncomingToolboxDrag && activeDrag) {
+          event.preventDefault();
+          const targetIndex = dragRef.current.index ?? pinnedCount;
+          onPinTool?.(activeDrag.id, targetIndex);
+          clearDrag();
+          return;
+        }
         if (!dragRef.current.id) return;
         event.preventDefault();
         const { id, index } = dragRef.current;
@@ -99,11 +140,18 @@ export function ToolNavigationBar({
         clearDrag();
       }}
       onDragEnd={clearDrag}
-      className="flex h-6 min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg bg-bg-secondary p-px"
+      className={clsx(
+        'flex h-6 min-w-0 items-center gap-0.5 overflow-x-auto rounded-lg p-px transition-all',
+        isIncomingToolboxDrag
+          ? dropIndex !== null
+            ? 'bg-accent-blue/15 ring-2 ring-accent-blue'
+            : 'bg-accent-blue/10 ring-1 ring-accent-blue/75'
+          : 'bg-bg-secondary',
+      )}
     >
       {items.map((item, index) => {
         const isPinned = index < pinnedCount;
-        const isDraggable = canReorder && item.draggable && isPinned;
+        const isDraggable = canDragPinned && item.draggable && isPinned;
         return (
           <button
             key={item.id}
@@ -111,9 +159,9 @@ export function ToolNavigationBar({
             data-nav-tool-id={item.id}
             draggable={isDraggable}
             onClick={() => onSelect(item.id)}
-            onDragStart={isDraggable ? event => startDrag(event, item.id) : undefined}
+            onDragStart={isDraggable ? event => startDrag(event, item) : undefined}
             onDragOver={event => {
-              if (!dragRef.current.id) return;
+              if (!dragRef.current.id && !isIncomingToolboxDrag) return;
               if (isPinned) {
                 const rect = event.currentTarget.getBoundingClientRect();
                 dragOver(event, index + (event.clientX >= rect.left + rect.width / 2 ? 1 : 0));
@@ -126,7 +174,7 @@ export function ToolNavigationBar({
               item.isActive
                 ? 'border-border bg-bg-primary text-text-primary'
                 : 'border-transparent text-text-secondary hover:bg-bg-hover hover:text-text-primary',
-              draggedId === item.id && 'opacity-40',
+              effectiveDraggedId === item.id && 'opacity-40',
             )}
             title={item.title}
             aria-label={item.label}

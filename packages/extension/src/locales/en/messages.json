@@ -1243,6 +1243,18 @@
   "toolboxSortReset": {
     "message": "Reset tool order"
   },
+  "toolboxPinnedToHeader": {
+    "message": "Added \"$1\" to top bar"
+  },
+  "toolboxUnpinnedFromHeader": {
+    "message": "Moved \"$1\" back to toolbox"
+  },
+  "toolboxDropToRemoveHint": {
+    "message": "Drop here to remove from top bar"
+  },
+  "toolboxDropToRemoveActive": {
+    "message": "Release to remove from top bar"
+  },
   "toolboxMoveUp": {
     "message": "Move $1 up"
   },

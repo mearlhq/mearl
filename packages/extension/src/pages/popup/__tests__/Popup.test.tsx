@@ -214,20 +214,30 @@ vi.mock('../components/Toolbox', async importOriginal => ({
     onSelectionChange,
     onSelectBuiltIn,
     toolOrder,
+    pinnedCount,
     onPinnedCountChange,
     onToolsChange,
+    activeDrag,
+    onDragStateChange,
+    onUnpinTool,
   }: {
     initialSelectionOverride?: { id?: string } | null;
     directEntry?: boolean;
     onSelectionChange?: (toolId: string | null) => void;
     onSelectBuiltIn?: (view: 'chat' | 'rules') => void;
     toolOrder?: string[];
+    pinnedCount?: number;
     onPinnedCountChange?: (count: number) => void;
     onToolsChange?: (tools: ToolboxPluginTool[]) => void;
+    activeDrag?: { id: string; source: 'header' | 'toolbox' } | null;
+    onDragStateChange?: (item: { id: string; source: 'header' | 'toolbox' } | null) => void;
+    onUnpinTool?: (id: string, targetGridIndex: number) => void;
   }) => (
     <div
       data-selected-tool={initialSelectionOverride?.id ?? ''}
       data-tool-order={JSON.stringify(toolOrder ?? [])}
+      data-pinned-count={pinnedCount ?? ''}
+      data-active-drag={activeDrag ? `${activeDrag.source}:${activeDrag.id}` : ''}
       data-initial-selection={
         initialSelectionOverride === undefined
           ? 'stored'
@@ -243,6 +253,10 @@ vi.mock('../components/Toolbox', async importOriginal => ({
       <button onClick={() => onSelectionChange?.('plugin:notebook')}>select-tool</button>
       <button onClick={() => onSelectionChange?.(null)}>back-to-tools</button>
       <button onClick={() => onPinnedCountChange?.(1)}>pin-one-tool</button>
+      <button onClick={() => onDragStateChange?.({ id: 'plugin:beta', source: 'toolbox' })}>
+        start-toolbox-drag
+      </button>
+      <button onClick={() => onUnpinTool?.('builtin:chat', 1)}>drop-unpin-chat</button>
       <button onClick={async () => onToolsChange?.((await toolboxMocks.list()).tools)}>
         load-tools
       </button>
@@ -1303,5 +1317,81 @@ describe('Popup Agent side panel shortcut', () => {
         value: originalSession,
       });
     }
+  });
+
+  it('wires cross-zone drag to pin to header and unpin to toolbox with toast feedback', async () => {
+    window.localStorage.setItem('mearl.popup.activeView', 'toolbox');
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '2');
+    const tools: ToolboxPluginTool[] = [
+      {
+        id: 'plugin:alpha',
+        plugin: 'alpha',
+        title: 'Alpha Tool',
+        description: 'Alpha description',
+        displayMode: 'both',
+        order: 1,
+      },
+      {
+        id: 'plugin:beta',
+        plugin: 'beta',
+        title: 'Beta Tool',
+        description: 'Beta description',
+        displayMode: 'both',
+        order: 2,
+      },
+    ];
+    toolboxMocks.list.mockResolvedValue({ tools });
+
+    const { container } = render(<Popup bootstrapConfig={bootstrapConfig} />);
+    fireEvent.click(screen.getByRole('button', { name: 'load-tools' }));
+    await waitFor(() => {
+      expect(container.querySelector('[data-pinned-count="2"]')).toBeInTheDocument();
+    });
+
+    const navBtn = (id: string) => container.querySelector(`[data-nav-tool-id="${id}"]`)!;
+    const navBar = () => container.querySelector('[data-testid="popup-tool-nav"]')!;
+    const pinnedIds = () =>
+      [...container.querySelectorAll('[data-nav-tool-id]')]
+        .map(el => el.getAttribute('data-nav-tool-id'))
+        .filter(id => id !== 'toolbox');
+
+    const makeTransfer = () => ({ effectAllowed: '', dropEffect: '', setData: vi.fn() });
+    const fireDragOverAt = (
+      element: Element,
+      transfer: ReturnType<typeof makeTransfer>,
+      clientX: number,
+    ) => {
+      const event = new Event('dragover', { bubbles: true, cancelable: true });
+      Object.assign(event, { dataTransfer: transfer, clientX });
+      fireEvent(element, event);
+    };
+
+    expect(pinnedIds()).toEqual(['builtin:formatter', 'builtin:chat']);
+
+    // 1. Drag from toolbox to top bar (between formatter and chat)
+    vi.spyOn(navBtn('builtin:chat'), 'getBoundingClientRect').mockReturnValue({
+      left: 30,
+      width: 24,
+    } as DOMRect);
+    fireEvent.click(screen.getByRole('button', { name: 'start-toolbox-drag' }));
+    expect(navBar()).toHaveAttribute('data-drop-ready', 'true');
+    const transfer1 = makeTransfer();
+    fireDragOverAt(navBtn('builtin:chat'), transfer1, 32);
+    expect(navBar()).toHaveAttribute('data-drop-active', 'true');
+    fireEvent.drop(navBtn('builtin:chat'), { dataTransfer: transfer1 });
+
+    expect(pinnedIds()).toEqual(['builtin:formatter', 'plugin:beta', 'builtin:chat']);
+    expect(window.localStorage.getItem('mearl.popup.toolbox.pinnedCount')).toBe('3');
+    expect(toastMocks.showToast).toHaveBeenCalledWith('toolboxPinnedToHeader', 'success');
+
+    // 2. Drag from top bar down to toolbox unpins and updates order + pinnedCount
+    const transfer2 = makeTransfer();
+    fireEvent.dragStart(navBtn('builtin:chat'), { dataTransfer: transfer2 });
+    expect(container.querySelector('[data-active-drag="header:builtin:chat"]')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'drop-unpin-chat' }));
+
+    expect(pinnedIds()).toEqual(['builtin:formatter', 'plugin:beta']);
+    expect(window.localStorage.getItem('mearl.popup.toolbox.pinnedCount')).toBe('2');
+    expect(toastMocks.showToast).toHaveBeenCalledWith('toolboxUnpinnedFromHeader', 'success');
   });
 });

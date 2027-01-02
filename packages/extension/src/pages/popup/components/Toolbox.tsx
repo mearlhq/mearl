@@ -8,10 +8,12 @@ import {
   useState,
   type ComponentProps,
   type ComponentType,
+  type DragEvent,
   type ReactNode,
 } from 'react';
 import { preloadToolboxUiRuntime } from '../../../shared/toolboxUiRuntime';
 import {
+  ArrowDown,
   ArrowLeft,
   ArrowUpRight,
   Bot,
@@ -53,9 +55,12 @@ import {
   DEFAULT_PINNED_TOOL_COUNT,
   readPinnedToolCount,
   readToolOrder,
+  reorderToolIds,
   sortToolsByOrder,
   TOOLBOX_PINNED_COUNT_STORAGE_KEY,
+  writePinnedToolCount,
   writeToolOrder,
+  type ToolboxDragItem,
 } from '../toolboxOrder';
 import { ToolOrderList } from './ToolOrderList';
 import { useToolboxCatalog } from '../hooks/useToolboxCatalog';
@@ -122,9 +127,16 @@ function isUsableCachedToolboxTool(
 }
 
 interface ToolRowProps {
+  id: string;
   description?: string;
   icon: ToolIcon;
   onClick: () => void;
+  draggable?: boolean;
+  isDragging?: boolean;
+  dropIndicator?: 'left' | 'right' | 'top' | 'bottom' | null;
+  onDragStart?: (event: DragEvent<HTMLLIElement>) => void;
+  onDragOver?: (event: DragEvent<HTMLLIElement>) => void;
+  onDragEnd?: () => void;
   pluginActions?: {
     busy: boolean;
     canUpdate: boolean;
@@ -148,8 +160,12 @@ interface ToolboxProps {
   onSelectionChange?: (toolId: string | null) => void;
   onSelectBuiltIn?: (view: 'formatter' | 'chat' | 'rules') => void;
   toolOrder?: string[];
+  pinnedCount?: number;
   onOrderChange?: (order: string[]) => void;
   onPinnedCountChange?: (count: number) => void;
+  activeDrag?: ToolboxDragItem | null;
+  onDragStateChange?: (item: ToolboxDragItem | null) => void;
+  onUnpinTool?: (id: string, targetGridIndex: number) => void;
   initialSelectionOverride?: StoredToolboxSelection | null;
   bootstrapToolboxTool?: BootstrapToolboxTool;
   directEntry?: boolean;
@@ -243,9 +259,28 @@ export function clearStoredToolboxSelection(): void {
   }
 }
 
-function ToolRow({ description, icon, onClick, pluginActions, title, unread }: ToolRowProps) {
+function ToolRow({
+  id,
+  description,
+  icon,
+  onClick,
+  draggable = false,
+  isDragging = false,
+  dropIndicator = null,
+  onDragStart,
+  onDragOver,
+  onDragEnd,
+  pluginActions,
+  title,
+  unread,
+}: ToolRowProps) {
   const [confirmingUninstall, setConfirmingUninstall] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number } | null>(null);
+  const canDrag =
+    draggable &&
+    !confirmingUninstall &&
+    !pluginActions?.uninstalling &&
+    !pluginActions?.updatePhase;
   const updateLabel =
     pluginActions?.updatePhase === 'checking'
       ? t('toolboxPluginChecking')
@@ -254,18 +289,50 @@ function ToolRow({ description, icon, onClick, pluginActions, title, unread }: T
         : t('toolboxPluginUpdate', title);
   return (
     <li
-      className="group relative"
+      data-toolbox-tool-id={id}
+      draggable={canDrag}
+      onDragStart={
+        canDrag
+          ? event => {
+              if ((event.target as HTMLElement | null)?.closest('[data-tool-actions]')) {
+                event.preventDefault();
+                return;
+              }
+              onDragStart?.(event);
+            }
+          : undefined
+      }
+      onDragOver={onDragOver}
+      onDragEnd={onDragEnd}
+      className={`group relative transition-opacity ${isDragging ? 'opacity-40' : ''}`}
       onContextMenu={event => {
         if (pluginActions?.skillEnabled === undefined) return;
         event.preventDefault();
         setContextMenu({ x: event.clientX, y: event.clientY });
       }}
     >
+      {dropIndicator ? (
+        <span
+          data-toolbox-drop-indicator={dropIndicator}
+          aria-hidden="true"
+          className={`pointer-events-none absolute z-20 rounded-full bg-accent-blue ${
+            dropIndicator === 'left'
+              ? 'inset-y-1 -left-[5px] w-0.5'
+              : dropIndicator === 'right'
+                ? 'inset-y-1 -right-[5px] w-0.5'
+                : dropIndicator === 'top'
+                  ? 'inset-x-1 -top-[5px] h-0.5'
+                  : 'inset-x-1 -bottom-[5px] h-0.5'
+          }`}
+        />
+      ) : null}
       <button
         type="button"
         onClick={onClick}
         disabled={pluginActions?.uninstalling || Boolean(pluginActions?.updatePhase)}
-        className="flex w-full cursor-pointer flex-col gap-1.5 rounded-md border border-border/50 bg-bg-primary px-3 py-2 text-left transition-colors hover:border-border hover:bg-bg-hover/30 disabled:cursor-default"
+        className={`flex w-full cursor-pointer flex-col gap-1.5 rounded-md border bg-bg-primary px-3 py-2 text-left transition-colors hover:border-border hover:bg-bg-hover/30 disabled:cursor-default ${
+          isDragging ? 'border-dashed border-border' : 'border-border/50'
+        }`}
       >
         <span
           className={`flex min-w-0 items-center gap-1.5 text-xs font-medium text-text-primary ${confirmingUninstall || pluginActions?.uninstalling || pluginActions?.updatePhase ? 'pr-24' : pluginActions ? 'pr-12' : ''}`}
@@ -311,6 +378,7 @@ function ToolRow({ description, icon, onClick, pluginActions, title, unread }: T
       ) : null}
       {pluginActions && (
         <div
+          data-tool-actions
           className={`absolute top-1.5 right-2 flex items-center gap-1 transition-opacity ${confirmingUninstall || pluginActions.uninstalling || pluginActions.updatePhase ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100'}`}
         >
           {pluginActions.uninstalling ? (
@@ -595,8 +663,12 @@ export function Toolbox({
   onSelectionChange,
   onSelectBuiltIn,
   toolOrder: controlledToolOrder,
+  pinnedCount: controlledPinnedCount,
   onOrderChange,
   onPinnedCountChange,
+  activeDrag: controlledActiveDrag,
+  onDragStateChange,
+  onUnpinTool,
   initialSelectionOverride,
   bootstrapToolboxTool,
   directEntry = false,
@@ -620,7 +692,22 @@ export function Toolbox({
   const [toolsLoaded, setToolsLoaded] = useState(false);
   const [internalToolOrder, setInternalToolOrder] = useState(readToolOrder);
   const toolOrder = controlledToolOrder ?? internalToolOrder;
-  const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
+  const [internalPinnedCount, setInternalPinnedCount] = useState(readPinnedToolCount);
+  const pinnedCount = controlledPinnedCount ?? internalPinnedCount;
+  const [internalDrag, setInternalDrag] = useState<ToolboxDragItem | null>(null);
+  const activeDrag = controlledActiveDrag !== undefined ? controlledActiveDrag : internalDrag;
+  const [gridDropTarget, setGridDropTarget] = useState<{
+    index: number;
+    anchorIndex: number;
+    edge: 'left' | 'right' | 'top' | 'bottom';
+  } | null>(null);
+  const [isDragOverGridArea, setIsDragOverGridArea] = useState(false);
+  const gridListRef = useRef<HTMLUListElement>(null);
+  // 原生拖放事件可能连续触发，提交位置使用同步引用，渲染状态只负责提示。
+  const gridDragRef = useRef<{ item: ToolboxDragItem | null; index: number | null }>({
+    item: null,
+    index: null,
+  });
   const [sortDialogOpen, setSortDialogOpen] = useState(false);
   const [installDialogOpen, setInstallDialogOpen] = useState(false);
   const [showLocalGuide, setShowLocalGuide] = useState(false);
@@ -1325,13 +1412,11 @@ export function Toolbox({
   };
 
   const updatePinnedCount = (count: number) => {
-    setPinnedCount(count);
-    onPinnedCountChange?.(count);
-    try {
-      window.localStorage.setItem(TOOLBOX_PINNED_COUNT_STORAGE_KEY, String(count));
-    } catch {
-      // 存储不可用时保留当前 Popup 内的顶部展示数量。
+    if (controlledPinnedCount === undefined) {
+      setInternalPinnedCount(count);
+      writePinnedToolCount(count);
     }
+    onPinnedCountChange?.(count);
   };
 
   const resetToolOrder = () => {
@@ -1340,13 +1425,158 @@ export function Toolbox({
       writeToolOrder([]);
     }
     onOrderChange?.([]);
-    setPinnedCount(DEFAULT_PINNED_TOOL_COUNT);
+    if (controlledPinnedCount === undefined) {
+      setInternalPinnedCount(DEFAULT_PINNED_TOOL_COUNT);
+    }
     onPinnedCountChange?.(DEFAULT_PINNED_TOOL_COUNT);
     try {
       window.localStorage.removeItem(TOOLBOX_PINNED_COUNT_STORAGE_KEY);
     } catch {
       // 存储不可用时仍恢复当前 Popup 内的默认顺序。
     }
+  };
+
+  const setDragState = useCallback(
+    (item: ToolboxDragItem | null) => {
+      if (controlledActiveDrag === undefined) setInternalDrag(item);
+      onDragStateChange?.(item);
+    },
+    [controlledActiveDrag, onDragStateChange],
+  );
+
+  const clearGridDrag = useCallback(() => {
+    gridDragRef.current = { item: null, index: null };
+    setGridDropTarget(null);
+    setIsDragOverGridArea(false);
+    setDragState(null);
+  }, [setDragState]);
+
+  useEffect(() => {
+    if (activeDrag) return;
+    gridDragRef.current = { item: null, index: null };
+    setGridDropTarget(null);
+    setIsDragOverGridArea(false);
+  }, [activeDrag]);
+
+  const effectivePinnedCount = Math.min(pinnedCount, sortedRows.length);
+  const gridRows = sortedRows.slice(effectivePinnedCount);
+  const isIncomingHeaderDrag = activeDrag?.source === 'header';
+  const draggedToolboxId = activeDrag?.source === 'toolbox' ? activeDrag.id : null;
+
+  const isValidGridDropTarget = (index: number) => {
+    if (isIncomingHeaderDrag) return true;
+    if (!draggedToolboxId) return false;
+    const from = gridRows.findIndex(row => row.id === draggedToolboxId);
+    return from >= 0 && index !== from && index !== from + 1;
+  };
+
+  const resolveCardDropIndicator = (index: number): 'left' | 'right' | 'top' | 'bottom' | null => {
+    if (!gridDropTarget || gridDropTarget.anchorIndex !== index) return null;
+    return isValidGridDropTarget(gridDropTarget.index) ? gridDropTarget.edge : null;
+  };
+
+  const handleCardDragStart = (event: DragEvent<HTMLLIElement>, id: string) => {
+    const item: ToolboxDragItem = { id, source: 'toolbox' };
+    gridDragRef.current = { item, index: null };
+    setGridDropTarget(null);
+    setDragState(item);
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', id);
+  };
+
+  const handleCardDragOver = (event: DragEvent<HTMLLIElement>, index: number) => {
+    const currentDrag = gridDragRef.current.item ?? activeDrag;
+    if (!currentDrag) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    const rect = event.currentTarget.getBoundingClientRect();
+    const listRect = event.currentTarget.parentElement?.getBoundingClientRect();
+    const multiCol = listRect && listRect.width > 0 ? rect.width < listRect.width * 0.75 : true;
+    const after = multiCol
+      ? event.clientX >= rect.left + rect.width / 2
+      : event.clientY >= rect.top + rect.height / 2;
+    const targetIndex = index + (after ? 1 : 0);
+    const edge = multiCol ? (after ? 'right' : 'left') : after ? 'bottom' : 'top';
+    gridDragRef.current.index = targetIndex;
+    setGridDropTarget(prev =>
+      prev && prev.index === targetIndex && prev.anchorIndex === index && prev.edge === edge
+        ? prev
+        : { index: targetIndex, anchorIndex: index, edge },
+    );
+    if (currentDrag.source === 'header') {
+      setIsDragOverGridArea(true);
+    }
+  };
+
+  const handleGridAreaDragOver = (event: DragEvent<HTMLDivElement>) => {
+    const currentDrag = gridDragRef.current.item ?? activeDrag;
+    if (!currentDrag) return;
+    if (currentDrag.source === 'header') {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = 'move';
+      setIsDragOverGridArea(true);
+      if (gridDragRef.current.index === null) {
+        gridDragRef.current.index = gridRows.length;
+        if (gridRows.length > 0) {
+          const listRect = gridListRef.current?.getBoundingClientRect();
+          const lastCardRect = gridListRef.current?.lastElementChild?.getBoundingClientRect();
+          const multiCol =
+            listRect && lastCardRect && listRect.width > 0
+              ? lastCardRect.width < listRect.width * 0.75
+              : true;
+          const edge = multiCol ? 'right' : 'bottom';
+          const anchorIndex = gridRows.length - 1;
+          setGridDropTarget(prev =>
+            prev &&
+            prev.index === gridRows.length &&
+            prev.anchorIndex === anchorIndex &&
+            prev.edge === edge
+              ? prev
+              : { index: gridRows.length, anchorIndex, edge },
+          );
+        }
+      }
+      return;
+    }
+    if (gridDragRef.current.index === null) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+  };
+
+  const handleGridAreaDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+      gridDragRef.current.index = null;
+      setGridDropTarget(null);
+      setIsDragOverGridArea(false);
+    }
+  };
+
+  const handleGridAreaDrop = (event: DragEvent<HTMLDivElement>) => {
+    const currentDrag = gridDragRef.current.item ?? activeDrag;
+    if (!currentDrag) return;
+    event.preventDefault();
+    if (currentDrag.source === 'header') {
+      const targetGridIndex = gridDragRef.current.index ?? gridRows.length;
+      onUnpinTool?.(currentDrag.id, targetGridIndex);
+      clearGridDrag();
+      return;
+    }
+    const insertIndex = gridDragRef.current.index;
+    if (insertIndex !== null) {
+      const fromGrid = gridRows.findIndex(row => row.id === currentDrag.id);
+      if (fromGrid >= 0 && insertIndex !== fromGrid && insertIndex !== fromGrid + 1) {
+        const targetGrid = insertIndex - (fromGrid < insertIndex ? 1 : 0);
+        const next = reorderToolIds(
+          sortedRows.map(row => row.id),
+          toolOrder,
+          currentDrag.id,
+          effectivePinnedCount + targetGrid,
+        );
+        if (next) updateToolOrder(next);
+      }
+    }
+    clearGridDrag();
   };
 
   const toolSwitcher = selectedTool ? (
@@ -1490,87 +1720,134 @@ export function Toolbox({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1 flex-col overflow-auto bg-bg-secondary/40">
-        <ul className="grid shrink-0 grid-cols-1 gap-2 p-2.5 sm:grid-cols-2 empty:hidden">
-          {sortedRows.slice(pinnedCount).map(row => (
-            <ToolRow
-              key={row.id}
-              title={row.title}
-              description={row.description}
-              icon={row.icon}
-              unread={Boolean(row.id.startsWith('plugin:') && unreadToolIds?.includes(row.id))}
-              onClick={row.onClick}
-              pluginActions={
-                row.plugin
-                  ? {
-                      busy: Boolean(busyPlugin),
-                      canUpdate: Boolean(row.plugin.skillUpdate),
-                      skillEnabled: row.plugin.skillEnabled,
-                      togglingSkill:
-                        busyPlugin?.id === row.plugin.id && busyPlugin.action === 'skill',
-                      onToggleSkill: () => void managePlugin(row.plugin!, 'skill'),
-                      updatePhase:
-                        busyPlugin?.id === row.plugin.id &&
-                        (busyPlugin.action === 'checking' || busyPlugin.action === 'updating')
-                          ? busyPlugin.action
-                          : undefined,
-                      uninstalling:
-                        busyPlugin?.id === row.plugin.id && busyPlugin?.action === 'uninstall',
-                      onUpdate: () => void managePlugin(row.plugin!, 'update'),
-                      onUninstall: () => void managePlugin(row.plugin!, 'uninstall'),
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </ul>
-
-        {!loading && sortedRows.length <= pinnedCount && (
-          <div
-            data-testid="toolbox-empty-state"
-            className="flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-6 text-center"
+      <div
+        data-testid="toolbox-grid-area"
+        data-unpin-ready={isIncomingHeaderDrag ? 'true' : undefined}
+        data-unpin-active={isIncomingHeaderDrag && isDragOverGridArea ? 'true' : undefined}
+        onDragOver={handleGridAreaDragOver}
+        onDragLeave={handleGridAreaDragLeave}
+        onDrop={handleGridAreaDrop}
+        className={`relative flex min-h-0 flex-1 flex-col overflow-hidden transition-colors ${
+          isIncomingHeaderDrag
+            ? isDragOverGridArea
+              ? 'bg-accent-blue/[0.06] ring-1 ring-inset ring-accent-blue/50'
+              : 'bg-accent-blue/[0.03] ring-1 ring-inset ring-accent-blue/25'
+            : 'bg-bg-secondary/40'
+        }`}
+      >
+        <div className="flex min-h-0 flex-1 flex-col overflow-auto">
+          <ul
+            ref={gridListRef}
+            className="grid shrink-0 grid-cols-1 gap-2 p-2.5 sm:grid-cols-2 empty:hidden"
           >
-            <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg-primary text-text-secondary">
-              <Wrench className="h-4 w-4" aria-hidden="true" />
-            </div>
-            <p className="text-xs font-medium text-text-primary">
-              {tools.length === 0 ? t('toolboxNoInstalledTools') : t('toolboxAllToolsInHeader')}
-            </p>
-            <p className="mt-1 max-w-xs text-2xs leading-relaxed text-text-secondary">
-              {tools.length === 0
-                ? t('toolboxNoInstalledToolsHint')
-                : t('toolboxAllToolsInHeaderHint')}
-            </p>
-            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-              {tools.length > 0 && (
+            {gridRows.map((row, index) => (
+              <ToolRow
+                key={row.id}
+                id={row.id}
+                title={row.title}
+                description={row.description}
+                icon={row.icon}
+                unread={Boolean(row.id.startsWith('plugin:') && unreadToolIds?.includes(row.id))}
+                onClick={row.onClick}
+                draggable
+                isDragging={draggedToolboxId === row.id}
+                dropIndicator={resolveCardDropIndicator(index)}
+                onDragStart={event => handleCardDragStart(event, row.id)}
+                onDragOver={event => handleCardDragOver(event, index)}
+                onDragEnd={clearGridDrag}
+                pluginActions={
+                  row.plugin
+                    ? {
+                        busy: Boolean(busyPlugin),
+                        canUpdate: Boolean(row.plugin.skillUpdate),
+                        skillEnabled: row.plugin.skillEnabled,
+                        togglingSkill:
+                          busyPlugin?.id === row.plugin.id && busyPlugin.action === 'skill',
+                        onToggleSkill: () => void managePlugin(row.plugin!, 'skill'),
+                        updatePhase:
+                          busyPlugin?.id === row.plugin.id &&
+                          (busyPlugin.action === 'checking' || busyPlugin.action === 'updating')
+                            ? busyPlugin.action
+                            : undefined,
+                        uninstalling:
+                          busyPlugin?.id === row.plugin.id && busyPlugin?.action === 'uninstall',
+                        onUpdate: () => void managePlugin(row.plugin!, 'update'),
+                        onUninstall: () => void managePlugin(row.plugin!, 'uninstall'),
+                      }
+                    : undefined
+                }
+              />
+            ))}
+          </ul>
+
+          {!loading && sortedRows.length <= pinnedCount && (
+            <div
+              data-testid="toolbox-empty-state"
+              className={`flex min-h-0 flex-1 flex-col items-center justify-center px-4 py-6 text-center transition-colors ${
+                isIncomingHeaderDrag && isDragOverGridArea
+                  ? 'm-2.5 rounded-lg border border-dashed border-accent-blue/60 bg-bg-primary/60'
+                  : ''
+              }`}
+            >
+              <div className="mb-2.5 flex h-9 w-9 items-center justify-center rounded-lg border border-border bg-bg-primary text-text-secondary">
+                <Wrench className="h-4 w-4" aria-hidden="true" />
+              </div>
+              <p className="text-xs font-medium text-text-primary">
+                {tools.length === 0 ? t('toolboxNoInstalledTools') : t('toolboxAllToolsInHeader')}
+              </p>
+              <p className="mt-1 max-w-xs text-2xs leading-relaxed text-text-secondary">
+                {tools.length === 0
+                  ? t('toolboxNoInstalledToolsHint')
+                  : t('toolboxAllToolsInHeaderHint')}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                {tools.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setSortDialogOpen(true)}
+                    className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-bg-primary px-2.5 text-2xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-blue"
+                  >
+                    <ListOrdered className="h-3.5 w-3.5" aria-hidden="true" />
+                    {t('toolboxSort')}
+                  </button>
+                )}
                 <button
                   type="button"
-                  onClick={() => setSortDialogOpen(true)}
-                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md border border-border bg-bg-primary px-2.5 text-2xs text-text-secondary transition-colors hover:bg-bg-hover hover:text-text-primary focus-visible:ring-2 focus-visible:ring-accent-blue"
+                  onClick={() => setInstallDialogOpen(true)}
+                  className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-accent-blue"
                 >
-                  <ListOrdered className="h-3.5 w-3.5" aria-hidden="true" />
-                  {t('toolboxSort')}
+                  <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                  {t('toolboxInstallTools')}
                 </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setInstallDialogOpen(true)}
-                className="inline-flex h-7 cursor-pointer items-center gap-1 rounded-md bg-blue-600 px-2.5 text-2xs font-medium text-white transition-colors hover:bg-blue-700 focus-visible:ring-2 focus-visible:ring-accent-blue"
-              >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                {t('toolboxInstallTools')}
-              </button>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {showLoading && tools.length === 0 && (
+          {showLoading && tools.length === 0 && (
+            <div
+              role="status"
+              className="flex items-center gap-2 border-b border-border px-3 py-2 text-3xs text-text-secondary"
+            >
+              <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              {t('toolboxLoading')}
+            </div>
+          )}
+        </div>
+
+        {isIncomingHeaderDrag && (
           <div
-            role="status"
-            className="flex items-center gap-2 border-b border-border px-3 py-2 text-3xs text-text-secondary"
+            data-testid="toolbox-unpin-hint"
+            aria-live="polite"
+            className={`pointer-events-none absolute bottom-3 left-1/2 z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border px-3 py-1 text-2xs font-medium shadow-sm transition-colors ${
+              isDragOverGridArea
+                ? 'border-accent-blue bg-bg-primary text-accent-blue'
+                : 'border-border bg-bg-primary/95 text-text-secondary'
+            }`}
           >
-            <LoaderCircle className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            {t('toolboxLoading')}
+            <ArrowDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+            <span>
+              {isDragOverGridArea ? t('toolboxDropToRemoveActive') : t('toolboxDropToRemoveHint')}
+            </span>
           </div>
         )}
       </div>

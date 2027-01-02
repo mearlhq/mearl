@@ -875,6 +875,92 @@ describe('Toolbox', () => {
     expect(screen.getByText('toolboxAllToolsInHeader')).toBeInTheDocument();
   });
 
+  it('supports direct grid drag reordering and dropping a header tool into the grid', async () => {
+    window.localStorage.setItem('mearl.popup.toolbox.pinnedCount', '1');
+    const onOrderChange = vi.fn();
+    const onUnpinTool = vi.fn();
+    const onDragStateChange = vi.fn();
+    const { container, rerender } = render(
+      <Toolbox
+        chatAvailable
+        pinnedCount={1}
+        onOrderChange={onOrderChange}
+        onUnpinTool={onUnpinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    await screen.findByRole('button', { name: /Workspace Notes/ });
+
+    const card = (id: string) => container.querySelector(`[data-toolbox-tool-id="${id}"]`)!;
+    const gridArea = () => container.querySelector('[data-testid="toolbox-grid-area"]')!;
+    const makeTransfer = () => ({ effectAllowed: '', dropEffect: '', setData: vi.fn() });
+    const fireDragOverAt = (
+      element: Element,
+      transfer: ReturnType<typeof makeTransfer>,
+      clientX: number,
+    ) => {
+      const event = new Event('dragover', { bubbles: true, cancelable: true });
+      Object.assign(event, { dataTransfer: transfer, clientX });
+      fireEvent(element, event);
+    };
+
+    // Grid items initially: [builtin:chat, builtin:rules, plugin:notebook]
+    vi.spyOn(card('builtin:chat'), 'getBoundingClientRect').mockReturnValue({
+      left: 0,
+      width: 280,
+      top: 0,
+      height: 60,
+    } as DOMRect);
+
+    const transfer1 = makeTransfer();
+    fireEvent.dragStart(card('plugin:notebook'), { dataTransfer: transfer1 });
+    expect(onDragStateChange).toHaveBeenCalledWith({
+      id: 'plugin:notebook',
+      source: 'toolbox',
+    });
+    fireDragOverAt(card('builtin:chat'), transfer1, 20);
+    expect(
+      card('builtin:chat').querySelector('[data-toolbox-drop-indicator="left"]'),
+    ).toBeInTheDocument();
+    fireEvent.drop(card('builtin:chat'), { dataTransfer: transfer1 });
+    expect(onOrderChange).toHaveBeenCalledWith([
+      'builtin:formatter',
+      'plugin:notebook',
+      'builtin:chat',
+      'builtin:rules',
+    ]);
+
+    // Incoming header drag highlights the grid and commits unpin at the dropped slot
+    rerender(
+      <Toolbox
+        chatAvailable
+        pinnedCount={1}
+        activeDrag={{ id: 'builtin:formatter', source: 'header' }}
+        onOrderChange={onOrderChange}
+        onUnpinTool={onUnpinTool}
+        onDragStateChange={onDragStateChange}
+      />,
+    );
+    expect(gridArea()).toHaveAttribute('data-unpin-ready', 'true');
+    expect(screen.getByTestId('toolbox-unpin-hint')).toHaveTextContent('toolboxDropToRemoveHint');
+
+    vi.spyOn(card('builtin:rules'), 'getBoundingClientRect').mockReturnValue({
+      left: 300,
+      width: 280,
+      top: 0,
+      height: 60,
+    } as DOMRect);
+    const transfer2 = makeTransfer();
+    fireDragOverAt(card('builtin:rules'), transfer2, 320);
+    expect(gridArea()).toHaveAttribute('data-unpin-active', 'true');
+    expect(screen.getByTestId('toolbox-unpin-hint')).toHaveTextContent('toolboxDropToRemoveActive');
+    expect(
+      card('builtin:rules').querySelector('[data-toolbox-drop-indicator="left"]'),
+    ).toBeInTheDocument();
+    fireEvent.drop(card('builtin:rules'), { dataTransfer: transfer2 });
+    expect(onUnpinTool).toHaveBeenCalledExactlyOnceWith('builtin:formatter', 2);
+  });
+
   it('renders cached tools immediately and applies prepared updates only on click', async () => {
     const cached = {
       title: 'Cached Notes',

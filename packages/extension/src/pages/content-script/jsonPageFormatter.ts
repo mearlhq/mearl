@@ -54,7 +54,24 @@ function tryReadJsonDocument(): { element: HTMLElement; raw: string } | null {
   }
 }
 
-function mountJsonViewer(): void {
+async function readAutoFormatPreference(): Promise<boolean> {
+  try {
+    const stored = await chrome.storage?.sync?.get?.({ jsonPageAutoFormatEnabled: true });
+    return stored?.jsonPageAutoFormatEnabled !== false;
+  } catch {
+    return true;
+  }
+}
+
+function writeAutoFormatPreference(enabled: boolean): void {
+  try {
+    void chrome.storage?.sync?.set?.({ jsonPageAutoFormatEnabled: enabled });
+  } catch {
+    // 忽略存储不可用，维持当前页面切换状态
+  }
+}
+
+async function mountJsonViewer(): Promise<void> {
   if (document.documentElement.hasAttribute(MOUNTED_ATTR)) return;
   const found = tryReadJsonDocument();
   if (!found) return;
@@ -70,11 +87,18 @@ function mountJsonViewer(): void {
   const originalBodyMargin = document.body.style.margin;
   const originalBodyOverflow = document.body.style.overflow;
 
-  const iframe = document.createElement('iframe');
-  iframe.src = viewerUrl;
-  iframe.title = 'Mearl JSON Viewer';
-  iframe.style.cssText =
-    'position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483646;display:block;';
+  let iframe: HTMLIFrameElement | null = null;
+  const ensureIframe = (): HTMLIFrameElement => {
+    if (iframe) return iframe;
+    const next = document.createElement('iframe');
+    next.src = viewerUrl;
+    next.title = 'Mearl JSON Viewer';
+    next.style.cssText =
+      'position:fixed;inset:0;width:100vw;height:100vh;border:0;z-index:2147483646;display:block;';
+    document.body.appendChild(next);
+    iframe = next;
+    return next;
+  };
 
   const rawBanner = document.createElement('button');
   rawBanner.type = 'button';
@@ -95,9 +119,12 @@ function mountJsonViewer(): void {
     rawBanner.style.background = 'transparent';
   });
 
-  const setRawMode = (rawMode: boolean) => {
+  const setRawMode = (rawMode: boolean, persist = false) => {
+    if (persist) {
+      writeAutoFormatPreference(!rawMode);
+    }
     if (rawMode) {
-      iframe.style.display = 'none';
+      if (iframe) iframe.style.display = 'none';
       element.style.display = originalDisplay;
       if (nativeToolbar) nativeToolbar.style.display = originalNativeToolbarDisplay;
       document.body.style.margin = originalBodyMargin;
@@ -108,15 +135,17 @@ function mountJsonViewer(): void {
       if (nativeToolbar) nativeToolbar.style.display = 'none';
       document.body.style.margin = '0';
       document.body.style.overflow = 'hidden';
-      iframe.style.display = 'block';
+      ensureIframe().style.display = 'block';
       rawBanner.style.display = 'none';
     }
   };
 
-  rawBanner.addEventListener('click', () => setRawMode(false));
+  rawBanner.addEventListener('click', () => setRawMode(false, true));
 
   window.addEventListener('message', event => {
-    if (event.source !== iframe.contentWindow || event.origin !== extensionOrigin) return;
+    if (!iframe || event.source !== iframe.contentWindow || event.origin !== extensionOrigin) {
+      return;
+    }
     const message = event.data as { type?: string; rawMode?: boolean } | undefined;
     if (message?.type === 'mearl-json-viewer-ready') {
       iframe.contentWindow?.postMessage(
@@ -124,13 +153,19 @@ function mountJsonViewer(): void {
         extensionOrigin,
       );
     } else if (message?.type === 'mearl-json-viewer-toggle-raw') {
-      setRawMode(Boolean(message.rawMode));
+      setRawMode(Boolean(message.rawMode), true);
     }
   });
 
-  setRawMode(false);
-  document.body.appendChild(iframe);
+  chrome.storage?.onChanged?.addListener((changes, area) => {
+    if (area !== 'sync' || !('jsonPageAutoFormatEnabled' in changes)) return;
+    const enabled = changes.jsonPageAutoFormatEnabled?.newValue !== false;
+    setRawMode(!enabled, false);
+  });
+
   document.body.appendChild(rawBanner);
+  const autoFormatEnabled = await readAutoFormatPreference();
+  setRawMode(!autoFormatEnabled, false);
 }
 
-mountJsonViewer();
+void mountJsonViewer();

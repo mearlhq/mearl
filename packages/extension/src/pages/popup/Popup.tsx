@@ -61,11 +61,15 @@ import { localizeToolboxMetadata } from '../../shared/toolboxLocale';
 import { GlobeCheck, ToolboxIcon } from '../../shared/toolboxIcons';
 import { ToolSwitcher } from './components/ToolSwitcher';
 import {
+  pinToolInOrder,
   readPinnedToolCount,
   readToolOrder,
   reorderToolIds,
   sortToolsByOrder,
+  unpinToolInOrder,
+  writePinnedToolCount,
   writeToolOrder,
+  type ToolboxDragItem,
 } from './toolboxOrder';
 import { ToolNavigationBar } from './components/ToolNavigationBar';
 import { togglePresetInQuery, type UrlQueryPreset } from '../panel/utils/urlQueryPresets';
@@ -239,6 +243,7 @@ export const Popup: FC<PopupProps> = ({
   );
   const [toolOrder, setToolOrder] = useState(readToolOrder);
   const [pinnedCount, setPinnedCount] = useState(readPinnedToolCount);
+  const [activeToolDrag, setActiveToolDrag] = useState<ToolboxDragItem | null>(null);
   const [toolboxKey, setToolboxKey] = useState(0);
   const [initialToolboxSelection] = useState(readStoredToolboxSelection);
   const [initialPinnedPlugin] = useState(() =>
@@ -787,37 +792,6 @@ export const Popup: FC<PopupProps> = ({
     setDiffMode({ phase: 'comparing', baseText: currentText });
   };
 
-  const [hasAllUrlsPermission, setHasAllUrlsPermission] = useState(true);
-
-  useEffect(() => {
-    let active = true;
-    void chrome.permissions
-      ?.contains?.({ origins: ['<all_urls>'] })
-      .then(granted => {
-        if (active) setHasAllUrlsPermission(Boolean(granted));
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const handleToggleJsonPageAutoFormat = useCallback(async () => {
-    const currentlyActive = config.jsonPageAutoFormatEnabled && hasAllUrlsPermission;
-    const nextEnabled = !currentlyActive;
-    if (nextEnabled) {
-      const granted = await chrome.permissions
-        ?.request?.({ origins: ['<all_urls>'] })
-        .catch(() => false);
-      if (!granted) return;
-      setHasAllUrlsPermission(true);
-    }
-    void chrome.storage.sync.set({ jsonPageAutoFormatEnabled: nextEnabled });
-    if (isJsonPageEmbed && !nextEnabled) {
-      window.parent.postMessage({ type: 'mearl-json-viewer-toggle-raw', rawMode: true }, '*');
-    }
-  }, [config.jsonPageAutoFormatEnabled, hasAllUrlsPermission, isJsonPageEmbed]);
-
   const handleOpenInTab = async () => {
     const payload: Record<string, unknown> = {
       jsonFormatterData: inputSource,
@@ -883,6 +857,7 @@ export const Popup: FC<PopupProps> = ({
 
   const handleViewChange = (view: PopupView) => {
     bootstrapToolboxToolRef.current = undefined;
+    setActiveToolDrag(null);
     const builtIn = navigationTools
       .slice(pinnedCount)
       .find(tool => isToolboxBuiltInView(tool.view) && tool.view === view);
@@ -976,6 +951,11 @@ export const Popup: FC<PopupProps> = ({
     writeToolOrder(ids);
   }, []);
 
+  const updatePinnedCount = useCallback((count: number) => {
+    setPinnedCount(count);
+    writePinnedToolCount(count);
+  }, []);
+
   const reorderPinnedTool = useCallback(
     (id: string, targetIndex: number) => {
       const next = reorderToolIds(
@@ -987,6 +967,42 @@ export const Popup: FC<PopupProps> = ({
       if (next) updateToolOrder(next);
     },
     [navigationTools, toolOrder, updateToolOrder],
+  );
+
+  const pinToolToHeader = useCallback(
+    (id: string, targetIndex: number) => {
+      const result = pinToolInOrder(
+        navigationTools.map(tool => tool.id),
+        toolOrder,
+        pinnedCount,
+        id,
+        targetIndex,
+      );
+      if (!result) return;
+      updateToolOrder(result.order);
+      updatePinnedCount(result.pinnedCount);
+      const tool = navigationTools.find(item => item.id === id);
+      if (tool) showToast(t('toolboxPinnedToHeader', tool.label), 'success');
+    },
+    [navigationTools, pinnedCount, toolOrder, updatePinnedCount, updateToolOrder],
+  );
+
+  const unpinToolToToolbox = useCallback(
+    (id: string, targetGridIndex: number) => {
+      const result = unpinToolInOrder(
+        navigationTools.map(tool => tool.id),
+        toolOrder,
+        pinnedCount,
+        id,
+        targetGridIndex,
+      );
+      if (!result) return;
+      updateToolOrder(result.order);
+      updatePinnedCount(result.pinnedCount);
+      const tool = navigationTools.find(item => item.id === id);
+      if (tool) showToast(t('toolboxUnpinnedFromHeader', tool.label), 'success');
+    },
+    [navigationTools, pinnedCount, toolOrder, updatePinnedCount, updateToolOrder],
   );
 
   const returnToToolbox = () => {
@@ -1177,6 +1193,10 @@ export const Popup: FC<PopupProps> = ({
                   if (target) openNavigationTool(target);
                 }}
                 onReorderPinned={reorderPinnedTool}
+                canUnpin={activeView === 'toolbox' && selectedToolboxId === null}
+                activeDrag={activeToolDrag}
+                onDragStateChange={setActiveToolDrag}
+                onPinTool={pinToolToHeader}
               />
             )}
             <HeaderWidgetBar surface="popup" />
@@ -1374,8 +1394,12 @@ export const Popup: FC<PopupProps> = ({
             onSelectionChange={handleToolboxSelectionChange}
             onSelectBuiltIn={handleViewChange}
             toolOrder={toolOrder}
+            pinnedCount={pinnedCount}
             onOrderChange={updateToolOrder}
-            onPinnedCountChange={setPinnedCount}
+            onPinnedCountChange={updatePinnedCount}
+            activeDrag={activeToolDrag}
+            onDragStateChange={setActiveToolDrag}
+            onUnpinTool={unpinToolToToolbox}
             initialSelectionOverride={toolboxSelectionOverride}
             bootstrapToolboxTool={toolboxKey === 0 ? bootstrapToolboxToolRef.current : undefined}
             directEntry={toolboxSelectionOverride?.kind === 'plugin'}
@@ -1600,24 +1624,6 @@ export const Popup: FC<PopupProps> = ({
               query={typeof parsedData.query === 'string' ? parsedData.query : ''}
               onToggle={handleToggleQueryPreset}
             />
-          )}
-          {i18nReady && !isSidePanel && (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={config.jsonPageAutoFormatEnabled && hasAllUrlsPermission}
-              aria-label={t('jsonPageAutoFormat')}
-              onClick={() => void handleToggleJsonPageAutoFormat()}
-              className={clsx(
-                'inline-flex shrink-0 cursor-pointer items-center justify-center rounded p-1 transition-colors hover:bg-bg-hover',
-                config.jsonPageAutoFormatEnabled && hasAllUrlsPermission
-                  ? 'text-accent-blue'
-                  : 'text-text-secondary hover:text-text-primary',
-              )}
-              title={t('jsonPageAutoFormat')}
-            >
-              <Braces className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
           )}
         </div>
       )}

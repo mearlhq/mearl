@@ -28,16 +28,15 @@ describe('parseJsonLossless', () => {
 });
 
 describe('syncJsonPageFormatterRegistration', () => {
-  it('registers when enabled with <all_urls> permission and unregisters when disabled', async () => {
+  it('registers whenever host permissions exist and unregisters when all host permissions are revoked', async () => {
     const register = vi.fn().mockResolvedValue(undefined);
     const unregister = vi.fn().mockResolvedValue(undefined);
     const getRegistered = vi.fn().mockResolvedValue([]);
     const contains = vi.fn().mockResolvedValue(true);
-    let enabled = true;
+    const getAll = vi.fn().mockResolvedValue({ origins: [] });
 
     (globalThis as unknown as { chrome: unknown }).chrome = {
-      storage: { sync: { get: vi.fn(async () => ({ jsonPageAutoFormatEnabled: enabled })) } },
-      permissions: { contains },
+      permissions: { contains, getAll },
       scripting: {
         registerContentScripts: register,
         unregisterContentScripts: unregister,
@@ -49,7 +48,7 @@ describe('syncJsonPageFormatterRegistration', () => {
     expect(register).toHaveBeenCalledTimes(1);
     expect(register.mock.calls[0][0][0].id).toBe(JSON_PAGE_FORMATTER_SCRIPT_ID);
 
-    enabled = false;
+    contains.mockResolvedValue(false);
     getRegistered.mockResolvedValue([{ id: JSON_PAGE_FORMATTER_SCRIPT_ID }]);
     await syncJsonPageFormatterRegistration();
     expect(unregister).toHaveBeenCalledWith({ ids: [JSON_PAGE_FORMATTER_SCRIPT_ID] });

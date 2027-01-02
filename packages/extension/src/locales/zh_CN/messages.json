@@ -1240,6 +1240,18 @@
   "toolboxSortReset": {
     "message": "重置工具顺序"
   },
+  "toolboxPinnedToHeader": {
+    "message": "已将「$1」添加到顶部栏"
+  },
+  "toolboxUnpinnedFromHeader": {
+    "message": "已将「$1」移回工具箱"
+  },
+  "toolboxDropToRemoveHint": {
+    "message": "拖到此处移出顶部栏"
+  },
+  "toolboxDropToRemoveActive": {
+    "message": "松开以移出顶部栏"
+  },
   "toolboxMoveUp": {
     "message": "上移 $1"
   },

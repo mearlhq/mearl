@@ -680,6 +680,164 @@ try {
     return { artifacts };
   });
 
+  await report.step('toolbox-drag-and-drop-ui', async () => {
+    const mockTools = [
+      { id: 'plugin:alpha', plugin: 'alpha', title: 'Format Converter', description: 'Convert timestamps, Base64, URL, JWT and colors', icon: 'wrench', displayMode: 'both', order: 1 },
+      { id: 'plugin:beta', plugin: 'beta', title: 'Design Overlay', description: 'Overlay SVG, PNG, JPG and inspect pixel differences', icon: 'layers', displayMode: 'both', order: 2 },
+      { id: 'plugin:gamma', plugin: 'gamma', title: 'Image Compress', description: 'Paste or drop images to compress locally', icon: 'package', displayMode: 'both', order: 3 },
+      { id: 'plugin:delta', plugin: 'delta', title: 'Tab Manager', description: 'Organize tab groups and close managed tabs', icon: 'layout-grid', displayMode: 'both', order: 4 },
+    ];
+    const stubSource = `(() => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.sendMessage) return;
+      const tools = ${JSON.stringify(mockTools)};
+      const original = chrome.runtime.sendMessage.bind(chrome.runtime);
+      chrome.runtime.sendMessage = async (message) => {
+        if (message?.action === 'toolbox_tools_list') {
+          return { success: true, data: { tools } };
+        }
+        return original(message);
+      };
+    })();`;
+    const { identifier } = await chrome.cdp.call(
+      'Page.addScriptToEvaluateOnNewDocument',
+      { source: stubSource },
+      sessionId,
+    );
+    const artifacts = [];
+
+    try {
+      for (const { surface, width, height, query } of [
+        { surface: 'popup', width: 680, height: 560, query: '?view=toolbox' },
+        { surface: 'standalone', width: 1024, height: 768, query: '?view=toolbox&standalone=1' },
+      ]) {
+        for (const theme of ['light', 'dark']) {
+          await chrome.cdp.call(
+            'Emulation.setDeviceMetricsOverride',
+            { width, height, deviceScaleFactor: 1, mobile: false },
+            sessionId,
+          );
+          await chrome.cdp.call(
+            'Emulation.setEmulatedMedia',
+            { features: [{ name: 'prefers-color-scheme', value: theme }] },
+            sessionId,
+          );
+          await navigateAndWait(chrome.cdp, sessionId, 'about:blank');
+          await navigateAndWait(chrome.cdp, sessionId, `${popupUrl}${query}`);
+          await evaluate(`(() => {
+            localStorage.setItem('mearl.popup.activeView', 'toolbox');
+            localStorage.setItem('mearl.popup.toolbox.pinnedCount', '2');
+            localStorage.removeItem('mearl.popup.toolbox.order');
+          })()`);
+          await navigateAndWait(chrome.cdp, sessionId, `${popupUrl}${query}`);
+          await wait(
+            `document.querySelectorAll('[data-toolbox-tool-id]').length >= 4`,
+            `toolbox cards rendered (${surface} ${theme})`,
+          );
+          await evaluate('new Promise(r => setTimeout(r, 150))');
+
+          // 1. Capture dragging a toolbox card over another card (shows card indicator + top bar drop-ready ring)
+          await evaluate(`(() => {
+            const src = document.querySelector('[data-toolbox-tool-id="plugin:delta"]');
+            const target = document.querySelector('[data-toolbox-tool-id="plugin:alpha"]');
+            const rect = target.getBoundingClientRect();
+            const dt = new DataTransfer();
+            src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+            target.dispatchEvent(new DragEvent('dragover', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: dt,
+              clientX: rect.left + 20,
+              clientY: rect.top + rect.height / 2,
+            }));
+          })()`);
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+          const gridDragState = await evaluate(`({
+            navReady: document.querySelector('[data-testid="popup-tool-nav"]')?.getAttribute('data-drop-ready'),
+            cardIndicator: document.querySelector('[data-toolbox-drop-indicator]')?.getAttribute('data-toolbox-drop-indicator'),
+          })`);
+          assert.equal(gridDragState.navReady, 'true', `nav should be drop-ready (${surface} ${theme})`);
+          assert.ok(gridDragState.cardIndicator, `card drop indicator should show (${surface} ${theme})`);
+
+          const gridShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const gridPng = Buffer.from(gridShot.data, 'base64');
+          const gridArtifact = `screenshots/toolbox-drag-grid-${surface}-${theme}-${width}x${height}.png`;
+          assertValidPng(gridPng, gridArtifact);
+          await report.saveArtifact(gridArtifact, gridPng);
+          artifacts.push(gridArtifact);
+
+          // 2. Drag over the top bar and drop to pin
+          await evaluate(`(() => {
+            const navTarget = document.querySelector('[data-nav-tool-id="toolbox"]');
+            const rect = navTarget.getBoundingClientRect();
+            const dt = new DataTransfer();
+            navTarget.dispatchEvent(new DragEvent('dragover', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: dt,
+              clientX: rect.left + 4,
+              clientY: rect.top + rect.height / 2,
+            }));
+            navTarget.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+          })()`);
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+          const pinnedAfter = await evaluate(`localStorage.getItem('mearl.popup.toolbox.pinnedCount')`);
+          assert.equal(pinnedAfter, '3', `pinning should increment pinnedCount (${surface} ${theme})`);
+
+          // 3. Drag the newly pinned tool from the top bar down over the toolbox grid (shows unpin hint + ring + card indicator)
+          await evaluate(`(() => {
+            const src = document.querySelector('[data-nav-tool-id="plugin:delta"]');
+            const dt = new DataTransfer();
+            src.dispatchEvent(new DragEvent('dragstart', { bubbles: true, cancelable: true, dataTransfer: dt }));
+          })()`);
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+          await evaluate(`(() => {
+            const target = document.querySelector('[data-toolbox-tool-id="plugin:alpha"]');
+            const rect = target.getBoundingClientRect();
+            const dt = new DataTransfer();
+            target.dispatchEvent(new DragEvent('dragover', {
+              bubbles: true,
+              cancelable: true,
+              dataTransfer: dt,
+              clientX: rect.left + 20,
+              clientY: rect.top + rect.height / 2,
+            }));
+          })()`);
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+          const unpinState = await evaluate(`({
+            unpinActive: document.querySelector('[data-testid="toolbox-grid-area"]')?.getAttribute('data-unpin-active'),
+            hintVisible: Boolean(document.querySelector('[data-testid="toolbox-unpin-hint"]')),
+          })`);
+          assert.equal(unpinState.unpinActive, 'true', `grid should be unpin-active (${surface} ${theme})`);
+          assert.equal(unpinState.hintVisible, true, `unpin hint pill should be visible (${surface} ${theme})`);
+
+          const unpinShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+          const unpinPng = Buffer.from(unpinShot.data, 'base64');
+          const unpinArtifact = `screenshots/toolbox-drag-unpin-${surface}-${theme}-${width}x${height}.png`;
+          assertValidPng(unpinPng, unpinArtifact);
+          await report.saveArtifact(unpinArtifact, unpinPng);
+          artifacts.push(unpinArtifact);
+
+          // Drop to unpin and confirm pinnedCount returns to 2
+          await evaluate(`(() => {
+            const target = document.querySelector('[data-toolbox-tool-id="plugin:alpha"]');
+            const dt = new DataTransfer();
+            target.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+          })()`);
+          await evaluate('new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))');
+          const pinnedFinal = await evaluate(`localStorage.getItem('mearl.popup.toolbox.pinnedCount')`);
+          assert.equal(pinnedFinal, '2', `unpinning should decrement pinnedCount (${surface} ${theme})`);
+        }
+      }
+    } finally {
+      await chrome.cdp.call(
+        'Page.removeScriptToEvaluateOnNewDocument',
+        { identifier },
+        sessionId,
+      );
+    }
+    return { artifacts };
+  });
+
   assert.equal(exceptions.length, 0, `Uncaught exceptions during UI verification: ${exceptions.join('; ')}`);
   passed = true;
 } catch (error) {

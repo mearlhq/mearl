@@ -1,5 +1,3 @@
-import { DEFAULT_CONFIG } from '../panel/utils/config';
-
 export const JSON_PAGE_FORMATTER_SCRIPT_ID = 'mearl-json-page-formatter';
 const JSON_PAGE_FORMATTER_JS = 'src/pages/content-script/json-page-formatter.js';
 const ALL_URLS_ORIGIN = '<all_urls>';
@@ -28,10 +26,7 @@ export function syncJsonPageFormatterRegistration(): Promise<void> {
 async function runSync(): Promise<void> {
   if (!chrome.scripting?.registerContentScripts) return;
   try {
-    const { jsonPageAutoFormatEnabled } = await chrome.storage.sync.get({
-      jsonPageAutoFormatEnabled: DEFAULT_CONFIG.jsonPageAutoFormatEnabled,
-    });
-    const matches = jsonPageAutoFormatEnabled ? await resolveGrantedMatches() : [];
+    const matches = await resolveGrantedMatches();
     const existing = await chrome.scripting
       .getRegisteredContentScripts({ ids: [JSON_PAGE_FORMATTER_SCRIPT_ID] })
       .catch(() => []);
@@ -71,11 +66,6 @@ export function initializeJsonPageFormatterRegistration(): void {
   const refresh = () => void syncJsonPageFormatterRegistration();
   chrome.runtime.onInstalled.addListener(refresh);
   chrome.runtime.onStartup.addListener(refresh);
-  chrome.storage.onChanged.addListener((changes, area) => {
-    if (area === 'sync' && 'jsonPageAutoFormatEnabled' in changes) {
-      refresh();
-    }
-  });
   chrome.permissions.onAdded?.addListener(refresh);
   chrome.permissions.onRemoved?.addListener(refresh);
   refresh();
