@@ -28,6 +28,7 @@ import {
   Maximize2,
   QrCode,
   Cloud,
+  ShieldAlert,
   X,
 } from 'lucide-react';
 import { JsonTree, type JsonTreeInteraction } from '../panel/components/json-tree/JsonTree';
@@ -75,6 +76,7 @@ import { ToolNavigationBar } from './components/ToolNavigationBar';
 import { togglePresetInQuery, type UrlQueryPreset } from '../panel/utils/urlQueryPresets';
 import { useSearchUI } from '../panel/hooks/useSearchUI';
 import { useJsonInput, type JsonInputSnapshot } from './hooks/useJsonInput';
+import { usePopupHostPermission } from '../panel/hooks/useHostPermissionPrompt';
 import { useUndoHistory } from './hooks/useUndoHistory';
 import { useAgentBridgeStatus } from '../panel/hooks/useAgentBridgeStatus';
 import { useCloudConnectorStatus } from '../panel/hooks/useCloudConnectorStatus';
@@ -369,6 +371,12 @@ export const Popup: FC<PopupProps> = ({
   const isStandaloneRoute = new URLSearchParams(window.location.search).get('standalone') === '1';
   const chatAvailable =
     agentEnabled && !isSidePanel && !isStandalonePage && !isStandaloneRoute && !isJsonPageEmbed;
+  const {
+    currentHost: activeTabHost,
+    needsPermission: needsActiveTabHostPermission,
+    granting: grantingActiveTabHostPermission,
+    grantCurrentHostPermission: grantActiveTabHostPermission,
+  } = usePopupHostPermission(!isStandalonePage && !isStandaloneRoute && !isJsonPageEmbed);
 
   // 撤销和重做同时恢复输入文本和展开状态。
   const { pushSnapshot, undo, redo } = useUndoHistory<{
@@ -1155,6 +1163,25 @@ export const Popup: FC<PopupProps> = ({
               >
                 {cloudConnectorState.connected && <Cloud className="w-2.5 h-2.5" />}
                 <span>agent</span>
+              </button>
+            )}
+            {needsActiveTabHostPermission && activeTabHost && (
+              <button
+                type="button"
+                disabled={grantingActiveTabHostPermission}
+                onClick={async () => {
+                  const granted = await grantActiveTabHostPermission();
+                  if (!granted) {
+                    showToast(t('hostPermissionGrantFailed'), 'error');
+                    return;
+                  }
+                  showToast(t('hostPermissionGranted'), 'success');
+                }}
+                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-2xs font-medium text-amber-700 transition-colors hover:bg-amber-100 disabled:opacity-50 dark:border-amber-700 dark:bg-amber-900/20 dark:text-amber-300 dark:hover:bg-amber-900/35"
+                title={t('hostPermissionNoticeDesc', activeTabHost)}
+              >
+                <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
+                <span>{t('hostPermissionGrant')}</span>
               </button>
             )}
           </div>

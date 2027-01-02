@@ -6,6 +6,7 @@ import {
 } from '../parseJsonLossless';
 import {
   JSON_PAGE_FORMATTER_SCRIPT_ID,
+  injectJsonPageFormatterIntoTabs,
   syncJsonPageFormatterRegistration,
 } from '../../background/jsonPageFormatterRegistration';
 
@@ -63,8 +64,39 @@ describe('syncJsonPageFormatterRegistration', () => {
     expect(register).toHaveBeenCalledTimes(1);
 
     contains.mockResolvedValue(false);
+    getAll.mockResolvedValue({ origins: ['*://*.example.com/*'] });
+    register.mockClear();
+    unregister.mockClear();
+    getRegistered.mockResolvedValue([]);
+    await syncJsonPageFormatterRegistration();
+    expect(register).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: JSON_PAGE_FORMATTER_SCRIPT_ID,
+        matches: ['*://*.example.com/*'],
+      }),
+    ]);
+
+    getAll.mockResolvedValue({ origins: [] });
     getRegistered.mockResolvedValue([{ id: JSON_PAGE_FORMATTER_SCRIPT_ID }]);
     await syncJsonPageFormatterRegistration();
     expect(unregister).toHaveBeenCalledWith({ ids: [JSON_PAGE_FORMATTER_SCRIPT_ID] });
+  });
+
+  it('injects the formatter immediately into already-open tabs when permissions are granted', async () => {
+    const query = vi.fn().mockResolvedValue([{ id: 7 }, { id: 9 }]);
+    const executeScript = vi.fn().mockResolvedValue([]);
+    (globalThis as unknown as { chrome: unknown }).chrome = {
+      tabs: { query },
+      scripting: { executeScript },
+    };
+
+    await injectJsonPageFormatterIntoTabs(['*://*.example.com/*']);
+
+    expect(query).toHaveBeenCalledWith({ url: ['*://*.example.com/*'] });
+    expect(executeScript).toHaveBeenCalledTimes(2);
+    expect(executeScript).toHaveBeenCalledWith({
+      target: { tabId: 7 },
+      files: ['src/pages/content-script/json-page-formatter.js'],
+    });
   });
 });

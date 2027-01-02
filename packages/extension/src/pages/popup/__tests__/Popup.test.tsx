@@ -1394,4 +1394,47 @@ describe('Popup Agent side panel shortcut', () => {
     expect(window.localStorage.getItem('mearl.popup.toolbox.pinnedCount')).toBe('2');
     expect(toastMocks.showToast).toHaveBeenCalledWith('toolboxUnpinnedFromHeader', 'success');
   });
+
+  it('shows a grant button when the active tab lacks host permission and hides it after granting', async () => {
+    let granted = false;
+    const contains = vi.fn((_query, cb?: (result: boolean) => void) => cb?.(granted));
+    const request = vi.fn((_query, cb?: (result: boolean) => void) => {
+      granted = true;
+      cb?.(true);
+    });
+    const storedOrigins: Record<string, unknown> = {};
+    const chromeObj = (globalThis as unknown as { chrome: Record<string, unknown> }).chrome;
+    chromeObj.tabs = {
+      ...(chromeObj.tabs as Record<string, unknown>),
+      query: vi.fn().mockResolvedValue([{ id: 1, url: 'https://api.example.com/v1/items.json' }]),
+    };
+    chromeObj.permissions = {
+      contains,
+      request,
+    };
+    chromeObj.storage = {
+      ...(chromeObj.storage as Record<string, unknown>),
+      sync: {
+        get: vi.fn((_keys, cb?: (result: Record<string, unknown>) => void) => cb?.(storedOrigins)),
+        set: vi.fn((items: Record<string, unknown>, cb?: () => void) => {
+          Object.assign(storedOrigins, items);
+          cb?.();
+        }),
+      },
+    };
+
+    render(<Popup bootstrapConfig={bootstrapConfig} />);
+
+    const grantButton = await screen.findByRole('button', { name: 'hostPermissionGrant' });
+    fireEvent.click(grantButton);
+
+    await waitFor(() => {
+      expect(request).toHaveBeenCalledWith(
+        { origins: ['*://*.example.com/*'] },
+        expect.any(Function),
+      );
+      expect(screen.queryByRole('button', { name: 'hostPermissionGrant' })).not.toBeInTheDocument();
+      expect(toastMocks.showToast).toHaveBeenCalledWith('hostPermissionGranted', 'success');
+    });
+  });
 });

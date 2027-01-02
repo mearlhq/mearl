@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
+import {
+  formatOriginHost,
+  grantAgentOriginPermission,
+  normalizeDomainInputToOrigin,
+} from '../../../shared/proxyPermissions';
 
 const HOST_PERMISSION_DISMISSED_KEY = 'mearl-dismissed-host-permission';
 
@@ -57,7 +62,12 @@ const CATEGORY_PREFIXES = new Set(['com', 'co', 'net', 'org', 'edu', 'gov', 'ac'
  *   www.example.co.uk       →  *.example.co.uk
  *   example.com             →  example.com  (无子域名，不加通配符)
  */
+function isIpHostname(host: string): boolean {
+  return /^(?:\d{1,3}\.){3}\d{1,3}$/.test(host) || host.startsWith('[');
+}
+
 export function getWildcardHost(host: string): string {
+  if (isIpHostname(host)) return host;
   const parts = host.split('.');
   // 如果倒数第二段是类别前缀（com/co/edu/gov…），则最后两段是公共后缀
   const secondLast = parts.length >= 2 ? parts[parts.length - 2] : '';
@@ -70,9 +80,10 @@ export function getWildcardHost(host: string): string {
 }
 
 function containsOrigin(origin: string): Promise<boolean> {
+  if (!chrome.permissions?.contains) return Promise.resolve(true);
   return new Promise(resolve => {
     chrome.permissions.contains({ origins: [origin] }, granted => {
-      if (chrome.runtime.lastError) {
+      if (chrome.runtime?.lastError) {
         resolve(false);
         return;
       }
@@ -159,5 +170,73 @@ export function useHostPermissionPrompt(tabId: number | null) {
     needsPermission,
     grantCurrentHostPermission,
     dismissCurrentHostPrompt,
+  };
+}
+
+export function usePopupHostPermission(enabled: boolean) {
+  const [missing, setMissing] = useState<{ host: string; origin: string } | null>(null);
+  const [granting, setGranting] = useState(false);
+
+  const refresh = useCallback(async () => {
+    if (!enabled || !chrome.tabs?.query) return setMissing(null);
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true }).catch(() => []);
+    let parsed: URL;
+    try {
+      parsed = new URL(tab?.url ?? '');
+    } catch {
+      return setMissing(null);
+    }
+    if ((parsed.protocol !== 'http:' && parsed.protocol !== 'https:') || !parsed.hostname) {
+      return setMissing(null);
+    }
+    const checkOrigin = `${parsed.origin}/*`;
+    if (await containsOrigin(checkOrigin)) return setMissing(null);
+    const isIp = isIpHostname(parsed.hostname);
+    const origin = isIp
+      ? checkOrigin
+      : (normalizeDomainInputToOrigin(getWildcardHost(parsed.hostname)) ?? checkOrigin);
+    setMissing({ host: isIp ? parsed.hostname : formatOriginHost(origin), origin });
+  }, [enabled]);
+
+  useEffect(() => {
+    void refresh();
+    if (!enabled) return;
+    const onChange = () => void refresh();
+    const onUpdated = (_tabId: number, info: { url?: string; status?: string }) => {
+      if (info.url || info.status === 'complete') void refresh();
+    };
+    const added = chrome.permissions?.onAdded as
+      chrome.events.Event<(permissions: chrome.permissions.Permissions) => void> | undefined;
+    const removed = chrome.permissions?.onRemoved as
+      chrome.events.Event<(permissions: chrome.permissions.Permissions) => void> | undefined;
+    added?.addListener(onChange);
+    removed?.addListener(onChange);
+    chrome.tabs?.onActivated?.addListener(onChange);
+    chrome.tabs?.onUpdated?.addListener(onUpdated);
+    return () => {
+      added?.removeListener(onChange);
+      removed?.removeListener(onChange);
+      chrome.tabs?.onActivated?.removeListener(onChange);
+      chrome.tabs?.onUpdated?.removeListener(onUpdated);
+    };
+  }, [enabled, refresh]);
+
+  const grantCurrentHostPermission = useCallback(async () => {
+    if (!missing || granting) return false;
+    setGranting(true);
+    try {
+      const granted = await grantAgentOriginPermission(missing.origin);
+      await refresh();
+      return granted;
+    } finally {
+      setGranting(false);
+    }
+  }, [missing, granting, refresh]);
+
+  return {
+    currentHost: missing?.host ?? '',
+    needsPermission: missing !== null,
+    granting,
+    grantCurrentHostPermission,
   };
 }

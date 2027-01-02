@@ -3,17 +3,50 @@ const JSON_PAGE_FORMATTER_JS = 'src/pages/content-script/json-page-formatter.js'
 const JSON_PAGE_FORMATTER_RUN_AT = 'document_start' as const;
 const ALL_URLS_ORIGIN = '<all_urls>';
 
+function filterHttpOrigins(origins: string[] | undefined): string[] {
+  if (!origins?.length) return [];
+  if (origins.includes(ALL_URLS_ORIGIN)) return ['http://*/*', 'https://*/*'];
+  return [
+    ...new Set(
+      origins.filter(
+        origin =>
+          origin.startsWith('http://') ||
+          origin.startsWith('https://') ||
+          origin.startsWith('*://'),
+      ),
+    ),
+  ];
+}
+
 async function resolveGrantedMatches(): Promise<string[]> {
   try {
     const hasAll = await chrome.permissions.contains({ origins: [ALL_URLS_ORIGIN] });
     if (hasAll) return ['http://*/*', 'https://*/*'];
     const all = await chrome.permissions.getAll();
-    const origins = (all.origins ?? []).filter(
-      origin => origin.startsWith('http://') || origin.startsWith('https://'),
-    );
-    return [...new Set(origins)];
+    return filterHttpOrigins(all.origins);
   } catch {
     return [];
+  }
+}
+
+export async function injectJsonPageFormatterIntoTabs(
+  origins: string[] | undefined,
+): Promise<void> {
+  const matches = filterHttpOrigins(origins);
+  if (!matches.length || !chrome.tabs?.query || !chrome.scripting?.executeScript) return;
+  try {
+    const tabs = await chrome.tabs.query({ url: matches });
+    await Promise.all(
+      tabs
+        .filter((tab): tab is chrome.tabs.Tab & { id: number } => typeof tab.id === 'number')
+        .map(tab =>
+          chrome.scripting
+            .executeScript({ target: { tabId: tab.id }, files: [JSON_PAGE_FORMATTER_JS] })
+            .catch(() => {}),
+        ),
+    );
+  } catch {
+    // 忽略无法查询或无法注入的标签页
   }
 }
 
@@ -68,7 +101,10 @@ export function initializeJsonPageFormatterRegistration(): void {
   const refresh = () => void syncJsonPageFormatterRegistration();
   chrome.runtime.onInstalled.addListener(refresh);
   chrome.runtime.onStartup.addListener(refresh);
-  chrome.permissions.onAdded?.addListener(refresh);
+  chrome.permissions.onAdded?.addListener(permissions => {
+    refresh();
+    void injectJsonPageFormatterIntoTabs(permissions.origins);
+  });
   chrome.permissions.onRemoved?.addListener(refresh);
   refresh();
 }
