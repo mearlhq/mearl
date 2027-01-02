@@ -13,6 +13,7 @@
     compare: '像素对比', comparing: '正在截图并计算差异…', importing: '正在导入设计稿…', loading: '正在读取覆盖层…',
     diff: '差异像素', diffRefresh: '重新对比', close: '收起差异图', imported: '设计稿已应用到网页', invalid: '请选择 SVG、PNG 或 JPG，单份资源最多 16 MiB',
     importFailed: '设计稿导入失败', failed: '操作失败', captured: '像素对比已完成', hint: '拖拽覆盖层调整位置；方向键微调，Shift 加速；拖拽边缘裁切。',
+    inspectTools: '页面检查', ruler: '标尺', grid: '栅格', measure: '测距', eyedropper: '取色', colorCopied: '已复制色值',
   } : {
     retry: 'Retry', initializationFailed: 'Could not load the overlay',
     noPage: 'Open the web page to compare, then open Mearl from the browser toolbar',
@@ -24,6 +25,7 @@
     compare: 'Compare pixels', comparing: 'Capturing and comparing pixels…', importing: 'Importing design…', loading: 'Loading overlay…',
     diff: 'Different pixels', diffRefresh: 'Compare again', close: 'Close diff', imported: 'Design applied to the page', invalid: 'Choose SVG, PNG or JPG. Each resource must fit within 16 MiB',
     importFailed: 'Design import failed', failed: 'Operation failed', captured: 'Pixel comparison complete', hint: 'Drag to position; use arrow keys to nudge and Shift to move faster. Drag edges to crop.',
+    inspectTools: 'Page tools', ruler: 'Ruler', grid: 'Grid', measure: 'Measure', eyedropper: 'Color', colorCopied: 'Color copied',
   };
   let messages = messagesFor(context.locale);
   const t = key => messages[key];
@@ -128,6 +130,32 @@
     </div>`;
   }
 
+  function formatHexColor(hex) {
+    const clean = String(hex || '').trim().toLowerCase();
+    const match = clean.match(/^#([0-9a-f]{6})$/);
+    if (!match) return { hex: clean, rgb: '', hsl: '' };
+    const r = parseInt(match[1].slice(0, 2), 16);
+    const g = parseInt(match[1].slice(2, 4), 16);
+    const b = parseInt(match[1].slice(4, 6), 16);
+    const rn = r / 255, gn = g / 255, bn = b / 255;
+    const max = Math.max(rn, gn, bn), min = Math.min(rn, gn, bn);
+    let hVal = 0, sVal = 0;
+    const lVal = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      sVal = lVal > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === rn) hVal = (gn - bn) / d + (gn < bn ? 6 : 0);
+      else if (max === gn) hVal = (bn - rn) / d + 2;
+      else hVal = (rn - gn) / d + 4;
+      hVal *= 60;
+    }
+    return {
+      hex: clean,
+      rgb: `rgb(${r}, ${g}, ${b})`,
+      hsl: `hsl(${Math.round(hVal) % 360}, ${Math.round(sVal * 100)}%, ${Math.round(lVal * 100)}%)`,
+    };
+  }
+
   function App() {
     const [, setLocale] = useState(context.locale);
     useEffect(() => bridge.onContextChange?.(next => {
@@ -145,6 +173,7 @@
     const [showInitialLoading, setShowInitialLoading] = useState(false);
     const [failure, setFailure] = useState(null);
     const [picking, setPicking] = useState(false);
+    const [pickedColor, setPickedColor] = useState(null);
     const [diff, setDiff] = useState(null);
     const target = useRef(null);
     const pagePixelRatio = useRef(1);
@@ -184,7 +213,7 @@
         if (current !== generation.current) return;
         pagePixelRatio.current = Math.max(1, Math.min(4, state.devicePixelRatio || 1));
         activeAsset.current = state.settings.assetId;
-        setPageInstanceId(state.instanceId); setSettings(state.settings); setPicking(state.picking); setContent(asset); setPageConnected(true);
+        setPageInstanceId(state.instanceId); setSettings(state.settings); setPicking(state.picking); if (state.lastPickedColor) setPickedColor(formatHexColor(state.lastPickedColor)); setContent(asset); setPageConnected(true);
       } catch (failure) {
         if (current === generation.current) {
           if (!failure.handledByHost) setFailure({ detail: String(failure.message || failure) });
@@ -229,7 +258,7 @@
         if (event?.type !== 'received' || event.name !== 'state' || !event.payload?.settings || writing.current || busyRef.current) return;
         const state = event.payload;
         pagePixelRatio.current = Math.max(1, Math.min(4, state.devicePixelRatio || 1));
-        setSettings(state.settings); setPicking(state.picking); setDiff(null);
+        setSettings(state.settings); setPicking(state.picking); if (state.lastPickedColor) setPickedColor(formatHexColor(state.lastPickedColor)); setDiff(null);
         if (state.settings.assetId !== activeAsset.current) {
           const current = generation.current, assetId = state.settings.assetId;
           const assetLoad = ++assetLoadRevision.current;
@@ -372,6 +401,23 @@
       <input id=${key} class="slider" type="range" min=${min} max=${max} value=${settings[key] * 100}
         onInput=${event => update({ [key]: Number(event.target.value) / 100 })} />
     </section>`;
+    const copyColorValue = async value => {
+      try {
+        await bridge.invoke('host.clipboard.writeText', { text: value });
+        await bridge.invoke('host.toast', { message: `${t('colorCopied')}: ${value}`, type: 'success' });
+      } catch (err) { report(err); }
+    };
+    const pickPageColor = async () => {
+      try {
+        await bridge.invoke('pick-color', payload());
+        await bridge.invoke('host.toast', {
+          message: String(context.locale).startsWith('zh') ? '请在网页中点击取色，按 Esc 取消' : 'Click on the page to pick a color (Esc to cancel)',
+          type: 'info',
+        });
+      } catch (err) {
+        report(err);
+      }
+    };
     const difference = settings ? html`<button class=${settings.blendMode === 'difference' ? 'blend-button is-active' : 'blend-button'}
       onClick=${() => update({ blendMode: settings.blendMode === 'difference' ? 'normal' : 'difference' })}>${t('blend')}</button>` : null;
     return html`
@@ -385,6 +431,24 @@
           <button class="retry-button" disabled=${Boolean(busy)} onClick=${openCurrentPage}>${t('retry')}</button>
         </section>` : null}
         <fieldset class=${initializing || failure ? 'hidden' : 'controls'} disabled=${Boolean(busy) || !tabId}>
+          ${settings ? html`<section class="stack">
+            <div class="section-heading">
+              <label class="section-label">${t('inspectTools')}</label>
+              ${pickedColor ? html`<div class="color-result">
+                <span class="color-swatch" style=${`background:${pickedColor.hex}`} aria-hidden="true"></span>
+                <button type="button" class="color-chip" onClick=${() => void copyColorValue(pickedColor.hex)}>${pickedColor.hex}</button>
+                ${pickedColor.rgb ? html`<button type="button" class="color-chip" onClick=${() => void copyColorValue(pickedColor.rgb)}>${pickedColor.rgb}</button>` : null}
+                ${pickedColor.hsl ? html`<button type="button" class="color-chip" onClick=${() => void copyColorValue(pickedColor.hsl)}>${pickedColor.hsl}</button>` : null}
+                <button type="button" class="tool-button" title=${t('clear')} aria-label=${t('clear')} onClick=${() => setPickedColor(null)}>${icon('close')}</button>
+              </div>` : null}
+            </div>
+            <div class="inspect-bar">
+              <button type="button" class=${settings.showRuler ? 'inspect-button is-active' : 'inspect-button'} onClick=${() => update({ showRuler: !settings.showRuler })}>${icon('ruler')}${t('ruler')}</button>
+              <button type="button" class=${settings.showGrid ? 'inspect-button is-active' : 'inspect-button'} onClick=${() => update({ showGrid: !settings.showGrid })}>${icon('grid')}${t('grid')}</button>
+              <button type="button" class=${settings.measureMode ? 'inspect-button is-active' : 'inspect-button'} onClick=${() => update({ measureMode: !settings.measureMode })}>${icon('measure')}${t('measure')}</button>
+              <button type="button" class="inspect-button" onClick=${() => void pickPageColor()}>${icon('pipette')}${t('eyedropper')}</button>
+            </div>
+          </section>` : null}
           <section class="stack">
             <div class="section-heading"><label class="section-label">${t('design')} ${content ? html`<span class="file-size">(${(content.length / 1024).toFixed(1)}KB)</span>` : null}</label>
               ${content ? html`<div class="row"><select class="density-select" aria-label=${t('density')} title=${t('densityHint')} onChange=${event => update({ pixelRatio: Number(event.target.value) })}>${[...new Set([1, 2, 3, 4, settings?.pixelRatio || 1])].sort((a, b) => a - b).map(ratio => html`<option value=${String(ratio)} selected=${ratio === (settings?.pixelRatio || 1)}>${ratio}×</option>`)}</select><button class=${buttonClass} title=${t('clear')} aria-label=${t('clear')} onClick=${() => action('clear')}>${icon('close')}</button></div>` : null}</div>

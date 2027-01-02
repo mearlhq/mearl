@@ -28,7 +28,7 @@ describe('design overlay plugin', () => {
     expect(toolbox.displayMode).toBe('popup');
     expect(invoke).not.toHaveBeenCalled();
     expect(command.mock.calls.map(([name]) => name)).toEqual(['tabs', 'state', 'update', 'apply', 'clear', 'compare', 'import']);
-    expect(toolboxCommand.mock.calls.map(([name]) => name)).toEqual(['pick', 'cancel-pick', 'capture', 'begin-import', 'import-chunk', 'resource-chunk']);
+    expect(toolboxCommand.mock.calls.map(([name]) => name)).toEqual(['pick', 'cancel-pick', 'pick-color', 'capture', 'begin-import', 'import-chunk', 'resource-chunk']);
     expect(toolbox.page.commands).not.toContain('import');
     expect(toolbox.page.commands).not.toContain('compare');
   });

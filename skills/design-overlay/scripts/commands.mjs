@@ -14,6 +14,7 @@ export const defaults = {
   visible: false, opacity: 0.5, scale: 1, pixelRatio: 1, selector: 'body', offsetX: 0, offsetY: 0,
   blendMode: 'normal', locked: false, followScroll: true,
   cropTop: 0, cropRight: 0, cropBottom: 0, cropLeft: 0, assetId: null,
+  showGrid: false, showRuler: false, measureMode: false,
 };
 const blendModes = ['normal', 'difference', 'multiply', 'screen', 'overlay', 'darken', 'lighten'];
 
@@ -32,7 +33,7 @@ export function validatePatch(patch) {
   if (!patch || typeof patch !== 'object' || Array.isArray(patch)) throw new Error('Expected settings');
   for (const [key, value] of Object.entries(patch)) {
     if (!Object.hasOwn(defaults, key) || key === 'assetId') throw new Error(`Unsupported setting: ${key}`);
-    if (['visible', 'locked', 'followScroll'].includes(key)) {
+    if (['visible', 'locked', 'followScroll', 'showGrid', 'showRuler', 'measureMode'].includes(key)) {
       if (typeof value !== 'boolean') throw new Error(`Expected boolean: ${key}`);
     } else if (key === 'selector') {
       if (typeof value !== 'string' || !value.trim() || value.length > 2048) throw new Error('Invalid selector');
@@ -125,6 +126,25 @@ export function createCommands({ invoke, page, state }, store) {
     },
     async pick(input) { return send(input, { type: 'START_PICKING' }); },
     async cancelPick(input) { return send(input, { type: 'CANCEL_PICKING' }); },
+    async pickColor(input) {
+      await ensure(input);
+      let screenshot;
+      await send(input, { type: 'HIDE_FOR_CAPTURE' });
+      try {
+        screenshot = await invoke('page_screenshot', {
+          tabId: input.tabId,
+          format: 'png',
+          captureMode: 'visible',
+          observe: false,
+        });
+      } finally {
+        await send(input, { type: 'SHOW_AFTER_CAPTURE' });
+      }
+      return send(input, {
+        type: 'START_COLOR_PICK',
+        screenshot: `data:image/png;base64,${screenshot.data}`,
+      });
+    },
     async capture(input) {
       await ensure(input);
       await store.releaseComparisons();

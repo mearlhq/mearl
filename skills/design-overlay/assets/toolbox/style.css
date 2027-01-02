@@ -102,4 +102,13 @@ html, body, #app { min-height:100%; }
 .switch-input:focus-visible + .switch-track { outline:1px solid var(--primary); outline-offset:2px; }
 .slider::-webkit-slider-thumb { appearance:none; width:12px; height:12px; border:0; border-radius:50%; background:var(--primary); }
 .slider::-moz-range-thumb { width:12px; height:12px; border:0; border-radius:50%; background:var(--primary); }
+.inspect-bar { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; }
+.inspect-button { display:inline-flex; align-items:center; justify-content:center; gap:4px; height:28px; padding:0 6px; border:1px solid var(--border); border-radius:4px; background:var(--surface); color:var(--text); font-size:0.6875rem; cursor:pointer; }
+.inspect-button:hover:not(:disabled) { background:var(--hover); }
+.inspect-button.is-active { border-color:var(--primary); background:color-mix(in srgb,var(--primary) 12%,var(--surface)); color:var(--primary); }
+.inspect-button svg { width:12px; height:12px; flex:none; }
+.color-result { display:flex; align-items:center; gap:4px; min-width:0; }
+.color-swatch { width:12px; height:12px; border-radius:3px; border:1px solid var(--border); flex:none; }
+.color-chip { padding:1px 5px; border:1px solid var(--border); border-radius:4px; background:var(--surface); color:var(--muted); font:0.625rem/1.3 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; cursor:pointer; white-space:nowrap; }
+.color-chip:hover { background:var(--hover); color:var(--text); }
 @container (min-width:480px) { .adjustment-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }

@@ -13,7 +13,7 @@ export const toolbox = {
   locales: { en: { title: 'Design Overlay', description: 'Overlay SVG, PNG or JPG designs and compare pixel differences' } },
   page: {
     type: 'sandbox', runtime: 'preact', entry: 'assets/toolbox/index.html',
-    commands: ['state', 'update', 'apply', 'clear', 'pick', 'cancel-pick', 'capture', 'begin-import', 'import-chunk', 'resource-chunk'],
+    commands: ['state', 'update', 'apply', 'clear', 'pick', 'cancel-pick', 'pick-color', 'capture', 'begin-import', 'import-chunk', 'resource-chunk'],
   },
   order: 90,
 };
@@ -27,6 +27,7 @@ export default function register(app) {
   app.command('clear', commands.clear, '清除目标网页的设计稿');
   app.toolboxCommand('pick', commands.pick, '在网页中选择锚定元素');
   app.toolboxCommand('cancel-pick', commands.cancelPick, '取消锚定元素选择');
+  app.toolboxCommand('pick-color', commands.pickColor, '在网页上启动像素吸管取色');
   app.toolboxCommand('capture', commands.capture, '隐藏覆盖层后截图并返回分块资源');
   app.runtimeCommand('initialize', commands.initialize, '按页面文档读取设计稿设置并初始化');
   app.runtimeCommand('sync', commands.sync, '保存会话内的覆盖层设置');

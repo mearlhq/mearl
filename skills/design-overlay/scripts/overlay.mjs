@@ -579,7 +579,7 @@ export function installOverlay(config) {
         }
         getState() {
             const { svgContent, ...settings } = this.currentSettings || config.settings;
-            return { settingsRevision: this.settingsRevision, settings: { ...settings, offsetX: this.currentX, offsetY: this.currentY }, hasContent: Boolean(svgContent), picking: this.isPickingMode, url: location.href, runtimeVersion: config.runtimeVersion, naturalSize: this.getNaturalSize(), devicePixelRatio: window.devicePixelRatio || 1 };
+            return { settingsRevision: this.settingsRevision, settings: { ...settings, offsetX: this.currentX, offsetY: this.currentY }, hasContent: Boolean(svgContent), picking: this.isPickingMode, lastPickedColor: this.lastPickedColor || null, url: location.href, runtimeVersion: config.runtimeVersion, naturalSize: this.getNaturalSize(), devicePixelRatio: window.devicePixelRatio || 1 };
         }
         handle(message) {
             let response = null;
@@ -595,12 +595,17 @@ export function installOverlay(config) {
             else if (message.type === 'CANCEL_PICKING') {
                 this.stopPickingMode();
             }
+            else if (message.type === 'START_COLOR_PICK') {
+                this.startColorPickMode(message.screenshot);
+            }
             else if (message.type === 'HIDE_FOR_CAPTURE') {
                 // Temporarily hide the overlay so the screenshot shows only the page.
                 if (this.svgWrapper)
                     this.svgWrapper.style.visibility = 'hidden';
                 if (this.cropOverlay)
                     this.cropOverlay.style.visibility = 'hidden';
+                if (this.inspectRoot)
+                    this.inspectRoot.style.visibility = 'hidden';
                 sendResponse({ ok: true });
                 return response;
             }
@@ -609,6 +614,8 @@ export function installOverlay(config) {
                     this.svgWrapper.style.visibility = '';
                 if (this.cropOverlay)
                     this.cropOverlay.style.visibility = '';
+                if (this.inspectRoot)
+                    this.inspectRoot.style.visibility = '';
                 sendResponse({ ok: true });
                 return response;
             }
@@ -758,6 +765,7 @@ export function installOverlay(config) {
                     this.updatePosition();
                 }
             }
+            this.syncInspectTools(this.currentSettings);
         }
         setupScrollFollowing(settings) {
             // Clean up previous listeners
@@ -867,6 +875,7 @@ export function installOverlay(config) {
             this.dragAbortController.abort();
             this.cleanupScrollListeners();
             this.stopPickingMode();
+            this.cleanupInspectTools();
             this.cropAbortController?.abort();
             this.cropAbortController = null;
             this.cropOverlay?.remove();
@@ -875,6 +884,499 @@ export function installOverlay(config) {
             this.svgWrapper?.remove();
             this.svgWrapper = null;
         }
+        ensureInspectRoot() {
+            if (this.inspectRoot) return this.inspectRoot;
+            const root = document.createElement('div');
+            root.id = 'mearl-design-layer-inspect-root';
+            root.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483645;';
+            document.documentElement.appendChild(root);
+            this.inspectRoot = root;
+            return root;
+        }
+        cleanupInspectTools() {
+            this.stopMeasureMode();
+            this.stopColorPickMode();
+            this.rulerAbortController?.abort();
+            this.rulerAbortController = null;
+            this.gridEl?.remove();
+            this.gridEl = null;
+            this.rulerEl?.remove();
+            this.rulerEl = null;
+            this.inspectRoot?.remove();
+            this.inspectRoot = null;
+        }
+        syncInspectTools(settings) {
+            const s = settings || {};
+            const anyActive = Boolean(s.showGrid || s.showRuler || s.measureMode || this.colorPickAbortController);
+            if (!anyActive) {
+                this.cleanupInspectTools();
+                return;
+            }
+            const root = this.ensureInspectRoot();
+            // 1. Grid overlay (8px minor + 64px major)
+            if (s.showGrid) {
+                if (!this.gridEl) {
+                    const grid = document.createElement('div');
+                    grid.id = 'mearl-design-layer-grid';
+                    grid.style.cssText =
+                        'position:fixed;inset:0;pointer-events:none;' +
+                        'background-image:' +
+                        'linear-gradient(to right, rgba(37,99,235,0.14) 1px, transparent 1px),' +
+                        'linear-gradient(to bottom, rgba(37,99,235,0.14) 1px, transparent 1px),' +
+                        'linear-gradient(to right, rgba(37,99,235,0.06) 1px, transparent 1px),' +
+                        'linear-gradient(to bottom, rgba(37,99,235,0.06) 1px, transparent 1px);' +
+                        'background-size:64px 64px, 64px 64px, 8px 8px, 8px 8px;';
+                    root.appendChild(grid);
+                    this.gridEl = grid;
+                }
+            } else if (this.gridEl) {
+                this.gridEl.remove();
+                this.gridEl = null;
+            }
+
+            // 2. Ruler + draggable guide lines
+            if (s.showRuler) {
+                if (!this.rulerEl) this.mountRuler(root);
+            } else if (this.rulerEl) {
+                this.rulerAbortController?.abort();
+                this.rulerAbortController = null;
+                this.rulerEl.remove();
+                this.rulerEl = null;
+            }
+
+            // 3. Element measure mode
+            if (s.measureMode) {
+                if (!this.measureAbortController) this.startMeasureMode(root);
+            } else if (this.measureAbortController) {
+                this.stopMeasureMode();
+            }
+        }
+        mountRuler(root) {
+            const ac = new AbortController();
+            this.rulerAbortController = ac;
+            const RULER_SIZE = 18;
+            const container = document.createElement('div');
+            container.id = 'mearl-design-layer-ruler';
+            container.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+
+            const corner = document.createElement('button');
+            corner.type = 'button';
+            corner.title = 'Clear guides';
+            corner.textContent = '×';
+            corner.style.cssText =
+                `position:fixed;top:0;left:0;width:${RULER_SIZE}px;height:${RULER_SIZE}px;border:0;` +
+                'border-right:1px solid rgba(128,128,128,0.35);border-bottom:1px solid rgba(128,128,128,0.35);' +
+                'background:rgba(24,24,27,0.88);color:#e4e4e7;font:11px/1 system-ui,sans-serif;padding:0;' +
+                'cursor:pointer;pointer-events:auto;z-index:3;';
+
+            const topCanvas = document.createElement('canvas');
+            topCanvas.style.cssText =
+                `position:fixed;top:0;left:${RULER_SIZE}px;height:${RULER_SIZE}px;pointer-events:auto;cursor:row-resize;z-index:2;`;
+            const leftCanvas = document.createElement('canvas');
+            leftCanvas.style.cssText =
+                `position:fixed;top:${RULER_SIZE}px;left:0;width:${RULER_SIZE}px;pointer-events:auto;cursor:col-resize;z-index:2;`;
+
+            const guidesLayer = document.createElement('div');
+            guidesLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:1;';
+
+            const crossH = document.createElement('div');
+            crossH.style.cssText =
+                'position:fixed;left:0;right:0;height:0;border-top:1px dashed rgba(37,99,235,0.45);display:none;pointer-events:none;z-index:1;';
+            const crossV = document.createElement('div');
+            crossV.style.cssText =
+                'position:fixed;top:0;bottom:0;width:0;border-left:1px dashed rgba(37,99,235,0.45);display:none;pointer-events:none;z-index:1;';
+            const crossPos = document.createElement('span');
+            crossPos.style.cssText =
+                'position:fixed;display:none;padding:1px 4px;border-radius:3px;background:rgba(24,24,27,0.82);color:#e4e4e7;' +
+                'font:10px/1.2 ui-monospace,SFMono-Regular,monospace;white-space:nowrap;pointer-events:none;z-index:2;';
+            document.addEventListener('pointermove', ev => {
+                const x = Math.round(ev.clientX);
+                const y = Math.round(ev.clientY);
+                crossH.style.display = 'block';
+                crossV.style.display = 'block';
+                crossPos.style.display = 'block';
+                crossH.style.top = `${y}px`;
+                crossV.style.left = `${x}px`;
+                crossPos.textContent = `${x}, ${y}`;
+                const left = x + 10 + 72 > window.innerWidth ? x - 76 : x + 10;
+                const top = y + 10 + 20 > window.innerHeight ? y - 24 : y + 10;
+                crossPos.style.left = `${left}px`;
+                crossPos.style.top = `${top}px`;
+            }, { passive: true, signal: ac.signal });
+            document.addEventListener('pointerleave', () => {
+                crossH.style.display = 'none';
+                crossV.style.display = 'none';
+                crossPos.style.display = 'none';
+            }, { signal: ac.signal });
+
+            const drawRulers = () => {
+                const dpr = window.devicePixelRatio || 1;
+                const w = Math.max(1, window.innerWidth - RULER_SIZE);
+                const h = Math.max(1, window.innerHeight - RULER_SIZE);
+                topCanvas.width = Math.round(w * dpr);
+                topCanvas.height = Math.round(RULER_SIZE * dpr);
+                topCanvas.style.width = `${w}px`;
+                const tctx = topCanvas.getContext('2d');
+                if (tctx) {
+                    tctx.scale(dpr, dpr);
+                    tctx.fillStyle = 'rgba(24,24,27,0.88)';
+                    tctx.fillRect(0, 0, w, RULER_SIZE);
+                    tctx.strokeStyle = 'rgba(228,228,231,0.55)';
+                    tctx.fillStyle = '#e4e4e7';
+                    tctx.font = '9px ui-monospace, SFMono-Regular, monospace';
+                    for (let pos = Math.ceil(RULER_SIZE / 10) * 10; pos < window.innerWidth; pos += 10) {
+                        const x = pos - RULER_SIZE;
+                        const major = pos % 100 === 0;
+                        const mid = pos % 50 === 0;
+                        const tick = major ? 12 : mid ? 8 : 4;
+                        tctx.beginPath();
+                        tctx.moveTo(x + 0.5, RULER_SIZE);
+                        tctx.lineTo(x + 0.5, RULER_SIZE - tick);
+                        tctx.stroke();
+                        if (major) tctx.fillText(String(pos), x + 2, 9);
+                    }
+                }
+                leftCanvas.width = Math.round(RULER_SIZE * dpr);
+                leftCanvas.height = Math.round(h * dpr);
+                leftCanvas.style.height = `${h}px`;
+                const lctx = leftCanvas.getContext('2d');
+                if (lctx) {
+                    lctx.scale(dpr, dpr);
+                    lctx.fillStyle = 'rgba(24,24,27,0.88)';
+                    lctx.fillRect(0, 0, RULER_SIZE, h);
+                    lctx.strokeStyle = 'rgba(228,228,231,0.55)';
+                    lctx.fillStyle = '#e4e4e7';
+                    lctx.font = '9px ui-monospace, SFMono-Regular, monospace';
+                    for (let pos = Math.ceil(RULER_SIZE / 10) * 10; pos < window.innerHeight; pos += 10) {
+                        const y = pos - RULER_SIZE;
+                        const major = pos % 100 === 0;
+                        const mid = pos % 50 === 0;
+                        const tick = major ? 12 : mid ? 8 : 4;
+                        lctx.beginPath();
+                        lctx.moveTo(RULER_SIZE, y + 0.5);
+                        lctx.lineTo(RULER_SIZE - tick, y + 0.5);
+                        lctx.stroke();
+                        if (major) {
+                            lctx.save();
+                            lctx.translate(9, y + 2);
+                            lctx.rotate(-Math.PI / 2);
+                            lctx.fillText(String(pos), 0, 0);
+                            lctx.restore();
+                        }
+                    }
+                }
+            };
+
+            const createGuide = (axis, initialPos) => {
+                const hit = document.createElement('div');
+                const bar = document.createElement('div');
+                const label = document.createElement('span');
+                label.style.cssText =
+                    'position:absolute;padding:1px 4px;border-radius:3px;background:#2563eb;color:#fff;' +
+                    'font:10px/1.2 ui-monospace,SFMono-Regular,monospace;white-space:nowrap;pointer-events:none;';
+                const setPos = pos => {
+                    const rounded = Math.round(pos);
+                    if (axis === 'h') {
+                        hit.style.top = `${rounded - 4}px`;
+                        label.style.left = `${RULER_SIZE + 6}px`;
+                        label.style.top = '-14px';
+                    } else {
+                        hit.style.left = `${rounded - 4}px`;
+                        label.style.top = `${RULER_SIZE + 6}px`;
+                        label.style.left = '8px';
+                    }
+                    label.textContent = `${rounded}px`;
+                };
+                hit.style.cssText =
+                    axis === 'h'
+                        ? 'position:fixed;left:0;right:0;height:9px;pointer-events:auto;cursor:row-resize;'
+                        : 'position:fixed;top:0;bottom:0;width:9px;pointer-events:auto;cursor:col-resize;';
+                bar.style.cssText =
+                    axis === 'h'
+                        ? 'position:absolute;left:0;right:0;top:4px;height:1px;background:#2563eb;pointer-events:none;'
+                        : 'position:absolute;top:0;bottom:0;left:4px;width:1px;background:#2563eb;pointer-events:none;';
+                hit.append(bar, label);
+                setPos(initialPos);
+                hit.addEventListener('dblclick', () => hit.remove(), { signal: ac.signal });
+                const bindGuideDrag = (initialEv) => {
+                    initialEv.preventDefault();
+                    let lastPos = axis === 'h' ? initialEv.clientY : initialEv.clientX;
+                    const dragAc = new AbortController();
+                    const finish = () => {
+                        dragAc.abort();
+                        if (lastPos < RULER_SIZE) hit.remove();
+                        else {
+                            bar.style.background = '#2563eb';
+                            label.style.background = '#2563eb';
+                        }
+                    };
+                    ac.signal.addEventListener('abort', () => dragAc.abort(), { once: true });
+                    window.addEventListener('pointermove', moveEv => {
+                        lastPos = axis === 'h' ? moveEv.clientY : moveEv.clientX;
+                        setPos(lastPos);
+                        const willDelete = lastPos < RULER_SIZE;
+                        bar.style.background = willDelete ? '#ef4444' : '#2563eb';
+                        label.style.background = willDelete ? '#ef4444' : '#2563eb';
+                    }, { capture: true, signal: dragAc.signal });
+                    window.addEventListener('pointerup', finish, { capture: true, signal: dragAc.signal });
+                    window.addEventListener('pointercancel', finish, { capture: true, signal: dragAc.signal });
+                };
+                hit.addEventListener('pointerdown', bindGuideDrag, { signal: ac.signal });
+                guidesLayer.appendChild(hit);
+                return { setPos, bindGuideDrag };
+            };
+
+            const startDragGuide = (axis, ev) => {
+                const { bindGuideDrag } = createGuide(axis, axis === 'h' ? ev.clientY : ev.clientX);
+                bindGuideDrag(ev);
+            };
+
+            topCanvas.addEventListener('pointerdown', ev => startDragGuide('h', ev), { signal: ac.signal });
+            leftCanvas.addEventListener('pointerdown', ev => startDragGuide('v', ev), { signal: ac.signal });
+            corner.addEventListener('click', () => { guidesLayer.replaceChildren(); }, { signal: ac.signal });
+            window.addEventListener('resize', drawRulers, { signal: ac.signal });
+
+            container.append(guidesLayer, crossH, crossV, crossPos, topCanvas, leftCanvas, corner);
+            root.appendChild(container);
+            this.rulerEl = container;
+            drawRulers();
+        }
+        startMeasureMode(root) {
+            if (this.isPickingMode) this.stopPickingMode();
+            const ac = new AbortController();
+            this.measureAbortController = ac;
+            const layer = document.createElement('div');
+            layer.id = 'mearl-design-layer-measure';
+            layer.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:4;';
+
+            const makeBox = color => {
+                const box = document.createElement('div');
+                box.style.cssText = `position:fixed;display:none;pointer-events:none;border:1.5px solid ${color};background:${color}1a;box-sizing:border-box;`;
+                const badge = document.createElement('span');
+                badge.style.cssText =
+                    `position:absolute;top:-19px;left:0;padding:1px 5px;border-radius:3px;background:${color};color:#fff;` +
+                    'font:10px/1.4 ui-monospace,SFMono-Regular,monospace;white-space:nowrap;';
+                box.appendChild(badge);
+                layer.appendChild(box);
+                return { box, badge };
+            };
+            const hoverUi = makeBox('#ef4444');
+            const pinnedUi = makeBox('#2563eb');
+            const linesLayer = document.createElement('div');
+            linesLayer.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+            layer.appendChild(linesLayer);
+
+            let pinnedEl = null;
+            let hoveredEl = null;
+            const isOwn = el => Boolean(
+                el &&
+                (el === this.svgWrapper ||
+                    this.svgWrapper?.contains(el) ||
+                    el === this.cropOverlay ||
+                    this.cropOverlay?.contains(el) ||
+                    el === this.inspectRoot ||
+                    this.inspectRoot?.contains(el)),
+            );
+            const showBox = (ui, rect) => {
+                ui.box.style.display = 'block';
+                ui.box.style.left = `${rect.left}px`;
+                ui.box.style.top = `${rect.top}px`;
+                ui.box.style.width = `${rect.width}px`;
+                ui.box.style.height = `${rect.height}px`;
+                ui.badge.style.top = rect.top < 22 ? '2px' : '-19px';
+                ui.badge.textContent = `${Math.round(rect.width)} × ${Math.round(rect.height)}`;
+            };
+            const drawDistanceLine = (x1, y1, x2, y2, value) => {
+                if (value < 1) return;
+                const horizontal = Math.abs(y1 - y2) < 1;
+                const line = document.createElement('div');
+                line.style.cssText = horizontal
+                    ? `position:fixed;left:${Math.min(x1, x2)}px;top:${y1}px;width:${Math.abs(x2 - x1)}px;height:1px;background:#ef4444;`
+                    : `position:fixed;left:${x1}px;top:${Math.min(y1, y2)}px;width:1px;height:${Math.abs(y2 - y1)}px;background:#ef4444;`;
+                const tag = document.createElement('span');
+                tag.textContent = `${Math.round(value)}px`;
+                tag.style.cssText =
+                    'position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);padding:0 3px;border-radius:2px;' +
+                    'background:#ef4444;color:#fff;font:10px/1.3 ui-monospace,SFMono-Regular,monospace;white-space:nowrap;';
+                line.appendChild(tag);
+                linesLayer.appendChild(line);
+            };
+            const renderDistances = (a, b) => {
+                linesLayer.replaceChildren();
+                const midAx = a.left + a.width / 2, midAy = a.top + a.height / 2;
+                const midBx = b.left + b.width / 2, midBy = b.top + b.height / 2;
+                if (b.left >= a.right) drawDistanceLine(a.right, midBy, b.left, midBy, b.left - a.right);
+                else if (a.left >= b.right) drawDistanceLine(b.right, midBy, a.left, midBy, a.left - b.right);
+                else {
+                    if (b.left > a.left) drawDistanceLine(a.left, midBy, b.left, midBy, b.left - a.left);
+                    if (a.right > b.right) drawDistanceLine(b.right, midBy, a.right, midBy, a.right - b.right);
+                }
+                if (b.top >= a.bottom) drawDistanceLine(midBx, a.bottom, midBx, b.top, b.top - a.bottom);
+                else if (a.top >= b.bottom) drawDistanceLine(midBx, b.bottom, midBx, a.top, a.top - b.bottom);
+                else {
+                    if (b.top > a.top) drawDistanceLine(midAx, a.top, midAx, b.top, b.top - a.top);
+                    if (a.bottom > b.bottom) drawDistanceLine(midAx, b.bottom, midAx, a.bottom, a.bottom - b.bottom);
+                }
+            };
+            const refreshPositions = () => {
+                if (pinnedEl && pinnedEl.isConnected) {
+                    const pRect = pinnedEl.getBoundingClientRect();
+                    showBox(pinnedUi, pRect);
+                    if (hoveredEl && hoveredEl.isConnected && hoveredEl !== pinnedEl) {
+                        const hRect = hoveredEl.getBoundingClientRect();
+                        showBox(hoverUi, hRect);
+                        renderDistances(pRect, hRect);
+                    } else {
+                        linesLayer.replaceChildren();
+                    }
+                } else if (hoveredEl && hoveredEl.isConnected) {
+                    showBox(hoverUi, hoveredEl.getBoundingClientRect());
+                }
+            };
+
+            document.addEventListener('pointermove', ev => {
+                const target = document.elementFromPoint(ev.clientX, ev.clientY);
+                if (!target || isOwn(target)) return;
+                hoveredEl = target;
+                const rect = target.getBoundingClientRect();
+                showBox(hoverUi, rect);
+                if (pinnedEl && pinnedEl.isConnected && pinnedEl !== target) {
+                    const pRect = pinnedEl.getBoundingClientRect();
+                    showBox(pinnedUi, pRect);
+                    renderDistances(pRect, rect);
+                } else {
+                    linesLayer.replaceChildren();
+                }
+            }, { capture: true, signal: ac.signal });
+
+            window.addEventListener('scroll', refreshPositions, { capture: true, passive: true, signal: ac.signal });
+            window.addEventListener('resize', refreshPositions, { signal: ac.signal });
+
+            document.addEventListener('click', ev => {
+                const target = document.elementFromPoint(ev.clientX, ev.clientY);
+                if (!target || isOwn(target)) return;
+                ev.preventDefault();
+                ev.stopPropagation();
+                pinnedEl = pinnedEl === target ? null : target;
+                if (pinnedEl) {
+                    showBox(pinnedUi, pinnedEl.getBoundingClientRect());
+                } else {
+                    pinnedUi.box.style.display = 'none';
+                    linesLayer.replaceChildren();
+                }
+            }, { capture: true, signal: ac.signal });
+
+            document.addEventListener('keydown', ev => {
+                if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    this.updateLayer({ ...this.currentSettings, measureMode: false });
+                    this.persistSettings();
+                }
+            }, { capture: true, signal: ac.signal });
+
+            root.appendChild(layer);
+            this.measureEl = layer;
+        }
+        stopMeasureMode() {
+            this.measureAbortController?.abort();
+            this.measureAbortController = null;
+            this.measureEl?.remove();
+            this.measureEl = null;
+        }
+        startColorPickMode(screenshotDataUrl) {
+            this.stopColorPickMode();
+            if (!screenshotDataUrl) return;
+            const root = this.ensureInspectRoot();
+            const ac = new AbortController();
+            this.colorPickAbortController = ac;
+            const overlay = document.createElement('div');
+            overlay.id = 'mearl-design-layer-color-pick';
+            overlay.style.cssText = 'position:fixed;inset:0;pointer-events:auto;cursor:crosshair;z-index:6;';
+            const tooltip = document.createElement('div');
+            tooltip.style.cssText =
+                'position:fixed;display:none;align-items:center;gap:6px;padding:4px 8px;border-radius:6px;' +
+                'background:rgba(24,24,27,0.92);color:#fff;font:11px/1.3 ui-monospace,SFMono-Regular,monospace;' +
+                'box-shadow:0 4px 16px rgba(0,0,0,0.3);pointer-events:none;white-space:nowrap;';
+            const swatch = document.createElement('span');
+            swatch.style.cssText = 'width:12px;height:12px;border-radius:3px;border:1px solid rgba(255,255,255,0.4);flex:none;';
+            const label = document.createElement('span');
+            tooltip.append(swatch, label);
+            overlay.appendChild(tooltip);
+            root.appendChild(overlay);
+            this.colorPickEl = overlay;
+
+            const canvas = document.createElement('canvas');
+            const img = new Image();
+            let ctx = null;
+            img.onload = () => {
+                canvas.width = img.naturalWidth;
+                canvas.height = img.naturalHeight;
+                ctx = canvas.getContext('2d', { willReadFrequently: true });
+                ctx?.drawImage(img, 0, 0);
+            };
+            img.src = screenshotDataUrl;
+
+            const sampleHex = (clientX, clientY) => {
+                if (!ctx || !canvas.width || !canvas.height) return null;
+                const sx = Math.min(canvas.width - 1, Math.max(0, Math.round((clientX / window.innerWidth) * canvas.width)));
+                const sy = Math.min(canvas.height - 1, Math.max(0, Math.round((clientY / window.innerHeight) * canvas.height)));
+                const [r, g, b] = ctx.getImageData(sx, sy, 1, 1).data;
+                return `#${[r, g, b].map(v => v.toString(16).padStart(2, '0')).join('')}`;
+            };
+
+            const showToastBadge = text => {
+                const toast = document.createElement('div');
+                toast.textContent = text;
+                toast.style.cssText =
+                    'position:fixed;top:16px;left:50%;transform:translateX(-50%);z-index:2147483647;' +
+                    'padding:6px 12px;border-radius:6px;background:rgba(24,24,27,0.92);color:#fff;' +
+                    'font:12px/1.3 ui-monospace,SFMono-Regular,monospace;box-shadow:0 4px 16px rgba(0,0,0,0.28);pointer-events:none;';
+                document.documentElement.appendChild(toast);
+                setTimeout(() => toast.remove(), 2200);
+            };
+
+            overlay.addEventListener('pointermove', ev => {
+                const hex = sampleHex(ev.clientX, ev.clientY);
+                if (!hex) return;
+                swatch.style.background = hex;
+                label.textContent = hex;
+                tooltip.style.display = 'inline-flex';
+                const left = ev.clientX + 16 + 110 > window.innerWidth ? ev.clientX - 110 : ev.clientX + 16;
+                const top = ev.clientY + 16 + 32 > window.innerHeight ? ev.clientY - 36 : ev.clientY + 16;
+                tooltip.style.left = `${left}px`;
+                tooltip.style.top = `${top}px`;
+            }, { signal: ac.signal });
+
+            overlay.addEventListener('click', ev => {
+                ev.preventDefault();
+                ev.stopPropagation();
+                const hex = sampleHex(ev.clientX, ev.clientY);
+                this.stopColorPickMode();
+                if (hex) {
+                    this.lastPickedColor = hex;
+                    this.scheduleStateEvent();
+                    void navigator.clipboard?.writeText?.(hex).catch(() => {});
+                    showToastBadge(hex);
+                }
+            }, { signal: ac.signal });
+
+            document.addEventListener('keydown', ev => {
+                if (ev.key === 'Escape') {
+                    ev.preventDefault();
+                    this.stopColorPickMode();
+                }
+            }, { capture: true, signal: ac.signal });
+        }
+        stopColorPickMode() {
+            this.colorPickAbortController?.abort();
+            this.colorPickAbortController = null;
+            this.colorPickEl?.remove();
+            this.colorPickEl = null;
+            if (!this.currentSettings?.showGrid && !this.currentSettings?.showRuler && !this.currentSettings?.measureMode) {
+                this.inspectRoot?.remove();
+                this.inspectRoot = null;
+            }
+        }
         /** Returns true when the primary pointer is coarse (touch / mobile emulation). */
         isTouchPrimary() {
             return window.matchMedia('(pointer: coarse)').matches;
@@ -882,6 +1384,10 @@ export function installOverlay(config) {
         startPickingMode() {
             if (this.isPickingMode)
                 return;
+            if (this.measureAbortController) {
+                this.updateLayer({ ...this.currentSettings, measureMode: false });
+                this.persistSettings();
+            }
             this.isPickingMode = true;
             this.svgWrapper.style.pointerEvents = 'none';
             this.updateCropHandles();

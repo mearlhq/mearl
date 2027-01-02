@@ -14,6 +14,7 @@ for (const [name, filename] of Object.entries({
   refresh: 'refresh-cw', pick: 'crosshair', close: 'x', reset: 'rotate-ccw',
   document: 'clipboard-paste', file: 'folder-open', eye: 'eye', hidden: 'eye-off',
   lock: 'lock', unlock: 'lock-open',
+  ruler: 'ruler', grid: 'grid-3x3', measure: 'scan', pipette: 'pipette',
 })) {
   const icon = await readFile(resolve(lucideRoot, `dist/esm/icons/${filename}.js`), 'utf8');
   const literal = icon.match(/const __iconNode = (\[[\s\S]*?\]);/)[1];
