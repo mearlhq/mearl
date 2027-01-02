@@ -4,7 +4,7 @@ description: 在 Mearl Popup 中对网页进行标尺、栅格、元素测距和
 install:
   description: 安装并注册设计走查工具箱插件
   command: npx @mearl/setup plugin "$SKILL_DIR"
-version: "3.16.0"
+version: "3.17.0"
 ---
 
 # 设计走查

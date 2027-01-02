@@ -1,7 +1,7 @@
 ---
 name: format-converter
 description: 自动识别并在本地转换 Unix 时间戳、日期、Base64/图片、URL、JWT、颜色、进制、Unicode、HTML 实体、Hex 与 MD5/SHA-256 哈希；适用于常见编码、解码与格式检查，不用于网页抓取或文件压缩。
-version: "3.16.0"
+version: "3.17.0"
 install:
   description: 安装格式转换工具箱与本地转换命令
   command: npx @mearl/setup plugin "$SKILL_DIR"
