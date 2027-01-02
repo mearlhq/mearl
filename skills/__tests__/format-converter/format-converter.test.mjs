@@ -45,7 +45,7 @@ describe('local format converter', () => {
     expect(convert('url', 'decode', escaped).value).toBe(escaped);
     expect(convert('url', 'decode', encodeURIComponent(plain)).value).toBe(plain);
     expect(convert('url', 'encode', 'https://example.com/100%').value).toBe('https://example.com/100%25');
-    expect(codec.analyze({ value: plain })).toMatchObject({ kind: 'text', fields: [{ id: 'base64' }, { id: 'url', value: plain }] });
+    expect(codec.analyze({ value: plain })).toMatchObject({ kind: 'text', fields: expect.arrayContaining([expect.objectContaining({ id: 'base64' }), expect.objectContaining({ id: 'url', value: plain })]) });
     expect(codec.analyze({ value: encoded })).toMatchObject({ kind: 'url', fields: [{ id: 'text', value }] });
     expect(codec.reverse({ kind: 'url', field: 'text', value }).input).toBe(encoded);
     expect(codec.reverse({ kind: 'text', field: 'url', value: encoded }).input).toBe(value);
@@ -81,7 +81,15 @@ describe('local format converter', () => {
 
   it('detects formats without requiring a type and leaves empty results blank', () => {
     expect(codec.analyze({ value: '' })).toEqual({ kind: 'text', fields: [] });
-    expect(codec.analyze({ value: '你好' })).toEqual({ kind: 'text', fields: [{ id: 'base64', value: '5L2g5aW9' }, { id: 'url', value: '%E4%BD%A0%E5%A5%BD' }] });
+    expect(codec.analyze({ value: '你好' })).toMatchObject({
+      kind: 'text',
+      fields: [
+        { id: 'base64', value: '5L2g5aW9' },
+        { id: 'url', value: '%E4%BD%A0%E5%A5%BD' },
+        { id: 'unicode', value: '\\u4f60\\u597d' },
+        { id: 'hex', value: 'e4bda0e5a5bd' },
+      ],
+    });
     expect(codec.analyze({ value: 'aGVsbG8=' })).toMatchObject({ kind: 'base64', fields: [{ id: 'text', value: 'hello' }] });
     expect(codec.analyze({ value: 'a+b%20c' })).toMatchObject({ kind: 'url', fields: [{ id: 'text', value: 'a+b c' }] });
     expect(codec.analyze({ value: png })).toMatchObject({ kind: 'image', image: `data:image/png;base64,${png}` });
@@ -111,5 +119,42 @@ describe('local format converter', () => {
     expect(commands.get('convert')({ value: png })).toEqual({ kind: 'image', fields: [], image: `data:image/png;base64,${png}`, meta: { mime: 'image/png', bytes } });
     expect(commands.get('convert')({ format: 'image', direction: 'decode', value: png })).toEqual({ value: `data:image/png;base64,${png}`, image: { mime: 'image/png', bytes } });
     expect(invoke).not.toHaveBeenCalled(); expect(toolbox.icon).toBe('wrench');
+  });
+
+  it('supports JWT, color, radix, Unicode, HTML entities, Hex and MD5 conversions', () => {
+    // JWT
+    const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({ sub: '42', exp: 1700000000 })).toString('base64url');
+    const jwt = `${header}.${payload}.sig_part`;
+    const jwtResult = codec.analyze({ value: jwt });
+    expect(jwtResult.kind).toBe('jwt');
+    expect(jwtResult.fields[0].value).toContain('"alg": "HS256"');
+    expect(jwtResult.fields[1].value).toContain('"sub": "42"');
+    expect(jwtResult.meta.expired).toBe(true);
+
+    // Color
+    const colorResult = codec.analyze({ value: '#2563eb' });
+    expect(colorResult.kind).toBe('color');
+    expect(colorResult.fields).toEqual([
+      { id: 'colorHex', value: '#2563eb' },
+      { id: 'colorRgb', value: 'rgb(37, 99, 235)' },
+      { id: 'colorHsl', value: 'hsl(221, 83%, 53%)' },
+    ]);
+    expect(codec.reverse({ kind: 'color', field: 'colorRgb', value: 'rgb(255, 0, 0)' }).input).toBe('#ff0000');
+
+    // Radix (BigInt lossless)
+    const radixResult = codec.analyze({ value: '0x1fffffffffffff' });
+    expect(radixResult.kind).toBe('radix');
+    expect(radixResult.fields[0]).toEqual({ id: 'dec', value: '9007199254740991' });
+    expect(codec.reverse({ kind: 'radix', field: 'dec', value: '255' }).input).toBe('0xff');
+
+    // Unicode, HTML entities, Hex, MD5, SHA-256, UUID
+    expect(codec.analyze({ value: '\\u4f60\\u597d' })).toEqual({ kind: 'unicode', fields: [{ id: 'text', value: '你好' }] });
+    expect(codec.analyze({ value: 'bad \\u{999999}' }).kind).toBe('text');
+    expect(codec.analyze({ value: '&lt;div&gt;&amp;&quot;' })).toEqual({ kind: 'html', fields: [{ id: 'text', value: '<div>&"' }] });
+    expect(convert('hex', 'decode', 'e4bda0e5a5bd').value).toBe('你好');
+    expect(convert('md5', 'encode', 'hello').value).toBe('5d41402abc4b2a76b9719d911017c592');
+    expect(codec.convert({ format: 'sha256', value: 'hello' }).value).toBe('2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824');
+    expect(codec.randomUuid()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   });
 });

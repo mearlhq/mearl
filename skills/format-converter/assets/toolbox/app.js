@@ -4,23 +4,33 @@
   const messages = {
     zh_CN: {
       input: '输入内容', result: '转换结果', text: '文本', timestamp: '时间戳', date: '日期时间', base64: 'Base64', url: 'URL 编码', image: '图片',
-      seconds: '时间戳 · 秒', milliseconds: '时间戳 · 毫秒', local: '本地时间', utc: 'UTC', zone: '日期时区', now: '当前时间', clear: '清空', paste: '粘贴', copy: '复制', copied: '已复制', choose: '选择图片',
-      hint: '输入文字、时间戳、Base64 或 URL，自动识别', resultHint: '也可以在这里输入或粘贴', waiting: '等待有效内容', preview: '图片预览', reading: '读取中',
-      selected: '内容较大，已全选，请按 Ctrl/Cmd+C 复制', invalidBase64: 'Base64 格式不完整或无效', invalidUtf8: '这段 Base64 不是有效的 UTF-8 文本或图片', invalidUrl: 'URL 编码不完整或无效',
+      unicode: 'Unicode', html: 'HTML 实体', hex: 'Hex (UTF-8)', jwt: 'JWT', color: '颜色', radix: '进制',
+      jwtHeader: 'JWT Header', jwtPayload: 'JWT Payload', jwtSignature: 'JWT Signature',
+      colorHex: 'HEX', colorRgb: 'RGB', colorHsl: 'HSL',
+      dec: '十进制', radixHex: '十六进制', bin: '二进制', oct: '八进制',
+      seconds: '时间戳 · 秒', milliseconds: '时间戳 · 毫秒', local: '本地时间', utc: 'UTC', zone: '日期时区', now: '当前时间', uuid: '生成 UUID', clear: '清空', paste: '粘贴', copy: '复制', copied: '已复制', choose: '选择图片',
+      hint: '输入文字、时间戳、Base64、URL、JWT、颜色或进制数，自动识别', resultHint: '也可以在这里输入或粘贴', waiting: '等待有效内容', preview: '图片预览', reading: '读取中',
+      selected: '内容较大，已全选，请按 Ctrl/Cmd+C 复制', invalidBase64: 'Base64 格式不完整或无效', invalidUtf8: '这段内容不是有效的 UTF-8 文本或图片', invalidUrl: 'URL 编码不完整或无效',
       invalidTimestamp: '请输入有效的秒或毫秒时间戳', invalidDate: '请输入有效日期，如 2026-10-16 12:30:00.000', invalidImage: '支持 PNG、JPEG、GIF、WebP 图片', tooLarge: '内容过大，原始文本或图片最多 8 MiB',
-      failed: '操作失败，请重试', readFailed: '图片读取失败，请重新选择', oneImage: '一次转换一张图片',
+      invalidUnicode: 'Unicode 转义格式无效', invalidHex: '请输入有效的偶数位十六进制字符串', invalidColor: '请输入有效的 HEX / RGB / HSL 颜色值', invalidRadix: '请输入有效的进制整数', invalidJwt: 'JWT 格式无效',
+      failed: '操作失败，请重试', readFailed: '图片读取失败，请重新选择', oneImage: '一次转换一张图片', expired: '已过期',
     },
     en: {
       input: 'Input', result: 'Results', text: 'Text', timestamp: 'Timestamp', date: 'Date and time', base64: 'Base64', url: 'URL encoding', image: 'Image',
-      seconds: 'Timestamp · seconds', milliseconds: 'Timestamp · milliseconds', local: 'Local time', utc: 'UTC', zone: 'Date timezone', now: 'Current time', clear: 'Clear', paste: 'Paste', copy: 'Copy', copied: 'Copied', choose: 'Choose image',
-      hint: 'Type text, a timestamp, Base64 or a URL. Format detected automatically', resultHint: 'You can also type or paste here', waiting: 'Waiting for valid content', preview: 'Image preview', reading: 'Reading',
-      selected: 'Large content selected. Press Ctrl/Cmd+C to copy.', invalidBase64: 'Incomplete or invalid Base64', invalidUtf8: 'This Base64 is not valid UTF-8 text or a supported image', invalidUrl: 'Incomplete or invalid URL encoding',
+      unicode: 'Unicode', html: 'HTML entities', hex: 'Hex (UTF-8)', jwt: 'JWT', color: 'Color', radix: 'Radix',
+      jwtHeader: 'JWT Header', jwtPayload: 'JWT Payload', jwtSignature: 'JWT Signature',
+      colorHex: 'HEX', colorRgb: 'RGB', colorHsl: 'HSL',
+      dec: 'Decimal', radixHex: 'Hexadecimal', bin: 'Binary', oct: 'Octal',
+      seconds: 'Timestamp · seconds', milliseconds: 'Timestamp · milliseconds', local: 'Local time', utc: 'UTC', zone: 'Date timezone', now: 'Current time', uuid: 'Generate UUID', clear: 'Clear', paste: 'Paste', copy: 'Copy', copied: 'Copied', choose: 'Choose image',
+      hint: 'Type text, timestamp, Base64, URL, JWT, color or radix number', resultHint: 'You can also type or paste here', waiting: 'Waiting for valid content', preview: 'Image preview', reading: 'Reading',
+      selected: 'Large content selected. Press Ctrl/Cmd+C to copy.', invalidBase64: 'Incomplete or invalid Base64', invalidUtf8: 'This content is not valid UTF-8 text or a supported image', invalidUrl: 'Incomplete or invalid URL encoding',
       invalidTimestamp: 'Enter a valid timestamp in seconds or milliseconds', invalidDate: 'Enter a valid date, e.g. 2026-10-16 12:30:00.000', invalidImage: 'Supported images: PNG, JPEG, GIF and WebP', tooLarge: 'Original text or images must fit within 8 MiB.',
-      failed: 'Something went wrong. Try again.', readFailed: 'Could not read the image. Choose it again.', oneImage: 'Convert one image at a time',
+      invalidUnicode: 'Invalid Unicode escape sequence', invalidHex: 'Enter a valid even-length hexadecimal string', invalidColor: 'Enter a valid HEX, RGB or HSL color', invalidRadix: 'Enter a valid integer for this radix', invalidJwt: 'Invalid JWT token',
+      failed: 'Something went wrong. Try again.', readFailed: 'Could not read the image. Choose it again.', oneImage: 'Convert one image at a time', expired: 'Expired',
     },
   };
   let locale = context.locale;
-  const t = key => messages[String(locale).startsWith('zh') ? 'zh_CN' : 'en'][key];
+  const t = key => messages[String(locale).startsWith('zh') ? 'zh_CN' : 'en'][key] || key;
   const errorText = error => {
     switch (error?.code) {
       case 'INVALID_BASE64': return t('invalidBase64');
@@ -29,6 +39,11 @@
       case 'INVALID_TIMESTAMP': return t('invalidTimestamp');
       case 'INVALID_DATE': return t('invalidDate');
       case 'INVALID_IMAGE': return t('invalidImage');
+      case 'INVALID_UNICODE': return t('invalidUnicode');
+      case 'INVALID_HEX': return t('invalidHex');
+      case 'INVALID_COLOR': return t('invalidColor');
+      case 'INVALID_RADIX': return t('invalidRadix');
+      case 'INVALID_JWT': return t('invalidJwt');
       case 'TOO_LARGE': return t('tooLarge');
       default: return error?.message || t('failed');
     }
@@ -115,13 +130,15 @@
       locale = next.locale; setLocale(locale); document.documentElement.lang = String(locale).startsWith('zh') ? 'zh-CN' : 'en';
     }), []);
     const { analysis } = state, time = ['timestamp', 'date'].includes(analysis.kind);
-    const controls = (id, value) => html`<button class="icon-button" aria-label=${`${t('paste')} ${t(id)}`} title=${t('paste')} onClick=${() => paste(id)}>${icon('paste')}</button><button class="icon-button" aria-label=${`${t('copy')} ${t(id)}`} title=${t('copy')} disabled=${!value} onClick=${() => copy(id, value)}>${icon('copy')}</button>`;
+    const readOnlyKind = analysis.kind === 'jwt';
+    const controls = (id, value, readonly = false) => html`${readonly ? null : html`<button class="icon-button" aria-label=${`${t('paste')} ${t(id)}`} title=${t('paste')} onClick=${() => paste(id)}>${icon('paste')}</button>`}<button class="icon-button" aria-label=${`${t('copy')} ${t(id)}`} title=${t('copy')} disabled=${!value} onClick=${() => copy(id, value)}>${icon('copy')}</button>`;
     return html`<main class=${inputBelow ? 'is-reversed' : ''} onDragOver=${event => { if ([...(event.dataTransfer?.types || [])].includes('Files')) { event.preventDefault(); setDragging(true); } }}
       onDragLeave=${event => { if (!event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
       onDrop=${event => { if (event.dataTransfer?.files?.length) { event.preventDefault(); setDragging(false); void loadFiles([...event.dataTransfer.files]); } }}>
       <section aria-label=${t('input')} class=${`card input-card ${dragging ? 'is-dragging' : ''}`}>
-        <div class="toolbar"><span class="label">${t('input')}</span>${state.input && !state.error ? html`<span class="detected">${t(analysis.kind)}</span>` : null}
+        <div class="toolbar"><span class="label">${t('input')}</span>${state.input && !state.error ? html`<span class="detected">${t(analysis.kind)}</span>` : null}${analysis.kind === 'color' && !state.error && analysis.meta?.css ? html`<span class="swatch" style=${`background:${analysis.meta.css}`} aria-hidden="true"></span>` : null}${analysis.kind === 'jwt' && !state.error && analysis.meta?.expired ? html`<span class="detected">${t('expired')}</span>` : null}
           <div class="actions"><button class="icon-button" aria-label=${t('now')} title=${t('now')} onClick=${() => writeInput(String(Date.now()))}>${icon('clock')}</button>
+            <button class="icon-button" aria-label=${t('uuid')} title=${t('uuid')} onClick=${() => writeInput(codec.randomUuid())}>${icon('uuid')}</button>
             <button class="icon-button" aria-label=${t('choose')} title=${t('choose')} disabled=${reading} onClick=${() => fileInput.current.click()}>${icon('image')}</button>
             ${controls('input', state.input)}<button class="icon-button" aria-label=${t('clear')} title=${t('clear')} disabled=${!state.input && !reading && !analysis.fields.some(field => field.value)} onClick=${clear}>${icon('clear')}</button>
           </div>
@@ -132,7 +149,8 @@
       <section aria-label=${t('result')} class="card result-card">
         ${!state.input && !state.error && !analysis.fields.length ? html`<div class="toolbar"><span class="label">${t('result')}</span><div class="actions"><button class="icon-button" aria-label=${`${t('paste')} ${t('result')}`} title=${t('paste')} onClick=${() => { setInputBelow(true); void paste('input'); }}>${icon('paste')}</button></div></div><textarea class="field" aria-label=${t('result')} placeholder=${t('resultHint')} spellCheck=${false} onInput=${event => { setInputBelow(true); writeInput(event.currentTarget.value); }}></textarea>` : null}
         ${analysis.kind === 'image' ? html`<div class="toolbar"><span class="label">${reading ? t('reading') : t('image')}</span><div class="actions"><button class="icon-button" aria-label=${`${t('paste')} ${t('image')}`} title=${t('paste')} onClick=${() => paste('input')}>${icon('paste')}</button></div></div>` : null}
-        ${analysis.fields.map((field, index) => html`<div key=${field.id} class="result-field"><div class="toolbar"><span class="label">${t(field.id)}</span><div class="actions">${time && index === 0 ? html`<select class="zone" aria-label=${t('zone')} value=${zone} onChange=${event => changeZone(event.currentTarget.value)}><option value="local">${t('local')}</option><option value="utc">${t('utc')}</option></select>` : null}${controls(field.id, field.value)}</div></div><textarea ref=${element => { fieldRefs.current[field.id] = element; }} class="field" aria-label=${t(field.id)} placeholder=${t('resultHint')} spellCheck=${false} value=${field.value} onInput=${event => editField(field.id, event.currentTarget.value)}></textarea>${state.error && state.source === field.id ? html`<p role="alert" class="error">${errorText(state.error)}</p>` : null}</div>`)}
+        ${analysis.fields.map((field, index) => html`<div key=${field.id} class="result-field"><div class="toolbar"><span class="label">${t(field.id)}</span><div class="actions">${time && index === 0 ? html`<select class="zone" aria-label=${t('zone')} value=${zone} onChange=${event => changeZone(event.currentTarget.value)}><option value="local">${t('local')}</option><option value="utc">${t('utc')}</option></select>` : null}${controls(field.id, field.value, readOnlyKind)}</div></div><textarea ref=${element => { fieldRefs.current[field.id] = element; }} class="field" aria-label=${t(field.id)} placeholder=${t('resultHint')} readOnly=${readOnlyKind} spellCheck=${false} value=${field.value} onInput=${event => { if (!readOnlyKind) editField(field.id, event.currentTarget.value); }}></textarea>${state.error && state.source === field.id ? html`<p role="alert" class="error">${errorText(state.error)}</p>` : null}</div>`)}
+        ${analysis.kind === 'text' && analysis.meta?.md5 ? html`<div class="hash-bar"><button type="button" class="hash-chip" title=${`MD5: ${analysis.meta.md5}`} onClick=${() => copy('md5', analysis.meta.md5)}>MD5 <span>${analysis.meta.md5}</span></button>${analysis.meta.sha256 ? html`<button type="button" class="hash-chip" title=${`SHA-256: ${analysis.meta.sha256}`} onClick=${() => copy('sha256', analysis.meta.sha256)}>SHA-256 <span>${analysis.meta.sha256}</span></button>` : null}</div>` : null}
         ${analysis.image ? html`<div class="preview"><div class="image-frame"><img src=${analysis.image} alt=${t('preview')} onLoad=${event => setDimensions({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })} onError=${() => setOperationError({ code: 'INVALID_IMAGE' })} /></div><p class="image-info">${dimensions ? `${dimensions.width} × ${dimensions.height} · ` : ''}${analysis.meta.mime} · ${size(analysis.meta.bytes)}</p></div>` : !analysis.fields.length && (state.input || state.error) ? html`<p class="waiting">${reading ? t('reading') : t('waiting')}</p>` : null}
       </section>
       ${operationError ? html`<p role="alert" class="error notice">${errorText(operationError)}</p>` : null}
