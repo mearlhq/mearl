@@ -12,16 +12,16 @@ export const referenceDocs = {
 };
 
 export function localizedDocFile(file, locale) {
-  return locale === 'en' ? file.replace(/\.md$/, '.en.md') : file;
+  return locale === 'zh-CN' ? file.replace(/\.md$/, '.zh-CN.md') : file;
 }
 
 export function localePrefix(locale) {
-  return locale === 'en' ? 'en/' : '';
+  return locale === 'zh-CN' ? 'zh/' : '';
 }
 
 const routesByFile = new Map(Object.entries(referenceDocs).flatMap(([id, file]) => [
   [file, `reference/${id}.html`],
-  [localizedDocFile(file, 'en'), `${localePrefix('en')}reference/${id}.html`],
+  [localizedDocFile(file, 'zh-CN'), `${localePrefix('zh-CN')}reference/${id}.html`],
 ]));
 
 export function referenceRoute(file) {

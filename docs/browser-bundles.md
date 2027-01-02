@@ -1,12 +1,12 @@
-# 浏览器本地能力包
+# Browser-local capability bundles
 
-[简体中文](browser-bundles.md) | [English](browser-bundles.en.md)
+[English](browser-bundles.md) | [简体中文](browser-bundles.zh-CN.md)
 
-`@mearl/preset/bundles` 提供浏览器与 Node 可共享的资源准备，以及浏览器专用的 IndexedDB 快照存储。调用它不需要 native-host。它还提供受控页面运行时的资源存储和注入源码生成；尚不提供 preset 一键安装 UI、网页通信桥或 App 专用 schema。
+`@mearl/preset/bundles` provides resource preparation shared by browsers and Node, plus browser-only IndexedDB snapshot storage. It does not require native-host. It also stores controlled-page runtime resources and generates injection source; it does not yet provide a one-click preset installation UI, a web communication bridge, or App-specific schemas.
 
-整套包的事务激活和 App 实现选择见 [浏览器 Preset 激活](browser-presets.md)。
+See [browser Preset activation](browser-presets.md) for transactional activation of complete package sets and App implementation selection.
 
-## 准备和激活
+## Preparation and activation
 
 ```ts
 import {
@@ -22,14 +22,14 @@ const bundle = await prepareBundle('https://example.com/sample/bundle.json', {
   load: createBundleFetchLoader(),
 });
 
-// 宿主在这里验证贡献内容、命名空间和授权；资源摘要不等于来源可信。
+// The host validates contributions, namespaces, and permissions here; a resource digest does not establish source trust.
 await validateHostContributions(bundle);
 await store.install(bundle, previous?.revision ?? null);
 ```
 
-`prepareBundle` 读取清单和全部资源，校验预期包 ID、版本/API 范围、资源大小和 SHA-256，成功后返回独立快照。安装器固定期望来源并检查浏览器权限；默认下载不带凭据、不接受重定向。需要认证的资源加载由宿主提供受控 fetch 实现。
+`prepareBundle` reads the manifest and all resources, verifies the expected package ID, version/API ranges, sizes, and SHA-256 digests, and returns an independent snapshot. The installer pins the expected source and checks browser permissions. Downloads omit credentials and reject redirects by default; authenticated loading requires a host-controlled fetch implementation.
 
-清单格式：
+Manifest format:
 
 ```json
 {
@@ -39,7 +39,7 @@ await store.install(bundle, previous?.revision ?? null);
   "requires": { "mearlApi": "^1" },
   "resources": {
     "profiles/app.json": {
-      "sha256": "<64 位小写十六进制摘要>",
+      "sha256": "<64-character lowercase hexadecimal digest>",
       "byteLength": 1234
     }
   },
@@ -47,43 +47,43 @@ await store.install(bundle, previous?.revision ?? null);
 }
 ```
 
-摘要和大小需由真实资源生成，示例占位值不能直接安装。路径只允许包目录内的普通相对路径，不接受 URL、父目录、百分号编码、查询参数或片段。清单最多 64 KiB、1–64 个资源，资源合计最多 16 MiB。
+Generate digests and sizes from real resources; the placeholders cannot be installed. Paths must be ordinary relative paths within the package directory, excluding URLs, parent directories, percent encoding, queries, and fragments. Limits: 64 KiB per manifest, 1–64 resources, and 16 MiB total resource bytes.
 
-## 持久化与更新
+## Persistence and updates
 
-- `install` 再次验证资源后，以当前 revision 作为条件，在同一个 IndexedDB 事务里替换快照。并发更新或移除导致 revision 改变时，陈旧请求报 `BUNDLE_CONFLICT`。
-- revision 覆盖来源、清单和其中的全部资源摘要。改变下载来源也会改变 revision。
-- `get` 和 `list` 从本地恢复并重新验证，不读取在线目录。`list` 单独报告每个损坏包，其他包继续可用。
-- 未完成下载、摘要不符、宿主校验失败和事务失败都不会先删除旧快照。
-- 最多保存 64 个包，全部资源与活动文档保留的代码共用 64 MiB 唯一字节预算。包只保存清单和引用；资源在 `objects` 中按摘要保存一份，多个包或页面引用相同资源不重复计费。正在使用的端模拟配置由宿主复制并绑定定义，不能通过重新查询最新快照来替换在途文档。开发存储格式见 [能力包模型](capability-model.md)。
-- `remove` 同样需要预期 revision。活动文档的资源归属与停用由宿主管理；存储层不猜测哪些 tab 正在使用某个包。
+- `install` revalidates resources and replaces the snapshot in one IndexedDB transaction conditional on the current revision. A concurrent update or removal changing that revision produces `BUNDLE_CONFLICT`.
+- The revision covers the source, manifest, and every resource digest. Changing the download source also changes the revision.
+- `get` and `list` restore and revalidate locally without accessing an online catalog. `list` reports corrupt packages individually while keeping others available.
+- Incomplete downloads, digest mismatches, host validation failures, and transaction failures do not delete the previous snapshot.
+- Up to 64 packages share a 64 MiB unique-byte budget with code retained by active documents. Packages store manifests and references; `objects` stores one copy of each digest-addressed resource, with no duplicate charge for shared resources. Hosts copy and bind active profile definitions rather than replacing in-flight documents by querying the latest snapshot. See the [capability model](capability-model.md) for the storage format.
+- `remove` also requires the expected revision. Hosts manage active document resource ownership and deactivation; storage does not infer which tabs use a package.
 
-只有通过宿主贡献校验的快照才能被标为“已安装可用”。旧 Node 插件目录缓存不能直接导入为本地安装，否则离线可能启用已经卸载的插件。
+Only snapshots passing host contribution validation may be marked installed and available. Node plugin directory caches cannot be imported directly as local installations, which could reactivate uninstalled plugins offline.
 
-## 页面运行时
+## Page runtimes
 
-包可声明 `contributions.pageRuntimes: { main: "runtime/main.cjs" }`；文件必须列入 resources，并且不超过 2 MiB。宿主贡献通过 `{ id: "sample/main", sha256 }` 绑定代码，验证命名空间、文件摘要和贡献 schema。`readBundleText` 只解码 UTF-8，不执行代码。
+A package can declare `contributions.pageRuntimes: { main: "runtime/main.cjs" }`. The file must appear in resources and be at most 2 MiB. Host contributions bind code through `{ id: "sample/main", sha256 }`, validating namespaces, file digests, and contribution schemas. `readBundleText` only decodes UTF-8 and does not execute code.
 
-运行时是无外部依赖的 CommonJS 文件，导出 `install(config)`。宿主通过 `buildPageRuntimeRegistrationSource` 为受控页面的 MAIN world 生成注册源码，配置派发使用 `buildPageRuntimeCallSource`。安装函数应可重复调用。静态 document_start 入口和 debugger 注册的先后顺序均可：未找到对应摘要时配置等待注册，有绑定的配置不能回退到其他运行时。模块代码只在受控页面执行，不在扩展 Service Worker 中求值。
+A runtime is a self-contained CommonJS file exporting `install(config)`. Hosts use `buildPageRuntimeRegistrationSource` to generate registration code for the controlled page's MAIN world and `buildPageRuntimeCallSource` to dispatch configuration. Installation should be repeatable. Static document_start and debugger registration can occur in either order: configuration waits if its digest is not registered, and bound configurations cannot fall back to another runtime. Module code executes only in controlled pages, never in the extension Service Worker.
 
-`pageRuntimeSource(sha256)` 从本地代码缓存读取并重新校验。宿主在切换生效前通过 `pinPageRuntimes({ owner: sha256 })` 保留确切版本，切换失败后恢复原引用，关闭或清除环境时通过 `{ owner: null }` 释放。包替换、卸载和引用变更会在同一事务内回收没有包或 owner 引用的代码。宿主重启后应从自己的权威会话状态调用 `synchronizePageRuntimePins`，清理中断操作残留的临时引用；此操作允许保留指向缺失代码的引用，让受影响环境单独报告损坏。
+`pageRuntimeSource(sha256)` reads and revalidates locally cached code. Before switching, hosts retain exact versions with `pinPageRuntimes({ owner: sha256 })`, restore previous references on failure, and release them with `{ owner: null }` when closing or clearing the environment. Package replacement, removal, and reference changes reclaim code with no package or owner references in the same transaction. After restarting, hosts call `synchronizePageRuntimePins` from authoritative session state to remove temporary references left by interrupted operations. References to missing code may remain so affected environments report corruption individually.
 
-同一缓存也保存浏览器后台模块，`browserRuntimeBytes(sha256)` 校验并返回其字节。扩展的 App 绑定同时固定页面代码、用户信息及 PROTOCOL 宿主模块的摘要、配置和处理器；提供者更新或移除后，该绑定继续使用已接受实现。修改同一定义的设置或版本保留绑定，显式刷新定义重新选择模块。规则恢复会重建引用，清除绑定会释放引用；每次请求仍检查当前域名及 Cookie 权限，缺失或损坏的已绑定代码不会回退到其他实现。
+The same cache stores browser background modules; `browserRuntimeBytes(sha256)` validates and returns their bytes. An extension App binding pins the digests, configuration, and handlers for page code, user information, and PROTOCOL host modules. Provider updates or removal leave accepted implementations active. Changing settings or versions within the same definition preserves the binding; explicitly refreshing a definition selects modules again. Rule restoration rebuilds references and clearing a binding releases them. Every request still checks current domain and Cookie permissions; missing or corrupt bound code never falls back to another implementation.
 
-代码摘要只验证完整性，不构成信任或授权。宿主负责来源策略、用户授权、运行位置和浏览器扩展发布渠道的适用要求；本库不向页面提供扩展 API，也不执行宿主特权代码。
+Code digests establish integrity, not trust or authorization. Hosts own source policy, user authorization, execution location, and applicable extension distribution requirements. This library does not expose extension APIs to pages or execute privileged host code.
 
-界面的异步后台操作可通过 [浏览器后台能力](browser-services.md) 声明，使用受限宿主接口执行请求与 Cookie 操作。
+UI background operations can be declared through [browser background capabilities](browser-services.md), using restricted host interfaces for requests and Cookies.
 
-## 验证
+## Validation
 
-自动测试覆盖下载完整性、路径越界、版本/API 要求、取消、重开存储、损坏更新、并发冲突及单包损坏隔离；`pnpm check:preset-browser` 在无 Node 全局环境执行准备与校验。
+Automated tests cover download integrity, path traversal, version/API requirements, cancellation, storage reopening, corrupt updates, concurrent conflicts, and isolation of corrupt packages. `pnpm check:preset-browser` runs preparation and validation without Node globals.
 
-真实浏览器夹具：
+Real-browser fixture:
 
 ```bash
 node scripts/browser-bundle-fixture.mjs
 ```
 
-夹具返回本地 URL。在隔离浏览器中依次点击 Install sample bundle、Reload and restore、Attempt corrupt update。预期版本始终为 1.0.0；首次安装后资源端点主动返回 503，重载仍显示 restored，损坏更新显示 rejected-corrupt-update。`/state.json` 应显示资源只下载两次且 packagesAvailable 为 false。终端按 Ctrl+C 或输入 close 停止。
+The fixture returns a local URL. In an isolated browser, click Install sample bundle, Reload and restore, then Attempt corrupt update. The version should remain 1.0.0. Resource endpoints return 503 after initial installation; reloading should still show restored, and the corrupt update should show rejected-corrupt-update. `/state.json` should show only two resource downloads and packagesAvailable=false. Stop with Ctrl+C or enter close in the terminal.
 
-2026-10-22 已在隔离 Chrome 中通过上述流程；测试驱动使用现有 Mearl，但夹具页面和被测包不连接扩展或 native-host。这验证浏览器持久化及准备流程，不代替完整扩展的首屏桥、子 WebView 或 UI 等价验收。
+This flow passed in isolated Chrome on 2026-10-22. The driver used Mearl, but the fixture page and tested package did not connect to the extension or native-host. This verifies browser persistence and preparation, rather than complete extension entry bridges, child WebViews, or UI equivalence.

@@ -1,115 +1,115 @@
 # @mearl/cloud-connector
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-本地连接器，用于把云端 Agent 的操作转发到本地 native-host。内置传输为 WebSocket；其他协议由已安装的集成提供。Qoder 的凭据、配对和 SSE 实现在可选的 [`@mearl/plugin-qoder`](../../../plugins/qoder/README.md) 中。
+A local connector forwarding cloud Agent operations to local native-host. WebSocket is built in; installed integrations provide other protocols. Qoder credentials, pairing, and SSE are provided by the optional [`@mearl/plugin-qoder`](../../../plugins/qoder/README.md).
 
-## 安装
+## Installation
 
 ```bash
 npm install -g @mearl/cloud-connector
-# 或
+# Or
 pnpm add -g @mearl/cloud-connector
 ```
 
-## 内置管理模式
+## Built-in lifecycle management
 
-连接器同时支持两种生命周期管理方式，二者通过同一份共享注册表互通（见[运行时文件](#运行时文件)），不会对同一个 `server-url` 重复建连：
+The connector supports two lifecycle modes sharing the same registry (see [runtime files](#runtime-files)), preventing duplicate connections to the same `server-url`:
 
-1. **从浏览器扩展连接** —— 在扩展面板粘贴地址或连接命令，然后点击连接。带 `--autostart` 的命令会显示为末尾带 `#autostart` 的地址，并由 Native Host 申请自启。普通地址由 Native Host 直接启动。
-2. **自管理（守护进程）** —— 在终端用 `start` / `stop` 等子命令把连接器作为后台守护进程管理，拥有独立日志文件，便于在无插件面板的场景（如远程机器、排查问题）下使用。
+1. **Connect from the browser extension** — Paste the URL or connection command into the panel, then click Connect. A command with `--autostart` is displayed as a URL ending in `#autostart`. Native Host requests reboot recovery for that URL and starts ordinary connections directly.
+2. **Self-managed daemon** — Use terminal subcommands such as `start` / `stop` to manage a background daemon with its own log file, useful without the extension panel, such as on remote machines or during troubleshooting.
 
-## 使用
+## Usage
 
 ```bash
-mearl-cloud-connector <server-url> [options]            # 前台运行
-mearl-cloud-connector --server-url-file <path> [options] # 从文件读取地址并在前台运行
-mearl-cloud-connector <command> [server-url|pid] [options]  # 管理后台守护进程
+mearl-cloud-connector <server-url> [options]            # Run in foreground
+mearl-cloud-connector --server-url-file <path> [options] # Read the URL from a file and run in foreground
+mearl-cloud-connector <command> [server-url|pid] [options]  # Manage background daemons
 ```
 
-**参数：**
+**Arguments:**
 
-- `server-url` —— `ws://` / `wss://`，或已安装能力声明的 URI。核心不解释插件 URI 的配对参数。
+- `server-url` — `ws://` / `wss://`, or a URI declared by an installed capability. The core does not interpret pairing parameters in plugin URIs.
 
-**子命令：**
+**Subcommands:**
 
-- `start <server-url>` —— 后台启动守护进程（幂等：已有存活连接器则复用）
-- `stop <server-url|pid>` —— 按端点或 `list` / `status` 展示的 PID 停止后台连接器；
-  PID 必须与当前连接器注册记录匹配，实例已被替换时不会停止新实例
-- `stop --all` —— 停止所有后台连接器
-- `restart <server-url>` —— 重启指定连接器
-- `status [server-url]` —— 查看连接器健康状态、最近心跳及重试信息；省略
-  `server-url` 时汇总全部
-- `list` —— 列出所有正在运行的连接器
-- `logs <server-url>` —— 打印某连接器日志末尾
+- `start <server-url>` — Start a daemon in the background (idempotent: reuse an existing live connector).
+- `stop <server-url|pid>` — Stop a background connector by endpoint or a PID shown by `list` / `status`;
+  the PID must match its current registration record, so a replaced instance is not stopped.
+- `stop --all` — Stop all background connectors.
+- `restart <server-url>` — Restart a connector.
+- `status [server-url]` — Show connector health, recent heartbeats, and retry information;
+  omit `server-url` to summarize all connectors.
+- `list` — List running connectors.
+- `logs <server-url>` — Print the end of a connector's log.
 
-**选项：**
+**Options:**
 
-- `--foreground` / `-f` —— 前台运行（不守护化）
-- `--server-url-file <path>` —— 从文件读取一行 `ws://` 或 `wss://` 地址。单独使用此选项会以前台方式启动。也可以和 `start --autostart`、`stop`、`restart`、`status` 或 `logs` 一起使用。
-- `--autostart` —— 与 `start` 一起使用，申请通过 Linux systemd 用户服务在重启后恢复连接。自启不可用时会提示原因，并继续在本次开机期间后台运行。
-- `#autostart` —— 可加在 WebSocket 地址末尾，例如 `wss://cloud.example.com/ws?token=xxx#autostart`。终端和扩展都接受这种写法，连接前会剥离标记。
-- `--heartbeat <seconds>` —— 心跳间隔（默认 30 秒）
-- `--reconnect <ms>` —— 重连间隔（默认 5000 毫秒）
-- `--max-reconnect <n>` —— 最大重连次数，-1 表示无限（默认 -1）
-- `--connector-id <id>` —— 覆盖本机稳定的 connector ID
-- `--name <name>` —— 设置便于识别的 connector 名称（默认主机名）
-- `--fail-fast` —— 首次连接失败即退出（供 native-host 探测启动结果）
+- `--foreground` / `-f` — Run in foreground without daemonizing.
+- `#autostart` — Append to a WebSocket URL, for example `wss://cloud.example.com/ws?token=xxx#autostart`. The extension and CLI recognize the fragment and remove it before connecting.
+- `--server-url-file <path>` — Read one `ws://` or `wss://` URL from a file. This option alone runs the connector in the foreground. It also works with `start --autostart`, `stop`, `restart`, `status`, and `logs`.
+- `--autostart` — Use with `start` to request reboot recovery through a Linux systemd user service. If autostart is unavailable, the connector prints a warning and runs in the background for the current boot.
+- `--heartbeat <seconds>` — Heartbeat interval (default 30 seconds).
+- `--reconnect <ms>` — Reconnection interval (default 5000 milliseconds).
+- `--max-reconnect <n>` — Maximum reconnect attempts; -1 means unlimited (default -1).
+- `--connector-id <id>` — Override the machine's stable connector ID.
+- `--name <name>` — Set a recognizable connector name (default: hostname).
+- `--fail-fast` — Exit on the first connection failure (used by native-host to detect startup results).
 
-**示例：**
+**Examples:**
 
 ```bash
-# 后台启动一个自管理连接器，拥有独立日志文件（推荐）
+# Start a self-managed background connector with its own log file (recommended)
 mearl-cloud-connector start "wss://cloud.example.com/ws?token=xxx" --name work-mac
 
-# 可选协议示例；须先安装 @mearl/plugin-qoder，按其 README 生成地址
+# Optional protocol: install @mearl/plugin-qoder and generate a URL as described in its README
 mearl-cloud-connector start "qoder://pair/pairing-code-1234?created=1786723200000"
 
-# 前台运行，仅用于排障或交给 systemd / PM2 等外部进程管理器
+# Foreground mode for troubleshooting or external managers such as systemd / PM2
 mearl-cloud-connector "ws://localhost:8080/ws?token=xxx"
 
-# 查看状态 / 列表 / 日志
+# Status / list / logs
 mearl-cloud-connector status
 mearl-cloud-connector list
 mearl-cloud-connector logs "wss://cloud.example.com/ws?token=xxx"
 
-# 停止
+# Stop
 mearl-cloud-connector stop "wss://cloud.example.com/ws?token=xxx"
 mearl-cloud-connector stop 12345
 mearl-cloud-connector stop --all
 
-# 自定义心跳和重连配置
+# Custom heartbeat and reconnect settings
 mearl-cloud-connector start "ws://localhost:8080/ws?token=xxx" --heartbeat 60 --max-reconnect 10
 ```
 
-`status` 将连接器标记为 `starting`、`healthy`、`reconnecting`、`degraded`、`failed`
-或 `unknown`。其中 `healthy` 表示进程存活、传输已连接且 WebSocket 最近收到过有效心跳；
-旧版本创建、尚未包含连接状态字段的运行记录显示为 `unknown`，重启该连接器后即可补齐。
-输出中的 token 会被隐藏。
+`status` reports `starting`, `healthy`, `reconnecting`, `degraded`, `failed`,
+or `unknown`. `healthy` means the process is alive, the transport is connected, and WebSocket has recently received a valid heartbeat.
+Records without connection-state fields report `unknown`; restarting the connector fills in those fields.
+Tokens are hidden in output.
 
-`start` 会在连接成功后返回，后台进程继续运行。可选配对协议请按对应插件指引提交输出的
-`pair` 工具调用；如果配对工具调用已经结束、取消或过期，需要重新生成配对 URL，旧 URL
-不能重复使用。
+`start` returns after connecting; the background process continues running. For optional pairing protocols, follow the plugin instructions to submit the generated
+`pair` tool call. If the pairing tool call has ended, been cancelled, or expired, generate a new pairing URL;
+old URLs cannot be reused.
 
-### Linux 重启后自动连接
+### Reconnect after reboot on Linux
 
-无扩展的 Linux 浏览器主机装好 Chrome 和 Mearl Native Host 后，把 WebSocket 连接地址存入仅当前用户可读的文件，运行以下命令完成连接和自启。
+On a Linux browser host with Chrome and Mearl Native Host installed, save the WebSocket address in a file readable only by your user. The following command connects and enables autostart.
 
 ```bash
 npx --yes @mearl/cloud-connector start --autostart --server-url-file "$HOME/.config/mearl/cloud-connector.url"
 ```
 
-也可以在 `start <server-url>` 后加 `--autostart`。部署环境可以提前设置 `MEARL_CONNECTOR_AUTOSTART=1`，让原有的 WebSocket `start` 命令自动登记。前台命令和一次性配对地址仍沿用各自的启动方式。
+You can also add `--autostart` to `start <server-url>`. A managed deployment can set `MEARL_CONNECTOR_AUTOSTART=1` to enroll connections made with the ordinary WebSocket `start` command. Foreground commands and one-time pairing URLs retain their existing behavior.
 
-连接器把当前版本安装到 `~/.mearl/connector-autostart/`，并在用户服务中写明 Node.js 与 Native Host 所需的路径。连接成功后才启用自启；启动时直接使用用户目录里的运行时。Node.js、Native Host 和 Chrome 的安装位置需要跨重启保留。已有健康连接器可直接登记，下一次启动时由 systemd 接管。
+The CLI installs its current version under `~/.mearl/connector-autostart/` and configures paths for Node.js and Native Host in the user service. It enables autostart after the connection succeeds. At boot, the service uses the installed runtime from the home directory. Install Node.js, Native Host, and Chrome in locations that survive a reboot. An existing healthy connection can enroll immediately and will run under systemd the next time it starts.
 
-用相同地址执行 `npx --yes @mearl/cloud-connector stop --server-url-file <path>` 可以断开连接并取消其自动恢复。扩展面板中的断开操作也会取消对应的自启。`stop --all` 同时取消所有已登记连接。地址、token 或启动参数变化时，先停止原连接，再执行 `start --autostart`。
+Run `npx --yes @mearl/cloud-connector stop --server-url-file <path>` with the same address to disconnect and cancel its autostart. Disconnecting from the extension panel also cancels autostart for that connection. `stop --all` cancels all enrolled connections. To change the address, token, or startup options, stop the original connection and run `start --autostart` again.
 
-无人登录时能否启动取决于平台是否在开机时启动该用户的 systemd 实例，并挂载用户目录。受管镜像重置系统盘时，平台需要让该开机入口在重置后继续生效。用实际维护重启验证，在打开远程桌面之前从控制端启动一个浏览器。
+Startup before login depends on the platform starting the systemd user manager and mounting the home directory at boot. For managed images with a resettable system disk, the platform must preserve its boot entry point across the reset. Verify this after maintenance by launching a browser from the controlling host before opening the remote desktop.
 
-#### 手动配置 systemd 用户服务
+#### Configure a systemd user service manually
 
-若需自行托管前台连接器，可将地址写入仅当前用户可读的文件（`chmod 600 ~/.config/mearl/cloud-connector.url`），并在 `~/.config/systemd/user/mearl-cloud-connector.service` 中以 `--server-url-file` 运行前台进程：
+To supervise the foreground connector yourself, save the WebSocket URL in a user-readable file (`chmod 600 ~/.config/mearl/cloud-connector.url`) and run `--server-url-file` from `~/.config/systemd/user/mearl-cloud-connector.service`:
 
 ```ini
 [Unit]
@@ -127,9 +127,9 @@ RestartSec=5s
 WantedBy=default.target
 ```
 
-停止同地址的手动连接器后执行 `systemctl --user daemon-reload && systemctl --user enable --now mearl-cloud-connector.service`。需要无人登录时开机自启，请启用 systemd linger（`loginctl show-user "$(id -un)" -p Linger`）；无 systemd 环境可将同一前台命令放入 XDG Autostart 等登录自启入口。
+Stop any manually started connector for the same URL, then run `systemctl --user daemon-reload && systemctl --user enable --now mearl-cloud-connector.service`. Enable systemd lingering (`loginctl show-user "$(id -un)" -p Linger`) if it must start before login; on systems without systemd, run the same foreground command via XDG Autostart or your platform's login startup mechanism.
 
-### 编程方式
+### Programmatic usage
 
 ```typescript
 import { CloudConnector } from '@mearl/cloud-connector';
@@ -145,76 +145,76 @@ const connector = new CloudConnector({
 
 connector.connect();
 
-// 优雅关闭
+// Graceful shutdown
 process.on('SIGINT', () => {
   connector.disconnect();
   process.exit(0);
 });
 ```
 
-## 运行时文件
+## Runtime files
 
-连接器首次运行时会生成稳定的 connector ID，并保存到
-`~/.mearl/cloud-connector-identity.json`。名称默认取主机名，可通过 `--name` 或
-`MEARL_CONNECTOR_NAME` 设置；ID 可通过 `--connector-id` 或
-`MEARL_CONNECTOR_ID` 设置。相同 ID 的新连接会替换旧连接，适合进程重启和网络重连。
+The first run generates a stable connector ID and stores it in
+`~/.mearl/cloud-connector-identity.json`. The name defaults to the hostname and can be set with `--name` or
+`MEARL_CONNECTOR_NAME`; set the ID with `--connector-id` or
+`MEARL_CONNECTOR_ID`. A new connection with the same ID replaces the old one, supporting process restarts and network reconnections.
 
-每个连接器实例在 `~/.mearl/connectors/` 下按 `server-url` 哈希生成一对文件：
+Each connector instance creates two files under `~/.mearl/connectors/`, keyed by a hash of `server-url`:
 
-- `<hash>.json` —— 连接记录（含身份、进程、连接状态、最近心跳和重试信息）。daemon
-  manager 在拉起子进程后立即写入 `starting` 占位，连接器进程随后持续更新自己的状态；
-  删除记录时会核对 PID，避免退出中的旧进程删除新实例记录。读取方会清理已失效的记录。Linux
-  还会校验相应的开机记录和进程身份，以识别重启后被复用的 PID。
-- `<hash>.log` —— 守护进程日志（`logs` 子命令读取，或 `tail -f` 跟踪）；超过 5MB 会在下次启动时滚动为 `<hash>.log.1`。
+- `<hash>.json` — Registration record containing identity, process, connection state, recent heartbeats, and retries. The daemon
+  manager writes a `starting` placeholder immediately after spawning the child, which then updates its own status.
+  Removal checks the PID so an exiting process cannot delete a replacement's record. Readers clean up inactive records. On Linux,
+  they also check boot and process identity to detect PIDs reused after a reboot.
+- `<hash>.log` — Daemon log, read with `logs` or followed with `tail -f`. Logs over 5MB rotate to `<hash>.log.1` on the next start.
 
-native-host 与守护进程 CLI 都通过这套共享路径（由 [`@mearl/daemon-core`](../../daemon-core/README.md) 派生）读取注册表，因此一方启动的连接器另一方也能发现、复用或停止。
+native-host and the daemon CLI read this registry through shared paths derived by [`@mearl/daemon-core`](../../daemon-core/README.md). Each can discover, reuse, or stop connectors started by the other.
 
-> 前台运行（含 native-host 托管）时日志输出到 stdout/stderr，不写独立日志文件；只有守护进程模式才落盘到 `<hash>.log`。
+> Foreground execution, including native-host management, logs to stdout/stderr without a separate log file. Only daemon mode writes `<hash>.log`.
 
-可选协议的认证与配对方式见对应集成文档；核心不读取其凭据。
+See the corresponding integration documentation for optional protocol authentication and pairing. The core does not read their credentials.
 
-## 前置条件
+## Prerequisites
 
-1. **安装并初始化本地 Mearl 环境**
+1. **Install and initialize the local Mearl environment**
 
    ```bash
    npx @mearl/setup
    ```
 
-   setup 会同步安装 `@mearl/native-host` 与 `@mearl/client`，并完成 Native Messaging 初始化。
+   setup installs `@mearl/native-host` and `@mearl/client` together and initializes Native Messaging.
 
-   使用本项目的 monorepo 构建产物时，仍需手动初始化：
+   Monorepo build outputs still require manual initialization:
 
    ```bash
    mearl-native-host --init
    ```
 
-2. **确保 Chrome 浏览器正在运行**，且：
-   - 已安装 Mearl 浏览器插件，或
-   - 已在 `chrome://inspect/#remote-debugging` 启用远程调试（Chrome 145+）
+2. **Keep Chrome running**, with either:
+   - The Mearl browser extension installed, or
+   - Remote debugging enabled at `chrome://inspect/#remote-debugging` (Chrome 145+).
 
-## 架构
+## Architecture
 
 ```
-云端 Agent
+Cloud Agent
   ↓
 @mearl/client
   ↓
 @mearl/cloud-server
   ↓ (WebSocket)
-@mearl/cloud-connector (本进程)
+@mearl/cloud-connector (this process)
   ↓ (Unix Socket)
 @mearl/native-host
   ↓
 Chrome Extension / CDP
 ```
 
-已安装的连接协议使用同一生命周期和状态回调；具体拓扑由插件说明。
+Installed connection protocols share the same lifecycle and status callbacks; their plugins describe the specific topology.
 
-## 注意事项
+## Notes
 
-- 连接器需要保持运行才能转发云端请求。被 native-host 托管时，连接器以 `detached` 方式启动，会**在插件重载/更新后继续存活**；自管理时由 `start`/`stop` 子命令掌控生命周期。
-- 前台模式若想交给外部进程管理器（systemd / PM2）托管，加 `--foreground` 让其在前台运行并由管理器负责守护重启。
-- 支持断线自动重连（可在配置中调整）；瞬时断连期间连接记录会保留，仅在进程退出时清除。
-- 云端响应超过单条消息上限时会返回结构化错误并保持连接。截图过大时可指定元素范围，
-  或使用 `format: "jpeg"` 和较低的 `quality` 重试。
+- The connector must stay running to forward cloud requests. native-host launches it with `detached`, so it **survives extension reloads and updates**. Self-managed lifecycles use `start`/`stop`.
+- When using an external process manager such as systemd / PM2, add `--foreground` and let the manager handle supervision and restarts.
+- Automatic reconnection is configurable. Records persist across transient disconnects and are removed only when the process exits.
+- Oversized cloud responses return a structured error while keeping the connection open. For large screenshots, select an element region
+  or retry with `format: "jpeg"` and a lower `quality`.

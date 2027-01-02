@@ -1,31 +1,31 @@
 # @mearl/client
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-Mearl 的统一 CLI 与 TypeScript SDK。用于在终端或代码中控制本地和云端浏览器、桌面 App 与手机设备，查看网络请求与控制台日志，或调用已注册的 Skill 插件。安装、更新与环境初始化由 [`@mearl/setup`](../setup/README.md) 管理。
+Unified CLI and TypeScript SDK for Mearl. Control local and remote browsers, desktop apps, and mobile devices, inspect network requests and console logs, or invoke registered Skill plugins from the terminal or code. Installation, updates, and environment setup are managed by [`@mearl/setup`](../setup/README.md).
 
-首次使用可运行内置指南：
+Built-in guides for first-time or topic lookup:
 
-- `mearl guide`：核心工作流
-- `mearl guide --list`：查看专题（如 `run`、`environment`、`browsers`、`skills`）
-- `mearl <action> --help`：查看具体动作的参数、返回值与示例
+- `mearl guide`: core workflow
+- `mearl guide --list`: list topics (such as `run`, `environment`, `browsers`, `skills`)
+- `mearl <action> --help`: parameters, return shapes, and examples for a specific action
 
-## 安装
+## Installation
 
 ```bash
 npm install @mearl/client
-# 或
+# Or
 pnpm add @mearl/client
 ```
 
-## SDK 使用
+## SDK usage
 
-提供类型安全的具名方法（`getRequests`、`sendRequest`、`tabOpen` 等）和通用底层入口 `invoke(action, payload, options?)`：
+Provides both type-safe named methods (`getRequests`, `sendRequest`, `tabOpen`, etc.) and the generic `invoke(action, payload, options?)` entry point:
 
 ```typescript
 import * as client from '@mearl/client';
 
-// 具名方法（类型安全）
+// Type-safe named methods
 const requests = await client.getRequests({ tabId: 12345, count: 5 });
 const result = await client.sendRequest({
   url: 'https://api.example.com',
@@ -33,70 +33,70 @@ const result = await client.sendRequest({
   withCookies: true,
 });
 
-// 底层通用方法
+// Generic low-level call
 const data = await client.invoke('send_request', { url: '...' });
 
-// browser_list 默认聚合本机和已配置的远端 connector，返回短 ID（b_…）
+// browser_list aggregates local and configured remote connectors and returns short IDs (b_…)
 const browsers = await client.browserList();
 await client.getLogs({ tabId: 12345 }, { browser: browsers.browsers[0].browserId });
 ```
 
-普通集成请使用包根入口 `@mearl/client`。基础设施组件（如 `@mearl/cloud-connector`）使用 `@mearl/client/local` 直连所在机器的 Native Host，避免递归路由。
+Standard integrations should use the package root `@mearl/client`. Infrastructure components (such as `@mearl/cloud-connector`) import `@mearl/client/local` to talk directly to the local Native Host and avoid recursive routing.
 
-## CLI 使用
+## CLI usage
 
-安装后提供 `mearl` 命令。`browser_list` 和 `browser_manage` 返回 `b_…` 格式的全局 `browserId`，直接传给 `--browser` 即可自动路由到对应本地或远端链路：
+Installing the package provides the `mearl` command. `browser_list` and `browser_manage` return global `b_…` `browserId` values; pass them to `--browser` to route automatically to the right local or remote transport:
 
 ```bash
-# 查看可用浏览器与连接状态
+# Check environment and list available browsers
 mearl check
 mearl browser_list
 
-# 获取最近请求 / 代理带 Cookie 请求
+# Inspect recent requests or proxy an authenticated HTTP request
 mearl get_requests --payload '{"tabId":12345,"count":5}'
 mearl send_request --payload '{"url":"https://api.example.com","method":"GET"}'
 
-# 截图并保存到本地（tabId 来自 tab_open 或 tab_list）
+# Capture a screenshot (tabId comes from tab_open or tab_list)
 mearl page_screenshot --payload '{"tabId":12345}' --output ./screenshot.png
 
-# 录制 Chrome 标签页（本机 Chrome 153+）
+# Record a Chrome tab (local Chrome 153+)
 mearl page_record --payload '{"operation":"start","tabId":12345}'
 mearl page_record --browser '<browserId>' --payload '{"operation":"stop","recordingId":"<recordingId>"}' --output ./repro.mp4
 
-# 从文件读取大体积参数
+# Read large payloads from a file
 mearl set_mock --payload-file ./mock-data.json
 
-# 启动隔离的 headless Chrome
+# Launch isolated headless Chrome instances
 mearl browser_manage --payload '{"operation":"launch","name":"browser-a","url":"https://example.com"}'
 mearl browser_manage --payload '{"operation":"release"}'
 ```
 
-输入不存在或拼写有误的 action 时，CLI 会直接给出最多三个相近命令及调用示例，不连接浏览器也不自动执行。
+When given an unknown or misspelled action, the CLI returns up to three matching candidates with example invocations without connecting to a browser or running anything automatically.
 
-### 常用选项与路由覆盖
+### Common options and routing overrides
 
-| 选项 | 说明 |
+| Option | Description |
 | --- | --- |
-| `--payload <json>` | 直接传入 JSON 参数 |
-| `--payload-file <path>` | 从文件读取 JSON 参数 |
-| `--timeout <seconds>` | 请求超时时间 |
-| `--compact` | 强制 stdout 紧凑 JSON 输出（管道/重定向时默认紧凑，交互终端默认美化） |
-| `--output <path>` | 将结果写入文件（如截图、录屏、下载产物） |
-| `--browser <id\|名称>` | 指定目标浏览器 |
-| `--session <id\|new>` | 绑定或新建控制会话 |
+| `--payload <json>` | Pass JSON parameters inline |
+| `--payload-file <path>` | Read JSON parameters from a file |
+| `--timeout <seconds>` | Request timeout in seconds |
+| `--compact` | Force compact JSON on stdout (compact by default when piped, pretty in a TTY) |
+| `--output <path>` | Write result to a file (screenshots, recordings, downloads) |
+| `--browser <id\|name>` | Target browser instance |
+| `--session <id\|new>` | Attach to or create a control session |
 
-限定宿主或排障时可使用以下路由覆盖参数（默认帮助隐藏，详见 `mearl check --help`）：
+Host selection overrides for scoping or troubleshooting (hidden from default help; see `mearl check --help`):
 
-| 选项 | 说明 |
+| Option | Description |
 | --- | --- |
-| `--connector <id\|名称>` | 限制到指定远端机器 |
-| `--local` | 仅使用当前机器 |
-| `--server <url>` | 覆盖自动读取的 cloud-server 地址 |
+| `--connector <id\|name>` | Restrict to one remote machine |
+| `--local` | Use the current machine only |
+| `--server <url>` | Override the auto-detected cloud-server URL |
 
-### 检查与自动更新
+### Health checks and auto-updates
 
-- `mearl check` 检查连接与浏览器状态；`mearl check --updates` 额外查询各组件与已登记 Provider 的最新版本；加 `--json` 输出机器可读结果。
-- 全局安装的 `mearl` CLI 默认按本地日历日每天首次使用时在后台检查更新，发现落后组件时自动调用 `@mearl/setup update --yes --skip-skill`（结果记录在 `~/.mearl/cli-auto-update-state.json`，不修改项目依赖、临时 `npx` 副本或浏览器扩展）。可在 `~/.mearl/config.json` 调整间隔或关闭：
+- `mearl check` verifies connectivity and browser availability; `mearl check --updates` also checks latest published versions of components and registered Providers; add `--json` for machine-readable output.
+- A globally installed `mearl` CLI spawns a background update check once per local calendar day and runs `@mearl/setup update --yes --skip-skill` when runtime packages lag behind (state saved in `~/.mearl/cli-auto-update-state.json`; never modifies project dependencies, ephemeral `npx` copies, or browser extensions). Configure interval or disable in `~/.mearl/config.json`:
 
 ```json
 { "cliAutoUpdate": { "intervalDays": 7 } }
@@ -106,9 +106,9 @@ mearl browser_manage --payload '{"operation":"release"}'
 { "cliAutoUpdate": false }
 ```
 
-### Agent 脚本
+### Agent scripts
 
-`mearl run` 从 stdin 或 `--file <path>` 读取 JavaScript，预注入 `mearl` SDK，支持顶层 `await`、条件、循环与数据处理，无需在任务目录安装依赖：
+`mearl run` reads JavaScript from stdin or `--file <path>` with the `mearl` SDK pre-injected, supporting top-level `await`, branching, loops, and data processing with no project dependencies:
 
 ```bash
 mearl run --session new <<'JS'
@@ -120,32 +120,32 @@ JS
 mearl run --session '<sessionId>' --file /absolute/path/next-step.mjs
 ```
 
-- 方法名与 SDK 一致（小驼峰），通用调用使用 `mearl.invoke(action, payload, options?)`，插件调用使用 `mearl.invokePlugin(name, { command, input }, options?)`。
-- 脚本文档与结构探索：`await mearl.help()` / `await mearl.help('pageClick')` / `await mearl.help({ plugin: 'notes', command: 'search' })` 与 CLI `--help` 共用定义；`mearl.structure(value, options?)`（SDK 同样导出）提取有界字段与类型结构。
-- `--browser` / `--session` / `--connector` / `--local` 由内部调用继承，`--session new` 建立会话后后续调用自动复用。每轮脚本运行在独立 Node.js 进程，拥有宿主 Node 权限（非安全沙箱），请使用 `await import(...)` 加载模块并 await 所有 SDK 调用。
-- 默认超时 60 秒（`--timeout <seconds>`），源码上限 1 MiB，stdout+stderr 上限 256 KiB。超时或取消后会终止进程组，并通过 `pendingActions` / `mayHaveLateEffects` 提示先核验现场。
-- SDK 宿主可从 `@mearl/client/script` 导入 `executeScript(code, options)` 复用同一执行器。完整指引见 [`guides/scripting.md`](guides/scripting.md)（`mearl guide run`）。
+- Method names match the camelCase SDK (`mearl.invoke(action, payload, options?)` for generic calls; `mearl.invokePlugin(name, { command, input }, options?)` for Skill plugins).
+- In-script discovery: `await mearl.help()`, `await mearl.help('pageClick')`, or `await mearl.help({ plugin: 'notes', command: 'search' })` share definitions with CLI `--help`; `mearl.structure(value, options?)` (also exported from the SDK) extracts bounded shape and type samples.
+- `--browser`, `--session`, `--connector`, and `--local` propagate to nested calls; `--session new` reuses the created session automatically. Each run executes in a fresh Node.js process with host Node permissions (not a security sandbox); use `await import(...)` and await all SDK calls.
+- Default timeout is 60 seconds (`--timeout <seconds>`), source limit 1 MiB, combined stdout/stderr 256 KiB. Timeouts and cancellations terminate the process group and report `pendingActions` / `mayHaveLateEffects` so callers reconcile before retrying.
+- SDK hosts can import `executeScript(code, options)` from `@mearl/client/script` to share the same runner. See [`guides/scripting.md`](guides/scripting.md) (`mearl guide run`) for full guidance.
 
-### 控制会话与文件
+### Control sessions and files
 
-使用 `--session new` 或 `session_manage` 创建形如 `s_…` 的控制会话，将页面归属、人工交接（`handoff` / `resume`）和收尾（`end`）统一管理：
+Create a short-ID (`s_…`) control session via `--session new` or `session_manage` to coordinate tab ownership, human handoff (`handoff` / `resume`), and cleanup (`end`):
 
 ```bash
 mearl tab_open --session new --payload '{"url":"https://example.com"}'
 mearl page_snapshot --session '<sessionId>' --payload '{"tabId":12345}'
-mearl session_manage --session '<sessionId>' --payload '{"operation":"handoff","reason":"请完成扫码"}'
+mearl session_manage --session '<sessionId>' --payload '{"operation":"handoff","reason":"Please scan QR code"}'
 mearl page_download --session '<sessionId>' --payload '{"tabId":12345,"trigger":{"selector":"#export"}}' --output /absolute/path/report.csv
 mearl page_upload --session '<sessionId>' --payload '{"tabId":12345,"selector":"input[type=file]","files":[{"filePath":"/absolute/path/report.csv"}]}'
 mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keepTabIds":[12345]}'
 ```
 
-- 会话保存在常驻控制宿主内存中，新 CLI 进程自动路由，宿主退出后失效。建立会话后须在任务结束或退出前调用 `end` 收尾（先移出 Mearl 管理标签组，再关闭会话新建页并保留复用页，可用 `keepTabIds` 或 `closeCreatedTabs: false` 保留）；会话拥有的标签页在外部全部关闭时会自动标记为 `released`。
-- 扩展连接下，仅控制会话内新建的后台页默认归入折叠的 `Mearl` 标签组，前台或交接页面进入展开的 `Mearl · 待操作` 组；无会话的 `tab_open` 默认不自动建组（显式传 `group` 除外）。
-- `page_download` 返回浏览器产物并支持 `--output` 或 SDK `saveArtifact` 分块导出；`page_upload.files` 支持调用方绝对路径 `{ filePath }` 或 `{ artifactId }`（单文件上限 256 MiB，扩展模式无需开启「允许访问文件网址」）。详细规则见 [`guides/api-browser-setup.md`](guides/api-browser-setup.md)。
+- Sessions live in the control host's memory, route automatically across CLI invocations, and expire if the host exits. Always finish a created session with `end` (which detaches Mearl-managed tab groups before closing created tabs while preserving reused user tabs; override with `keepTabIds` or `closeCreatedTabs: false`). If all tabs owned by a session are closed externally, the session transitions to `released` automatically.
+- Under the Chrome extension, only tabs created inside a control session join the collapsed `Mearl` tab group (or the expanded `Mearl · Action Needed` group for foreground or handed-off tabs); standalone `tab_open` calls do not create a Mearl group unless `group` is specified.
+- `page_download` returns a browser artifact exportable via `--output` or SDK `saveArtifact`; `page_upload.files` accepts caller `{ filePath }` or `{ artifactId }` (up to 256 MiB per file, without requiring "Allow access to file URLs" in extension mode). See [`guides/api-browser-setup.md`](guides/api-browser-setup.md) for details.
 
-### 外部浏览器 Provider
+### External browser Providers
 
-外部 Provider（如桌面 App、手机设备、Firefox、Ego Lite）与扩展、CDP 浏览器一起出现在 `browser_list` 中，通过全局 `browserId` 路由。安装、更新与卸载由 [`@mearl/setup`](../setup/README.md#skill-与-provider) 管理：
+External Providers (desktop apps, mobile devices, Firefox, Ego Lite, etc.) appear alongside extension and CDP browsers in `browser_list` and share global `browserId` routing. Lifecycle commands are handled by [`@mearl/setup`](../setup/README.md#skills-and-providers):
 
 ```bash
 npx @mearl/setup provider install @example/mearl-provider-device
@@ -153,12 +153,12 @@ mearl example-device --help
 mearl browser_manage --payload '{"operation":"launch","provider":"example-device","providerOptions":{}}'
 ```
 
-- 远端宿主上的 Provider 可搭配 `--connector <id-or-name>` 查询帮助、拉取动态表单并接入。
-- `pairing` 实例会返回 `pairing.url` 和可选配对码，待扫码后状态变为 `connected` 即可按常规 `browserId` 操作。协议详情见 [`@mearl/provider`](../provider/README.md)。
+- Providers installed on a remote host can be queried and attached with `--connector <id-or-name>`.
+- `pairing` instances return `pairing.url` and an optional pairing code; once paired and `connected`, use the same `browserId` for normal actions. See [`@mearl/provider`](../provider/README.md) for the protocol.
 
-## Skill 插件
+## Skill plugins
 
-通过 [`@mearl/setup`](../setup/README.md#skill-与-provider) 安装或注册带脚本入口的 Skill 后，即可通过 CLI、SDK 或 MCP 统一调用：
+Install or register script-backed Skills via [`@mearl/setup`](../setup/README.md#skills-and-providers) to invoke them through CLI, SDK, or MCP:
 
 ```bash
 npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager --yes
@@ -177,57 +177,57 @@ const result = await invokePlugin(
 );
 ```
 
-- **入口与注册**：目录默认读取 `scripts/main.mjs` 或 `scripts/main.py`（均导出 `register(app)`；Python 要求 `python3 >= 3.9`，可用 `MEARL_PYTHON` 指定路径）。通过 `app.command(signature, handler, options | description?, examples?, schema?)` 注册公开命令（支持声明式参数 schema 与 `--help` 自动渲染），`app.toolboxCommand(...)` 注册仅供工具箱页面调用的内部命令，`context.request()` / `context.withTab()` 封装带单次域权限重试与防漂移校验的站点请求和标签页操作，`app.invoke(...)` 复用当前浏览器上下文或调用其他插件，`app.progress(...)` 报告进度（CLI 传 `--verbose` 输出到 stderr）。本地 CLI 调试可用 `mearl plugin run <目录或入口>` 免注册试跑。
-- **依赖准备**：JavaScript 入口可导出 `setup({ runCommand })` 在注册前准备自身依赖；首次使用时的依赖检查由 Skill 自行处理。
-- **参数约定**：CLI 支持位置参数、`--name=value` / `--name value` 字符串业务选项（标准 `--kebab-case` 自动映射为驼峰 `input` 字段），或包含 `{ command, input }` 的 `--payload`（复杂类型及与宿主选项同名的业务字段通过 `--payload` 传入）。调用失败返回非零退出码与 stderr JSON `{ "error": { "code", "message" } }`。
-- **执行位置与工具箱**：Node 插件在运行 CLI/SDK/MCP 的宿主执行。可选导出 `toolbox` 元数据，注册后页面资源会内联封装为不可变页面包并运行在扩展 Popup 的 sandbox iframe 中（通过 `window.mearl.ready()`、`window.mearl.invoke()` 与 `window.mearl.mountComponent()` 通信，可选 `page.runtime: 'preact'` 和 `page.components` 宿主覆盖组件，支持 `drawer` / `workspace` / `inline` Agent 面板布局和 `--mearl-*` 主题变量）。右键工具箱中的工具可单独禁用或启用对应 Skill（重命名 `SKILL.md`）。
-- **`toolbox.icon` 支持的格式**：支持内置图标名（最多 40 字符）、SVG 源码（使用 `currentColor` 时按单色遮罩随主题变色，否则原图渲染）、HTTP(S) 图片地址（无凭据、无 referrer）或 Data URL，最长 32768 字符，不支持相对文件路径。
-- **持久任务、页面运行时、模型、状态与恢复**：SDK 导出 `PluginTaskClient`、`PluginPageClient`、`PluginModelClient`、`PluginStateClient` 与共享传输 `PluginHostConnection`。后台服务按注册目录隔离并自动启动（排查启动问题可设置 `MEARL_DEBUG=1` 输出到 `.host/service.log`）。接口定义、限额与错误码详见[插件运行时规范](../../docs/plugin-runtime.md)。
-- **Preset Skill 目录**：`mearl guide skills` 会展示已选 Preset 的 `defaults.skillCatalog`（可配 `defaults.skillCatalogSource` 或单条目 `source`）；安装宿主通过 `client/plugin` 的 `replaceOfficialPluginCatalog` 维护受管理插件目录。
+- **Entry points and registration**: Directories default to `scripts/main.mjs` or `scripts/main.py` (both export `register(app)`; Python requires `python3 >= 3.9`, configurable via `MEARL_PYTHON`). Register public commands with `app.command(signature, handler, options | description?, examples?, schema?)` (supporting declarative argument schemas and `--help` rendering), toolbox-only commands with `app.toolboxCommand(...)`, use `context.request()` / `context.withTab()` for site requests and tab handling with single-shot domain permission retry and origin-drift checks, reuse browser context or nest plugins with `app.invoke(...)`, and emit progress with `app.progress(...)` (printed to stderr with CLI `--verbose`). Local CLI debugging supports `mearl plugin run <dir-or-entry>` without registration.
+- **Dependency setup**: JavaScript entries may export `setup({ runCommand })` to prepare dependencies during registration; first-use dependency checks remain the Skill's responsibility.
+- **Arguments and errors**: CLI accepts positional args, `--name=value` / `--name value` string options (`--kebab-case` maps to camelCase `input` fields), or `--payload` with `{ command, input }` (use `--payload` for non-string values or fields colliding with host options). Failures exit non-zero with stderr JSON `{ "error": { "code", "message" } }`.
+- **Execution host and toolbox**: Node plugins run on the host executing CLI/SDK/MCP. Plugins may export `toolbox` metadata so registration bundles local HTML/CSS/JS/images into an immutable sandbox iframe package inside the extension Popup (`window.mearl.ready()`, `window.mearl.invoke()`, `window.mearl.mountComponent()`, optional `page.runtime: 'preact'` and `page.components` host-overlay components, `drawer` / `workspace` / `inline` Agent layouts, and `--mearl-*` theme variables). Right-clicking a tool in the toolbox toggles its Skill manifest (`SKILL.md`).
+- **`toolbox.icon` contract**: Accepts a built-in icon name (up to 40 chars), inline SVG (rendered as a theme-tinted mask when using `currentColor`, otherwise full color), credential-free HTTP(S) image URL (no referrer), or Data URL; up to 32,768 chars; relative file paths are unsupported.
+- **Persistent tasks, page runtimes, models, state, and recovery**: The SDK exports `PluginTaskClient`, `PluginPageClient`, `PluginModelClient`, `PluginStateClient`, and shared transport `PluginHostConnection`. Background services isolate by registry directory and start on demand (set `MEARL_DEBUG=1` to write `.host/service.log`). See the [plugin runtime contract](../../docs/plugin-runtime.md) for full limits, semantics, and error codes.
+- **Preset Skill catalog**: `mearl guide skills` displays the active Preset's `defaults.skillCatalog` (using `defaults.skillCatalogSource` or per-entry `source`); installation hosts maintain the managed catalog via `replaceOfficialPluginCatalog` from `@mearl/client/plugin`.
 
-## 支持的操作
+## Supported actions
 
-| 分类 | Actions |
+| Category | Actions |
 | --- | --- |
-| API 调试 | `tab_checkpoint` `get_requests` `get_logs` `get_events` |
-| Mock & 规则 | `set_mock` `get_mocks` `set_rule` `get_rules` |
-| 网络请求 | `send_request` `request_permission` |
-| 标签页 | `tab_open` `tab_list` `tab_close` |
-| 页面感知 | `page_snapshot` `page_inspect` `page_screenshot` `page_frames` `page_record` |
-| 页面操作 | `page_click` `page_drag` `page_type` `page_hover` `page_scroll` `page_press` `page_wait` `page_navigate` `page_upload` `page_download` `page_eval` `page_call_tool` |
-| 页面运行时 | `page_runtime`（内部文档适配，插件使用 `app.page`） |
-| 组合调用 | `run_actions` |
-| 环境与 Cookie | `get_capabilities` `set_device_emulation` `set_app_profile` `set_timezone` `get_cookie` `set_cookie` |
-| 浏览器 | `browser_list` `browser_manage` |
-| 控制会话 | `session_list` `session_manage` |
+| API debugging | `tab_checkpoint` `get_requests` `get_logs` `get_events` |
+| Mocks & rules | `set_mock` `get_mocks` `set_rule` `get_rules` |
+| Network requests | `send_request` `request_permission` |
+| Tabs | `tab_open` `tab_list` `tab_close` |
+| Page perception | `page_snapshot` `page_inspect` `page_screenshot` `page_frames` `page_record` |
+| Page interaction | `page_click` `page_drag` `page_type` `page_hover` `page_scroll` `page_press` `page_wait` `page_navigate` `page_upload` `page_download` `page_eval` `page_call_tool` |
+| Page runtime | `page_runtime` (internal document adapter; plugins use `app.page`) |
+| Composition | `run_actions` |
+| Environment & cookies | `get_capabilities` `set_device_emulation` `set_app_profile` `set_timezone` `get_cookie` `set_cookie` |
+| Browsers | `browser_list` `browser_manage` |
+| Control sessions | `session_list` `session_manage` |
 
-**关键行为说明：**
+**Key behaviors:**
 
-- **动作观察与诊断**：页面交互动作默认等待异步稳定并返回 `{ action, observation }`，失败分 `precondition` 与 `dispatch-uncertain` 阶段并保留 `action.attempt` 供核验。传 `observe: false` 裸执行，`observe: { network: false }` 跳过网络静默等待，`diagnostics: true` 附带新增错误日志与请求。`page_eval` 默认裸执行。
-- **快照与检查**：`page_snapshot` 支持 `full` / `viewport` / `interactive` / `dom`、`rootSelector` / `rootRef` 与 `query`，返回的 `@eN` 可直接用于后续动作。`page_inspect` 支持 CSS、`@ref` 与 DevTools 选中元素 `$0` 做布局、遮挡与溢出诊断。
-- **后台与免打扰**：扩展与纯 CDP 会话在后台页面自动启用焦点模拟，`page_click` / `page_press` 默认 `auto` 在隐藏页回退到 DOM 派发，普通任务无需抢占前台。
-- **请求与 Cookie**：`get_requests` 指定 `fields` 时默认省略正文（需全文时传 `includeBody: true`）。`send_request` 自动携带目标 URL 的普通 Cookie 及第一方 CHIPS Cookie（CDP 使用临时页面，无需 `tabId`），`withCookies: false` 关闭自动携带和回写。
-- **浏览器发现与释放**：本机无已连接扩展时，`browser_list` 会尝试通过内置 CDP Provider 发现已开启远程调试的默认 Chrome。`browser_manage release` 清理临时控制状态并保留接入，`detach` 断开接入并保留浏览器；访问地址通过 `mearl check --browser <id|名称>` 按需读取。
+- **Observation and diagnostics**: Page interactions wait for asynchronous settlement by default and return `{ action, observation }`, distinguishing `precondition` vs. `dispatch-uncertain` failures with `action.attempt` evidence. Pass `observe: false` for bare actions, `observe: { network: false }` to skip network quiet waits, or `diagnostics: true` for newly observed error logs and requests. `page_eval` runs bare by default.
+- **Snapshots and inspection**: `page_snapshot` supports `full`, `viewport`, `interactive`, and `dom` modes, `rootSelector` / `rootRef`, and `query`; returned `@eN` refs work directly in subsequent actions. `page_inspect` inspects CSS selectors, `@ref`, or DevTools `$0` for layout, occlusion, and overflow diagnostics.
+- **Background execution**: Extension and CDP sessions emulate background focus automatically; `page_click` and `page_press` default to `auto` (DOM fallback on hidden tabs), so background tasks do not steal focus.
+- **Requests and cookies**: `get_requests` omits bodies when `fields` is set unless `includeBody: true`. `send_request` attaches matching standard and first-party CHIPS cookies (CDP uses a temporary page without needing a `tabId`); `withCookies: false` disables cookie attachment and write-back.
+- **Discovery and release**: When no local extension is connected, `browser_list` attempts to discover a remote-debugging Chrome via the built-in CDP Provider. `browser_manage release` clears temporary control state while keeping attachment; `detach` disconnects while keeping the browser open; inspect access URLs on demand via `mearl check --browser <id|name>`.
 
-详细场景与边界说明见 `mearl guide` 或 [`guides/`](guides/core.md)。
+See `mearl guide` or [`guides/`](guides/core.md) for detailed workflows and edge cases.
 
-## 架构
+## Architecture
 
 ```
 @mearl/client (CLI / SDK)
-  ├─ 本机 → @mearl/native-host → Chrome Extension / CDP
-  ├─ 本机 → @mearl/provider runtime → External Provider
+  ├─ Local → @mearl/native-host → Chrome Extension / CDP
+  ├─ Local → @mearl/provider runtime → External Provider
   └─ WebSocket → @mearl/cloud-server → @mearl/cloud-connector
                                       ├─ @mearl/native-host → Chrome Extension / CDP
                                       └─ @mearl/provider runtime → External Provider
 ```
 
-## 构建
+## Build
 
 ```bash
-pnpm build      # tsc 编译到 dist/，并赋予 cli.js 执行权限
+pnpm build      # Compile with tsc into dist/ and make cli.js executable
 pnpm dev        # tsc --watch
-pnpm typecheck  # 仅类型检查
+pnpm typecheck  # Type checking only
 ```
 
 ## License

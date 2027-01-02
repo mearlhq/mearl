@@ -16,7 +16,7 @@
     }
   },
   "files": [
-    "README.en.md",
+    "README.zh-CN.md",
     "dist",
     "docs",
     "!dist/**/__tests__/**",

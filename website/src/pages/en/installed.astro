@@ -1,4 +1,5 @@
 ---
-import InstalledPage from '../../components/InstalledPage.astro';
+import RedirectPage from '../../components/RedirectPage.astro';
+import { sitePath } from '../../lib/site';
 ---
-<InstalledPage locale="en" />
+<RedirectPage target={sitePath('en', 'installed')} />

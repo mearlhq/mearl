@@ -7,13 +7,13 @@
 
 <h1>Mearl</h1>
 
-<p><strong>跨网页、桌面与手机，让 AI Agent 实景验证。</strong></p>
+<p><strong>Let AI agents verify real web pages — with per-domain permissions, checkpoint network capture, and live API mocks.</strong></p>
 
 <p>
-  <a href="https://mearlhq.github.io/mearl/">产品官网</a> ·
-  <a href="https://mearlhq.github.io/mearl/installation.html">安装指南</a> ·
+  <a href="https://mearlhq.github.io/mearl/">Website</a> ·
+  <a href="https://mearlhq.github.io/mearl/installation.html">Installation</a> ·
   <a href="https://github.com/mearlhq/mearl/releases">GitHub Releases</a> ·
-  <a href="SECURITY.md">安全策略</a>
+  <a href="SECURITY.md">Security</a>
 </p>
 
 <p>
@@ -21,70 +21,66 @@
   <a href="https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm"><img src="https://img.shields.io/chrome-web-store/v/aoehhjnofngknnjefamjbplchbolghkm?label=Chrome%20Web%20Store&color=2563eb" alt="Chrome Web Store" /></a>
   <a href="https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe"><img src="https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fmicrosoftedge.microsoft.com%2Faddons%2Fgetproductdetailsbycrxid%2Fcdobjbmmjoldanaaiakhoploddppmcoe&query=%24.version&prefix=v&label=Edge%20Web%20Store&color=2563eb" alt="Edge Web Store" /></a>
   <br />
-  <a href="https://skillhub.cn/skills?keyword=mearl&sortBy=stars"><img src="https://img.shields.io/badge/WorkBuddy-Install%20Skills-2563eb" alt="Install Skills in WorkBuddy" /></a>
   <a href="https://clawhub.ai/u/f-loat"><img src="https://img.shields.io/badge/ClawHub-Install%20Skills-2563eb" alt="Install Skills on ClawHub" /></a>
   <a href="https://glama.ai/mcp/servers/mearlhq/mearl"><img src="https://glama.ai/mcp/servers/mearlhq/mearl/badges/score.svg" alt="Glama MCP Score" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/mearlhq/mearl?color=64748b" alt="Apache-2.0 License" /></a>
 </p>
 
 <p>
-  <b>简体中文</b> ·
-  <a href="README.en.md">English</a>
+  <b>English</b> ·
+  <a href="README.zh-CN.md">简体中文</a>
 </p>
 
 </div>
 
-直接复用你日常已登录的 Chrome / Edge，无需另下浏览器；一套 CLI、Skill 与可选 MCP 覆盖网页实景操作、增量抓包、原地 Mock 与免开页带 Cookie 请求，并按需扩展到桌面原生 App 与手机真机。
+Reuse the signed-in Chrome or Edge you already work in — no extra browser download, no blanket `<all_urls>` host permission, and no open localhost WebSocket port. Mearl connects locally over Chrome Native Messaging with **per-domain permission prompts**, giving **Claude Code, Codex, Cursor, Antigravity**, and any CLI/MCP agent one workflow for real-page automation, checkpoint network debugging, in-place API mocks, and tabless cookie-backed requests — and extends to native desktop apps and real phones via optional Providers.
 
-支持 **Claude Code、Codex、Antigravity、WorkBuddy** 等任意 Agent；默认全本地直连，数据不经第三方中转，随时可暂停由人工接管。
+https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
-https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
+## Core capabilities
 
-## 核心能力
+- **Real-page automation with per-domain guardrails**: Act on compact element-ref snapshots (`@e1`, `@e2`) to click, fill forms, upload/download files, and capture screenshots. Store builds request host access per domain (`optional_host_permissions`), run locally over Native Messaging, and support instant human handoff at any step.
+- **Checkpoint debugging and live API mocks**: Capture only new requests and console errors from a repro after a checkpoint, and mock HTTP/SSE responses in place to verify empty states and error branches without changing backend code.
+- **Tabless authenticated API calls**: Call HTTP endpoints or replay captured requests with your browser's cookies — no tabs opened, no window focus stolen.
+- **Reusable Skills, Toolbox UI, and multi-target Providers**: Package recurring site flows into [Skills](skills/README.md) with optional in-browser Toolbox panels (including compatibility with [OpenCLI](https://mearlhq.github.io/mearl/opencli.html) web adapters), or add official Providers for native desktop apps, Firefox, and real Android/iOS devices.
 
-- **实景操作网页**：基于紧凑元素快照（`@e1`、`@e2`）点击、填表、上传下载与截图，支持静默后台交互与随时人工接管。
-- **检查点抓包与原地 Mock**：用检查点只抓本次复现的新增请求与控制台报错，原地 Mock 接口响应以验证空态和异常分支。
-- **免开页带 Cookie 直调接口**：无需打开或切换标签页、不抢焦点，直接复用浏览器登录态发送 HTTP 请求或重放已捕获请求。
-- **延伸至桌面 App、手机与可复用 Skill**：按需安装官方 Provider 操作原生桌面应用与 Android/iOS 真机；支持移动端与 [App Profile](packages/app-profiles/README.md) 模拟，并可将常用流程沉淀为 [Skill](skills/README.md)。
+Curious how Mearl compares with Playwright MCP, agent-browser, and OpenCLI? See the [comparison matrix](https://mearlhq.github.io/mearl/#comparison).
 
-想了解与其他浏览器自动化工具的差异？查看[方案对比](https://mearlhq.github.io/mearl/#comparison)。
+## Get started
 
-## 开始使用
+### 1. Connect your agent
 
-### 1. 接入你的 Agent
-
-Claude Code / Codex / Antigravity 等（需 Node.js ≥ 20.18.0）：
+For Claude Code, Codex, Cursor, Antigravity, etc. (Node.js ≥ 20.18.0):
 
 ```bash
 npx @mearl/setup
 ```
 
-- **MCP 客户端**：运行 `npx @mearl/setup --mcp` 并重启客户端，见 [MCP 文档](packages/mcp-server/README.md)。
-- **WorkBuddy**：在技能市场（[SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)）搜索 `mearl` 安装，直接让 Agent 帮你完成配置，无需手动敲命令。
+- **MCP clients**: Run `npx @mearl/setup --mcp` and restart the client; see [MCP documentation](packages/mcp-server/README.md).
 
-更多接入方式见 [安装指南](https://mearlhq.github.io/mearl/installation.html)。
+See the [Installation guide](https://mearlhq.github.io/mearl/installation.html) for more setup options.
 
-### 2. 选择连接目标（扩展可选）
+### 2. Choose your target (extension optional)
 
-- **复用已登录浏览器**：安装 [Chrome 扩展](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm)（Chrome ≥ 120）或 [Edge 扩展](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe)。
-- **免扩展接入**：直接通过 CDP 或官方 Provider 连接独立浏览器、桌面原生 App 与手机，见 [支持的目标与 Provider](#支持的目标与-provider)。
+- **Reuse your signed-in browser**: Install the [Chrome extension](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) (Chrome ≥ 120) or [Edge extension](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe).
+- **Connect without an extension**: Use direct CDP or an official Provider for standalone browsers, desktop apps, or phones — see [Targets and Providers](#targets-and-providers).
 
-### 3. 验证连接并试一句
+### 3. Verify and try a prompt
 
 ```bash
 mearl check
 mearl browser_list
 ```
 
-在已接入 Mearl 的 Agent 中直接提问：
+Try asking your connected agent:
 
-- 「用 Mearl 打开当前后台页面，点击提交按钮，只抓这次新增的报错请求。」
-- 「把列表接口临时 Mock 成空数组，刷新页面截一张空态图。」
-- 「用 Mearl 在连接的手机上打开设置页并截一张图。」
+- "Use Mearl to open the current dashboard tab, click Submit, and capture only the new failing requests."
+- "Mock the list API to return an empty array, reload the page, and screenshot the empty state."
+- "Send an authenticated GET request to `/api/me` using my Chrome session without opening a tab."
 
-## CLI 与 SDK
+## CLI and SDK
 
-在终端用 `mearl run` 组合页面操作、抓包或免开页带 Cookie 请求：
+Combine page actions, debugging, or tabless cookie-backed requests in a single `mearl run` script:
 
 ```bash
 mearl run <<'JS'
@@ -95,7 +91,7 @@ console.log(me.status, me.body);
 JS
 ```
 
-在项目中使用 TypeScript SDK：
+Use the TypeScript SDK in your project:
 
 ```bash
 npm install @mearl/client
@@ -109,67 +105,67 @@ const page = await mearl.pageSnapshot({ tabId: tab.tabId });
 console.log(page.snapshot);
 ```
 
-用 `mearl guide` 查看工作流、`mearl <action> --help` 查看参数；完整动作、控制会话与脚本示例见 [CLI / SDK 文档](packages/client/README.md)。
+Run `mearl guide` for workflows and `mearl <action> --help` for arguments; see the [CLI / SDK documentation](packages/client/README.md) for actions, control sessions, and scripts.
 
-## 扩展能力
+## Extensibility
 
-除了核心 `mearl` 能力，还可按需安装 [官方与社区 Skills](skills/README.md)（如设计走查、AI 油猴、Web 终端等，也支持在 WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) 安装）：
+Beyond the core `mearl` Skill, install standalone [official and community Skills](skills/README.md) on demand (such as Design Inspect, Agentmonkey, OpenCLI web adapters, and Web Terminal):
 
 ```bash
 npx @mearl/setup plugin install design-overlay
 ```
 
-| 扩展方式 | 用途 | 文档 |
+| Extension | Purpose | Documentation |
 | --- | --- | --- |
-| Skill | 按需单装的功能扩展：为 Agent 提供操作指引，并可附带 CLI 命令和工具箱页面 | [Skills](skills/README.md) · [开发 Skill](skills/mearl-skill-creator/SKILL.md) |
-| Provider | 按需单装的目标驱动：连接桌面 App、手机或其他浏览器平台，声明支持的动作与生命周期 | [Provider](packages/provider/README.md) · [开发 Provider](skills/mearl-provider-creator/SKILL.md) |
-| Preset | 团队/企业的一键环境配置：整体托管底座能力与默认设置，并可按需勾选推荐的 Skills 与 Providers | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
+| Skill | Standalone functional extension: agent guidance, optionally with CLI commands and Toolbox pages | [Skills](skills/README.md) · [Create a Skill](skills/mearl-skill-creator/SKILL.md) |
+| Provider | Standalone target driver: connect desktop apps, phones, or other browsers with unified actions | [Provider](packages/provider/README.md) · [Create a Provider](skills/mearl-provider-creator/SKILL.md) |
+| Preset | One-shot team configuration: manages core capabilities and defaults together, plus optional Skills and Providers | [Preset](packages/preset/README.md) · [Installation](docs/preset-installation.md) |
 
-## 支持的目标与 Provider
+## Targets and Providers
 
-所有目标复用同一套 Mearl 命令，扩展之外的方式均不依赖浏览器扩展：
+Every target shares the same Mearl actions; only the first row requires a browser extension:
 
-| 目标 | 接入方式 | 安装 / 入口 |
+| Target | Connection | Install / Entry |
 | --- | --- | --- |
-| Chrome / Edge（复用登录态） | 浏览器扩展 | [Chrome 应用商店](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [Edge 扩展商店](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe) |
-| Chrome / Electron 渲染页 | CDP | 开启远程调试端口直接连接 |
-| macOS / Windows / Linux 原生 App | [Desktop App Provider](https://github.com/mearlhq/provider-desktop) | `npx @mearl/setup provider install @mearl/provider-desktop` |
-| Android / iOS 真机、模拟器、WebView 与投屏 | [Mobile Provider](https://github.com/mearlhq/provider-mobile) | `npx @mearl/setup provider install @mearl/provider-mobile`（USB / Wi-Fi，免 APK、Android 支持零 `adb` 无线） |
-| Firefox（WebDriver BiDi） | [Firefox Provider](https://github.com/mearlhq/provider-firefox) | `npx @mearl/setup provider install @mearl/provider-firefox` |
-| Ego Lite 浏览器与 Agent Space | [EgoLite Provider](https://github.com/mearlhq/provider-ego) | `npx @mearl/setup provider install @mearl/provider-ego` |
-| 其他本地或远端浏览器 / 设备 | [外部 Provider](packages/provider/README.md) | 按统一协议接入 |
+| Chrome / Edge (signed-in profile) | Browser extension | [Chrome Web Store](https://chromewebstore.google.com/detail/mearl/aoehhjnofngknnjefamjbplchbolghkm) · [Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/cdobjbmmjoldanaaiakhoploddppmcoe) |
+| Chrome / Electron renderers | CDP | Attach directly to a remote debugging port |
+| Native macOS, Windows & Linux apps | [Desktop App Provider](https://github.com/mearlhq/provider-desktop) | `npx @mearl/setup provider install @mearl/provider-desktop` |
+| Physical Android / iOS, simulators, WebViews & mirroring | [Mobile Provider](https://github.com/mearlhq/provider-mobile) | `npx @mearl/setup provider install @mearl/provider-mobile` (USB / Wi-Fi; no APK, zero-`adb` Android Wi-Fi) |
+| Firefox (WebDriver BiDi) | [Firefox Provider](https://github.com/mearlhq/provider-firefox) | `npx @mearl/setup provider install @mearl/provider-firefox` |
+| Ego Lite browser & Agent Spaces | [EgoLite Provider](https://github.com/mearlhq/provider-ego) | `npx @mearl/setup provider install @mearl/provider-ego` |
+| Other local or remote browsers / devices | [External Providers](packages/provider/README.md) | Connect via the shared Provider protocol |
 
-安装 Provider 后可运行 `mearl <providerId> --help` 查看准备步骤与参数。更多连接方式见 [CLI / SDK 文档](packages/client/README.md)。
+Run `mearl <providerId> --help` after installing a Provider for setup and connection flags. See the [CLI / SDK documentation](packages/client/README.md) for more options.
 
-## 源码开发
+## Develop from source
 
-源码构建要求 **Node.js ≥ 22.23.4** 和 **pnpm 10.34.5**：
+Source builds require **Node.js ≥ 22.23.4** and **pnpm 10.34.5**:
 
 ```bash
 pnpm install --frozen-lockfile
 pnpm build
 ```
 
-扩展产物位于 `packages/extension/dist_chrome`，可作为已解压扩展加载；开发官网运行 `pnpm dev:website`，本地全局软链运行 `pnpm dev:link`。更多规范见 [开发规范](AGENTS.md) · [发布流程](docs/releases.md)。
+Load `packages/extension/dist_chrome` as an unpacked extension. Run `pnpm dev:website` for the website, or `pnpm dev:link` to symlink local builds globally. See [AGENTS.md](AGENTS.md) and the [release guide](docs/releases.md) for development and publishing conventions.
 
 <details>
-<summary>仓库目录一览</summary>
+<summary>Repository layout</summary>
 
-| 目录 | 职责 |
+| Directory | Responsibility |
 | --- | --- |
-| `packages/extension` | 浏览器扩展与交互界面 |
-| `packages/client` · `packages/mcp-server` | CLI、SDK 与 MCP 接入 |
-| `packages/native-host` · `packages/cloud` | 本机和远端连接 |
-| `packages/browser-core` · `packages/app-profiles` | 浏览器动作、共享协议与环境模拟 |
-| `packages/preset` · `packages/provider` | Preset、资源清单与 Provider 协议 |
-| `packages/agent-runtime` · `packages/daemon-core` | 模型、任务和进程运行时 |
-| `packages/setup` | 安装器 |
-| `plugins/qoder` · `plugins/tracking` | 可选的 Qoder 集成与埋点解析 |
-| `website` | 产品官网和安装指南 |
-| `skills` | 可独立安装的 Skills、脚本与工具箱资源 |
+| `packages/extension` | Browser extension and UI |
+| `packages/client` · `packages/mcp-server` | CLI, SDK, and MCP integrations |
+| `packages/native-host` · `packages/cloud` | Local and remote connectivity |
+| `packages/browser-core` · `packages/app-profiles` | Browser actions, shared protocols, and emulation |
+| `packages/preset` · `packages/provider` | Presets, resource manifests, and Provider contracts |
+| `packages/agent-runtime` · `packages/daemon-core` | Model, task, and process runtimes |
+| `packages/setup` | Installer |
+| `plugins/qoder` · `plugins/tracking` | Optional Qoder integration and tracking parsers |
+| `website` | Product website and installation guide |
+| `skills` | Standalone installable Skills, scripts, and Toolbox assets |
 
 </details>
 
-## 许可证
+## License
 
-[Apache-2.0](LICENSE)。第三方依赖和资源保留各自的许可证声明。
+[Apache-2.0](LICENSE). Third-party dependencies and assets retain their respective licenses.

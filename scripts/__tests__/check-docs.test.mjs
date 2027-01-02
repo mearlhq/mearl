@@ -23,12 +23,12 @@ async function createFixture(files) {
 describe('check-docs', () => {
   it('passes on a clean bilingual repo', async () => {
     const dir = await createFixture({
-      'README.md': '# Demo\n\n## 开始\n\n见 [指南](docs/guide.md#细节)。\n\n## 许可证\n\nApache-2.0\n',
-      'README.en.md': '# Demo\n\n## Start\n\nSee [guide](docs/guide.en.md#details).\n\n## License\n\nApache-2.0\n',
-      'docs/guide.md': '# 指南\n\n## 细节\n\nOK\n',
-      'docs/guide.en.md': '# Guide\n\n## Details\n\nOK\n',
+      'README.md': '# Demo\n\n## Start\n\nSee [guide](docs/guide.md#details).\n\n## License\n\nApache-2.0\n',
+      'README.zh-CN.md': '# Demo\n\n## 开始\n\n见 [指南](docs/guide.zh-CN.md#细节)。\n\n## 许可证\n\nApache-2.0\n',
+      'docs/guide.md': '# Guide\n\n## Details\n\nOK\n',
+      'docs/guide.zh-CN.md': '# 指南\n\n## 细节\n\nOK\n',
       'packages/client/README.md': '# Client\n\n## Usage\n\nHello\n\n## License\n\nApache-2.0\n',
-      'packages/client/README.en.md': '# Client\n\n## Usage\n\nHello\n\n## License\n\nApache-2.0\n',
+      'packages/client/README.zh-CN.md': '# Client\n\n## 用法\n\n你好\n\n## 许可证\n\nApache-2.0\n',
       'packages/client/guides/related-skills.md': '# Skills\n\n{{setup}} plugin install\n',
     });
     expect(runDocsCheck(dir)).toEqual([]);
@@ -48,7 +48,7 @@ describe('check-docs', () => {
         'Extra trailing content.',
         ...Array.from({ length: 260 }, (_, i) => `line ${i}`),
       ].join('\n'),
-      'packages/demo/README.en.md': '# Demo\n\n## Intro\n\nOnly one section.\n',
+      'packages/demo/README.zh-CN.md': '# Demo\n\n## 简介\n\n只有一节。\n',
       'docs/ref.md': '# Ref\n\n## Real\n',
       'packages/client/guides/related-skills.md': '# Skills\n\n## Contents\n\nnpx @mearl/setup plugin install\n',
     });

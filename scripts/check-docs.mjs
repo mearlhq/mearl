@@ -87,13 +87,13 @@ export function runDocsCheck(baseDir = rootDir) {
     .map(folder => join(baseDir, folder))
     .filter(existsSync)
     .flatMap(folder => walkMarkdown(folder))
-    .filter(file => /README(\.en)?\.md$/.test(file)));
+    .filter(file => /README(\.zh-CN)?\.md$/.test(file)));
   const readmeFiles = [
     join(baseDir, 'README.md'),
-    join(baseDir, 'README.en.md'),
+    join(baseDir, 'README.zh-CN.md'),
     ...packageReadmes,
     join(baseDir, 'skills/README.md'),
-    join(baseDir, 'skills/README.en.md'),
+    join(baseDir, 'skills/README.zh-CN.md'),
   ].filter(file => existsSync(file));
 
   const docsFiles = existsSync(join(baseDir, 'docs')) ? walkMarkdown(join(baseDir, 'docs')) : [];
@@ -115,15 +115,15 @@ export function runDocsCheck(baseDir = rootDir) {
     checkLicensePosition(relPath, cleaned, errors);
 
     if (relPath === 'README.md' || relPath.endsWith('/README.md')) {
-      const siblingEn = file.replace(/README\.md$/, 'README.en.md');
-      if (existsSync(siblingEn)) {
-        const zhSections = cleaned.split('\n').filter(line => /^##\s+/.test(line)).length;
-        const enSections = stripFencedCodeBlocks(readFileSync(siblingEn, 'utf8'))
+      const sibling = file.replace(/README\.md$/, 'README.zh-CN.md');
+      if (existsSync(sibling)) {
+        const primarySections = cleaned.split('\n').filter(line => /^##\s+/.test(line)).length;
+        const siblingSections = stripFencedCodeBlocks(readFileSync(sibling, 'utf8'))
           .split('\n')
           .filter(line => /^##\s+/.test(line)).length;
-        if (zhSections !== enSections) {
+        if (primarySections !== siblingSections) {
           errors.push(
-            `${relPath} vs ${toPosixRel(siblingEn)}: top-level "##" section count mismatch (${zhSections} vs ${enSections}).`,
+            `${relPath} vs ${toPosixRel(sibling)}: top-level "##" section count mismatch (${primarySections} vs ${siblingSections}).`,
           );
         }
       }

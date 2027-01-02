@@ -1,6 +1,6 @@
 ---
-import GuidePage from '../../components/GuidePage.astro';
-import { guidePages, type Guide } from '../../lib/site';
+import RedirectPage from '../../components/RedirectPage.astro';
+import { guidePages, sitePath, type Guide } from '../../lib/site';
 
 export function getStaticPaths() {
   return guidePages.map(guide => ({ params: { guide }, props: { page: guide } }));
@@ -8,4 +8,4 @@ export function getStaticPaths() {
 interface Props { page: Guide }
 const { page } = Astro.props;
 ---
-<GuidePage locale="en" {page} />
+<RedirectPage target={sitePath('en', page)} />

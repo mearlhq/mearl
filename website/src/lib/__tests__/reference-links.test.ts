@@ -6,11 +6,11 @@ const visitor = referenceLinksPlugin('/mearl/').element;
 
 describe('compiled reference links', () => {
   it.each([
-    ['../mcp-server/README.md#配置', '/mearl/reference/mcp.html#%E9%85%8D%E7%BD%AE'],
-    ['README.en.md', '/mearl/en/reference/cli-sdk.html'],
+    ['../mcp-server/README.md#configuration', '/mearl/reference/mcp.html#configuration'],
+    ['README.zh-CN.md', '/mearl/zh/reference/cli-sdk.html'],
     [
-      '../../docs/browser-bundles.en.md#page-runtimes',
-      'https://github.com/mearlhq/mearl/blob/main/docs/browser-bundles.en.md#page-runtimes',
+      '../../docs/browser-bundles.md#page-runtimes',
+      'https://github.com/mearlhq/mearl/blob/main/docs/browser-bundles.md#page-runtimes',
     ],
     [
       '../../skills/mearl/SKILL.md',
@@ -24,7 +24,7 @@ describe('compiled reference links', () => {
     expect(setProperty).toHaveBeenCalledWith(node, 'href', expected);
   });
 
-  it.each(['skills/README.md', 'skills/README.en.md'])(
+  it.each(['skills/README.md', 'skills/README.zh-CN.md'])(
     'keeps Skill card anchors consistent in %s',
     source => {
       const setProperty = vi.fn();
@@ -43,7 +43,7 @@ describe('compiled reference links', () => {
     const setProperty = vi.fn();
     visitor.visit(
       { properties: { href } },
-      { fileURL: new URL('packages/client/README.en.md', root), setProperty },
+      { fileURL: new URL('packages/client/README.zh-CN.md', root), setProperty },
     );
     expect(setProperty).not.toHaveBeenCalled();
   });

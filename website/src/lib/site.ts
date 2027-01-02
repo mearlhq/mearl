@@ -57,7 +57,7 @@ JS`;
 export const siteBase = import.meta.env.BASE_URL.replace(/\/?$/, '/');
 
 export function sitePath(locale: Locale, page: Page = 'home') {
-  if (page === 'home') return siteBase + (locale === 'en' ? 'en.html' : '');
+  if (page === 'home') return siteBase + (locale === 'zh-CN' ? 'zh.html' : '');
   return siteBase + localePrefix(locale) + `${page}.html`;
 }
 

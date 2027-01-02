@@ -1,11 +1,11 @@
 # @mearl/agent-runtime
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-本机 Codex app-server、通用 Agent Provider 合同与受管理的一次性模型执行适配。Qoder ACP 由可选的 [`@mearl/plugin-qoder`](../../plugins/qoder/README.md) 提供。
+Local Codex app-server integration, generic Agent Provider contracts, and managed one-shot model execution. Qoder ACP is supplied by the optional [`@mearl/plugin-qoder`](../../plugins/qoder/README.md).
 
-此包提供可独立使用的本地 Agent 适配、模型调用和会话能力，依赖 daemon-core、browser-core 的纯协议合同和公开 Provider SDK，不依赖浏览器扩展、安装器或浏览器执行宿主。
+This package provides independently usable local Agent adapters, model calls, and sessions. It depends on daemon-core, browser-core's protocol-only contracts, and public Provider SDKs, without depending on the browser extension, installer, or browser execution host.
 
-模型、会话和 Skill 类型合同的源文件由 browser-core 维护，通过纯协议子路径引用；本包继续公开这些类型。浏览器界面和其他调用方应复用公开导出的合同，不维护第二份类型源。
+Model, session, and Skill type contracts are maintained by browser-core and imported through protocol-only subpaths. This package also publicly exports them. Browser UIs and other consumers should reuse the public contracts instead of maintaining duplicate definitions.
 
-`runCodexModel` 每次拥有独立 Provider 进程，只提供 capabilities 中声明的只读 Agent 模式；宿主负责结构化结果校验、任务持久化和进程树终止。纯生成模式需 Provider 提供可靠的无工具执行能力后才能加入。
+Each `runCodexModel` call owns an independent Provider process and exposes only the read-only Agent mode declared in its capabilities. The host validates structured results, persists tasks, and terminates process trees. A pure generation mode requires a Provider with reliable tool-free execution support.

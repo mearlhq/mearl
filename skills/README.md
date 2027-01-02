@@ -1,141 +1,141 @@
-# 探索 Mearl Skills
+# Explore Mearl Skills
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-点击卡片标题查看用法。安装内置 `mearl` 主 Skill 运行 `npx @mearl/setup`；安装其他独立官方 Skill 运行 `npx @mearl/setup plugin install <Skill ID>`。
+Select a card title for instructions. Install the core `mearl` Skill with `npx @mearl/setup`; install other standalone official Skills with `npx @mearl/setup plugin install <Skill ID>`.
 
-- [Mearl（主 Skill）](mearl/SKILL.md)
+- [Mearl (Core Skill)](mearl/SKILL.md)
 
-  引导 Agent 通过 CLI、CDP 与 Provider 操作网页、调试请求和日志、实时 Mock，以及控制桌面原生应用与手机。
+  Guides agents to automate and debug web pages, inspect requests and logs, mock responses, and control native desktop apps and phones through Mearl.
 
   `mearl`
 
-## 开发与调试
+## Development & Debugging
 
-- [设计走查](design-overlay/SKILL.md)
+- [Design Inspect](design-overlay/SKILL.md)
 
-  提供网页标尺、栅格、测距与取色，并支持叠加设计稿做视口像素差异对比。
+  Inspect pages with rulers, grid, measurement, and a color picker, or overlay a design for viewport pixel diffing.
 
   `design-overlay`
 
-- [AI 油猴](agent-monkey/SKILL.md)
+- [Agentmonkey](agent-monkey/SKILL.md)
 
-  兼容 Tampermonkey 的用户脚本管理器，支持 Agent 创建调试与工具箱管理。
+  Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.
 
   `agent-monkey`
 
-- [Web 终端](web-terminal/SKILL.md)
+- [Web Terminal](web-terminal/SKILL.md)
 
-  用 `mearl terminal` 读取浏览器里的终端、发送控制键，并在支持的终端获取脚本退出码。
+  Use `mearl terminal` to read browser terminals, send control keys, and get script exit codes from supported terminals.
 
   `web-terminal`
 
-- [Host 管理](host-manager/SKILL.md)
+- [Host Manager](host-manager/SKILL.md)
 
-  分组管理本机 `/etc/hosts` 与 macOS `/etc/resolver`，支持远程订阅、一键切换与 DNS 缓存刷新。
+  Manage local `/etc/hosts` profiles and macOS `/etc/resolver` DNS rules with remote subscriptions, one-click switching, and DNS cache flushing.
 
   `host-manager`
 
-## 效率与工具箱
+## Productivity & Toolbox
 
-- [沉浸式翻译](immersive-translate/SKILL.md)
+- [Immersive translation](immersive-translate/SKILL.md)
 
-  通过本机模型或浏览器翻译网页，边浏览边看双语对照。
+  Translate pages with a local model or the browser and read both languages as you browse.
 
   `immersive-translate`
 
-- [标签管理](browser-tab-manager/SKILL.md)
+- [Tab Manager](browser-tab-manager/SKILL.md)
 
-  汇总并分组标签页，清理 Mearl 控制的标签页。
+  Summarize and group tabs, and close tabs controlled by Mearl.
 
   `browser-tab-manager`
 
-- [格式转换](format-converter/SKILL.md)
+- [Format converter](format-converter/SKILL.md)
 
-  本地自动识别并转换时间戳、常见编解码（Base64 / URL / JWT）、颜色、进制与哈希。
+  Auto-detect and convert timestamps, common encodings (Base64 / URL / JWT), colors, radix, and hashes locally.
 
   `format-converter`
 
-- [记事本](notes-memory/SKILL.md)
+- [Notes](notes-memory/SKILL.md)
 
-  记笔记、添加图片附件，让 Agent 在不同会话间复用记忆。
+  Keep notes with image attachments and give agents memory across sessions.
 
   `notes-memory`
 
-- [图片压缩](tinypng-compress/SKILL.md)
+- [Image compression](tinypng-compress/SKILL.md)
 
-  在工具箱粘贴或拖入 PNG、JPEG 或 WebP 图片，通过 TinyPNG 压缩后下载。
+  Paste or drop PNG, JPEG, or WebP images into the Toolbox, then download the files compressed by TinyPNG.
 
   `tinypng-compress`
 
-## 生态适配器
+## Site Adapters
 
-按需接入外部社区的现成站点脚本，直接复用 Mearl 登录态与按域授权。
+Optional adapters to reuse existing community site scripts over Mearl's signed-in session and per-domain authorization.
 
-- [OpenCLI 适配器](mearl-opencli/SKILL.md)
+- [OpenCLI Adapters](mearl-opencli/SKILL.md)
 
-  通过 Mearl 运行 OpenCLI 格式的网页/接口站点适配器（1,200+ 社区命令），内置工具箱试用与后台登录态保活。
+  Run OpenCLI-format web and API site adapters (1,200+ community commands) through Mearl with Toolbox UI and background session keep-alive.
 
   `mearl-opencli`
 
-- [bb-browser 适配器](mearl-bbrowser/SKILL.md)
+- [bb-browser Adapters](mearl-bbrowser/SKILL.md)
 
-  通过 Mearl 扩展或 CDP 运行 bb-browser 站点适配器，支持社区库浏览、按域授权与工具箱一键试用。
+  Run bb-browser site adapters over Mearl’s extension or CDP connection with community catalog browsing, per-domain authorization, and Toolbox UI.
 
   `mearl-bbrowser`
 
-## 社区 Skills
+## Community Skills
 
-由社区维护的独立扩展 Skill，安装方式与官方 Skill 一致，也可直接在 Mearl 工具箱的「安装工具 → 社区」中一键安装。
+Standalone Skills maintained by the community. Install them with the CLI below or in one click from **Mearl Toolbox → Install tools → Community**.
 
-- [视频下载](https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md)
+- [Video Downloader](https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md)
 
-  通过本地 `yt-dlp`、`ffmpeg` 与当前标签页播放流直取，下载 Bilibili、抖音、Instagram、YouTube 等视频与音频，支持工具箱一键安装依赖。
+  Download videos and audio from Bilibili, Douyin, Instagram, YouTube, and more via local `yt-dlp`, `ffmpeg`, and active-page stream extraction, with one-click dependency setup in the Toolbox UI.
 
   `video-downloader`
 
-## 安装 Skills
+## Install Skills
 
-### 在 WorkBuddy 中安装
+### Install in WorkBuddy
 
-在 WorkBuddy 的技能市场（[SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)）搜索 `mearl` 即可直接安装 Mearl 主 Skill 与各独立 Skill。安装完成后，直接让 Agent 帮你完成 Mearl 配置即可开始使用，无需手动执行命令。
+Search for `mearl` in WorkBuddy's [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) marketplace to install the core Mearl Skill and any standalone Skills directly. Once installed, ask your agent to finish setting up Mearl—no manual terminal commands needed.
 
-### 通过 ClawHub 安装
+### Install via ClawHub
 
-在 [ClawHub](https://clawhub.ai) 中搜索 `mearl`，或直接通过 CLI 安装主 Skill（独立 Skill 的 slug 为 `mearl-<Skill ID>`）：
+Search for `mearl` on [ClawHub](https://clawhub.ai), or install the core Skill via CLI (standalone Skills use the slug `mearl-<Skill ID>`):
 
 ```bash
 npx clawhub install mearl
 ```
 
-### 通过 CLI 安装
+### Install via CLI
 
-安装核心 `mearl` 主 Skill 与本机组件：
+Install the core `mearl` Skill and local components:
 
 ```bash
 npx @mearl/setup
 ```
 
-用 Mearl setup 安装其他独立官方 Skill 并注册插件，例如安装设计走查：
+Use Mearl setup to install other standalone official Skills and register their plugins. This example installs Design Inspect:
 
 ```bash
 npx @mearl/setup plugin install design-overlay
 ```
 
-从第三方仓库安装时显式指定仓库与 Skill 名：
+For third-party repositories, pass the source and Skill name explicitly:
 
 ```bash
 npx @mearl/setup plugin install <owner/repo> --skill <skill-id>
 ```
 
-工具箱和 Node 插件需要兼容的 Mearl 本地组件。图片压缩会把图片上传到 TinyPNG。安装来源可指定发行标签，以固定 Skill 版本。
+The Toolbox and Node plugins require compatible local Mearl components. Image compression uploads images to TinyPNG. You can pin a Skill version by specifying a release tag in the installation source.
 
-## 安装后如何使用
+## How to use installed Skills
 
-不同 Skill 根据自身形态提供以下一种或多种入口（具体参数和示例点击上方卡片查看对应 `SKILL.md`）：
+Depending on what a Skill ships, you can use it through one or more of the following entry points (select any card above to open its `SKILL.md` for full examples):
 
-- **Agent 对话触发**：直接向已安装对应 Skill 的 Agent 描述需求（例如「用 Mearl 打开页面并抓包」或「整理当前浏览器标签页」），Agent 会自动按 `SKILL.md` 指引调用命令。
-- **终端 CLI 直接调用**：带插件命令的 Skill 注册后会挂载为 `mearl` 子命令，可用 `--help` 查看全部动作，例如：
+- **Through an AI agent**: Describe the task in chat (for example, opening a page and inspecting requests with Mearl, or organizing browser tabs). Your agent follows the installed `SKILL.md` automatically.
+- **From the CLI**: Skills that include a plugin register as `mearl` subcommands. Run `--help` on any registered command to inspect its actions:
 
 ```bash
 mearl terminal --help
@@ -143,11 +143,11 @@ mearl convert --help
 mearl notes --help
 ```
 
-- **Chrome 扩展工具箱**：带可视化界面的 Skill（如格式转换、记事本、图片压缩、设计走查）安装后会自动出现在 Mearl 扩展弹窗的「工具箱」中，点开即可通过表单操作。
+- **In the Chrome extension Toolbox**: Skills with a Toolbox UI (such as Format Converter, Notes, Image Compression, and Design Inspect) appear in the Mearl extension popup under Toolbox so you can run them visually.
 
-## 查找其他 Skills
+## Find more Skills
 
-列出仓库中可安装的 Skills：
+List the installable Skills in the repository:
 
 ```bash
 npx skills add mearlhq/mearl --list

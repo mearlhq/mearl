@@ -1,42 +1,42 @@
 # Mearl MCP Server
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-让支持 MCP 的客户端使用 Mearl 连接的浏览器，复用已打开的标签页和登录态，查看网页请求和日志；安装官方 Provider 后，也可操作已接入的桌面 App 与手机。
+Give your MCP client access to browsers connected to Mearl to reuse open tabs and signed-in state and inspect requests and logs, or operate desktop apps and phones connected through official Providers.
 
-<a id="安装"></a>
+<a id="installation"></a>
 
-## 配置客户端
+## Configure your client
 
-首次使用 Mearl 时，先按[安装指南](https://mearlhq.github.io/mearl/installation.html#agent)准备本机组件并接入浏览器，然后运行 MCP 配置向导。
+If you're new to Mearl, follow the [installation guide](https://mearlhq.github.io/mearl/en/installation.html#agent) to set up the local components and connect a browser. Then run the MCP setup wizard.
 
 ```bash
 npx @mearl/setup --mcp
 ```
 
-选择你的 MCP 客户端，完成后重启客户端。支持 VSCode Copilot、Claude Code、Cursor、Antigravity、Qoder、Codex、OpenCode、Pi 和 DeepSeek Harness。
+Select your MCP client and restart it when setup is complete. Supported clients include VSCode Copilot, Claude Code, Cursor, Antigravity, Qoder, Codex, OpenCode, Pi, and DeepSeek Harness.
 
-配置向导会显式准备 Chrome 扩展的 Native Messaging 接入。MCP 服务仍通过桌面宿主 IPC 访问浏览器，也可使用已接入的桌面 CDP 浏览器。仅安装 npm 运行包时，扩展注册保持原状。
+The configuration wizard explicitly registers Chrome extension access through Native Messaging. The MCP server uses desktop host IPC and can also use a browser attached through desktop CDP. Installing the npm runtime packages leaves extension registration untouched.
 
-## 确认连接
+## Verify the connection
 
-保持目标浏览器运行，请 Agent 用 Mearl 列出浏览器及连接状态。目标浏览器应显示为 `connected`。连接异常时，运行 `mearl check` 检查本机连接。
+Keep the browser running and ask your agent to list browsers and their connection status with Mearl. Your browser should appear as `connected`. If the connection fails, run `mearl check` to diagnose it.
 
-<a id="使用"></a>
+<a id="usage"></a>
 
-## 运行第一个任务
+## Run your first task
 
-在 MCP 客户端发送这段提示词。如果有多个已连接的浏览器，可附上目标 `browserId`。
+Send this prompt in your MCP client. If several browsers are connected, include the target `browserId`.
 
-> 请用 Mearl 打开 <https://example.com>，告诉我网页标题，并截一张图。
+> Use Mearl to open <https://example.com>, tell me the page title, and take a screenshot.
 
-Agent 应返回标题「Example Domain」和一张页面截图。
+The agent should return the title “Example Domain” and a screenshot of the page.
 
-## 参考
+## Reference
 
-- <a id="浏览器交互工作流"></a>先读快照找到控件，再根据动作结果决定下一步。[自动化操作网页](https://mearlhq.github.io/mearl/browser-automation.html#observe)
-- <a id="代码组合调用"></a>要在一次调用里循环读取页面或筛选结果，可用 `browser_run_code`。[Agent 脚本指南](https://github.com/mearlhq/mearl/blob/main/packages/client/guides/scripting.md)
-- <a id="故障排查"></a><a id="卸载"></a><a id="本地开发"></a>[工具与配置参考](https://github.com/mearlhq/mearl/blob/main/packages/mcp-server/REFERENCE.md)涵盖工具参数、Skill 插件、客户端配置、排查和卸载。
-- 可在 [Glama MCP 页面](https://glama.ai/mcp/servers/mearlhq/mearl)查看工具列表、评分，并通过 [MCP Inspector](https://glama.ai/mcp/inspector) 在线检查服务。
+- <a id="browser-interaction-workflow"></a>Find controls with a snapshot, then read each action's result to decide what to do next. [Browser automation guide](https://mearlhq.github.io/mearl/en/browser-automation.html#observe)
+- <a id="code-composition"></a>Use `browser_run_code` to loop over pages or filter results in one call. [Agent scripts](https://mearlhq.github.io/mearl/en/reference/cli-sdk.html#agent-scripts)
+- <a id="troubleshooting"></a><a id="uninstall"></a><a id="local-development"></a>The [tool and configuration reference](https://github.com/mearlhq/mearl/blob/main/packages/mcp-server/REFERENCE.md) covers tool parameters, Skill plugins, client settings, troubleshooting, and uninstalling.
+- Browse tools, inspect quality scores, or test the server online with [MCP Inspector](https://glama.ai/mcp/inspector) on the [Glama MCP listing](https://glama.ai/mcp/servers/mearlhq/mearl).
 
 <a id="license"></a>[Apache-2.0](../../LICENSE)

@@ -1,14 +1,14 @@
-# Node 能力包
+# Node capability packages
 
-[简体中文](node-capabilities.md) | [English](node-capabilities.en.md)
+[English](node-capabilities.md) | [简体中文](node-capabilities.zh-CN.md)
 
-Native Host 提供浏览器/CDP 控制、插件执行与 Agent 服务。Node 能力包通过同一资源清单和 Preset 包图提供处理器；浏览器本地能力包可独立运行。Setup 与网页安装桥共用安装协调器、组件状态和部分安装恢复。
+Native Host provides browser/CDP control, plugin execution, and Agent services. Node capability packages supply handlers through the shared resource manifest and Preset package graph; browser-local packages can run independently. Setup and the web installation bridge share the installation coordinator, component states, and partial-install recovery.
 
-本机确切记录、Node 激活/回滚及 setup 命令见 [安装宿主](preset-installation.md)。浏览器同步和外部组件尚未安装时，会报告真实待同步状态。
+See the [installation host](preset-installation.md) for exact local records, Node activation/rollback, and setup commands. Browser synchronization and external components report their actual pending states until installed.
 
-## 资源和选择
+## Resources and selection
 
-包通过 `contributions.nodeRuntimes` 声明宿主、一个自包含 `.cjs` 入口及有限的 hook → 导出处理器映射：
+Packages declare a host, a self-contained `.cjs` entry, and a limited hook-to-exported-handler map through `contributions.nodeRuntimes`:
 
 ```json
 {
@@ -22,7 +22,7 @@ Native Host 提供浏览器/CDP 控制、插件执行与 Agent 服务。Node 能
 }
 ```
 
-入口导出工厂，接收宿主服务和该模块的 JSON 配置，返回函数表：
+The entry exports a factory receiving host services and module JSON configuration and returning a function table:
 
 ```js
 module.exports = (host, config) => ({
@@ -30,32 +30,32 @@ module.exports = (host, config) => ({
 });
 ```
 
-`prepareNodeBundleSnapshot` 先校验全部模块元数据与配额，再复制和摘要代码。选择上限为 64 个模块、256 个 hook、单模块 16 MiB、总资源 64 MiB。模块摘要、配置与 hook 映射共同构成 revision。重复模块或同一 hook 的多个提供者会拒绝；继承覆盖由安装器先解析为最终选择。
+`prepareNodeBundleSnapshot` validates all module metadata and quotas before copying and hashing code. Selection limits: 64 modules, 256 hooks, 16 MiB per module, and 64 MiB total resources. Module digests, configuration, and hook mappings form the revision. Duplicate modules and multiple providers for one hook are rejected; the installer first resolves inherited overrides into a final selection.
 
-安装宿主将确切代码准备到能力目录 `objects/<sha256>.cjs`，最后原子替换 `active-node.json`。`MEARL_CAPABILITY_DIR` 可显式指定目录，默认位于 `~/.mearl/capabilities`。Native Host 启动或收到 `node_capabilities_reload` 时加载选择；所有代码通过大小与摘要校验后才执行工厂，最后核对选择 revision，成功后一次替换活动函数表。失败保留旧表；移除选择会停用新调用，已开始的授权和请求保留其原处理器。
+The installation host prepares exact code in `objects/<sha256>.cjs` in the capability directory, then atomically replaces `active-node.json`. `MEARL_CAPABILITY_DIR` overrides the default `~/.mearl/capabilities`. Native Host loads selections on startup or `node_capabilities_reload`; factories execute only after all code passes size and digest checks. It rechecks the selection revision and switches the entire active function table on success. Failures retain the previous table. Removing a selection disables new calls; existing authorization operations and requests retain their handlers.
 
-同一宿主更新时，代码摘要与有效配置均未变化的模块复用原工厂结果和处理器引用；仅变更其他模块不会让未变化的 Agent 被视为已更新。复用前仍校验本次选择的全部目标资源，失败不接纳新选择。
+During updates on the same host, unchanged code digests and effective configuration reuse factory results and handler references. Changing other modules does not mark an unchanged Agent as updated. All selected target resources are still validated before reuse; failure rejects the new selection.
 
-这是受信任的本机代码扩展，拥有宿主进程权限；SHA 校验只保证确切资源，`vm.Script` 的 CommonJS 包装不是安全沙箱。来源授权属于安装器。浏览器包的 MAIN world 执行合同独立，不要求 Native Host。
+This is trusted native code with host-process privileges. SHA checks establish exact resources; the `vm.Script` CommonJS wrapper is not a security sandbox. The installer owns source authorization. Browser MAIN world execution has a separate contract and does not require Native Host.
 
-## Native Host 贡献
+## Native Host contributions
 
-`@mearl/native-host/capabilities` 导出宿主服务类型和通用注册表。处理器覆盖端模拟配置、页面代码、请求协议、事件解析和浏览器入口。默认埋点解析由 `@mearl/plugin-tracking` 提供；已安装能力可覆盖 `tracking.request`。缺失必需 hook 时返回能力未安装。
+`@mearl/native-host/capabilities` exports host service types and a generic registry. Handlers cover App profiles, page code, request protocols, event parsing, and browser entry points. `@mearl/plugin-tracking` supplies default analytics parsing; installed capabilities can override `tracking.request`. Missing required hooks report an uninstalled capability.
 
-请求协议的 `prepareRequest(resolved, cookies, stream?)` 接收 `readonly { name: string; value: string }[]`。宿主按完整 URL 与一方分区筛选 Cookie，并按路径长度降序排列；协议签名取所需名称的首个值，生成请求头时保留列表中的同名 Cookie。浏览器纯计算 hook 使用同一 JSON 列表，不在能力边界传递 `Map`。普通 HTTP 和签名请求的响应 Cookie 由宿主写回浏览器，业务能力无需实现存储同步。
+Request protocol `prepareRequest(resolved, cookies, stream?)` receives `readonly { name: string; value: string }[]`. Hosts filter Cookies by full URL and first-party partition, then sort by descending path length. Protocol signatures use the first value for each required name; generated headers preserve same-name Cookies in the list. Browser pure-computation hooks use the same JSON list, never a `Map` at capability boundaries. Hosts write HTTP and signed-response Cookies back to the browser; business capabilities need not synchronize storage.
 
-App 目录使用清单声明的 ID 注册。端模拟配置声明 UA、版本、运行时代码和可用方法。完整配置必须提供确切的运行时代码。更新与回滚固定已接受版本；切换只能选择已安装且可用的端模拟配置，清除模拟无需安装能力。
+App catalogs register IDs declared in manifests. Profiles declare UA, versions, runtime code, and available methods. Complete profiles require exact runtime code. Updates and rollbacks pin accepted versions. Switching selects only installed, available profiles; clearing simulation requires no capability.
 
-## 页面代码生命周期
+## Page code lifecycle
 
-CDP 按摘要保存经过校验的页面代码。浏览器身份与目标 ID 持有当前及待导航版本的引用，宿主重启不释放它们；本地 Chrome 进程退出、目标关闭、权威目标清单确认关闭或显式清除模拟时释放。完成主文档导航后收敛旧版本，激活/回滚事务单独保护旧代码。远端浏览器暂时不可达时保留引用，恢复连接后按真实目标清单对账。
+CDP stores validated page code by digest. Browser identities and target IDs retain current and pending-navigation versions across host restarts. References release when local Chrome exits, a target closes, an authoritative target list confirms closure, or simulation is explicitly cleared. Main-document navigation retires old versions; activation/rollback transactions protect old code separately. Temporarily unreachable remote browsers retain references until reconnection reconciles the authoritative target list.
 
-缓存总量限制为 64 MiB、256 个代码对象与 4096 个目标引用；跨进程修改复用记录锁。没有引用的对象按需淘汰，清除/对账时回收；活跃引用不会为新安装让位，超限会保留当前环境并报告失败。缓存完整性错误不会执行替代代码。
+The cache is limited to 64 MiB, 256 code objects, and 4096 target references; cross-process mutations use record locks. Unreferenced objects are evicted as needed and reclaimed during clear/reconciliation. Active references are never evicted for a new installation: quota failure preserves the environment and reports failure. Integrity errors never execute substitute code.
 
-## 可选协议与 Agent
+## Optional protocols and agents
 
-自定义请求命令由 CLI 插件提供，插件通过 `send_request` 发送 HTTP 请求。App 模拟使用 `request.protocol` 的宿主合同，核心不提供签名算法、默认 appKey 或网关。Browser 使用 `request.protocol.resolve/prepare/streamError`，一轮请求必须来自同一已接受模块。`request.inspect` 返回可选的请求名称、namespace、代理信息与环境注解；未安装时保留普通 HTTP 采集。`request.import` 可以转换导入响应，未安装时不添加协议包裹。
+CLI plugins provide custom request commands and send HTTP through `send_request`. App simulation uses the `request.protocol` host contract; the core provides no signing algorithm, default appKey, or gateway. Browser uses `request.protocol.resolve/prepare/streamError`, with each request using one accepted module. `request.inspect` optionally supplies a request name, namespace, proxy information, and environment annotations; ordinary HTTP capture remains without it. `request.import` can transform imported responses; without it, no protocol wrapper is added.
 
-`set_app_profile.networkControl` 使用 `{id,value}` 选择已安装网络控件，`null` 清除。Node 的 `browser.control` 与 Browser 的 `browserControls` 提供同一声明，路由与跨域处理仍使用核心的通用引擎。页面代码的私有选项通过 `runtimeOptions` JSON 传递；核心不解释内容。
+`set_app_profile.networkControl` uses `{id,value}` to select an installed network control, or `null` to clear it. Node `browser.control` and Browser `browserControls` provide the same declarations; routing and cross-origin handling still use the generic core engine. Private page-code options pass through `runtimeOptions` JSON, uninterpreted by the core.
 
-`agent.provider.<id>` 返回本地 Agent Provider 工厂。已卸载/更新的运行时不接受新会话；正在使用的会话保留原实现，关闭后释放。云协议使用 `cloud.connector.<scheme>` 和 `cloud.server.<mode>`；未安装时失败。Qoder 的实现、ACP SDK 和凭据处理都在可选包 `@mearl/plugin-qoder` 中。
+`agent.provider.<id>` returns a local Agent Provider factory. Removed or updated runtimes reject new sessions; existing sessions retain their implementation until closing. Cloud protocols use `cloud.connector.<scheme>` and `cloud.server.<mode>` and fail when missing. Qoder implementation, ACP SDK, and credential handling belong to optional `@mearl/plugin-qoder`.

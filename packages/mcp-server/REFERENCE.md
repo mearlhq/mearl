@@ -1,33 +1,33 @@
-# Mearl MCP 工具与配置参考
+# Mearl MCP tool and configuration reference
 
-[简体中文](REFERENCE.md) | [English](REFERENCE.en.md)
+[English](REFERENCE.md) | [简体中文](REFERENCE.zh-CN.md)
 
-接入 MCP 并验证首个任务，见 [MCP 接入指南](README.md)。
+See the [MCP setup guide](README.md) to configure a client and try your first task.
 
-## 浏览器交互工作流
+## Browser interaction workflow
 
-首次进入页面时调用 `browser_page_snapshot` 建立结构基线。后续点击、输入调用 `browser_page_click` / `browser_page_type`，悬停、拖动、滚动和按键调用 `browser_page_interact`，文件上传通过 `browser_page_media`（`operation: "upload"`）。它们默认内置观察，动作与异步同步在一次调用内完成；同页结果读取 `effects.notifications`、`effects.interactives` 和 `effects.focus`。新增或变化的可交互节点会尽量携带可直接用于后续动作的 `node.ref`，解析不到 ref 时回退使用 `node.selector`。导航结果读取新 URL 和就绪状态；动作直接打开新标签页时，`openedTabs` 返回可继续操作的 `tabId`，无需调用 `browser_tab`（`operation: "list"`）。通常仅在导航后、`fullSnapshotRecommended: true` 或需要视觉判断时重新 snapshot 或截图；滚动后若下一步需要读取新视口内容，可按需获取 viewport 快照。`browser_page_eval` 默认裸执行，仅在表达式会修改页面且需要变化信号时显式传 `observe` 对象。
+Call `browser_page_snapshot` on first entering a page to establish structure. Then call `browser_page_click` / `browser_page_type` for clicks and typing, `browser_page_interact` for hover/drag/scroll/press, and `browser_page_media` (`operation: "upload"`) for file uploads. Observation is built in by default, combining actions and asynchronous synchronization in one call. Read same-page results from `effects.notifications`, `effects.interactives`, and `effects.focus`. New or changed interactive nodes include actionable `node.ref` values where possible, otherwise `node.selector`. For navigation, read the new URL and readiness; directly opened tabs return reusable `tabId` values in `openedTabs`, without calling `browser_tab` (`operation: "list"`). Usually take another snapshot or screenshot only after navigation, `fullSnapshotRecommended: true`, or when visual judgment is needed. After scrolling, request a viewport snapshot if the next step needs new content. `browser_page_eval` executes without observation by default; explicitly pass `observe` when an expression changes the page and change signals are needed.
 
-长列表重新感知时优先使用 `browser_page_snapshot(mode: "viewport")`；已知 CSS 区域时使用 `rootSelector`，已有 ref 时使用 `rootRef`，只查找特定文案或角色时使用 `query`；仅需要当前视口内的控件时使用 `mode: "interactive"`，避免整页 AX Tree 占用上下文。AX 信息为空或过于稀疏时显式使用 `mode: "dom"`，读取实际渲染文本、原生控件、显式 role 和高置信 clickable 节点，并继续通过返回的 `@ref` 操作；DOM 模式不会猜测任意容器的业务语义。`interactive` 在视口内缺少 AX 控件语义时仍只回退到 AX viewport，并返回 `fallbackMode: "viewport"`，不会自动切换数据来源。重复文本点击可用 `scope` 限定子树，滚动子节点所在容器可用 `containerPolicy: "nearest"`。
+Open, navigate, and snapshot responses include a `webmcp` array when discovery finds tools registered by the main document. Pass the tool's `ref` as `toolRef` and arguments matching its input schema to `browser_page_eval` (`page_call_tool` in the CLI, `pageCallTool` in the SDK). Default discovery runs in the background and omits the field when no tools are found. Use `browser_page_snapshot({ tabId, includeWebMcp: "full" })` to request the catalog explicitly. An empty catalog returns `webmcp: []`. Both the extension and direct CDP support discovery. Callable refs require a browser that can target the original registration. Older browsers report `webmcpStatus: "discovery-only"`. Refresh the catalog after navigation or when a reference expires.
 
-需要元素数量、边框盒、计算样式或中心点遮挡时使用 `browser_page_inspect`；DevTools 当前选中元素使用 `selector: "$0"`。传 `filter: "horizontal-overflow"` 可直接列出 `scrollWidth > clientWidth` 的节点、溢出像素和最近滚动容器。按文本查询时先用 snapshot `query` 获取结构化 `matches` 和 ref，再检查对应 ref。
+For long lists, prefer `browser_page_snapshot(mode: "viewport")`. Scope known CSS regions with `rootSelector`, existing refs with `rootRef`, and text or role searches with `query`. Use `mode: "interactive"` for viewport controls only, avoiding a full AX Tree. If AX data is empty or sparse, explicitly use `mode: "dom"` for rendered text, native controls, explicit roles, and high-confidence clickable nodes, then act through returned `@ref` values. DOM mode does not infer arbitrary containers' business meaning. Without AX control semantics in the viewport, `interactive` falls back only to AX viewport with `fallbackMode: "viewport"`, never changing data sources automatically. Use `scope` to disambiguate repeated text and `containerPolicy: "nearest"` to scroll a child's container.
 
-页面动作传 `observe: false` 可关闭内置观察仅执行裸动作；传 `observe: { network: false }` 可保留 DOM 增量与 `@eN` ref 并跳过网络追踪与网络静默等待；不需要在每次动作后固定追加 wait、snapshot 或 screenshot。
+Use `browser_page_inspect` for counts, bounding boxes, computed styles, and center-point occlusion. Use `selector: "$0"` for the selected DevTools element. `filter: "horizontal-overflow"` lists nodes with `scrollWidth > clientWidth`, overflow pixels, and nearest scroll containers. For text queries, first obtain structured `matches` and refs with snapshot `query`, then inspect the refs.
 
-打开、导航或快照时，已发现的主文档 WebMCP 工具会随 `webmcp` 数组返回。用工具的 `ref` 和输入 Schema 调用 `browser_page_eval`（传 `toolRef` 与 `arguments`；CLI 为 `page_call_tool`，SDK 为 `pageCallTool`）。默认发现不阻塞页面动作，未发现工具时省略字段。传 `browser_page_snapshot({ tabId, includeWebMcp: "full" })` 可补查，空目录返回 `webmcp: []`。扩展和直连 CDP 都可发现工具。浏览器能按注册实例执行时才会提供可调用的 `ref`，较旧的浏览器返回 `webmcpStatus: "discovery-only"`。页面导航或引用失效后重新获取目录。
+Set `observe: false` for bare page actions, or `observe: { network: false }` to keep DOM deltas and `@eN` refs while skipping network tracking and network-idle waiting. Do not routinely append wait, snapshot, or screenshot calls after every action.
 
-浏览器工具与 CLI、SDK 使用同一返回结构。快照中的 `@eN` 可直接操作，内部节点映射只保存在运行时。
-常规响应的 `session` 包含会话 ID、浏览器、传输、状态和代次；标签页清单通过 `browser_tab`（`operation: "list"`）
-查询，`session_manage` 的普通会话交接结果还包含会话页面的 `tabs`。外部 Provider 使用 `browser` 且不传 `session`，返回 `{ controlSessionMode: "external", operation, control }`，可按 Provider 声明执行 `handoff`、`resume` 或带 `keepTabIds` 的 `end`。`browser_run_actions` 的步骤使用各 action 的返回结构。
-`browser_diagnostics`（`operation: "requests"`）指定非空 `fields` 时默认只返回提取字段及请求元数据；同时需要正文时传
-`includeBody:true`。省略正文时不返回 `postData` / `responseBody` 字段。
+Browser tools return the same structures as the CLI and SDK. Snapshot `@eN` refs are directly actionable; internal node mappings remain in the runtime.
+Ordinary response `session` includes session ID, browser, transport, state, and generation. Query tabs with `browser_tab` (`operation: "list"`);
+`session_manage` handoff for ordinary sessions also includes session `tabs`. External Providers use `browser` without `session` and return `{ controlSessionMode: "external", operation, control }`, supporting the advertised `handoff`, `resume` or `end` operations, with optional `keepTabIds` for end. `browser_run_actions` steps retain each action's return structure.
+With nonempty `fields`, `browser_diagnostics` (`operation: "requests"`) returns extracted fields and request metadata by default. To also include bodies, pass
+`includeBody:true`. Otherwise `postData` / `responseBody` are omitted.
 
-`browser_page_click.clickMode` 默认 `auto`：可见桌面页使用可信 mouse，移动模拟页使用可信 touch；目标页隐藏时不会切换标签或还原窗口，而是使用 DOM fallback，并返回 `dispatchMode: "dom"`、`fallbackReason: "page-hidden"`。可用 `dom` / `mouse` / `touch` 覆盖自动策略；显式 `touch` 要求目标页可见，否则会直接返回前置条件错误；可信输入返回实际 `pointerType`。点击「复制链接」等按钮时可传 `captureClipboard: true`，在不改动系统剪贴板的情况下拦截并返回 `clipboard: { text, source }`。
+`browser_page_click.clickMode` defaults to `auto`: visible desktop pages use trusted mouse input and simulated mobile pages use trusted touch. Hidden pages use a DOM fallback without switching tabs or restoring windows, returning `dispatchMode: "dom"` and `fallbackReason: "page-hidden"`. Override with `dom` / `mouse` / `touch`. Explicit `touch` requires a visible target or returns a precondition error. Trusted input returns the actual `pointerType`. Pass `captureClipboard: true` on copy buttons to intercept and return `clipboard: { text, source }` without modifying the OS clipboard.
 
-## 代码组合调用
+## Code composition
 
-`browser_run_code` 接受 `{ code, browser?, session?, timeoutSec? }`，在 MCP Server 宿主的独立
-Node.js 进程运行代码，预注入与 CLI `mearl run` 相同的 SDK：
+`browser_run_code` accepts `{ code, browser?, session?, timeoutSec? }` and runs in an independent
+Node.js process on the MCP Server host, with the same injected SDK as CLI `mearl run`:
 
 ```javascript
 const tab = await mearl.tabOpen({ url: 'https://example.com' });
@@ -35,118 +35,118 @@ const result = await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' });
 console.log(result.snapshot);
 ```
 
-`console.log(await mearl.help('pageClick'))` 返回与 CLI `page_click --help` 共享的帮助；
-`help()` 列出方法和已注册插件，`help({ plugin, command? })` 查询插件帮助。
-`console.log(mearl.structure(result))` 查看任意已取得结果的有界字段/类型样本，具体用法见 [Agent 脚本指南](../client/guides/scripting.md)。
+`console.log(await mearl.help('pageClick'))` returns help shared with CLI `page_click --help`;
+`help()` lists methods and registered plugins; `help({ plugin, command? })` queries plugin help.
+`console.log(mearl.structure(result))` shows bounded field/type samples from an existing result. See [Agent scripts](../client/README.md#agent-scripts) for more examples.
 
-浏览器与会话选项由 API 和 Skill 命令继承。`session: "new"` 需要先 await 建立会话的浏览器调用，
-然后再调用插件。脚本每轮重建 JS 变量，浏览器任务通过返回的 `session.sessionId` 与 `tabId` 继续。
-浏览器动作保留原有返回结构与失败语义；需要模型决策时，打印必要观察后结束本轮。
+APIs and Skill commands inherit browser and session options. With `session: "new"`, first await a browser call establishing the session,
+then call the plugin. JavaScript variables reset on each invocation; continue browser tasks with the returned `session.sessionId` and `tabId`.
+Browser actions retain their return structures and failure semantics. When model decisions are needed, print necessary observations and end the invocation.
 
-结果包含 `success`、`stdout`、`stderr`、可选 `session` / `error`，以及 `executionStopped`、
-`mayHaveLateEffects`、`pendingActions`。仅打印需要返回模型的数据，await 所有 SDK 调用；
-失败会设置 MCP `isError`。默认执行时限为 60 秒，stdout/stderr 合计最多 256 KiB，源码最多 1 MiB；
-MCP 取消会停止脚本。超时或取消不能撤销已派发的操作，应先核验现场再决定是否重试。
-脚本拥有 MCP Server 宿主的 Node.js 权限，并继承其工作目录与环境；通过 `await import()` 加载模块，
-DOM 代码通过 `mearl.pageEval` 执行。文件和已注册 Skill 均从该宿主读取。
+Results include `success`, `stdout`, `stderr`, optional `session` / `error`, plus `executionStopped`,
+`mayHaveLateEffects`, and `pendingActions`. Print only data needed by the model and await all SDK calls.
+Failures set MCP `isError`. Default execution time is 60 seconds, combined stdout/stderr is limited to 256 KiB, and source to 1 MiB.
+MCP cancellation stops the script. Timeouts and cancellation cannot undo dispatched operations; inspect actual state before retrying.
+Scripts have the MCP Server host's Node.js permissions and inherit its working directory and environment. Load modules with `await import()`;
+execute DOM code through `mearl.pageEval`. Files and registered Skills are read from that host.
 
-## 客户端配置
+## Client configuration
 
-**方式一：使用 npx（推荐，保持最新）**
+**Option 1: npx (recommended, stays current)**
 
 ```bash
-# 直接运行配置向导，会自动生成 npx 配置
+# Run the configuration wizard to generate npx configuration
 npx @mearl/mcp-server --configure
 ```
 
-**方式二：全局安装（启动更快）**
+**Option 2: Global installation (faster startup)**
 
 ```bash
-# 全局安装
+# Install globally
 npm install -g @mearl/mcp-server
 
-# 运行配置向导
+# Run the configuration wizard
 mearl-mcp-configure
 ```
 
-配置向导支持 **VSCode Copilot**、**Claude Code**、**Cursor**、**Antigravity**、**Qoder**、**Codex**、**OpenCode v1/v2**、**Pi** 和 **DeepSeek Harness (dsh)**。完成后重启 MCP 客户端即可使用。
+The wizard supports **VSCode Copilot**, **Claude Code**, **Cursor**, **Antigravity**, **Qoder**, **Codex**, **OpenCode v1/v2**, **Pi**, and **DeepSeek Harness (dsh)**. Restart the MCP client afterward.
 
-这些客户端按安装或配置目录检测，`--yes` 配置已检测客户端；未初始化的客户端可在交互向导中选择。
+These clients are detected by their installation or configuration directories. `--yes` configures detected clients; clients that have not been initialized can be selected interactively.
 
-| 客户端 | 用户配置 |
+| Client | User configuration |
 | --- | --- |
-| Antigravity | `~/.gemini/config/mcp_config.json`（按 `~/.gemini/antigravity` 或 `~/.gemini/antigravity-cli` 检测安装） |
-| OpenCode | `$XDG_CONFIG_HOME/opencode/opencode.json`（默认 `~/.config/opencode/`）；存在 `opencode.jsonc` 时优先编辑它 |
-| Pi | `$PI_CODING_AGENT_DIR/mcp.json`（默认 `~/.pi/agent/mcp.json`），需要支持原生 MCP 的 Pi |
-| DeepSeek Harness | `$DSH_HOME/cordis.patch.yml`（默认 `~/.dsh/cordis.patch.yml`），插入 `mcp-mearl`，适用于所有 profile |
+| Antigravity | `~/.gemini/config/mcp_config.json` (detected through `~/.gemini/antigravity` or `~/.gemini/antigravity-cli`) |
+| OpenCode | `$XDG_CONFIG_HOME/opencode/opencode.json` (default directory `~/.config/opencode/`); edits `opencode.jsonc` preferentially when present |
+| Pi | `$PI_CODING_AGENT_DIR/mcp.json` (default `~/.pi/agent/mcp.json`); requires Pi with native MCP support |
+| DeepSeek Harness | `$DSH_HOME/cordis.patch.yml` (default `~/.dsh/cordis.patch.yml`); inserts `mcp-mearl` for all profiles |
 
-OpenCode 按已有 MCP 结构识别 v1/v2；没有可识别结构时读取 `opencode --version`，无法确定版本则报错且不写入。配置保留其他服务、设置及 JSONC/YAML 注释，DSH 的 `!!js` 标签也会保留；重复安装更新同一个条目，卸载只移除 Mearl 条目。损坏的配置会报错并保留原文件。
+OpenCode's existing MCP structure identifies v1/v2. Without a recognizable structure, the installer reads `opencode --version`; an unknown version fails without writing. These adapters preserve other servers, settings, JSONC/YAML comments, and DSH `!!js` tags. Reinstallation updates the same entry; uninstall removes only the Mearl entry. Malformed configuration produces an error and leaves the original file untouched.
 
-已有远程 Mearl 条目时，安装器会报错并保留配置；需先移除该条目才能配置本地服务。OpenCode 卸载会检查 `opencode.json` 和 `opencode.jsonc` 两份文件。
+An existing remote Mearl entry causes installation to fail without changing the configuration; remove that entry before configuring a local server. OpenCode uninstall checks both `opencode.json` and `opencode.jsonc`.
 
-## 调用 Skill 插件
+## Invoke Skill plugins
 
-已通过 `@mearl/setup plugin` 注册的 Skill 插件使用固定的 `plugin_invoke` 工具调用：
+Invoke Skill plugins registered through `@mearl/setup plugin` with the fixed `plugin_invoke` tool:
 
 ```json
 {
   "plugin": "site-tools",
   "command": "list",
   "input": { "pageIndex": 2 },
-  "browser": "<可选 Browser ID>",
+  "browser": "<optional Browser ID>",
   "timeoutSec": 30
 }
 ```
 
-`plugin` 使用 MCP Server 所在机器已注册的名称；当前能力目录声明的插件可按需安装并注册。插件的本机代码、身份和文件从该 MCP Server 所在宿主执行或读取；插件内的浏览器操作使用当前选择的浏览器，或请求中显式传入的 `browser`。
+`plugin` is a name registered on the MCP Server machine. Plugins declared in the current capability catalog can be installed and registered on demand. Native plugin code, identities, and files execute or are read on that host. Browser operations use the selected browser or an explicitly supplied `browser`.
 
-## 本地开发
+## Local development
 
 ```bash
 pnpm install
 pnpm --filter @mearl/mcp-server build
 ```
 
-运行配置向导，选择使用自定义 Extension ID：
+Run the configuration wizard with a custom Extension ID:
 
 ```bash
-node packages/mcp-server/dist/configure-bin.js --extension-id <你的开发版扩展ID>
+node packages/mcp-server/dist/configure-bin.js --extension-id <your-development-extension-id>
 ```
 
-> 💡 在 `chrome://extensions/` 查看你的 Extension ID
+> 💡 Find the Extension ID at `chrome://extensions/`.
 
-发行版本与根仓库及其他 Mearl 包统一维护，`server.json` 的版本也必须一致。发行流程见[发布文档](../../docs/releases.md)。
+Release versions are maintained together with the root repository and other Mearl packages; `server.json` must match. See the [release guide](../../docs/releases.md).
 
-## 卸载
+## Uninstall
 
 ```bash
-# 全局安装的版本
+# Globally installed version
 mearl-mcp-uninstall
 
-# 或使用 npx
+# Or use npx
 npx @mearl/mcp-server --uninstall
 ```
 
-## 故障排查
+## Troubleshooting
 
-**配置失败**：检查目录权限和路径是否存在
+**Configuration fails**: Check directory permissions and path existence.
 
 ```bash
 # macOS
 mkdir -p ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts
 ```
 
-**"Native host has exited"**：删除配置后重新运行
+**"Native host has exited"**: Remove the configuration and rerun.
 
 ```bash
 rm ~/Library/Application\ Support/Google/Chrome/NativeMessagingHosts/ai.mearl.mcp.*
 ```
 
-**Extension ID 不匹配**：使用 `mearl-mcp-configure` 重新配置
+**Extension ID mismatch**: Reconfigure with `mearl-mcp-configure`.
 
-**查看日志**：
+**Logs:**
 
-- MCP Server: AI 客户端的输出面板
+- MCP Server: The AI client's output panel.
 - Chrome Extension: `chrome://extensions/` → Mearl → background page
 
 ## License

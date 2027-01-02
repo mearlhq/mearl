@@ -28,7 +28,7 @@ export function referenceLinksPlugin(base) {
           context.setProperty(node, 'href', base + route + suffix);
           return;
         }
-        if (source === referenceDocs.skills || source === localizedDocFile(referenceDocs.skills, 'en')) {
+        if (source === referenceDocs.skills || source === localizedDocFile(referenceDocs.skills, 'zh-CN')) {
           const skill = /^skills\/([^/]+)\/SKILL\.md$/.exec(file)?.[1];
           if (skill) context.setProperty(node, 'id', skill);
         }

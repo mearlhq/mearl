@@ -1,33 +1,33 @@
-# 浏览器 Preset 激活
+# Browser Preset activation
 
-[简体中文](browser-presets.md) | [English](browser-presets.en.md)
+[English](browser-presets.md) | [简体中文](browser-presets.zh-CN.md)
 
-`@mearl/preset/bundles` 可以准备并原子激活 preset 的浏览器部分。包贡献决定支持的运行位置；Preset 可用 `targets: ["browser"]` 选择启用子集，省略时自动推导。确切图的 `packageTargets` 保存推导结果，包含两种位置的包仍需两端分别完成安装。完整模型见 [能力包模型](capability-model.md)。
+`@mearl/preset/bundles` prepares and atomically activates the browser part of a preset. Package contributions determine supported execution locations; `targets: ["browser"]` selects a subset, or omission infers targets automatically. The exact graph's `packageTargets` stores the result. Packages supporting both locations require separate installation on each side. See the [capability model](capability-model.md).
 
 ```ts
 const previous = await store.list();
 const prepared = await prepareBrowserPreset(source, {
   load: createBundleFetchLoader(), mearlApiVersion: '1.0.0',
 });
-// 宿主验证所有贡献的 schema、命名空间和映射目标，再允许激活。
+// The host validates every contribution schema, namespace, and mapping target before activation.
 await validateHostContributions(prepared);
 await store.activatePreset(prepared.snapshot, prepared.bundles.map(bundle => ({
   bundle, expectedRevision: previous.revisions[bundle.manifest.id] ?? null,
 })), previous.activeRevision);
 ```
 
-`prepareBrowserPreset` 解析继承、保存确切清单图，准备浏览器包，并检查 App 实现属于已启用的浏览器包。浏览器包不能以只在 Node 可用的包作为前置依赖。宿主仍需验证映射指向真实贡献，不能仅凭字符串格式接受端模拟配置。
+`prepareBrowserPreset` resolves inheritance, saves the exact manifest graph, prepares browser packages, and checks that App implementations belong to enabled browser packages. Browser packages cannot depend on Node-only packages. Hosts must still validate that mappings point to real contributions rather than accepting profile IDs based only on string format.
 
-下载共享 64 MiB 预算，包含 preset、包清单和资源；达到预算后停止后续请求。受限宿主可以用 `maxDownloadBytes` 降低该预算。持久化资源总预算也是 64 MiB。激活前先检查资源总量，再复制、校验全部包；最终事务还会检查现有独立包及被活动环境保留的页面运行时代码占用的空间。
+Downloads share a 64 MiB budget across presets, package manifests, and resources; reaching it stops further requests. Constrained hosts can lower it with `maxDownloadBytes`. Persistent resources also have a 64 MiB limit. Activation checks total resource size before copying and validating all packages. The final transaction also checks existing independent packages and page runtime code retained by active environments.
 
-包资源和 preset 指针在同一 IndexedDB 事务中切换，同时检查旧 preset revision 和各包 revision。任何下载、贡献校验、配额或并发检查失败都保留旧状态。版本 1 数据库升级时保留原有独立安装的包。
+Package resources and the preset pointer switch in one IndexedDB transaction, checking both the previous preset revision and each package revision. Download, contribution validation, quota, or concurrency failures preserve previous state. Upgrading a version 1 database preserves independently installed packages.
 
-`activePreset()` 只用保存的父子清单图重新解析，得到确切继承链、默认值和全部组件声明，不访问网络。`profileBinding(appId)` 读取所选实现和确切本地资源，拒绝已经变更或损坏的提供者。宿主将该实现绑定回原 App ID，保留菜单位置、用户设置键及调用身份；页面配置仍固定其自身定义，已打开页面不会在安装时被改写。
+`activePreset()` resolves only the saved parent/child manifest graph to recover exact inheritance, defaults, and all component declarations without network access. `profileBinding(appId)` reads the selected implementation and exact local resources, rejecting changed or corrupt providers. Hosts bind the implementation to the original App ID, preserving menu placement, user setting keys, and call identity. Page configurations pin their own definitions; installation does not rewrite open pages.
 
-`list()` 返回有效的绑定图、各包错误、当前 preset revision 和包 revisions。一个包损坏时仍保留有效清单的绑定信息，宿主只禁用受影响的 App。清单图本身损坏时报告 `activationError`，不能静默当成未安装 preset。已被当前 preset 管理的包不能用单包 install/remove 绕过整套更新。
+`list()` returns the valid binding graph, per-package errors, current preset revision, and package revisions. A corrupt package retains binding information from its valid manifest so hosts disable only affected Apps. A corrupt manifest graph reports `activationError` rather than silently appearing as no preset. Single-package install/remove cannot bypass updates for packages managed by the active preset.
 
-切换 preset 保留独立安装及未选择的包。页面运行时代码按包和宿主 owner 引用回收，见 [能力包说明](browser-bundles.md#页面运行时)。Node 组件、Skills、Provider 和默认配置由各宿主管理；完整就绪状态由安装协调器汇总。
+Switching presets retains independently installed and unselected packages. Package and host owner references govern page runtime code reclamation; see [browser bundles](browser-bundles.md#page-runtimes). Hosts manage Node components, Skills, Providers, and default configuration. The installation coordinator aggregates overall readiness.
 
-浏览器夹具 `node scripts/browser-bundle-fixture.mjs` 支持在全新本地 URL 上点击 **Install sample preset**，随后 **Reload and restore**：应持续显示 `selectedProvider: "sample/app"`，资源端点关闭后恢复不增加下载次数。该夹具验证本地事务和映射，不代替完整 App 模拟验收。
+The `node scripts/browser-bundle-fixture.mjs` fixture supports clicking **Install sample preset**, then **Reload and restore** at a fresh local URL. It should keep showing `selectedProvider: "sample/app"` without additional resource downloads after the resource endpoints close. This verifies local transactions and mappings, rather than complete App simulation.
 
-2026-10-22 已在隔离 Chrome 完成上述 preset 流程，并验证损坏更新被拒绝后映射仍可读取；资源端点已关闭，资源下载计数保持两次。测试驱动使用 Mearl，夹具页面和被测库不连接扩展或 Native Host。
+This preset flow passed in isolated Chrome on 2026-10-22, including readable mappings after a rejected corrupt update. Resource endpoints were closed and resource downloads remained at two. The driver used Mearl; the fixture page and tested library did not connect to the extension or Native Host.

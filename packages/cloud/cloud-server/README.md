@@ -1,71 +1,71 @@
 # @mearl/cloud-server
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-云端 WebSocket Server，用于中转云端 Agent 请求到本地连接器。
+A cloud WebSocket server routing cloud Agent requests to local connectors.
 
-## 安装
+## Installation
 
-推荐通过 setup 安装完整的云端 Agent 环境（cloud-server、统一 client 与 Agent Skill）：
+Use setup to install a complete cloud Agent environment: cloud-server, the unified client, and Agent Skill.
 
 ```bash
 npx @mearl/setup --cloud
 ```
 
-可选连接协议由已安装的集成提供。Qoder 配对见 [`@mearl/plugin-qoder`](../../../plugins/qoder/README.md)；核心不内置其配对实现。
+Installed integrations provide optional connection protocols. See [`@mearl/plugin-qoder`](../../../plugins/qoder/README.md) for Qoder pairing; the core does not include its pairing implementation.
 
-在 Docker 或自定义进程托管等只需要 Server 包的场景，可单独安装 `@mearl/cloud-server`。
+Install `@mearl/cloud-server` separately when only the server package is needed, such as Docker or custom process management.
 
-## 使用
+## Usage
 
-### 命令行方式
+### Command line
 
-Server **默认以后台守护进程方式运行**，启动后立即返回，并打印本地机器需要执行的连接命令。
-POSIX 环境下后台进程会进入独立 session，可在启动命令结束后继续运行。
-其他 cloud mode 通过已安装的 `cloud.server.<id>` 加载，未安装时明确失败。
+The server **runs as a background daemon by default**, returns immediately after startup, and prints the connection command to run on the local machine.
+On POSIX systems, the background process enters its own session and continues after the launching command exits.
+Other cloud modes load through installed `cloud.server.<id>` capabilities and fail explicitly if absent.
 
 ```bash
 mearl-cloud-server [command] [options]
 ```
 
-**子命令：**
+**Subcommands:**
 
-- `start` - 后台启动 server（默认，不写也等价于 `start`）
-- `stop` - 停止后台 server
-- `restart` - 重启后台 server
-- `status` - 查看运行状态及连接信息
-- `logs` - 打印 server 日志末尾
+- `start` — Start in the background (default when no subcommand is given).
+- `stop` — Stop the background server.
+- `restart` — Restart the background server.
+- `status` — Show status and connection information.
+- `logs` — Print the end of the server log.
 
-**选项：**
+**Options:**
 
-- `--foreground` / `-f` - 前台运行（不守护化，适合 systemd / Docker / PM2）
-- `--port <port>` - 服务器端口（默认 8080）
-- `--path <path>` - WebSocket 路径（默认 /ws）
-- `--token <token>` - 鉴权密钥（未指定时自动生成）
-- `--heartbeat <seconds>` - 心跳超时时间（默认 90 秒）
-- `--max-connections <n>` - 最大连接数（默认 100）
+- `--foreground` / `-f` — Run without daemonizing, suitable for systemd / Docker / PM2.
+- `--port <port>` — Server port (default 8080).
+- `--path <path>` — WebSocket path (default /ws).
+- `--token <token>` — Authentication token (generated if omitted).
+- `--heartbeat <seconds>` — Heartbeat timeout (default 90 seconds).
+- `--max-connections <n>` — Maximum connections (default 100).
 
-**示例：**
+**Examples:**
 
 ```bash
-# 后台启动（自动生成 token），打印连接命令后立即返回
+# Start in background, generate a token, print the connection command, and return
 mearl-cloud-server
 
-# 查看状态与连接信息
+# Status and connection information
 mearl-cloud-server status
 
-# 停止 / 重启
+# Stop / restart
 mearl-cloud-server stop
 mearl-cloud-server restart
 
-# 自定义端口和鉴权
+# Custom port and authentication
 mearl-cloud-server start --port 9000 --token your-secret-token
 
-# 前台运行（交给外部进程管理器托管）
+# Foreground execution for an external process manager
 mearl-cloud-server --foreground
 ```
 
-后台启动后会打印供本地机器使用的连接命令，例如：
+Background startup prints a connection command for the local machine, for example:
 
 ```
 [CloudServer] Started in background (pid 12345)
@@ -75,32 +75,32 @@ mearl-cloud-server --foreground
     npx @mearl/cloud-connector start --autostart "ws://10.0.1.100:8080/ws?token=xxx"
 ```
 
-连接命令包含 `--autostart`。浏览器所在机器支持 Linux systemd 用户服务且已安装 Native Host 时，连接成功后会登记重启恢复。自启不可用时，连接器提示原因并继续在本次开机期间后台运行。
+The command includes `--autostart`. A Linux browser host with an available systemd user manager and Native Host enrolls in reboot recovery after connecting. If autostart is unavailable, the connector prints a warning and continues in the background for the current boot.
 
-部署在反向代理或沙箱中时，使用 `MEARL_CLOUD_PUBLIC_URL` 指定外部入口，可使用 `{port}` 占位符。连接地址由部署宿主或 Preset 安装器提供。
+Behind a reverse proxy or in a sandbox, set `MEARL_CLOUD_PUBLIC_URL` to the external endpoint, optionally using `{port}`. The deployment host or Preset installer provides the connection address.
 
-普通入口的连接命令保持双引号参数形式。外部路径含 `$` 等 shell 元字符时，输出命令使用 POSIX 字面量引用；这类命令在 POSIX 兼容终端执行，其他终端应将完整 publicUrl 作为一个字面量参数传给 `start`。
+Normal connection commands use double-quoted arguments. When an external path contains shell metacharacters such as `$`, output uses POSIX literal quoting. Run these commands in a POSIX-compatible terminal; other terminals must pass the full publicUrl as one literal argument to `start`.
 
-运行时文件位于 `~/.mearl/`：
+Runtime files live in `~/.mearl/`:
 
-- `cloud-server.json` - 连接配置（含 server URL、pid、端口等），统一 `@mearl/client` 自动读取
-- `cloud-server-mode.json` - setup 为可选 cloud mode 写入的标识；普通 `--cloud` 会删除它
-- `cloud-server.log` - 后台进程日志（`logs` 子命令读取，或 `tail -f` 跟踪）；超过 5MB 会在下次启动时滚动为 `cloud-server.log.1`
+- `cloud-server.json` — Connection configuration, including URL, PID, and port; read automatically by `@mearl/client`.
+- `cloud-server-mode.json` — Optional cloud mode marker written by setup; ordinary `--cloud` removes it.
+- `cloud-server.log` — Background log, read with `logs` or `tail -f`; rotates to `cloud-server.log.1` on the next startup if over 5MB.
 
-> 守护进程的启停、状态、日志滚动等生命周期逻辑由共享包 [`@mearl/daemon-core`](../../daemon-core/README.md) 提供（与 cloud-connector 复用同一套实现）。
+> The shared [`@mearl/daemon-core`](../../daemon-core/README.md) supplies lifecycle operations, status, and log rotation, also used by cloud-connector.
 
-**关于 token：**
+**Tokens:**
 
-- 未指定 `--token` 时会自动生成。`restart` 会**沿用当前 token**，因此之前打印的连接命令重启后仍然有效。
-- `stop` 后再 `start` 属于全新启动，会重新生成 token；若希望连接命令长期固定，请显式传入 `--token` 或设置 `MEARL_TOKEN`。
+- A token is generated when `--token` is omitted. `restart` **preserves the current token**, keeping previously printed connection commands valid.
+- `stop` followed by `start` is a fresh startup and generates a new token. For a stable connection command, supply `--token` or set `MEARL_TOKEN`.
 
-**环境变量：**
+**Environment variables:**
 
-- `MEARL_TOKEN` - 鉴权密钥（覆盖 --token 选项）
-- `CLOUD_SERVER_HOST` - 公网主机名（默认自动获取）
-- `MEARL_CLOUD_PUBLIC_URL` - 明确配置的外部入口，支持 `{port}` 占位符；有显式路径和查询参数时保留，根路径使用 `path` 选项，鉴权 token 由 Server 设置。HTTP/WS 入口生成 `ws://`，HTTPS/WSS 入口生成 `wss://`。
+- `MEARL_TOKEN` — Authentication token, overriding --token.
+- `CLOUD_SERVER_HOST` — Public hostname (automatically detected by default).
+- `MEARL_CLOUD_PUBLIC_URL` — Explicit external endpoint supporting `{port}`. Explicit paths and query parameters are preserved; a root path uses the `path` option. The server sets the authentication token. HTTP/WS endpoints produce `ws://`; HTTPS/WSS endpoints produce `wss://`.
 
-### 编程方式
+### Programmatic usage
 
 ```typescript
 import { CloudServer } from '@mearl/cloud-server';
@@ -116,59 +116,59 @@ const server = new CloudServer({
 
 await server.start();
 
-// 获取统计信息
+// Get statistics
 const stats = server.getStats();
 console.log(stats);
 // { connections: 2, agents: 1, connectors: 1, pendingRequests: 0 }
 
-// 优雅关闭
+// Graceful shutdown
 await server.stop();
 ```
 
-可选模式由对应的集成负责握手和转发。
+The corresponding integration handles handshakes and forwarding for optional modes.
 
-## 架构
+## Architecture
 
 ```
-云端 Agent
+Cloud Agent
   ↓
 @mearl/client
   ↓ (WebSocket)
-@mearl/cloud-server (本进程)
+@mearl/cloud-server (this process)
   ↓ (WebSocket)
-@mearl/cloud-connector (本地)
+@mearl/cloud-connector (local)
   ↓ (Unix Socket)
 @mearl/native-host
   ↓
 Chrome Extension / CDP
 ```
 
-## 连接类型与消息协议
+## Connection types and message protocol
 
-Server 接受两类连接，建连后分别发送 `agent_hello` 和 `connector_hello`（完整消息类型、心跳格式与常量见 [`@mearl/cloud-types`](../cloud-types/README.md)）：
+The server accepts two connection types, identifying themselves with `agent_hello` and `connector_hello` respectively (see [`@mearl/cloud-types`](../cloud-types/README.md) for message schemas, heartbeats, and constants):
 
-1. **Agent 连接** —— 发起请求的云端客户端；`connector_list` 为 Server 内置命令，不转发到浏览器侧。
-2. **Connector 连接** —— 转发请求到 native-host 的本地连接器，注册稳定 ID、名称与版本；同一 ID 重连会替换旧连接。
+1. **Agent connection** — A cloud client issuing requests; `connector_list` is handled by the server and never forwarded to browsers.
+2. **Connector connection** — A local connector forwarding requests to native-host, registering a stable ID, name, and version; reconnecting with the same ID replaces the old connection.
 
-只有一个 Connector 在线时自动路由；多个 Connector 在线时须通过 `connector` 指定 ID 或唯一匹配的名称，未指定时 Server 拒绝请求，避免误操作其他机器。
+With one online Connector, the server routes to it automatically. With multiple Connectors, pass `connector` (ID or uniquely matching name); requests without an explicit target are rejected.
 
-## 鉴权
+## Authentication
 
-设置 `token` 后，所有连接必须携带正确的 token：
+When `token` is set, every connection must supply the correct token:
 
 ```bash
-# Agent 连接
+# Agent connection
 ws://server.com/ws?token=your-secret-token
 
-# Connector 连接
+# Connector connection
 ws://server.com/ws?token=your-secret-token
 ```
 
-## 部署建议
+## Deployment recommendations
 
-> 交给外部进程管理器（systemd / Docker / PM2）托管时，请加 `--foreground`，让 server 在前台运行，由管理器负责守护与重启。
+> For systemd / Docker / PM2, add `--foreground` and let the external manager supervise and restart the server.
 
-### 使用 systemd（Linux）
+### systemd (Linux)
 
 ```ini
 [Unit]
@@ -186,7 +186,7 @@ RestartSec=5
 WantedBy=multi-user.target
 ```
 
-### 使用 Docker
+### Docker
 
 ```dockerfile
 FROM node:20-alpine
@@ -195,17 +195,17 @@ EXPOSE 8080
 CMD ["mearl-cloud-server", "--foreground", "--token", "your-token"]
 ```
 
-### 使用 PM2
+### PM2
 
 ```bash
 pm2 start mearl-cloud-server --name mearl-cloud-server -- --foreground --port 8080 --token your-token
 ```
 
-## 注意事项
+## Notes
 
-- 建议在生产环境使用 WSS（WebSocket Secure）加密传输
-- 使用反向代理（如 Nginx）处理 WSS 升级
-- 设置合理的 `maxConnections` 限制资源占用
-- 启用 `token` 鉴权保护服务安全
-- 在沙箱环境中启动时，会自动检测并使用平台分配的公网地址
-- 如果沙箱端口映射 API 不可用，会回退到使用本地 IP 地址
+- Use WSS (WebSocket Secure) in production for encrypted transport.
+- Use a reverse proxy such as Nginx for WSS upgrades.
+- Set an appropriate `maxConnections` limit to bound resource use.
+- Enable `token` authentication.
+- Sandbox startup automatically detects and uses the platform-assigned public address.
+- If the sandbox port-mapping API is unavailable, it falls back to the local IP address.

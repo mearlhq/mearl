@@ -1,48 +1,48 @@
-# 产品官网
+# Product website
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-官网包含产品概览，以及安装、首个 Agent 任务、浏览器连接、网页自动化、网页调试、带登录态的请求、设备与 App 模拟、桌面与手机、EgoLite、Skill 插件和 bb-browser 适配器的独立指南。默认使用简体中文。语言切换链接指向对应的英文页面，英文首页为 `en.html`，其余英文页面位于 `en/`。两种语言默认跟随浏览器配色，也支持手动切换。
+The site includes a product overview and separate guides for installation, the first agent task, browser connections, page automation, web debugging, authenticated requests, device and App emulation, desktop and mobile, EgoLite, Skill plugins, and bb-browser adapters. Simplified Chinese pages live under `zh.html` and `zh/`; English is the default. The language switch opens the matching Simplified Chinese page, and legacy `en.html` / `en/` paths redirect to the default English pages. Both languages follow the browser's color preference until the visitor switches themes.
 
-标准扩展首次安装时会打开 `packages/preset/installation-site.json` 中 URL 下的 `installed.html`，默认为 `https://mearlhq.github.io/mearl/`。欢迎页包含工具栏、DevTools 和 Agent 配置说明。
+The standard extension opens `installed.html` under the URL in `packages/preset/installation-site.json` on first installation. The default is `https://mearlhq.github.io/mearl/`. The welcome page includes toolbar, DevTools, and agent setup instructions.
 
 ```sh
 pnpm dev:website
 pnpm build:website
 ```
 
-静态产物为 `website/dist/`。Astro 使用配置站点 URL 的路径作为 base。
+The static output is `website/dist/`. Astro uses the configured site URL path as its base.
 
-官网插图、图标和分享图直接引用 TPS 公网 CDN 地址（定义在 `src/lib/site-assets.ts` 与样式表中），不随仓库分发。
+Illustrations, icons, and social previews are loaded directly from public TPS CDN URLs (defined in `src/lib/site-assets.ts` and the stylesheets) rather than bundled in the repository.
 
-替换图片时，先上传原图，确认公网地址返回的格式和内容符合预期，再更新对应 URL。更新设备插图时，同步修改仓库根目录两份 README 中的深浅色图片地址。
+To replace an image, upload the original, verify the format and content served at the public URL, and update its URL. For the devices illustration, also update the light and dark URLs in both root READMEs.
 
-普通构建直接读取 GitHub Pages 的 `config.json`，获取离线 ZIP 版本和下载地址，无需 GitHub API 或 CLI 认证。stable 和 patch 发布流程通过 `MEARL_EXTENSION_RELEASE_VERSION` 传入刚发布的版本，刷新 Pages 配置。预览无法获取配置时仍提供 Chrome 应用商店入口；完整构建会失败，避免发布空的更新配置。
+Regular builds read the offline ZIP version and download URL directly from GitHub Pages `config.json`, without GitHub API or CLI authentication. The stable and patch release workflows supply the newly published version through `MEARL_EXTENSION_RELEASE_VERSION` to refresh the Pages configuration. Previews retain the Chrome Web Store link when configuration is unavailable; full builds fail rather than publish an empty update configuration.
 
-参考页面在构建时直接编译 `src/lib/reference-docs.mjs` 列出的仓库 Markdown。更新站内内容时，直接修改中英文原稿。编译会将已纳入站点的文档链接指向对应页面，其余仓库相对链接指向 GitHub 源文件。
+Reference pages compile the repository Markdown files listed in `src/lib/reference-docs.mjs`. Update the original English and Simplified Chinese files to change their site content. During compilation, links between selected files use the corresponding site routes. Other relative repository links lead to their source on GitHub.
 
-内容先交代读者能得到什么，再归纳支撑结论的能力或关键选择，最后展开示例和参考细节。中英文介绍页和指南都遵循这个顺序。
+Lead with the reader's outcome, group the key capabilities or decisions that support it, then show examples and reference details. Keep the introductory page and the guides in that order in both languages.
 
-产品定位为「面向 Agent 的浏览器工作环境」。首页围绕执行任务、观察请求与日志、模拟条件验证、沉淀 Skill 展示完整流程；示意案例应明确标注，避免与真实运行记录混淆。安装叙事遵循 setup → 选择浏览器接入方式 → 验证任务，扩展是接入日常浏览器的可选方案。具体能力按连接方式与 Provider 的支持范围说明。
+Position Mearl as a browser work environment for agents. Show a complete workflow: execute a task, inspect requests and logs, verify behavior under simulated conditions, and package the steps as a Skill. Label illustrative examples so they cannot be mistaken for actual runs. Installation follows setup → choose a browser connection → verify a task; the extension is optional for connecting an everyday browser. Describe capabilities within the limits of each connection and Provider.
 
-## 部署配置
+## Deployment configuration
 
-将 Pages 的部署来源设为 GitHub Actions。`Deploy installation website` 工作流在 `main` 收到涉及官网代码、构建依赖或站内参考文档的推送时自动运行。其他推送跳过官网工作流，也可以手动触发。
+Set the Pages deployment source to GitHub Actions. The `Deploy installation website` workflow runs automatically when a push to `main` changes the website code, build dependencies, or reference documents rendered on the site. Other pushes skip the website workflow. You can also run it manually.
 
-网站是安装入口。已安装的能力包必须在网站关闭或离线时继续运行。网页到扩展的安装桥是独立集成步骤。
+This website is an installation entry point. Installed capability packages must continue working without keeping the website open or online. The web-to-extension installation bridge is a separate integration step.
 
-## 定制扩展欢迎页
+## Custom extension welcome page
 
-构建团队扩展时，通过一个 HTTPS 官网目录 URL 指定欢迎页，支持子路径。
+Set one HTTPS website directory URL when building a team extension. The URL can include a subpath.
 
 ```sh
 MEARL_WEBSITE_URL=https://team.example.com/mearl/ pnpm --filter @mearl/extension... build
 ```
 
-本地可在 `packages/extension/.env.local` 中设置 `MEARL_WEBSITE_URL`；该文件不提交。发布工作流读取同名 GitHub 仓库变量。进程环境变量优先于本地配置。
+For local builds, set `MEARL_WEBSITE_URL` in the untracked `packages/extension/.env.local` file. The release workflow reads the GitHub repository variable of the same name. Process environment variables take precedence over local configuration.
 
-首次安装时，扩展向该目录下的 `installed.html` 发送不带凭据的 `no-cors HEAD` 请求，跟随重定向。五秒内完成请求时打开团队欢迎页，否则打开公网欢迎页。探测不依赖团队官网的 Manifest 主机权限，不读取响应内容或 HTTP 状态；不透明响应也表示网络可达。
+On first installation, the extension sends a credential-free `no-cors HEAD` request to `installed.html` under that directory and follows redirects. A completed request within five seconds opens the team welcome page. Otherwise, the extension opens the public welcome page. The probe does not depend on Manifest host permissions for the team website or read response content or HTTP status; an opaque response also indicates network reachability.
 
-团队欢迎页打开后，如果浏览器与可连接的本机服务均未选择 Preset，扩展从该欢迎页同目录下的 `installation.json` 选择第一项。读取目录需要团队官网的 Chrome 站点权限。权限不足时，扩展在安装弹窗中请求读取目录或启用所选能力所需的权限。现有权限齐全时，直接安装浏览器组件。用户也可以在团队官网手动选择 Preset，或运行 setup 命令。
+After opening the team welcome page, the extension selects the first Preset in `installation.json` alongside that page if neither the browser nor a reachable local service has selected a Preset. Reading the catalog requires Chrome site permission for the team website. When access is missing, the installation popup requests the permissions required to read the catalog or enable the selected capabilities. If the extension already has all required permissions, it installs the browser components directly. Users can also choose a Preset on the team website or run setup.
 
-团队构建在 Manifest 中声明配置官网的 HTTPS 站点权限。Chrome 已授予该权限时，首次自动安装和从该欢迎页手动启用都直接读取该站的能力目录。手动启用仍需在弹窗确认，所选能力的其他站点权限按需申请。
+Team builds declare HTTPS host permission for the configured website in the Manifest. When Chrome has granted it, first-install automation and manual activation from the configured welcome page read the catalog alongside that page directly. Manual activation still requires confirmation in the popup, which requests any additional site permissions for the selected capabilities.

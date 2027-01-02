@@ -1,11 +1,11 @@
 ---
-import ReferencePage from '../../../components/ReferencePage.astro';
+import RedirectPage from '../../../components/RedirectPage.astro';
 import { referenceDocs } from '../../../lib/reference-docs.mjs';
-import type { Reference } from '../../../lib/site';
+import { sitePath, type Reference } from '../../../lib/site';
 
 export function getStaticPaths() {
   return Object.keys(referenceDocs).map(reference => ({ params: { reference } }));
 }
 const reference = Astro.params.reference as Reference;
 ---
-<ReferencePage locale="en" {reference} />
+<RedirectPage target={sitePath('en', `reference/${reference}`)} />

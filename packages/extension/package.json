@@ -14,7 +14,7 @@
     "!dist_chrome/**/*.zip",
     "!dist_chrome/**/.DS_Store",
     "README.md",
-    "README.en.md"
+    "README.zh-CN.md"
   ],
   "keywords": [
     "mearl",

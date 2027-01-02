@@ -27,7 +27,7 @@
     "mearl-native-host": "./dist/index.js"
   },
   "files": [
-    "README.en.md",
+    "README.zh-CN.md",
     "dist/*.js",
     "dist/browser-manager/index.html",
     "dist/**/*.d.ts",

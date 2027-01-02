@@ -124,9 +124,9 @@ Commands capture their source and resources when accepted and execute in isolate
 
 ## Internationalization
 
-- Maintain primary public documentation in both Simplified Chinese and English, including the root README, package READMEs, main guides under `docs/`, and release notes. Simplified Chinese is the default for the repository and website.
-- For repository documentation, use the unsuffixed Markdown filename for Simplified Chinese (for example, `README.md` or `docs/releases.md`) and a sibling `.en.md` file for English. Include `README.en.md` in published packages that have a bilingual README. Release notes use both language sections in the GitHub Release body.
-- Place a `简体中文 | English` language switch immediately below the title in both versions, linking to the corresponding files. Keep documentation links in the reader's selected language when a translated target exists.
+- Maintain primary public documentation in both English and Simplified Chinese, including the root README, package READMEs, main guides under `docs/`, and release notes. English is the default for the repository and website.
+- For repository documentation, use the unsuffixed Markdown filename for English (for example, `README.md` or `docs/releases.md`) and a sibling `.zh-CN.md` file for Simplified Chinese. Include `README.zh-CN.md` in published packages that have a bilingual README. Release notes use both language sections in the GitHub Release body.
+- Place an `English | 简体中文` language switch immediately below the title in both versions, linking to the corresponding files. Keep documentation links in the reader's selected language when a translated target exists.
 - Update both language versions together when changing documented behavior, commands, examples, or requirements. Keep their technical content equivalent.
 - Extension UI text uses `t()` from `packages/extension/src/pages/panel/utils/i18n.ts`.
 - Add matching keys to `packages/extension/src/locales/zh_CN/messages.json` and `packages/extension/src/locales/en/messages.json`.

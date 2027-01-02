@@ -1,77 +1,77 @@
 # @mearl/native-host
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-Mearl 的本机宿主进程，提供 CLI、SDK、MCP、Cloud Connector 与 Provider 使用的本机 IPC（macOS/Linux 为 Unix socket，Windows 为命名管道）。浏览器扩展通过 Native Messaging 拉起本进程；独立 CDP 宿主管理本机或托管浏览器连接与目标发现。
+Mearl's local host process, providing local IPC (Unix socket on macOS/Linux, named pipe on Windows) for the CLI, SDK, MCP server, Cloud Connector, and Providers. The browser extension launches this host via Native Messaging; standalone CDP hosts manage local or managed browser connections and target discovery.
 
-## 进程内页面运行时
+## In-process page runtime
 
-调用方可通过 `@mearl/native-host/page-runtime` 的 `createPageRuntime({ protocol: 'cdp', transport, targetId, tabId, url, assertControl })` 在已授权的 CDP 页面上复用与桌面宿主一致的页面执行器、App Profile、JSBridge、采集及清理逻辑：
+Callers can import `createPageRuntime({ protocol: 'cdp', transport, targetId, tabId, url, assertControl })` from `@mearl/native-host/page-runtime` to reuse the same page executor, App Profile, JSBridge, capture, and cleanup logic as the desktop CDP host:
 
-- 调用方负责建立浏览器连接、选择已授权目标并在 `assertControl` 失败时抛错；同一连接上的多个页面共用同一个 `CdpTransport` 对象（需隔离并发请求 ID）。
-- Runtime 为目标创建专用扁平 CDP session，拒绝同进程对同一目标重复创建；`invoke(action, data, { signal })` 支持本地取消（已发往浏览器的命令可能仍生效）。
-- 权限撤销时调用 `suspend()` 取消页面动作与宿主 Bridge 请求，恢复后自动重新校验租约；`dispose()` 清理模拟、必要时重载页面并 detach session（撤权后仅做本地清理）。
+- The caller owns the browser connection, selects an authorized target, and throws when `assertControl` fails. Multiple pages on the same connection share one `CdpTransport` (which isolates request IDs across concurrent callers).
+- The runtime opens a dedicated flat CDP session per target and rejects duplicate runtimes for the same target within one process. `invoke(action, data, { signal })` supports local cancellation (commands already sent to the browser may still take effect).
+- Call `suspend()` when authorization is revoked to cancel pending actions and host Bridge calls (the next call revalidates and establishes a new lease once control returns). Call `dispose()` to clean up emulation, reload if needed, and detach the session (local cleanup only when revoked).
 
-构建后可运行 `node scripts/verify-page-runtime.mjs [Chrome可执行文件]` 验证进程内入口与桌面 IPC。
+After building, run `node scripts/verify-page-runtime.mjs [chrome-executable]` to verify both the in-process entry point and desktop IPC.
 
-### 从 external-page-host 迁移
+### Migrating from external-page-host
 
-`@mearl/native-host/external-page-host` 已移除，升级前请更新调用方：
+`@mearl/native-host/external-page-host` has been removed. Update callers before upgrading:
 
-- 改从 `@mearl/native-host/page-runtime` 导入 `createPageRuntime`、`CdpTransport`、`CdpPageRuntimeOptions` 与 `CDP_PAGE_CAPTURE_ACTIONS`，并传入 `protocol: 'cdp'`。
-- 移除自行执行的 `Target.attachToTarget` 及 `sessionId` 参数，由 Runtime 为已授权 `targetId` 建立专用 session；同一浏览器连接复用一个 transport，将连接关闭移至连接所有者生命周期中，使用 `subscribe` 返回的退订函数移除监听。
-- 释放页面 Runtime 时调用 `dispose()`，失去控制权时调用 `suspend()`。
+- Import `createPageRuntime`, `CdpTransport`, `CdpPageRuntimeOptions`, and `CDP_PAGE_CAPTURE_ACTIONS` from `@mearl/native-host/page-runtime`, passing `protocol: 'cdp'`.
+- Remove manual `Target.attachToTarget` calls and `sessionId` arguments—the runtime creates a dedicated session for the authorized `targetId`. Share one transport per browser connection, move connection closing to the connection owner's lifecycle, and unsubscribe listeners using the function returned by `subscribe`.
+- Call `dispose()` when releasing a page runtime and `suspend()` when control is lost.
 
-## 安装与注册
+## Installation and registration
 
-| 接入方式 | 所需安装 |
+| Integration | Required setup |
 | --- | --- |
-| 进程内 CDP | `npm install @mearl/native-host`，将已授权的 CDP 连接传给 `createPageRuntime`。 |
-| 桌面宿主 IPC | CLI、MCP 与 SDK 通过本机 Unix socket / Windows 命名管道访问宿主，可直接接入 CDP 端点。 |
-| Chrome 扩展 | 通过 `@mearl/setup` 本机安装/更新、MCP 配置向导或下方 `--init` 注册 Native Messaging。 |
+| In-process CDP | `npm install @mearl/native-host`, then pass an authorized CDP connection to `createPageRuntime`. |
+| Desktop host IPC | CLI, MCP, and SDK connect over a local Unix socket or Windows named pipe and can attach directly to CDP endpoints. |
+| Chrome extension | Register Native Messaging via `@mearl/setup` local install/update, the MCP wizard, or `--init` below. |
 
-仅执行 `npm install` / 升级本包不会修改扩展注册。注册 Native Messaging Host manifest：
+Installing or upgrading the npm package alone does not create or overwrite extension registrations. Register the Native Messaging Host manifest:
 
 ```bash
-# 同时注册 Skills 与 MCP 两种集成模式（默认，两者共用同一二进制与 socket）
+# Register both Skills and MCP modes (default; both share one binary and socket)
 mearl-native-host --init
 
-# 仅注册某一种模式或指定开发版扩展 ID
+# Register a single mode or specify a development extension ID
 mearl-native-host --init --mode skills
 mearl-native-host --init --mode mcp
 mearl-native-host --init --extension-id <your-extension-id>
 ```
 
-代码调用入口：
+Programmatic entry points:
 
 ```typescript
 import { installNativeHost } from '@mearl/native-host';
-await installNativeHost(); // 默认注册两种模式
+await installNativeHost(); // Registers both modes by default
 
-// 运行时入口（被浏览器拉起或手动启动）
+// Runtime entry point (launched by browser or manually)
 import '@mearl/native-host/runtime';
 ```
 
-## CLI 选项
+## CLI options
 
 ```bash
 mearl-native-host [options]
 
-  --init [--mode <skills|mcp|both>] [--extension-id <id>]   注册 host manifest
-  --daemon                                                   独立 CDP daemon
-  --cdp-port <port>                                          指定 CDP 端口
-  --cdp-user-data-dir <dir>                                  指定 Chrome Profile
-  --cdp-endpoint-file <path>                                 从文件读取私有远端 CDP WebSocket URL 或 JSON 配置（url/headers/handshakeTimeoutMs）
-  --skip-browser-registration                                不把 Provider 私有 CDP 运行时注册为独立浏览器
-  --browser-id <id>                                          指定浏览器注册 ID
-  --browser-name <name>                                      指定浏览器显示名称
-  --version, -v                                             查看版本
-  --help, -h                                               查看帮助
+  --init [--mode <skills|mcp|both>] [--extension-id <id>]   Register host manifest
+  --daemon                                                   Standalone CDP daemon
+  --cdp-port <port>                                          Specify CDP port
+  --cdp-user-data-dir <dir>                                  Specify Chrome Profile
+  --cdp-endpoint-file <path>                                 Read private remote CDP WebSocket URL or JSON config (url/headers/handshakeTimeoutMs) from file
+  --skip-browser-registration                                Do not register a Provider's private CDP runtime as a standalone browser
+  --browser-id <id>                                          Specify browser registration ID
+  --browser-name <name>                                      Specify browser display name
+  --version, -v                                             Show version
+  --help, -h                                               Show help
 ```
 
-daemon 参数只对当前进程生效。内置 CDP Provider 默认读取 Chrome 默认 Profile 的 `DevToolsActivePort`（必要时探测 9222 端口）；开启 `chrome://inspect/#remote-debugging` 授权模式导致 HTTP 发现接口返回 404 时，会直连 `/devtools/browser` WebSocket 并等待 Chrome 授权提示。Electron 通过 `providerOptions.port` 指定调试端口（详见 `mearl guide browsers`）。
+Daemon flags apply only to the current process. The built-in CDP Provider reads `DevToolsActivePort` from the default Chrome profile (probing port 9222 when needed); when `chrome://inspect/#remote-debugging` disables HTTP discovery (returning 404), it connects to `/devtools/browser` over WebSocket and waits for Chrome's approval prompt. Electron apps specify their debugging port via `providerOptions.port` (see `mearl guide browsers`).
 
-使用 `--cdp-endpoint-file` 接入远端或云端 CDP 时，文件内容既可以是单行 `ws://` / `wss://` URL，也可以是带握手头与超时配置的 JSON（建议将权限设为 `0600`）：
+When connecting to a remote or cloud CDP browser with `--cdp-endpoint-file`, the file can contain either a single `ws://` / `wss://` URL or a JSON object with handshake headers and timeout (set file permissions to `0600` when storing tokens):
 
 ```json
 {
@@ -81,7 +81,7 @@ daemon 参数只对当前进程生效。内置 CDP Provider 默认读取 Chrome 
 }
 ```
 
-## 架构
+## Architecture
 
 ```
 Chrome Extension
@@ -91,28 +91,28 @@ Chrome Extension
 @mearl/client  /  @mearl/cloud-connector
 ```
 
-- macOS 扩展连接优先通过父进程 Bundle ID 识别 EgoLite、Chrome 与 Edge，不随页面 UA 或模拟配置变化。
-- `browser_manage launch` 为每个托管 Chrome 启动带独立 CDP 配置的 native-host 子进程；外部 Provider 也可使用私有远端 CDP 模式复用通用页面动作。
+- On macOS, extension connections identify EgoLite, Chrome, and Edge from the parent process Bundle ID, independent of page UA or emulation state.
+- `browser_manage launch` spawns a native-host child with an isolated CDP configuration per managed Chrome; external Providers can also reuse generic page actions via private remote CDP mode.
 
-## 侧边栏 Agent Chat
+## Sidebar Agent Chat
 
-扩展侧边栏通过 Native Messaging 调用 native-host，按用户选择启动持久的 Codex app-server 或已安装 Agent 能力进程（支持流式消息、审批与中断，复用各自 CLI 登录态）。
+The extension sidebar talks to native-host over Native Messaging to launch a persistent Codex app-server or installed Agent provider (supporting streaming, approvals, and interruption while reusing each CLI's local login state).
 
-- Codex 自动探测本机安装路径与 Codex App 内置运行时并选择最新兼容版本；可用环境变量 `MEARL_CODEX_PATH=/absolute/path/to/codex` 显式覆盖。
-- 侧边栏安装页将缺失的 Codex / Qoder 组件安装到 `~/.mearl/agent-programs`。Qoder 本地适配器由 [`@mearl/plugin-qoder`](../../plugins/qoder/README.md) 提供，当前 Preset 声明的适配器优先。
+- Codex discovery probes local install paths and Codex App's bundled runtime, picking the latest compatible version; override explicitly with `MEARL_CODEX_PATH=/absolute/path/to/codex`.
+- The sidebar install view installs missing Codex or Qoder components into `~/.mearl/agent-programs`. Qoder's local adapter is provided by [`@mearl/plugin-qoder`](../../plugins/qoder/README.md); Preset-provided adapters take precedence.
 
-## 插件宿主与能力包
+## Plugin host and capability bundles
 
-本机宿主提供浏览器控制、设备模拟、默认埋点解析与插件执行适配。插件任务、模型、页面运行时、事务状态、检查点恢复与统一诊断的完整规范见 [插件运行时合同](../../docs/plugin-runtime.md)。Node 能力包的 hook、资源与回滚合同见 [Node 能力包](../../docs/node-capabilities.md)，Preset 安装协调见 [安装宿主](../../docs/preset-installation.md)。
+The local host provides browser control, device emulation, default tracking parsers, and plugin execution adapters. See the [plugin runtime contract](../../docs/plugin-runtime.md) for tasks, models, page runtimes, transactional state, checkpoint recovery, and unified diagnostics; [Node capability packages](../../docs/node-capabilities.md) for Node hooks, resources, and rollback; and [preset installation](../../docs/preset-installation.md) for installation coordination.
 
-## 构建与验证
+## Build and validation
 
 ```bash
-pnpm build      # esbuild 打包到 dist/（内联 browser-core / daemon-core）
-pnpm typecheck  # 仅类型检查
+pnpm build      # esbuild bundle to dist/ (inlining browser-core / daemon-core)
+pnpm typecheck  # Type checking only
 ```
 
-核心构建完成后，可在仓库根目录运行 `node scripts/verify-extension-agent-coordination.mjs` 在隔离临时目录中验证 Native Messaging 握手与浏览器配置隔离。
+After a core build, run `node scripts/verify-extension-agent-coordination.mjs` from the repository root to verify Native Messaging handshakes and browser profile isolation in a temporary directory.
 
 ## License
 

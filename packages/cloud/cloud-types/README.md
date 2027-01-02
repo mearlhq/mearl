@@ -1,16 +1,16 @@
 # @mearl/cloud-types
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-Mearl 云端通信链路的共享类型与常量。
+Shared types and constants for Mearl's cloud communication links.
 
-`@mearl/client`、`cloud-server`、`cloud-connector` 三端通过 WebSocket 互通，本包定义它们之间消息的**统一协议**（消息结构、心跳、缓冲区上限、各类超时默认值），确保三端对线上格式始终一致。
+`@mearl/client`, `cloud-server`, and `cloud-connector` communicate over WebSocket. This package defines their **shared wire protocol**: message structures, heartbeats, buffer limits, and default timeouts, keeping all three participants consistent.
 
-> 仅供 monorepo 内部使用。
+> For internal monorepo use only.
 
-## 导出
+## Exports
 
-### 消息类型
+### Message types
 
 ```typescript
 interface CloudMessage {
@@ -48,7 +48,7 @@ interface ConnectorHelloMessage {
 }
 ```
 
-### 类型守卫
+### Type guards
 
 ```typescript
 isAgentHelloMessage(msg): msg is AgentHelloMessage
@@ -58,31 +58,31 @@ isCloudMessage(msg): msg is CloudMessage
 isCloudResponse(msg): msg is CloudResponse
 ```
 
-`resolveCloudConnectorSelector(connectors, selector)` 按精确 ID、精确名称、唯一模糊匹配的
-顺序解析 connector 目标，并区分匹配、歧义和未找到。
+`resolveCloudConnectorSelector(connectors, selector)` resolves a connector by exact ID, exact name, then unique fuzzy match,
+distinguishing a match, ambiguity, and no match.
 
-### 常量
+### Constants
 
 ```typescript
-MAX_BUFFER_SIZE; // 10 MB，单条消息缓冲上限
+MAX_BUFFER_SIZE; // 10 MB, maximum buffer per message
 DEFAULT_REQUEST_TIMEOUT; // 60s
 DEFAULT_CONNECT_TIMEOUT; // 30s
 DEFAULT_HEARTBEAT_INTERVAL; // 30s
 DEFAULT_HEARTBEAT_TIMEOUT; // 90s
 ```
 
-## 使用
+## Usage
 
 ```typescript
 import { type CloudMessage, isCloudResponse, DEFAULT_REQUEST_TIMEOUT } from '@mearl/cloud-types';
 ```
 
-## 构建
+## Build
 
 ```bash
-pnpm build      # tsc 编译到 dist/
+pnpm build      # Compile with tsc into dist/
 pnpm dev        # tsc --watch
-pnpm typecheck  # 仅类型检查
+pnpm typecheck  # Type checking only
 ```
 
 ## License

@@ -885,7 +885,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
           title: 'Device shells, WebViews, and App services',
           text: 'Configure device emulation and App Profiles independently via set_device_emulation and set_app_profile (enable deviceShell for system bars and a root WebView). Shared native host services support installed App protocols and user-approved authorization; use get_capabilities to inspect available actions.',
           links: [
-            { label: 'Provider contracts', path: 'packages/provider/README.en.md', shared: true },
+            { label: 'Provider contracts', path: 'packages/provider/README.md', shared: true },
             { label: 'Device emulation and App Profiles', page: 'emulation' },
           ],
         },

@@ -1,4 +1,5 @@
 ---
-import DocsPage from '../components/DocsPage.astro';
+import RedirectPage from '../components/RedirectPage.astro';
+import { sitePath } from '../lib/site';
 ---
-<DocsPage locale="en" />
+<RedirectPage target={sitePath('en', 'home')} />

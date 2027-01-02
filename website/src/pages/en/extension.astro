@@ -1,4 +1,5 @@
 ---
-import ExtensionPage from '../../components/ExtensionPage.astro';
+import RedirectPage from '../../components/RedirectPage.astro';
+import { sitePath } from '../../lib/site';
 ---
-<ExtensionPage locale="en" />
+<RedirectPage target={sitePath('en', 'extension')} />

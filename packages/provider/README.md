@@ -1,21 +1,21 @@
 # @mearl/provider
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-`@mearl/provider` 定义了 Mearl 连接浏览器和设备的接口，并提供运行时支持（当前协议版本 **3**）。内置的 Local Chrome 和 CDP Provider 在 Native Host 进程内运行，外部 Provider 通过本地 Provider Socket 接入。两者都实现 `BrowserProviderDefinition` 接口，使用 `@mearl/browser-core/browserActionProtocol` 定义的动作清单。
+Unified browser Provider contract and runtime for Mearl (current protocol version **3**). Built-in Local Chrome, CDP, and external Providers share `BrowserProviderDefinition`; the only difference is whether the runtime runs in-process inside Native Host or connects over a local Provider socket. Action catalogs reuse `@mearl/browser-core/browserActionProtocol`.
 
-## 核心模型
+## Core model
 
-Provider 将实例状态与控制通道解耦：
+Providers separate instance lifecycle status from control transport:
 
-- **`status`**：`connected`、`pairing`（附带 `pairing` URL/配对码）、`running_disconnected` 或 `stopped`。
-- **`control`**：由 Provider 自己处理页面动作、由宿主 Extension/CDP 处理，或当前无控制通道（`{ kind: "none" }`）。
-- **元数据与操作**：每个实例声明 `ownership`、`persistence`、允许的 `operations`（如 `start`/`detach`/`close`/`getAccess`，须与实现对应）、稳定 `references`（`kind`/`id`/`label`，通用类别含 `profile/session/image/context/context-name`）与公开 `details`（通用键含 `headless`、`createdAt`、`cdpPort`、`account`）。
-- **会话与文件归属**：默认由 Mearl 宿主管理控制会话、普通响应中的 `session` 字段及调用方文件中转。`page_snapshot` 的 `@eN` 映射保存在 Provider 内部运行时；`page_upload` 接收宿主本地 `filePaths`；`page_download` 先监听再触发点击并返回 `{ filename, filePath, action, owned? }`（超时或来源不明时直接报错，不重复点击）。
+- **`status`**: `connected`, `pairing` (with `pairing` URL/code), `running_disconnected`, or `stopped`.
+- **`control`**: handled directly by the Provider, handled by the host's Extension/CDP, or none (`{ kind: "none" }`).
+- **Metadata and operations**: Each instance declares `ownership`, `persistence`, supported `operations` (`start`, `detach`, `close`, `getAccess`, matching implemented methods), stable `references` (`kind`/`id`/`label`; common kinds include `profile`, `session`, `image`, `context`, `context-name`), and public `details` (typed common keys: `headless`, `createdAt`, `cdpPort`, `account`).
+- **Session and file ownership**: Mearl manages control sessions, `session` response metadata, and caller file staging by default. Keep `page_snapshot` `@eN` mappings inside Provider runtime memory; `page_upload` receives host-local `filePaths`; `page_download` listens before triggering the click and returns `{ filename, filePath, action, owned? }` (failing cleanly on timeout or ambiguous source without clicking twice).
 
-## 最小外部运行时
+## Minimal external runtime
 
-将 `@mearl/provider` 声明为运行依赖（`pnpm add @mearl/provider`），并在 `package.json#mearl.provider` 声明协议入口、浏览器类型和启动表单 Schema（`local` 为内置保留 ID）：
+Add `@mearl/provider` as a runtime dependency (`pnpm add @mearl/provider`) and declare the runtime entry, browser type, and launch schema under `package.json#mearl.provider` (`local` is reserved):
 
 ```json
 {
@@ -83,41 +83,41 @@ server.updateBrowsers([
 ]);
 ```
 
-- **动作声明与重试安全**：`capabilities.actions` 须显式列出已实现并验证的动作（不要用全量动作减排除项）；转发失败时仅在确认请求尚未发送时才允许自动重连重试。
-- **入口与多语言**：`browserType.openOperations` 声明支持的入口（默认 `["launch"]`，接入已有实例实现 `attach`，如内置 `cdp` Provider 支持 `port` / `userDataDir` / `endpointFile`）。浏览器类型、字段、选项、连接方式与实例引用均支持 `locales`（按 `zh_CN` → `zh` → 默认值回退）与 `browserType.documentationUrl`。`browserType.help` 由 `mearl <providerId> --help` 展示。
-- **表单与配置 Schema**：支持 `string` / `number` / `boolean` / `array` / 递归 `object`、顶层 `oneOf` / `not`、`component`（`"cookie-sync"` / `"switch"`）、`formHidden`、`formWidth`、`formDefault`、`formHideOptional`、`formVisibleWhen`；Provider 私有配置通过 `configuration.inputSchema` 传给 `configure`（不存页面本地存储）。外部 Provider 参数通过 `browser_manage` 的 `providerOptions` 传入。
-- **动态表单**：需查询设备池或已有会话时，声明 `browserType.dynamicLaunchForm: true` 并实现只读 `getLaunchForm({ variant?, values }, context)`（返回 `inputSchema`、`variants`、`variant`、`values`、`options`、`refreshOn`、`message`、`blocked`）。可配 `browserType.launchForm` 与 `dynamicFields` 立即渲染静态骨架；查询不得创建/租用资源或返回凭据，最终 `launch` 仍按 `browserType.inputSchema` 严格校验。
+- **Action declarations and retry safety**: Explicitly list implemented and verified actions in `capabilities.actions` (never derive by subtracting from all actions). Only auto-retry connection failures when the request is proven unsent.
+- **Open operations and localization**: `browserType.openOperations` declares entry operations (default `["launch"]`; use `attach` for running targets, such as built-in `cdp` with `port` / `userDataDir` / `endpointFile`). Browser types, fields, options, variants, and references support `locales` (falling back `zh_CN` → `zh` → default) and `browserType.documentationUrl`. `browserType.help` renders in `mearl <providerId> --help`.
+- **Schemas and configuration**: Supports `string`, `number`, `boolean`, `array`, recursive `object`, top-level `oneOf` / `not`, `component` (`"cookie-sync"` / `"switch"`), `formHidden`, `formWidth`, `formDefault`, `formHideOptional`, and `formVisibleWhen`. Provider configuration uses `configuration.inputSchema` and is sent only to `configure` (never stored in browser page storage). External launch arguments always go under `providerOptions`.
+- **Dynamic launch forms**: To query device pools or active sessions, set `browserType.dynamicLaunchForm: true` and implement read-only `getLaunchForm({ variant?, values }, context)` (returning `inputSchema`, `variants`, `variant`, `values`, `options`, `refreshOn`, `message`, `blocked`). Supply `browserType.launchForm` and `dynamicFields` for instant skeleton rendering. Queries must never allocate resources or return credentials; final `launch` still validates strictly against `browserType.inputSchema`.
 
-### 贡献 CLI 命令与配套 Skill
+### Contributing CLI commands and companion Skills
 
-- **CLI 命令**：在 `mearl.provider` 中声明 `"cli": { "entry": "./dist/cli.js" }`（包内 `.js`/`.mjs`/`.cjs`，使用与 Skill 插件相同的 `register(app)` 接口），安装 Provider 后即可运行 `mearl <providerId> <command>` 并在 `mearl <providerId> --help` 中自动列出。入口随 Provider 更新和卸载，在 CLI 宿主执行；已有手动注册的同名有效插件优先。
-- **配套 Skill**：在 `mearl.provider` 中声明 `"skill": { "name": "<skill-name>", "path": "./skills/<skill-name>" }`（包内含有效 `SKILL.md` 且 frontmatter `name` 匹配的目录），通过 `@mearl/setup provider` 安装、更新与卸载 Provider 时会自动同步该全局 Skill（冲突时保留用户已有 Skill，安装/更新可用 `--skip-skill` 跳过）。
+- **CLI commands**: Declare `"cli": { "entry": "./dist/cli.js" }` in `mearl.provider` (`.js`/`.mjs`/`.cjs` using the standard plugin `register(app)` contract) to expose `mearl <providerId> <command>` and append command summaries to `mearl <providerId> --help`. The entry updates and uninstalls with the Provider and runs on the CLI host; an existing valid manually registered plugin of the same name takes precedence.
+- **Companion Skill**: Declare `"skill": { "name": "<skill-name>", "path": "./skills/<skill-name>" }` in `mearl.provider` (a package-relative directory containing `SKILL.md` whose frontmatter `name` matches). Installing, updating, or uninstalling the Provider via `@mearl/setup provider` synchronizes this global Skill (preserving conflicting user Skills; pass `--skip-skill` on install/update to skip).
 
-## 内置运行时与 Socket 协议
+## Built-in runtime and Socket protocol
 
-- **内置运行时**：Native Host 通过 `createProviderRuntime(definition)` 在进程内运行内置 Provider，与外部实现共享同一份 Schema 校验、状态机与生命周期派发，并通过 `ProviderContext.host` 按需注入宿主服务。
-- **Socket 协议（v3）**：请求 envelope 携带 `protocolVersion: 3`，安装元数据、运行时 descriptor、运行中进程与调用方必须版本一致（打包 SDK 的 Provider 升级后须重新构建并重启进程）。
-  - `browser_providers`：`configure`、`launch_form`
-  - `browser_instances`：`start`、`detach`
+- **Built-in runtime**: Native Host runs built-in Providers in-process via `createProviderRuntime(definition)`, sharing schema validation, state machines, and lifecycle dispatch with optional `ProviderContext.host` services.
+- **Socket protocol (v3)**: Request envelopes carry `protocolVersion: 3`. Metadata, descriptor, running process, and caller must match (rebuild and restart Providers that bundle the SDK after upgrading).
+  - `browser_providers`: `configure`, `launch_form`
+  - `browser_instances`: `start`, `detach`
   - `browser_launch` / `browser_attach` / `browser_close` / `get_browser_access_url` / `browser_release`
-  - `browser_sessions` 由 Mearl 控制宿主处理，不转交外部 Provider。
-- **按需启动与期限**：指定 Provider 的启动、配置和表单查询只启动该 Provider；控制宿主按调用方绝对期限管理排队与后续动作。
+  - `browser_sessions` is handled by Mearl's control host, never forwarded to external Providers.
+- **On-demand startup and deadlines**: Targeting a specific Provider starts only that Provider; control hosts enforce callers' absolute deadlines across queueing and action forwarding.
 
-## Provider 任务会话
+## Provider task sessions
 
-外部 Provider 可发布带 `details.taskSessionScope: "browser"` 的已连接浏览器，供 `session_manage new` 创建原生任务会话（宿主声明 `taskSessionProtocolVersion: 1`）：
+External Providers can publish a connected browser with `details.taskSessionScope: "browser"` so `session_manage new` can create a native task session (supported hosts advertise `taskSessionProtocolVersion: 1`):
 
-- 宿主调用 `launch` 时注入 `taskSession: { browserId }`（以任务为主入口的 Provider 在 `inputSchema.properties` 中将其声明为 `formHidden: true`）。
-- Provider 返回任务实例并声明 `details.taskSessionScope: "session"`、`details.taskSessionBrowserId` 与（新建时）`details.taskSessionCreated: true`；宿主按原浏览器 ID 与 Mearl 会话 ID 路由，任务句柄不出现在 `browser_list` 中。
-- 当只读的 `getEnhancementTarget` 返回同一物理页面的 DevTools target ID 时，Mearl 可启用匹配的扩展通道并在任务结束前保留标签归属；原生控制权暂停时可返回 `EXTERNAL_CONTROL_PAUSED` 标记为用户接管。`handoff` 与 `resume` 应支持幂等重试。
+- The host calls `launch` with injected `taskSession: { browserId }` (task-first Providers declare `taskSession` in `inputSchema.properties` with `formHidden: true`).
+- The Provider publishes the task with `details.taskSessionScope: "session"`, `details.taskSessionBrowserId`, and (when newly created) `details.taskSessionCreated: true`; the host routes via the browser ID and Mearl session ID while keeping task handles out of `browser_list`.
+- When read-only `getEnhancementTarget` returns the DevTools target ID of the same physical page, Mearl can pair the matching extension and retain tab ownership until task end. Providers can return `EXTERNAL_CONTROL_PAUSED` when native control pauses to mark the session handed off. `handoff` and `resume` should be idempotent.
 
-## 外部控制、页面增强与 App 资源
+## External control, page enhancement, and App resources
 
-- **外部任务控制**：自行管理任务归属与人工交接的 Provider 可声明 `browserType.controlSessionModes: ["external"]` 并在实例 `control.capabilities` 返回 `controlSessionMode: "external"`（不接受 Mearl `--session`）。实现 `control(request, context)` 并在 `operations` 声明支持的 `handoff` / `resume` / `finish` 后，Mearl 会将 `session_manage` 的 `handoff` / `resume` / `end` 转发过去（返回 `{ controlSessionMode: "external", operation, control }`）。
-- **macOS 扩展去重**：在 `package.json#mearl.provider.extensionAgentDefault.macBundleIds` 声明由该 Provider 接管的浏览器 Bundle ID 后，macOS Native Host 会将对应扩展连接排除在本机发现之外（更新声明后需重新注册）。
-- **扩展环境增强**：通过 `createProviderEnhancementClient(providerId, browserId)` 依次调用 `bind` / `invoke` / `release` 为已获准页面绑定扩展环境增强（如时区）。实现须提供可重入、只读的 `getEnhancementTarget({ browserId, tabId }, context)` 返回 `{ tabId, ready: false }` 或 `{ tabId, ready: true, mainFrameId, url }`（也可用物理 `targetId` 替代 `mainFrameId`，仅 URL 不足以证明同一页面）。变更响应丢失后写入会被隔离，不自动重放。
-- **已安装 App 资源**：外部控制 Provider 可通过 `createProviderAppResourceClient(providerId, browserId)` 调用 `catalog()` 读取摘要，并调用 `resolve({ providerTabId, profile, options? }, deadline?)` 在重新核验页面身份后获取编译配置、revision 与运行时源码（独立通道上限 16 MiB，普通增强通道 1 MiB，SDK 校验 revision、页面证明与 SHA-256）。资源按需解析、不执行页面安装；只有逐项验证后端支持根容器、桥回调与授权后才声明对应 App 能力。
+- **External task control**: Providers managing their own task ownership and handoff declare `browserType.controlSessionModes: ["external"]` and return `controlSessionMode: "external"` in `control.capabilities` (rejecting Mearl `--session`). Implement `control(request, context)` and declare supported `handoff` / `resume` / `finish` in `operations` so `session_manage` forwards `handoff` / `resume` / `end` (returning `{ controlSessionMode: "external", operation, control }`).
+- **macOS extension deduplication**: Declaring `package.json#mearl.provider.extensionAgentDefault.macBundleIds` tells the macOS Native Host to exclude matching extension connections from local discovery (re-register after changes).
+- **Extension environment enhancement**: Use `createProviderEnhancementClient(providerId, browserId)` (`bind` → `invoke` → `release`) to apply extension-provided enhancements (such as timezone) to an authorized page. Implement reentrant, read-only `getEnhancementTarget({ browserId, tabId }, context)` returning `{ tabId, ready: false }` or `{ tabId, ready: true, mainFrameId, url }` (or physical `targetId`; URL alone cannot prove page identity). Lost mutation responses isolate subsequent writes without replaying.
+- **Installed App resources**: External-control Providers use `createProviderAppResourceClient(providerId, browserId)` to list summaries (`catalog()`) and fetch compiled configs, revisions, and runtime source (`resolve({ providerTabId, profile, options? }, deadline?)`, 16 MiB message cap vs. 1 MiB for regular enhancement, with SDK revision, page proof, and SHA-256 verification). Resolution never installs into pages; declare App capabilities only after verifying backend support for root containers, bridge callbacks, and real authorization.
 
-## 安装与调试
+## Installation and debugging
 
-外部 Provider 的安装、更新与卸载由 [`@mearl/setup`](../setup/README.md#skill-与-provider) 管理。排查按需启动时可设置 `MEARL_DEBUG=1`，日志将写入 `~/.mearl/providers/logs`（超过 7 天的孤立日志在发现 Provider 时自动清理）。
+Install, update, and uninstall external Providers via [`@mearl/setup`](../setup/README.md#skills-and-providers). Set `MEARL_DEBUG=1` to capture on-demand startup logs under `~/.mearl/providers/logs` (orphaned logs older than 7 days are pruned during discovery).

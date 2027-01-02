@@ -1,81 +1,81 @@
 # @mearl/daemon-core
 
-[简体中文](README.md) | [English](README.en.md)
+[English](README.md) | [简体中文](README.zh-CN.md)
 
-Mearl 各 Node 包共享的守护进程生命周期原语：进程存活探测、JSON 记录注册表、日志滚动，以及一个 detached 守护进程管理器。
+Daemon lifecycle primitives shared by Mearl's Node packages: process liveness, JSON registration records, log rotation, and a detached daemon manager.
 
-把 `cloud-server`、`cloud-connector`、`native-host` 里原本各写一份、容易彼此漂移的 daemon 逻辑（`isAlive`、原子读写注册表、日志滚动、按 key 派生路径）收敛到这一处，确保「写方」和「读方」对**记录位置与格式**始终一致。
+`cloud-server`, `cloud-connector`, and `native-host` share daemon operations (`isAlive`, atomic registry reads and writes, log rotation, and keyed paths) here so all readers and writers agree on **record locations and formats**.
 
-此包只在 Node 中运行，可以作为普通依赖使用，也可以由执行宿主打包内联。
+This Node-only package can be used as a normal dependency or inlined into an execution host bundle.
 
 ## API
 
-### 进程存活
+### Process liveness
 
 ```typescript
 isAlive(pid: number | undefined | null): boolean
 isProcessGroupAlive(group: number): boolean
 ```
 
-用 signal-0 探测进程是否存活（`EPERM` 视为存活——进程存在但属于他人）。Linux 同时读取 `/proc/<pid>/stat`，将已退出、尚未回收的 zombie 和 dead 状态视为已停止；主线程退出但仍有其他线程时，以及无法读取状态时，保守视为存活。
+Uses signal-0 to probe liveness. `EPERM` counts as alive: the process exists but belongs to another user. On Linux, `/proc/<pid>/stat` identifies exited, unreaped zombie and dead processes as stopped. If other threads remain after the main thread exits, or status cannot be read, it conservatively treats the process as alive.
 
-POSIX 进程组检查包含根进程退出后仍存活的后代。Linux 只有在两次检查得到相同的已退出成员及创建身份时，才确认组内执行已停止；活跃后代、成员变化和权限或读取失败都会保留清理未确认状态。Windows 不使用 POSIX 进程组检查。
+POSIX process-group checks include descendants surviving the root process. Linux confirms execution has stopped only when two checks find the same exited members and creation identities. Active descendants, membership changes, permission errors, or read failures leave cleanup unconfirmed. Windows does not use POSIX process-group checks.
 
-### 路径派生（多实例）
+### Path derivation (multiple instances)
 
 ```typescript
 DAEMON_HOME                                 // ~/.mearl
-hashKey(key: string): string                // sha256(key) 前 16 位十六进制
+hashKey(key: string): string                // First 16 hexadecimal digits of sha256(key)
 keyedDir(subdir: string): string            // ~/.mearl/<subdir>
 keyedConfigFile(subdir, key): string        // ~/.mearl/<subdir>/<hash>.json
 keyedLogFile(subdir, key): string           // ~/.mearl/<subdir>/<hash>.log
 ```
 
-多实例子系统（如按 `serverUrl` 区分的连接器）用这些 helper 派生每实例的文件路径。**所有读写方都必须经由它们派生路径**，这样彼此才不会对记录位置产生分歧。
+Multi-instance subsystems, such as connectors keyed by `serverUrl`, derive per-instance paths with these helpers. **All readers and writers must use them** to agree on record locations.
 
-### 记录注册表
+### Record registry
 
 ```typescript
 interface DaemonRecord { pid: number; startedAt?: string; [k: string]: unknown }
 
 ensureDir(dir: string): void
-writeRecord(file: string, record: DaemonRecord): void   // 跨进程加锁，临时文件 + rename 原子写
-claimRecord(file: string, record: DaemonRecord): boolean // 仅在文件不存在时原子占用
+writeRecord(file: string, record: DaemonRecord): void   // Cross-process lock; atomic temporary file + rename
+claimRecord(file: string, record: DaemonRecord): boolean // Atomically claim only if absent
 readRecord<T>(file: string): T | null
 removeRecord(file: string): void
-removeRecordIfPid(file: string, pid: number): boolean   // 仅删除指定进程仍拥有的记录
+removeRecordIfPid(file: string, pid: number): boolean   // Remove only if still owned by this PID
 writeRecordIfPid(file: string, pid: number, record: DaemonRecord): boolean
-removeInvalidRecord(file: string): boolean              // 清理无法解析的残留记录
-listRecordFiles(dir: string): string[]                  // 目录下所有 *.json 绝对路径
-readLiveRecords<T>(dir: string): T[]                    // 读取存活记录，并顺带清理死记录
+removeInvalidRecord(file: string): boolean              // Clean up unparseable records
+listRecordFiles(dir: string): string[]                  // Absolute paths of all *.json files
+readLiveRecords<T>(dir: string): T[]                    // Read live records and clean up dead ones
 ```
 
-### 守护进程管理器
+### Daemon manager
 
 ```typescript
 createDaemon(opts: CreateDaemonOptions): Daemon
 ```
 
-围绕一对 `(configFile, logFile)` 构建单实例守护进程管理器。`start()` 先原子占用启动锁，
-再以 `--foreground` detached 方式拉起消费方 CLI，并立即写入带子进程 pid 的 `starting`
-记录。子进程就绪后覆盖该记录，父进程据此确认启动完成。并发 `start()` 会复用正在启动或
-已经运行的子进程。多实例子系统按实例 key 派生各自的 `configFile` / `logFile`。
+Builds a single-instance daemon manager around `(configFile, logFile)`. `start()` atomically claims a startup lock,
+launches the consumer CLI detached with `--foreground`, and immediately writes a `starting` record
+with the child PID. The ready child overwrites the record, allowing the parent to confirm startup. Concurrent `start()` calls reuse a starting
+or running child. Multi-instance subsystems derive their own `configFile` / `logFile` from the instance key.
 
 ```typescript
 interface CreateDaemonOptions {
-  name: string;            // 日志标签，如 'CloudServer' / 'CloudConnector'
-  scriptPath: string;      // 可重新拉起的 CLI 脚本绝对路径（消费方打包后的 cli.js）
-  configFile: string;      // 本实例的 JSON 记录文件（由前台子进程写入）
-  logFile: string;         // 本实例的日志文件
-  foregroundArgs?: string[];   // 追加在 `--foreground` 之后的 argv
-  readyTimeoutMs?: number;     // 等待子进程写记录的超时（默认 15000ms）
-  formatInfo?: (record: DaemonRecord) => string | null;  // 起来后额外打印的信息
+  name: string;            // Log label, e.g. 'CloudServer' / 'CloudConnector'
+  scriptPath: string;      // Absolute path to the consumer's bundled cli.js
+  configFile: string;      // Instance JSON record written by the foreground child
+  logFile: string;         // Instance log file
+  foregroundArgs?: string[];   // argv appended after `--foreground`
+  readyTimeoutMs?: number;     // Child record timeout, default 15000ms
+  formatInfo?: (record: DaemonRecord) => string | null;  // Additional startup information
   startingRecord?: (pid: number, startedAt: string) => DaemonRecord;
 }
 
 interface Daemon {
   start(): Promise<void>;
-  stop(expectedPid?: number): Promise<void>; // 指定 PID 时仅停止仍匹配的实例
+  stop(expectedPid?: number): Promise<void>; // Stop only the matching instance when PID is supplied
   restart(): Promise<void>;
   status(): void;
   logs(lines?: number): void;
@@ -83,21 +83,21 @@ interface Daemon {
 }
 ```
 
-> `scriptPath` 必须是消费方自己的 `cli.js`：用打包进 cli 入口的某个模块里的 `fileURLToPath(import.meta.url)` 计算。daemon-core 自身被独立解析时，它的 `import.meta.url` 指向 daemon-core，而不是 cli。
+> `scriptPath` must identify the consumer's own `cli.js`. Derive it with `fileURLToPath(import.meta.url)` in a module bundled into the CLI entry. If daemon-core is resolved separately, its `import.meta.url` points to daemon-core, not the CLI.
 
-### 日志
+### Logs
 
 ```typescript
-rotateLogIfNeeded(logFile: string, maxBytes?: number): void  // 超限则滚动为 <log>.1，默认 5MB
+rotateLogIfNeeded(logFile: string, maxBytes?: number): void  // Rotate to <log>.1 above limit; default 5MB
 tailFile(logFile: string, lines: number): string
 ```
 
-### 能力注册表
+### Capability registry
 
-`@mearl/daemon-core/capabilities` 的 `NodeCapabilityRegistry` 可在第三个构造参数传入 `hooks`，只加载这些绑定引用的模块。选择本身仍完整校验，目标模块字节按摘要验证，提交仍核对当前选择；忽略的模块不执行。该局部实例适用于安装 CLI 等只需要少量本机服务的宿主，不替代完整 Native Host 的激活与就绪回执。省略 `hooks` 时保持完整加载。
+`NodeCapabilityRegistry` from `@mearl/daemon-core/capabilities` accepts `hooks` in its third constructor argument to load only modules referenced by those bindings. The whole selection is still validated, target module bytes are digest-verified, and commits still check the current selection. Ignored modules do not execute. This partial instance suits hosts needing a few native services, such as the installer CLI; it does not replace full Native Host activation and readiness receipts. Omit `hooks` for full loading.
 
-## 使用方
+## Consumers
 
-- **cloud-server** —— `createDaemon`（单实例，`~/.mearl/cloud-server.json`）
-- **cloud-connector** —— `createDaemon`（多实例，按 `serverUrl` 区分，`~/.mearl/connectors/<hash>.json`）+ `readLiveRecords` 列举
-- **native-host** —— 仅用原语（`isAlive` / `keyedConfigFile` / `readRecord` / `readLiveRecords` 等）读取连接器共享注册表，以发现/接管/列举连接器
+- **cloud-server** — `createDaemon`, single instance at `~/.mearl/cloud-server.json`.
+- **cloud-connector** — `createDaemon`, instances keyed by `serverUrl` at `~/.mearl/connectors/<hash>.json`, listed through `readLiveRecords`.
+- **native-host** — Uses primitives such as `isAlive` / `keyedConfigFile` / `readRecord` / `readLiveRecords` to discover, take over, and list connectors through their shared registry.

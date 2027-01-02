@@ -49,7 +49,7 @@
     }
   },
   "files": [
-    "README.en.md",
+    "README.zh-CN.md",
     "dist",
     "!dist/**/*.map"
   ],

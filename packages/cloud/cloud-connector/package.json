@@ -19,7 +19,7 @@
     "mearl-cloud-connector": "./dist/cli.js"
   },
   "files": [
-    "README.en.md",
+    "README.zh-CN.md",
     "dist",
     "!dist/**/*.map",
     "!dist/**/__tests__/**",

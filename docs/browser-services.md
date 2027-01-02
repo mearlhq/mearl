@@ -1,10 +1,10 @@
-# 浏览器后台能力
+# Browser background capabilities
 
-[简体中文](browser-services.md) | [English](browser-services.en.md)
+[English](browser-services.md) | [简体中文](browser-services.zh-CN.md)
 
-能力包可以通过 `contributions.browserRuntimes.extension` 声明浏览器后台处理器，资源仍使用现有 bundle 的摘要、配额和离线存储。它与 `pageRuntimes` 分工不同：页面运行时提供首屏同步桥，后台能力为界面提供异步操作。两者均可在安装完成后脱离 Native Host 工作。
+Capability packages declare background handlers through `contributions.browserRuntimes.extension`, using existing bundle digests, quotas, and offline storage. Page runtimes provide synchronous startup bridges; background capabilities provide asynchronous UI operations. Both work independently of Native Host after installation.
 
-操作、公共登录、动态服务开关与请求字段装饰器声明放在 `contributions.extension` 引用的 JSON 中，格式为 `{ schemaVersion: 1, operations?, logins?, services?, fieldDecorators? }`；下文的 `extension.operations/logins` 指宿主合并后的展示结构。Preset 的 `defaults.extension` 提供配置默认值。完整合同与示例见 [能力包模型](capability-model.md)。
+Operations, public logins, dynamic service toggles, and request field decorators are declared in JSON referenced by `contributions.extension`: `{ schemaVersion: 1, operations?, logins?, services?, fieldDecorators? }`. References below to `extension.operations/logins` mean the host's merged display structure. Preset `defaults.extension` supplies configuration defaults. See the [capability model](capability-model.md) for contracts and examples.
 
 ```json
 {
@@ -18,135 +18,135 @@
 }
 ```
 
-入口是自包含的 CommonJS 资源，导出 `factory(host, config)`，返回自有函数表。处理器名称必须与声明一致；不提供 Node、任意模块导入或扩展 API。工厂初始化只创建处理器，浏览器操作应放在处理器中。
+The entry is self-contained CommonJS exporting `factory(host, config)` and returning its own function table. Handler names must match declarations. Node, arbitrary imports, and extension APIs are unavailable. Factory initialization only creates handlers; browser operations belong inside handlers.
 
-配置驱动的界面操作在接受时读取一次已校验安装快照，配置、服务默认值和处理器选择共用这份快照；用户显式开关仍实时读取，网络与 Cookie 操作仍检查当前域名授权和 Chrome 权限。安装时检查全部界面贡献，读取请求详情配置时只选择其自身贡献。
+Configuration-driven UI operations capture one validated installation snapshot at acceptance, sharing configuration, service defaults, and handler selection. Explicit user switches remain live; network and Cookie operations still check current domain authorization and Chrome permissions. Installation validates all UI contributions; request-detail reads select only their own contributions.
 
-`prepareBrowserBundleSnapshot` 选择指定浏览器宿主的模块、配置与绑定，核对资源摘要并拒绝重复 hook；Node 声明不参与此选择。调用接受时捕获代码和输入，更新不会改变正在执行的操作。工厂实例属于单次调用，界面控制器管理草稿与缓存。
+`prepareBrowserBundleSnapshot` selects modules, configuration, and bindings for a browser host, verifies digests, and rejects duplicate hooks. Node declarations are excluded. Calls capture code and input at acceptance; updates cannot alter ongoing operations. Factory instances are per-call; UI controllers own drafts and caches.
 
-Popup 启动时，界面设置响应同时携带当前已安装浏览器 App 模拟的展示信息，快捷设置首次展开即可展示端模拟选择。完整目录仍在展开菜单后查询，不因打开 Popup 提前唤醒 Native Host；目录失败时保留已安装条目，切换 preset 后丢弃旧目录响应，启用状态仍实时读取。
+Popup startup settings include display metadata for installed browser App simulation, so quick settings can show simulation choices on first expansion. The full catalog loads only after menu expansion; opening Popup does not wake Native Host early. Catalog failures retain installed entries, preset switches discard stale catalog responses, and enablement remains live.
 
-`buildBrowserCapabilityPage` 生成供扩展自带 sandbox 页加载的文档，代码不在 Service Worker 求值。文档阻止直接网络访问，通过私有 MessageChannel 请求宿主的 `request`、`cookie` 和 `storage`（按包隔离、串行队列、单包最多 32 个键与 256 KiB JSON 配额）。宿主必须核对活动调用、发送者、当前域名授权及 Chrome 权限，接管临时请求头与 Cookie，并在结束时清理。扩展宿主为初始化设置 30 秒期限、普通调用设置 120 秒期限，沙箱启动超过 15 秒报错；期限到达后关闭 frame/port，释放调用并中止未结束的网络请求。请求默认停在首次重定向，响应以 `redirected: true` 报告遇到跳转，业务模块据此保留原登录提示。需要沿用页面 fetch 行为的操作可以显式选择 `redirect: 'follow'`，其后续目标同样受授权约束。
+`buildBrowserCapabilityPage` generates documents for the extension's bundled sandbox page, without evaluating code in the Service Worker. Documents block direct network access and request host `request`, `cookie`, and `storage` (bundle-isolated, serialized, capped at 32 keys and 256 KiB JSON per bundle) services through a private MessageChannel. Hosts validate active calls, senders, current domain authorization, and Chrome permissions, manage temporary headers/Cookies, and clean up afterward. Extension deadlines are 30 seconds for initialization and 120 seconds for ordinary calls; sandbox startup fails after 15 seconds. Expiry closes frames/ports, releases calls, and aborts pending requests. Requests stop at the first redirect by default, reporting `redirected: true` so modules preserve login prompts. Operations needing page fetch behavior may explicitly use `redirect: 'follow'`; subsequent targets remain permission-bound.
 
-安装宿主应先校验整组绑定和候选工厂，再激活。`BrowserBundleStore.install` 的第三参数、`activatePreset` 的第五参数可接受校验时的完整 `revisions` 集合；IndexedDB 提交时再次比较集合，避免不同 ID 的并发安装绕过 hook 冲突检查。工厂失败、确认失败或集合变化保留原选择。状态查询只校验资源与绑定，不运行工厂。
+Installation hosts validate the complete binding set and candidate factories before activation. `BrowserBundleStore.install`'s third argument and `activatePreset`'s fifth argument accept the full validated `revisions` set. IndexedDB commits compare it again to prevent concurrent installs under different IDs from bypassing hook-conflict checks. Factory failures, confirmation failures, or changed revision sets preserve the old selection. Status queries validate resources and bindings without running factories.
 
-`request({ withCookies: true })` 复用宿主 Cookie 收集；请求还需原来源/CSRF 头时，显式设置 `withSourceHeaders: true`。扩展宿主复用原 DNR 来源策略生成 Origin、Referer，以及所收集 Cookie 中存在的 XSRF 头，按完整 URL 匹配域名与路径，收集普通 Cookie 及目标站点的一方分区 Cookie；保留同名 Cookie，并按路径长度降序发送。`withXsrf: false` 可保留来源/Cookie 头而省略自动 XSRF。显式 `injectedHeaders` 按名称忽略大小写覆盖对应默认头；未选择来源策略的请求继续使用其已声明的头。
+`request({ withCookies: true })` reuses host Cookie collection. Set `withSourceHeaders: true` for source/CSRF headers. The extension reuses DNR source policy to generate Origin, Referer, and XSRF headers present in collected Cookies, matching full URL domains and paths and including ordinary and target-site first-party-partition Cookies. Same-name Cookies remain and are sent in descending path-length order. `withXsrf: false` keeps source/Cookie headers but omits automatic XSRF. Explicit `injectedHeaders` override defaults case-insensitively. Requests without a selected source policy keep declared headers.
 
-`request` 的 `formBody` 接受字符串键值，由宿主构建 multipart FormData 并生成 boundary；与原始 `body` 互斥。能力模块无需在 sandbox 中构造或传输浏览器对象，表单字段名、空值和 Unicode 原样保留。
+`request.formBody` accepts string key/value pairs. Hosts construct multipart FormData and its boundary; this is mutually exclusive with raw `body`. Modules need not construct or transport browser objects in sandboxes. Field names, empty values, and Unicode are preserved.
 
-`cookieHeaders` 在 `withCookies: true` 时将非空 Cookie 映射到请求头，例如 `{ "x-csrf-token": "csrfToken" }`；Cookie 与派生头来自同一次宿主收集，避免读取之间更新造成不匹配。显式 `injectedHeaders` 优先于映射。
+With `withCookies: true`, `cookieHeaders` maps nonempty Cookies into headers, for example `{ "x-csrf-token": "csrfToken" }`. Cookies and derived headers come from one collection to avoid mismatched reads. Explicit `injectedHeaders` takes priority.
 
-`request` 默认使用 `credentials: 'omit'`；原操作依赖浏览器默认凭据策略时，可显式声明 `credentials: 'same-origin'`。目标仍须通过同一权限检查。
+`request` defaults to `credentials: 'omit'`. Operations relying on browser-default credentials may explicitly use `credentials: 'same-origin'`. Targets still undergo the same permission checks.
 
-`request` 响应的 `headers` 使用小写名称，供能力按 Content-Type 等标准 HTTP 字段处理响应。`cookie({ withRelatedCookies: true })` 使用与请求相同的 URL 匹配和分区选择；未选择时保留指定 URL 的原 Cookie 查询。
+Response `headers` use lowercase names for standard HTTP processing such as Content-Type. `cookie({ withRelatedCookies: true })` uses the same URL matching and partition selection as requests; otherwise the original URL-specific Cookie query remains.
 
-`request({ cache: 'no-store' })` 保留原目录请求的禁用缓存语义，普通请求与跟随重定向的请求均应用。未指定时沿用浏览器默认策略。
+`request({ cache: 'no-store' })` disables caching for both ordinary and redirect-following requests. Omission uses browser defaults.
 
-界面单次操作通过独立 runtime port 持有调用；取消、文档退出或 worker 断连会中止网络请求、销毁沙箱并释放租约。offscreen 在 worker 确认拥有者连接后才创建 iframe，准备阶段的取消不会迟到创建沙箱。已存在的长期视图与抓包控制器继续使用各自生命周期。
+Each UI operation owns a separate runtime port. Cancellation, document exit, or worker disconnection aborts requests, destroys sandboxes, and releases leases. offscreen creates iframes only after the worker confirms an owner connection, preventing late sandbox creation after preparation cancellation. Existing long-lived views and capture controllers retain their own lifecycles.
 
-## Skill 目录
+## Skill catalog
 
-`extension.operations['skills.catalog']` 可声明同名浏览器 hook。它接受 `describe`、`search`、`markdown` 三种操作；描述返回 `available`、`managerId`、`title`、`homeUrl`，搜索返回原界面使用的技能元数据以及 `pageUrl`，可选 `installSource` 指定明确的安装来源。目录本身不执行安装，也不需要 Native Host。
+`extension.operations['skills.catalog']` can declare a same-name browser hook accepting `describe`, `search`, and `markdown`. describe returns `available`, `managerId`, `title`, and `homeUrl`; search returns UI Skill metadata plus `pageUrl` and optional explicit `installSource`. Catalogs do not install anything or require Native Host.
 
-界面捕获描述返回的提供者 revision，后续搜索和预览固定该实现与配置。只有未声明目录或描述显式返回 `available: false` 时使用默认目录；已选择目录的鉴权、网络、协议或资源错误直接显示，不切换来源。预设更新取消旧目录请求、保留搜索词和安装范围，已安装技能的本地详情继续显示。
+The UI captures the provider revision from describe and pins that implementation/configuration for search and preview. The default catalog is used only when no catalog is declared or describe explicitly returns `available: false`. Selected-catalog authentication, network, protocol, or resource errors display directly without switching sources. Preset updates cancel old requests while retaining search terms and install scope; installed Skills' local details remain.
 
-默认目录离线提供随发行物打包的 Mearl Skills；社区搜索使用 Skills 官方目录，预览读取 GitHub 的确切文件 blob。唯一同名目录先验证 frontmatter，其他情况限制候选扫描并拒绝歧义；限流与读取失败保留打开原页面的入口。
+The default catalog supplies bundled Mearl Skills offline. Community search uses the official Skills catalog; previews read exact GitHub file blobs. A unique same-name directory first verifies frontmatter; other cases bound candidate scanning and reject ambiguity. Rate limits and read failures retain an Open original page entry.
 
-扩展已接入请求元数据界面、服务开关、加载与错误处理入口，按安装定义显示对应贡献位置，后台业务由能力包提供。安装视图与宿主共用安装状态。
+The extension integrates request metadata, service switches, loading, and error UI, showing contribution slots according to installed definitions. Packages supply background business behavior. Installation views share host installation status.
 
-## 原位请求详情贡献
+## Inline request-detail contributions
 
-`contributions.requestUi` 引用同包内最多 64 KiB 的 JSON 资源。`selectBrowserRequestUi` 纯校验当前图、拒绝多提供者，并要求详情及可选保存 hook 属于同包的浏览器后台声明。资源描述固定的请求链接、详情切换按钮/两行内容、服务开关和登录弹窗位置；现有宿主继续渲染组件、管理草稿、缓存和交互，不解释任意页面布局。
+`contributions.requestUi` references same-package JSON up to 64 KiB. `selectBrowserRequestUi` purely validates the graph, rejects multiple providers, and requires detail and optional save hooks to belong to the package's browser background declarations. Resources describe fixed request links, detail toggles/two-line content, service switches, and login-dialog slots. Hosts render components and manage drafts, caches, and interaction without interpreting arbitrary layouts.
 
-定义包含 `schemaVersion: 1`、`service`、`setting`、`apiLink`、`login`、`details`。文案使用 `{ en, zh_CN? }`；`browserUiText` 选择翻译，`browserRequestUiLink` 按声明的固定参数和 API/版本参数生成链接，`browserRequestLoginError` 判断原登录错误片段。链接只接受不带凭据和 fragment 的 HTTPS 或回环 HTTP。`validateBrowserRequestDetail` 校验处理器返回的显示文本、跳转链接和可选负责人信息；平台响应到展示值的转换由业务包负责。
+Definitions contain `schemaVersion: 1`, `service`, `setting`, `apiLink`, `login`, and `details`. Text uses `{ en, zh_CN? }`. `browserUiText` selects translations; `browserRequestUiLink` generates links from declared fixed and API/version parameters; `browserRequestLoginError` matches original login-error fragments. URLs must use HTTPS or loopback HTTP without credentials or fragments. `validateBrowserRequestDetail` checks display text, links, and optional owner details. Business packages transform platform responses into display values.
 
-可选 `save: { hook, setting }` 让现有内联保存控件调用同包业务处理器。`setting` 遵循服务开关键约束；宿主逐调用检查所选 revision 和该开关，已选择处理器失败不能静默转向其他实现。宿主可以保留原按钮、搜索下拉、Portal、焦点与反馈，平台查询和保存参数由业务包处理。跨提供者更新时，每个可选目标应保留其来源身份，防止旧查询结果交给新提供者保存。扩展的内联保存入口仅在当前贡献声明 `save` 时显示，未安装对应能力时隐藏。
+Optional `save: { hook, setting }` connects the inline save control to a same-package handler. `setting` follows service-switch key constraints. Hosts check the selected revision and switch per call; selected-handler failures never silently choose another implementation. Hosts retain buttons, search dropdowns, Portals, focus, and feedback; packages handle platform queries and save parameters. Each candidate retains provider identity across updates so old query results cannot be saved by a new provider. Inline save appears only when the contribution declares `save`.
 
-宿主激活前应校验自身保留设置键，避免占用其他服务或核心设置。调用必须绑定接受的 bundle/revision；切换提供者时失效旧请求，旧错误不能触发新提供者的登录。安装变更事件在异步校验期间到达时应补读一次，避免渲染长期停留在旧定义。
+Hosts validate reserved setting keys before activation to prevent collisions with other services or core settings. Calls bind accepted bundle/revision. Provider changes invalidate old requests, and stale errors cannot trigger a new provider's login. Installation events arriving during asynchronous validation require another read to prevent stale UI definitions.
 
-扩展宿主沿用原服务设置槽和布局。登录打开前先建立文档生命周期连接，接受后固定该次定义；后台记录接受的 origin，同 origin 多文档共享规则。关闭、文档退出和提交期间退出均清理本人记录，最后一份记录释放规则；显式释放不依赖权限服务重新可用。后台重启时界面重连同一记录，已打开的登录定义不随包更新替换。上述生命周期属于宿主私有 UI 通信，不增加公开 Agent/MCP 工具。
+Extension hosts retain service-setting slots and layout. Before opening login, establish a document lifecycle connection and pin the accepted definition. Background tracks accepted origins; same-origin documents share rules. Closing, document exit, or exit during submission cleans that document's record; the final record releases rules. Explicit release does not depend on permission-service availability. After background restart, UI reconnects the same record. Open login definitions do not change with package updates. This private UI lifecycle adds no public Agent/MCP tools.
 
-## 视图的流连接
+## Streaming connections for views
 
-`BrowserViewDefinition.transports` 可声明命名连接，例如 `{ "events": { "kind": "eventSource", "setting": "captureEnabled" } }`；`kind` 只接受 `websocket` 或 `eventSource`。声明最多 16 项，每项绑定已有服务开关。视图通过私有 bridge 的 `transport.open({ id, name, url })`、`transport.close({ id })` 操作连接，通过 `onEvent` 接收 `source: 'transport'` 的事件；事件包含连接 ID、类型和 readyState，消息保留 data、origin、lastEventId，WebSocket 关闭保留 code、reason、wasClean。当前合同支持打开、默认消息、错误和关闭，不提供发送或具名 SSE 订阅。
+`BrowserViewDefinition.transports` declares up to 16 named connections, such as `{ "events": { "kind": "eventSource", "setting": "captureEnabled" } }`, with `kind` restricted to `websocket` or `eventSource` and each bound to an existing service switch. Views call private bridge `transport.open({ id, name, url })` / `transport.close({ id })` and receive `source: 'transport'` events through `onEvent`. Events include connection ID, type, and readyState; messages retain data, origin, lastEventId; WebSocket closure retains code, reason, wasClean. The contract supports open, default messages, errors, and close, not sending or named SSE subscriptions.
 
-浏览器宿主必须使用已接受声明解析连接类型，每次打开检查服务开关、当前域名选择和 Chrome 主机权限。`browserTransportUrl` 校验 URL，WebSocket 使用对应 HTTP(S) URL 检查主机权限；`browserTransportPolicies` 生成两个独立的 CSP connect-src 策略，分别限制用户选择与 Chrome 授权。扩展宿主在专用扩展 iframe 中先应用两个策略，再创建原生连接；动态视图本身仍不能直接联网。浏览器 EventSource 保留重连、Last-Event-ID 和授权范围内的重定向行为，WebSocket 保留浏览器自身的重定向限制。
+Hosts resolve connection types from accepted declarations and check switches, current domain selection, and Chrome host permissions on every open. `browserTransportUrl` validates URLs; WebSockets check permissions through corresponding HTTP(S) URLs. `browserTransportPolicies` generates two independent CSP connect-src policies for user selection and Chrome grants. The extension applies both in a dedicated iframe before opening native connections. Dynamic views still cannot access the network directly. Native EventSource retains reconnection, Last-Event-ID, and authorized redirects; WebSocket retains browser redirect restrictions.
 
-普通界面的连接属于当前打开视图；常驻控制器的连接属于其拥有者文档。对应生命周期结束、服务/域名设置变更或 Chrome 权限移除都会释放连接，未完成授权不能迟到重建；同 ID 的旧异步结果不能关闭新连接。后台 worker 重启不销毁仍存活的视图连接。此实现无需 Native Host。视图与控制器通过声明的连接类型使用该通道。
+Ordinary-view connections belong to that open view; persistent-controller connections belong to their owner document. Lifecycle end, service/domain-setting changes, or Chrome permission removal releases them. Pending authorization cannot recreate connections late; stale same-ID results cannot close replacements. Background-worker restart does not destroy surviving view connections. No Native Host is required. Views and controllers use declared transport types.
 
-CSP 的 HTTP 来源也允许升级到 HTTPS。为避免 SSE 重定向超出 Chrome 授权，策略仅在同主机范围同时具有 HTTP 和 HTTPS 授权时开放 HTTP；只有 HTTP 的独立授权会拒绝连接。现有宿主通常使用 `*://host/*` 成对授权。宿主若采用其他授权模型，必须保留同样的重定向约束，不能仅校验初始 URL。
+HTTP CSP sources also allow HTTPS upgrades. To keep SSE redirects within Chrome grants, HTTP opens only when both HTTP and HTTPS are authorized for the same host scope; HTTP-only grants are rejected. Hosts normally use paired `*://host/*` permissions. Other authorization models must preserve equivalent redirect constraints rather than checking only the initial URL.
 
-登录仍由扩展文档呈现。视图组件的登录弹窗位于变换包含块内时，内部视图适配器传递有限的矩形位置，宿主校验当前视口范围后复现相同包含块；尺寸变化及窗口动画结束时重新测量。准备登录期间保留最新矩形，关闭后释放观察器和登录租约。没有包含块的登录继续使用整个视口，外层宿主弹窗可以暂时接管 Esc，避免穿透到其后的动态窗口。
+Extension documents still render logins. For dialogs within transformed containing blocks, internal adapters pass bounded rectangle positions; hosts validate viewport bounds and reproduce the containing block. Measurements refresh after resize and window animation. Login preparation retains the latest rectangle, releasing observers and leases on close. Without a containing block, login uses the viewport. Outer host dialogs may temporarily own Esc to prevent propagation into dynamic windows behind them.
 
-## 常驻视图控制器
+## Resident view controllers
 
-声明 `resident: true` 的 `contributions.browserViews` 槽位作为常驻控制器运行，沿用同包 actions、preferences 和 transports 校验。代码仍在无直接网络权限的 opaque iframe 执行。`window.mearlView.handle(method, handler)` 注册宿主可调用的命令，返回释放该注册的函数；异步返回值和错误沿原私有 MessagePort 返回。重复注册被拒绝，旧释放函数不能移除后来注册的处理器。该通道不增加 Chrome API、Agent 或 MCP 工具。
+`contributions.browserViews` slots declaring `resident: true` run as resident controllers with same-package actions, preferences, and transport validation. Code runs in an opaque iframe without direct networking. `window.mearlView.handle(method, handler)` registers host-callable commands and returns an unregister function. Async values and errors return over the private MessagePort. Duplicate registration is rejected; stale unregister functions cannot remove newer handlers. This adds no Chrome APIs or Agent/MCP tools.
 
-扩展宿主在 offscreen 文档中运行已接受的执行器，固定其 HTML、后台代码和声明。普通命令停止接受后，等待在途命令，再调用并等待 `dispose`，之后释放 iframe 和接受记录。同文档的下一会话先等待上一会话完成清理再启动。worker 重启通过文档身份和持久接受记录恢复鉴权，offscreen 自身的所有者连接也能在 UI 关闭后唤醒后台完成清理。
+The extension runs accepted executors in offscreen documents, pinning HTML, background code, and declarations. After stopping ordinary command acceptance, it waits for in-flight commands, calls and awaits `dispose`, then releases iframe and acceptance records. A subsequent session in the same document waits for prior cleanup before starting. Worker restarts restore authorization through document identity and persisted acceptance records; offscreen's owner connection can wake background for cleanup after UI closure.
 
-浏览器后台只转发已声明的后台操作、偏好和受授权的原生连接，offscreen 文档只使用 runtime 消息。SSO、单次后台工厂及常驻会话共享 offscreen 租约，worker 局部计数不能销毁其他存活任务。提供者卸载后，已接受的清理代码仍可完成该会话；清理专用处理器应限制为释放和删除，不借此绕过普通操作的服务开关。控制器成功接受后才固定候选版本；接受前版本变化可刷新重试。
+Browser background forwards only declared operations, preferences, and authorized native connections; offscreen uses runtime messages only. SSO, one-shot factories, and persistent sessions share offscreen leases, so worker-local counts cannot destroy other active tasks. Accepted cleanup code can finish after provider uninstall. Cleanup-only handlers must be limited to release/delete and cannot bypass service switches for ordinary operations. Controller acceptance pins the candidate version only on success; pre-acceptance version changes can refresh and retry.
 
 
-## 可复用的纯计算沙箱
+## Reusable pure-computation sandboxes
 
-`buildBrowserPureCapabilityPage` 使用资源摘要、UTF-8、声明和配置校验，只把代码、处理器声明和配置写入文档。调用参数通过独立 MessagePort 投递，不写入可复用 HTML。工厂初始化一次，调用按编号对应结果；这一模式的 `request`、`cookie` 总是失败，CSP 也禁止联网。
+`buildBrowserPureCapabilityPage` validates digests, UTF-8, declarations, and configuration and embeds only code, handler declarations, and configuration. Arguments travel through separate MessagePorts, never reusable HTML. Factories initialize once; numbered calls correlate results. `request` and `cookie` always fail and CSP forbids networking.
 
-扩展集成使用内容及配置摘要选择实例，每个实例最多 64 个在途调用，启动 15 秒或调用 10 秒超时会释放实例并拒绝在途工作。最多保留 16 个实例，只淘汰空闲实例；60 秒没有调用后释放 iframe 和 offscreen 租约。后台 worker 重新接受相同代码时可以复用仍存活的实例；实例已回收时仅重建一次，仍使用原先接受的字节。纯计算实例不会取得普通后台工厂的网络或 Cookie 权限；宿主确需读取 Cookie 时，应先检查 URL 权限，再显式传递必要数据。
+The extension keys instances by content/configuration digests, allowing 64 in-flight calls per instance. A 15-second startup or 10-second call timeout destroys the instance and rejects in-flight work. At most 16 instances are kept; only idle ones are evicted. After 60 idle seconds, iframe and offscreen lease release. Workers accepting the same code may reuse surviving instances; reclaimed instances rebuild once using accepted bytes. Pure instances cannot inherit network/Cookie permissions from ordinary factories. Hosts needing Cookies check URL permissions first and explicitly pass necessary data.
 
 
 
 
-## 跟踪解析的接入
+## Tracking parser integration
 
-`tracking.decode` 接收按顺序排列的请求输入：`url`、可选 `body`、`options: { now, sequence }` 和 `locale`，每行返回 `{ tracking, events }`。某行不能解析时返回该行的 `error`，其他行仍返回自己的结果；工厂、运行时或结果结构故障作为整个调用失败报告。`tracking.spm` 仅用于缺少位置元数据的历史事件。解析器可随事件提供 `point: { mainSpm, highlightSpm }`，详情页直接使用该次接受的解析结果，同时保留原始事件字段。
+`tracking.decode` receives ordered request inputs: `url`, optional `body`, `options: { now, sequence }`, and `locale`, returning `{ tracking, events }` per row. Unparseable rows return their own `error` while others succeed; factory, runtime, or result-structure failures fail the whole call. `tracking.spm` applies only to historical events lacking position metadata. Parsers may return `point: { mainSpm, highlightSpm }`; detail views use that accepted result while preserving original event fields.
 
-扩展在接受请求时固定实现和输入。同一轮请求合并为最多 32 行、16 MiB 的批次；单行仍受运行时输入配额限制。批次串行使用纯计算实例，避免每条请求新建沙箱。安装变更使新请求重新选择实现，已接受请求和缺少 body 时的补查保留原代码。
+The extension pins implementation and inputs when accepting requests. Requests in one round batch up to 32 rows and 16 MiB; individual rows still obey runtime input quotas. Batches use pure instances serially instead of creating a sandbox per request. Installation changes affect new requests; accepted requests and later missing-body lookups retain original code.
 
-后台采集先分配序号，再异步解析并按接受顺序提交；游标停在尚未提交请求之前，查询只等待当前队列快照。停止、清空或切换采集来源会使旧结果失效。格式错误写入诊断日志并记录事件缺口；整个模块故障还会记录请求缺口。HTTP 和日志历史仍可读取，事件查询明确报告模块故障，后续成功解析可以恢复当前会话。
+Background capture assigns sequences before asynchronous parsing and commits in acceptance order. Cursors stop before uncommitted requests; queries wait only for the current queue snapshot. Stopping, clearing, or changing capture sources invalidates old results. Format errors log diagnostics and event gaps; module failures also record request gaps. HTTP/log history remains readable; event queries explicitly report module failure, and later successful parsing may recover the session.
 
 
 
 
-## 页面查询与同步链接
+## Page queries and synchronous links
 
-页面原本使用自动重定向的查询可通过 `request({ redirect: 'follow' })` 保留原生 fetch 的凭据、状态、响应头、POST 重定向语义和 JSON 结果。扩展复用已有连接页，在每次请求的独立 frame 中应用两份 connect-src 策略，分别限制 Agent 域名选择和 Chrome 主机授权；初始地址仍须通过后台授权。HTTP 来源沿用既有传输策略，只有相应 HTTP/HTTPS 范围同时获准时才开放 HTTP，避免 CSP 的自动 HTTPS 升级超出主机授权。默认 `manual` 的业务操作保持原登录判断。
+Page queries needing automatic redirects use `request({ redirect: 'follow' })` to retain native fetch credentials, status, headers, POST redirect semantics, and JSON results. The extension uses its existing connection page and applies two connect-src policies in each request frame for Agent domain selection and Chrome grants. Initial URLs still pass background authorization. HTTP opens only with corresponding HTTP/HTTPS grants to constrain automatic CSP upgrades. Default `manual` operations retain login detection.
 
-执行前先建立后台调用者的 port 并完成离屏握手，只有仍有所有者的请求才能创建 frame。取消、撤权、后台退出或期限到达会中止 fetch 并释放 frame、port 和离屏租约。跟随模式返回最终响应；`redirected` 表示浏览器实际发生过重定向，调用方可以按最终状态和正文处理结果。
+Before execution, establish the caller port and offscreen handshake. Only requests with owners can create frames. Cancellation, revocation, background exit, or deadline aborts fetch and releases frame, port, and offscreen lease. Follow mode returns the final response; `redirected` reports actual redirects, letting callers handle final status/body.
 
-`defaults.extension.linkTemplates` 提供固定目的地的命名链接，例如 `trace: { template, title: { en, zh_CN? } }`。变量仅允许出现在 query 或 fragment 中，按数据逐项编码，不能替换 origin 或路径。trace 位置接受 `traceId`、`startTime`、`endTime`；模板和本地数据足够同步完成点击，不在点击后等待插件网络结果。没有目的地时保留原始 ID。
+`defaults.extension.linkTemplates` supplies named fixed-destination links, such as `trace: { template, title: { en, zh_CN? } }`. Variables are permitted only in query or fragment and individually encoded as data, never replacing origin or path. Trace links accept `traceId`, `startTime`, and `endTime`. Templates plus local data complete clicks synchronously without awaiting plugin networking. Missing destinations retain the raw ID.
 
-元数据查询调用已安装操作，处理器定义参数和结果。结果按接受的能力快照缓存，查询参数或能力选择改变时丢弃过期响应。`identity.panel` 提供界面身份；`capture.identity` 接受 `source: "full"` 请求完整资料。`extension.logins.capture` 配置登录入口，`CAPTURE_LOGIN_REQUIRED` 表示需要登录。
+Metadata queries invoke installed operations whose handlers define arguments and results. Caches key to accepted capability snapshots; changed parameters or selections discard stale responses. `identity.panel` supplies UI identity; `capture.identity` accepts `source: "full"` for complete profiles. `extension.logins.capture` configures login; `CAPTURE_LOGIN_REQUIRED` requests sign-in.
 
-身份结果为 `{ subject: string, displayName?: string, complete: boolean, ...claims }`。`subject` 用于登录判断，`displayName` 用于显示，`complete` 表示资料是否完整。宿主原样传递其他 claims，在保存前请求补全不完整资料。
+Identity results use `{ subject: string, displayName?: string, complete: boolean, ...claims }`. `subject` determines sign-in, `displayName` is display text, and `complete` indicates profile completeness. Hosts pass other claims unchanged and request completion before saving incomplete profiles.
 
-元数据组件提交查询值，由处理器解析身份。身份缓存和在途请求按 Preset 会话隔离；切换时丢弃旧结果和文档广播。登录窗口使用租约协调生命周期；已接受的嵌入界面保持到窗口关闭，下一次打开采用当前会话。
+Metadata components submit query values, leaving identity resolution to handlers. Identity caches and requests are Preset-session scoped; switches discard stale results and document broadcasts. Login windows use lifecycle leases. Accepted embedded UI stays until close; next opening uses the current session.
 
 
 
-## 顶栏状态徽章与弹层扩展点
+## Header Status Badges and Popover Widgets
 
-能力包可通过 `contributions.headerWidgets` 声明最多 4 个顶栏扩展组件（全部激活包合计最多 8 个），供 Popup 与 DevTools Panel 顶栏统一渲染：其中 `panel` / `popup` 位于顶栏右侧（设置按钮左侧），`panel:requests` / `panel:rum` 位于 DevTools Panel 顶栏最前面的模式专属工具位。每个定义包含 `id`、`title`、内置安全图标名或单色 SVG 资源 `icon`、可选适用界面 `surfaces`（`popup` / `panel` / `panel:requests` / `panel:rum`）、可选服务开关 `setting`、可选 `badge`（绑定同包 `badge.hook`、占位文案与 `cacheLabel`）以及 `popover`（复用 `browserViews` 沙箱契约，支持 `width`、`maxHeight`、`permissions`、`actions`、`preferences`、`logins` 与 `transports`）。
+Capability bundles may declare up to 4 header widgets via `contributions.headerWidgets` (up to 8 across active bundles) rendered in the Popup and DevTools Panel headers: `popup` and `panel` render on the right next to quick settings, while `panel:requests` and `panel:rum` render at the leading mode-specific tool position of the DevTools Panel header. Each definition includes `id`, `title`, a safe built-in icon name or monochrome SVG resource `icon`, optional `surfaces` (`popup` / `panel` / `panel:requests` / `panel:rum`), optional service toggle `setting`, optional `badge` (bound to a same-bundle `badge.hook`, placeholder text, and `cacheLabel`), and `popover` (reusing the `browserViews` sandbox contract with `width`, `maxHeight`, `permissions`, `actions`, `preferences`, `logins`, and `transports`).
 
-顶栏触发按钮由宿主原生渲染，保持统一高度与主题风格（有 `badge` 时渲染胶囊徽章，无 `badge` 时渲染紧凑图标按钮）；`badge.hook` 返回 `{ label?, tooltip?, tone?, watchCookies? }`，命中 `watchCookies` 变更时后台定向通知对应组件刷新。弹层支持 `trigger: "click" | "hover"`（`hover` 模式同时支持悬停展开/移出关闭与点击即开即关，内置预热保活、防闪关宽限期及原生控件防误关 `popover.keepOpen`），通过 `window.mearlView` 提供 `popover.resize`、`popover.keepOpen`、`badge.refresh`、`badge.set`（支持设置徽章 loading 与 tone 状态）、`qrcode.show` / `qrcode.hide`（宿主浮层二维码）、`permissions.check` / `permissions.request`（同时对所有 `browserViews` 开放）、`controller.call`（同包视图与常驻控制器直连）、`hiddenNavigate`（仅限已授权 HTTPS 目标的隐藏沙箱加载）、`activeTab.inspect` / `activeTab.navigate`（当前页与目标页均须通过域名授权与 Chrome 主机权限校验），以及受控页面读取与浮层渲染 `page.queryDom` / `pageOverlay.renderHeatmap` / `pageOverlay.clear`。登录弹窗继续在宿主视口顶层渲染，不受弹层尺寸裁剪。超出可见数量的顶栏组件自动折叠进溢出菜单。
+The host renders native trigger buttons matching header density and theme tokens (pill badges when `badge` is configured, compact icon buttons otherwise); `badge.hook` returns `{ label?, tooltip?, tone?, watchCookies? }`, and cookie changes matching `watchCookies` trigger targeted badge refreshes. Popovers support `trigger: "click" | "hover"` (hover mode supports both hover open/close and click toggle with pre-warming, flash-close grace window, and `popover.keepOpen` protection for native controls) and expose `popover.resize`, `popover.keepOpen`, `badge.refresh`, `badge.set` (updating badge loading and tone states), `qrcode.show` / `qrcode.hide` (host-portaled floating QR popups), `permissions.check` / `permissions.request` (available across all `browserViews`), `controller.call` (same-bundle view-to-controller RPC), `hiddenNavigate` (HTTPS-only sandboxed hidden navigation gated by domain and Chrome host permissions), `activeTab.inspect` / `activeTab.navigate` (requiring authorization for both current and destination origins), and controlled page DOM/overlay APIs (`page.queryDom`, `pageOverlay.renderHeatmap`, `pageOverlay.clear`) via `window.mearlView`. Login dialogs render in the host viewport above the popover, and excess widgets collapse into an overflow menu.
 
-通用后台身份与登录辅助操作 `extension.operations.launchIdentities`（`list` / `resolveLaunch`）与 `extension.operations.loginAssist`（`inspect` / `execute`）分别服务于新建浏览器身份选择与登录页自动登录。账号平台、热力图数据服务等业务状态统一由能力包通过 `host.storage` 与 `host.cookie` 自主维护；公共宿主不再包含平台专属账号缓存或热力图配置结构。
+Generic background identity and login-assist operations `extension.operations.launchIdentities` (`list` / `resolveLaunch`) and `extension.operations.loginAssist` (`inspect` / `execute`) back browser launch identity selection and login-page auto-login. Account platforms, heatmap backends, and related business state live inside capability bundles using `host.storage` and `host.cookie`; the public host contains no platform-specific account caches or heatmap schemas.
 
-`logs.share` 操作获取 HTTPS 链接。处理器定义查询参数与身份兜底读取；宿主验证链接后提供复制操作，失败时显示错误并保留操作入口。
+`logs.share` supplies HTTPS links for log sharing. Handlers define parameters, identity fallbacks, and results; hosts validate links and offer copying. Failures display errors while retaining the action.
 
-`links.manual`、`links.agentDocs` 和 `links.skillSetup` 配置帮助入口；未配置时使用仓库文档。登录提示使用已校验 URL 的 hostname 作为翻译替换参数。Skill 安装提示使用标准 `skills` CLI。
+`links.manual`, `links.agentDocs`, and `links.skillSetup` configure help entry points, defaulting to repository documentation. Login prompts substitute validated URL hostnames into translations. Skill installation prompts use standard `skills` CLI.
 
-服务开关支持任意能力包通过 `contributions.extension` 的 `services` 动态声明（键名须满足 `*Enabled` 且不能占用宿主保留键），`Options` 页面按已激活包声明动态渲染开关；用户偏好优先于能力默认值，并与默认值刷新共用串行队列。`contributions.extension` 还支持声明 `fieldDecorators`（按 `queryParam` / `requestHeader` / `responseHeader` 渲染链接模板、元数据查询或快捷复制徽章）。
+Service switches are declared dynamically via `contributions.extension` `services` (`*Enabled` keys outside host-reserved names) and rendered in Options from active bundles; user preferences win and share a serial queue with default refreshes. `contributions.extension` may also declare `fieldDecorators` (`queryParam` / `requestHeader` / `responseHeader` link templates, metadata lookups, or copy badges).
 
-`contributions.browserViews` 支持开放槽位名与可选 `resident: true`、`permissions`、`allowedUrlSchemes`（例如受校验的 `itms-services:` 清单链接）。`BrowserRequestDetail` 可通过通用 `rows[]` 返回多行详情，`tracking.decode` 可通过 `presentation` 描述事件展示标签、分段和定位器；Node 侧支持共享 Preset 的 `appProfiles` / `pageRuntimes` 以及可组合 hook（如 `tracking.request`）的多提供方有序加载。
+`contributions.browserViews` supports open slot identifiers plus optional `resident: true`, `permissions`, and `allowedUrlSchemes` (such as validated `itms-services:` manifest links). `BrowserRequestDetail` supports generic `rows[]`, `tracking.decode` supports structured `presentation` metadata, and the Node host directly reads shared Preset `appProfiles` / `pageRuntimes` and supports ordered multi-provider composable hooks (such as `tracking.request`).
 
-环境切换通过 bundle 的 `contributions.browserControls` 引用经过完整性校验的本地 JSON 资源。资源定义一个 `schemaVersion: 1`、`kind: "segmented"` 的原生快捷控件：`id`、中英文 `label` / `description`、`defaultValue`、`messages.changed` / `messages.failed` 及 `options`。每个选项包含 `value`、`label` 和 `networkRoutes: { routes: [{ id?: "api", fromHost: "api.example.test", toHost: "qa.example.test" }] }`，默认选项必须清空路由。选项名称、网关和业务文案由 capability 提供；同一 preset 图只能有一个提供者。
+Environment switching uses integrity-checked local JSON referenced by `contributions.browserControls`. It defines a native `schemaVersion: 1`, `kind: "segmented"` quick control with `id`, English/Chinese `label` / `description`, `defaultValue`, `messages.changed` / `messages.failed`, and `options`. Options contain `value`, `label`, and `networkRoutes: { routes: [{ id?: "api", fromHost: "api.example.test", toHost: "qa.example.test" }] }`. The default option must clear routes. Capabilities supply names, gateways, and business text. A preset graph allows one provider.
 
-宿主校验精确 DNS 名、重复来源、资源和规则大小，并检查目标域名权限。选择操作绑定控件所属包及其 revision，规则与已接受的完整计划按 tab 保存，写入失败时回滚。document_start 的 MAIN 改写和后续 iframe CORS 使用同一份快照；preset 更新或 worker 重启不会重新解释当前选择，再次选择同一选项则接受新计划。菜单位置、尺寸、fetch / XHR / JSONP 拦截和手动刷新生效的交互保持一致，无需 native-host。移除提供者后仍可清除已接受的规则。
+Hosts validate exact DNS names, duplicate sources, resource/rule sizes, and destination permissions. Selection binds package/revision and saves rules and the complete accepted plan per tab, rolling back failed writes. document_start MAIN rewriting and later iframe CORS share the snapshot. Preset updates or worker restarts do not reinterpret selections; reselecting the same option accepts a new plan. Menu placement, sizing, fetch/XHR/JSONP interception, and manual-refresh behavior remain, without native-host. Accepted rules can still be cleared after provider removal.
 
-能力包提供上述标准资源时显示环境控件。
+The environment control appears when a package supplies these standard resources.
 
-`browserControls` 与通用抓包身份字段属于 3.x 开发期的配套协议，SDK、扩展和 capability 使用对应的 3.x 构建产物联调。
+`browserControls` and generic capture identity fields are coordinated 3.x development protocols. Integrate matching 3.x SDK, extension, and capability builds.
 
-iframe 的 origin 上报只扩充已接受配置。运行中文档固定其接受的映射；重新点击同目标按钮接受当前配置，并提示刷新。会话规则在 worker 重启后保留，写入失败恢复完整旧规则。CORS 目的地从已接受配置中按授权范围扩充。
+iframe origin reports only expand accepted configurations. Running documents pin accepted mappings. Clicking the same target again accepts current configuration and prompts a refresh. Session rules survive worker restarts; failed writes restore complete old rules. CORS destinations expand from accepted configuration within authorization scope.
 
-请求用例、请求导入、元数据和顶栏组件使用通用入口；服务名称、按钮与提示可由 `extension.messages` 覆盖。保存请求直接调用同包 `save` 处理器，不跨视图读取偏好。普通偏好使用包与 slot 命名空间，共享编辑器偏好使用有限的 `shared` 合同。
+Request cases, import, metadata, and header widgets use generic entry points. `extension.messages` may override service names, buttons, and prompts. Saving requests invokes the bundle's `save` handler directly without cross-slot preference coupling. Ordinary preferences use package/slot namespaces; shared editor preferences use the limited `shared` contract.

@@ -125,12 +125,13 @@ try {
     const sitemapRes = await fetch(`${siteBase}/sitemap.xml`);
     assert.equal(sitemapRes.status, 200, `/sitemap.xml returned ${sitemapRes.status}`);
     const sitemap = await sitemapRes.text();
-    const zhHomeUrl = new URL('./', site.url).href;
-    const enHomeUrl = new URL('en.html', site.url).href;
-    assert.ok(sitemap.includes(`<loc>${zhHomeUrl}</loc>`), `sitemap.xml missing ${zhHomeUrl}`);
+    const enHomeUrl = new URL('./', site.url).href;
+    const zhHomeUrl = new URL('zh.html', site.url).href;
     assert.ok(sitemap.includes(`<loc>${enHomeUrl}</loc>`), `sitemap.xml missing ${enHomeUrl}`);
+    assert.ok(sitemap.includes(`<loc>${zhHomeUrl}</loc>`), `sitemap.xml missing ${zhHomeUrl}`);
     assert.ok(!sitemap.includes('bridge.html'), 'sitemap.xml must exclude noindex bridge.html');
     assert.ok(!sitemap.includes('en/index.html'), 'sitemap.xml must exclude noindex en/index.html');
+    assert.ok(!sitemap.includes('zh/index.html'), 'sitemap.xml must exclude noindex zh/index.html');
     assert.ok(!sitemap.includes('google6df041177c91bb9c'), 'sitemap.xml must exclude verification files');
   });
 
@@ -372,15 +373,22 @@ try {
     }
   });
   await report.step('comparison-link', async () => {
-    await verifyRoute({ label: 'comparison', path: '/en.html#comparison', expectedPath: '/en.html' });
+    await verifyRoute({ label: 'comparison', path: '/#comparison', expectedPath: '/' });
     await until(() => evaluate('document.querySelector(".comparison-table").offsetHeight > 0'), 'comparison table visible', 5000);
   });
   await report.step('en-trailing-slash-redirect', () =>
     verifyRoute({
       label: 'en-redirect',
       path: '/en/',
-      expectedPath: '/en.html',
+      expectedPath: '/',
       screenshot: 'screenshots/en-desktop.png',
+    }),
+  );
+  await report.step('zh-trailing-slash-redirect', () =>
+    verifyRoute({
+      label: 'zh-redirect',
+      path: '/zh/',
+      expectedPath: '/zh.html',
     }),
   );
   await report.step('installed-guide-page', () =>
@@ -390,7 +398,7 @@ try {
     verifyRoute({ label: 'quick-start', path: '/quick-start.html', expectedPath: '/quick-start.html' }),
   );
   await report.step('guide-mock-example', async () => {
-    const path = '/en/web-debugging.html';
+    const path = '/web-debugging.html';
     await verifyRoute({ label: 'debugging', path, expectedPath: path, viewport: { width: 390, height: 844 } });
     const readExample = () => evaluate(`(() => {
       const example = document.querySelector('.mock-example');
