@@ -28,9 +28,9 @@
 
   `agent-monkey`
 
-- [设计稿对比](design-overlay/SKILL.md)
+- [设计走查](design-overlay/SKILL.md)
 
-  在工具箱导入设计稿，与实际网页对齐，再截图对比当前视口的像素差异。
+  提供网页标尺、栅格、测距与取色，并支持叠加设计稿做视口像素差异对比。
 
   `design-overlay`
 
@@ -60,7 +60,7 @@
 
 - [格式转换](format-converter/SKILL.md)
 
-  在本地转换时间戳，以及对 Base64、图片和 URL 编解码。
+  本地自动识别并转换时间戳、常见编解码（Base64 / URL / JWT）、颜色、进制与哈希。
 
   `format-converter`
 
@@ -129,7 +129,7 @@ mearl convert --help
 mearl notes --help
 ```
 
-- **Chrome 扩展工具箱**：带可视化界面的 Skill（如格式转换、记事本、图片压缩、设计稿对比）安装后会自动出现在 Mearl 扩展弹窗的「工具箱」中，点开即可通过表单操作。
+- **Chrome 扩展工具箱**：带可视化界面的 Skill（如格式转换、记事本、图片压缩、设计走查）安装后会自动出现在 Mearl 扩展弹窗的「工具箱」中，点开即可通过表单操作。
 
 ## 查找其他 Skills
 

@@ -126,10 +126,11 @@ Run `mearl guide` for workflows and `mearl <action> --help` for arguments; see t
 Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Toolbox apps](skills/README.en.md) (also installable directly from WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)):
 
 - **[Agentmonkey (`agent-monkey`)](skills/agent-monkey/SKILL.md)**: Tampermonkey-compatible userscript manager with AI agent authoring, debugging, and a visual Toolbox UI.
-- **[Design Overlay (`design-overlay`)](skills/design-overlay/SKILL.md)**: Import a design mockup in the Toolbox, align it over the live page, and capture pixel diffs of the viewport.
+- **[Design Inspect (`design-overlay`)](skills/design-overlay/SKILL.md)**: Inspect pages with rulers, grid, measurement, and a color picker, or overlay a design mockup for viewport pixel diffing.
 - **[Immersive Translation (`immersive-translate`)](skills/immersive-translate/SKILL.md)**: Translate pages with a local model or browser APIs for side-by-side bilingual reading.
 - **[Web Terminal (`web-terminal`)](skills/web-terminal/SKILL.md)**: Read browser-embedded terminals, send control keys, and retrieve script exit codes.
-- **More Toolbox apps**: [Notes](skills/notes-memory/SKILL.md) (cross-session memory with images), [Format Converter](skills/format-converter/SKILL.md), [Tab Manager](skills/browser-tab-manager/SKILL.md), and [Image Compression](skills/tinypng-compress/SKILL.md).
+- **Built-in extension tools**: Out-of-the-box JSON page formatting (BigInt-safe) and Diff, URL formatting, and request rules.
+- **More Toolbox Skills**: [Format Converter](skills/format-converter/SKILL.md) (timestamps, Base64/URL/JWT, colors, radix, and hashes), [Notes](skills/notes-memory/SKILL.md) (cross-session memory with images), [Tab Manager](skills/browser-tab-manager/SKILL.md), and [Image Compression](skills/tinypng-compress/SKILL.md).
 
 Extend Mearl as needed:
 

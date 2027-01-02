@@ -126,10 +126,11 @@ console.log(page.snapshot);
 除核心 `mearl` 能力外，仓库还提供多款即装即用的 [Skills 与扩展工具箱](skills/README.md)（支持在 WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) 直接安装）：
 
 - **[AI 油猴 (`agent-monkey`)](skills/agent-monkey/SKILL.md)**：兼容 Tampermonkey 的用户脚本管理器，支持让 Agent 编写、调试页面脚本，并在工具箱中统一管理。
-- **[设计稿对比 (`design-overlay`)](skills/design-overlay/SKILL.md)**：在工具箱导入设计稿并叠加到真实网页，对齐后截图对比视口像素差异。
+- **[设计走查 (`design-overlay`)](skills/design-overlay/SKILL.md)**：提供网页标尺、栅格、测距与吸管取色，并支持叠加设计稿做视口像素差异对比。
 - **[沉浸式翻译 (`immersive-translate`)](skills/immersive-translate/SKILL.md)**：调用本机模型或浏览器翻译网页，边浏览边看双语对照。
 - **[Web 终端 (`web-terminal`)](skills/web-terminal/SKILL.md)**：读取浏览器内嵌终端、发送控制键并获取脚本退出码。
-- **更多工具箱**：[记事本](skills/notes-memory/SKILL.md)（跨会话图文记忆）、[格式转换](skills/format-converter/SKILL.md)、[标签管理](skills/browser-tab-manager/SKILL.md)、[图片压缩](skills/tinypng-compress/SKILL.md)。
+- **扩展内置工具**：无需另装插件，直接支持大整数不失真的 JSON 自动美化与 Diff、URL 格式化和请求规则。
+- **更多工具箱 Skill**：[格式转换](skills/format-converter/SKILL.md)（时间戳、Base64/URL/JWT、颜色、进制与哈希）、[记事本](skills/notes-memory/SKILL.md)（跨会话图文记忆）、[标签管理](skills/browser-tab-manager/SKILL.md)、[图片压缩](skills/tinypng-compress/SKILL.md)。
 
 按需扩展 Mearl 能力：
 

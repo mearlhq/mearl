@@ -28,9 +28,9 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `agent-monkey`
 
-- [Design Overlay](design-overlay/SKILL.md)
+- [Design Inspect](design-overlay/SKILL.md)
 
-  Import a design in the Toolbox, align it with the live page, and capture a pixel comparison of the current viewport.
+  Inspect pages with rulers, grid, measurement, and a color picker, or overlay a design for viewport pixel diffing.
 
   `design-overlay`
 
@@ -60,7 +60,7 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
 - [Format converter](format-converter/SKILL.md)
 
-  Convert timestamps and encode or decode Base64, images, and URLs locally.
+  Auto-detect and convert timestamps, common encodings (Base64 / URL / JWT), colors, radix, and hashes locally.
 
   `format-converter`
 
@@ -129,7 +129,7 @@ mearl convert --help
 mearl notes --help
 ```
 
-- **In the Chrome extension Toolbox**: Skills with a Toolbox UI (such as Format Converter, Notes, Image Compression, and Design Overlay) appear in the Mearl extension popup under Toolbox so you can run them visually.
+- **In the Chrome extension Toolbox**: Skills with a Toolbox UI (such as Format Converter, Notes, Image Compression, and Design Inspect) appear in the Mearl extension popup under Toolbox so you can run them visually.
 
 ## Find more Skills
 

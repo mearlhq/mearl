@@ -3,14 +3,14 @@ export { pageRuntime } from './commands.mjs';
 import { createCommands } from './commands.mjs';
 
 export const name = 'overlay';
-export const description = '在网页上叠加设计稿并进行像素对比';
+export const description = '页面标尺、栅格、测距、取色，以及设计稿叠加与像素对比';
 export const toolbox = {
   version: 1,
   displayMode: 'popup',
-  title: '设计稿对比',
-  description: '叠加 SVG、PNG、JPG，调整位置与裁切并查看像素差异',
+  title: '设计走查',
+  description: '标尺、栅格、测距、取色，以及设计稿叠加与像素对比',
   icon: 'layers',
-  locales: { en: { title: 'Design Overlay', description: 'Overlay SVG, PNG or JPG designs and compare pixel differences' } },
+  locales: { en: { title: 'Design Inspect', description: 'Rulers, grid, measurement, color picker, plus design overlay and pixel diff' } },
   page: {
     type: 'sandbox', runtime: 'preact', entry: 'assets/toolbox/index.html',
     commands: ['state', 'update', 'apply', 'clear', 'pick', 'cancel-pick', 'pick-color', 'capture', 'begin-import', 'import-chunk', 'resource-chunk'],

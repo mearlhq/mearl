@@ -539,7 +539,7 @@ mearl browser_list`,
       {
         id: 'format-converter',
         name: '格式转换',
-        summary: '在本地转换时间戳，以及对 Base64、图片和 URL 编解码。',
+        summary: '本地转换时间戳、常见编解码（Base64 / URL / JWT）、颜色、进制与哈希。',
       },
       {
         id: 'tinypng-compress',
@@ -1128,7 +1128,8 @@ mearl browser_list`,
       {
         id: 'format-converter',
         name: 'Format Converter',
-        summary: 'Convert timestamps and encode or decode Base64, images, and URLs locally.',
+        summary:
+          'Convert timestamps, common encodings (Base64 / URL / JWT), colors, radix, and hashes locally.',
       },
       {
         id: 'tinypng-compress',
