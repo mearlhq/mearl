@@ -18,6 +18,15 @@ const help = {
   directories: adapterDirectories().sources,
 };
 
+function missingAdapterError(target) {
+  const installed = existsSync(adapterDirectories().community);
+  return new Error(
+    installed
+      ? `未找到适配器: ${target}；请用 mearl bbrowser site search <关键词> 查找，或运行 mearl bbrowser site update 更新`
+      : `未找到适配器: ${target}（尚未下载 bb-browser 社区适配器库，请先运行 mearl bbrowser site update）`,
+  );
+}
+
 export default function register(app) {
   app.toolboxCommand('catalog', () => ({
     installed: existsSync(adapterDirectories().community), adapters: listAdapters(),
@@ -50,7 +59,7 @@ export default function register(app) {
       if (rest.length !== 1 && rest.length !== 2) throw new Error('用法: mearl bbrowser site info <name>');
       const infoTarget = rest.length === 2 ? `${rest[0]}/${rest[1]}` : rest[0];
       const found = findAdapter(infoTarget) ?? (rest.length === 2 ? findAdapter(rest[0]) : undefined);
-      if (!found) throw new Error(`未找到适配器: ${infoTarget}`);
+      if (!found) throw missingAdapterError(infoTarget);
       return describe(found);
     }
     let [adapterName, ...positional] = operation === 'run' ? rest : tokens;
@@ -63,7 +72,13 @@ export default function register(app) {
         positional = positional.slice(1);
       }
     }
-    if (!adapter) throw new Error(`未找到适配器: ${adapterName ?? ''}；用 site list 查看，或用 site update 下载社区适配器`);
+    if (!adapter) {
+      const displayTarget =
+        adapterName && positional.length > 0 && !adapterName.includes('/')
+          ? `${adapterName}/${positional[0]}`
+          : (adapterName ?? '');
+      throw missingAdapterError(displayTarget);
+    }
     for (const key of Object.keys(named)) {
       if (Object.hasOwn(args, key)) throw new Error(`参数不能重复传入: ${key}`);
     }

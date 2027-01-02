@@ -162,7 +162,16 @@ describe('bbrowser plugin commands and browser execution', () => {
     expect(await call(['search', '身份'])).toMatchObject([{ name: 'demo/read' }]);
     expect(await call(['info', 'demo/read'])).toMatchObject({ agent: { exposure: 'diagnostic' }, example: 'mearl bbrowser site demo/read' });
     expect(invoke).not.toHaveBeenCalled();
-    await expect(call(['demo/missing'])).rejects.toThrow('未找到适配器');
+    await expect(call(['demo/missing'])).rejects.toThrow(
+      '未找到适配器: demo/missing（尚未下载 bb-browser 社区适配器库，请先运行 mearl bbrowser site update）',
+    );
+    await expect(call(['info', 'demo', 'missing'])).rejects.toThrow(
+      '尚未下载 bb-browser 社区适配器库，请先运行 mearl bbrowser site update',
+    );
+    mkdirSync(adapterDirectories().community, { recursive: true });
+    await expect(call(['demo', 'missing'])).rejects.toThrow(
+      '未找到适配器: demo/missing；请用 mearl bbrowser site search <关键词> 查找，或运行 mearl bbrowser site update 更新',
+    );
     await expect(call(['list', 'extra'])).rejects.toThrow('位置参数');
     await expect(call(['list'], { directory: root })).rejects.toThrow('不接受适配器参数');
     await expect(call(['update'], { repository: 'https://other.test/sites.git' })).rejects.toThrow('不接受业务选项');

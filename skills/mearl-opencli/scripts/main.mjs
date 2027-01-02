@@ -64,6 +64,15 @@ function describeAdapter(adapter) {
   };
 }
 
+function missingAdapterError(target) {
+  const installed = existsSync(adapterDirectories().communityRepo);
+  return new Error(
+    installed
+      ? `未找到适配器: ${target}；请用 mearl opencli search <关键词> 查找，或运行 mearl opencli update 更新`
+      : `未找到适配器: ${target}（尚未下载 OpenCLI 社区适配器库，请先运行 mearl opencli update）`,
+  );
+}
+
 function parseTabId(raw) {
   if (raw === undefined) return undefined;
   if (typeof raw === 'boolean' || raw === null) {
@@ -133,7 +142,7 @@ export default function register(app) {
         const found =
           findAdapter(infoTarget, { allowLocalPath }) ??
           (rest.length === 2 ? findAdapter(rest[0], { allowLocalPath }) : undefined);
-        if (!found) throw new Error(`未找到适配器: ${infoTarget}`);
+        if (!found) throw missingAdapterError(infoTarget);
         const loaded = await loadAdapterModule(found);
         return describeAdapter(loaded);
       }
@@ -149,9 +158,11 @@ export default function register(app) {
         }
       }
       if (!found) {
-        throw new Error(
-          `未找到适配器: ${adapterName ?? ''}；用 list 查看，或用 update 下载社区适配器`,
-        );
+        const displayTarget =
+          adapterName && positional.length > 0 && !adapterName.includes('/')
+            ? `${adapterName}/${positional[0]}`
+            : (adapterName ?? '');
+        throw missingAdapterError(displayTarget);
       }
       for (const key of Object.keys(named)) {
         if (Object.hasOwn(args, key)) throw new Error(`参数不能重复传入: ${key}`);

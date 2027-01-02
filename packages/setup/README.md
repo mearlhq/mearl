@@ -69,9 +69,12 @@ npx @mearl/setup profile install https://example.com/profiles/bundle.json
 > `plugin` 子命令用于安装 Skill 并将其注册为本机 CLI 命令与工具箱入口，命令名保持向后兼容。
 
 ```bash
-# 从仓库安装 Skill 并自动注册为 CLI / SDK / MCP 命令与工具箱入口
-npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager
+# 从默认官方仓库安装 Skill 并自动注册为 CLI / SDK / MCP 命令与工具箱入口
+npx @mearl/setup plugin install browser-tab-manager
 mearl tabs summary
+
+# 从第三方仓库安装指定 Skill
+npx @mearl/setup plugin install owner/repo --skill my-skill
 
 # 注册本地已有 Skill 目录或入口文件（默认读取 scripts/main.mjs 或 scripts/main.py）
 npx @mearl/setup plugin /absolute/path/to/browser-tab-manager

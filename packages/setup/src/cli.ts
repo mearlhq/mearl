@@ -419,8 +419,9 @@ Preset commands:
   preset uninstall                Remove the Preset from the local host and connected extensions
 
 Skills & Providers:
-  plugin install <arguments...>   Install a Skill and register its CLI command & toolbox tool
-                                  Use --skill <name> to install without prompts
+  plugin install <name|args...>   Install a Skill and register its CLI command & toolbox tool
+                                  Bare names install from the default repo without prompts;
+                                  pass <source> --skill <name> for third-party repositories
   plugin uninstall <name>         Uninstall a Skill and remove its CLI/toolbox registration
   plugin [name] <path>            Register a local Skill directory or entry as a CLI/toolbox tool
   provider install <package> [--skip-skill]
@@ -607,6 +608,7 @@ export async function main(
           ? await install(parsed.pluginInstallArgs, undefined, {
               env: distribution?.env,
               skillBackend: distribution?.skillBackend,
+              ...(distribution?.skillSource ? { skillSource: distribution.skillSource } : {}),
               registry,
             })
           : await install(parsed.pluginInstallArgs);

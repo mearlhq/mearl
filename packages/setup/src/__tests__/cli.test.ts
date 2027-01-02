@@ -260,6 +260,23 @@ describe('parseSetupArgs', () => {
     const installPlugins = vi.fn().mockResolvedValue(7);
     expect(await main(['plugin', 'install', ...args], false, { installPlugins })).toBe(7);
     expect(installPlugins).toHaveBeenCalledExactlyOnceWith(args);
+
+    installPlugins.mockClear();
+    expect(
+      await main(['plugin', 'install', 'mearl-opencli'], false, {
+        installPlugins,
+        distribution: {
+          env: { FOO: '1' },
+          skillSource: 'git@example.test:team/mearl.git#main',
+        },
+      }),
+    ).toBe(7);
+    expect(installPlugins).toHaveBeenCalledExactlyOnceWith(['mearl-opencli'], undefined, {
+      env: { FOO: '1' },
+      skillBackend: undefined,
+      skillSource: 'git@example.test:team/mearl.git#main',
+      registry: undefined,
+    });
   });
 
   it('ensures an official plugin without entering the environment lifecycle', async () => {

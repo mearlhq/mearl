@@ -69,9 +69,12 @@ Accepts public GitHub `owner/repo[@ref]` or a `bundle.json` HTTPS URL while keep
 > The `plugin` subcommand installs Skills and manages their local CLI command and toolbox registrations; its name is preserved for compatibility.
 
 ```bash
-# Install a Skill from a repo and register its CLI / SDK / MCP commands and toolbox entry
-npx @mearl/setup plugin install mearlhq/mearl --skill browser-tab-manager
+# Install a Skill from the default repo and register its CLI / SDK / MCP commands and toolbox entry
+npx @mearl/setup plugin install browser-tab-manager
 mearl tabs summary
+
+# Install a Skill from a third-party repository
+npx @mearl/setup plugin install owner/repo --skill my-skill
 
 # Register an existing local Skill directory or entry file (defaults to scripts/main.mjs or scripts/main.py)
 npx @mearl/setup plugin /absolute/path/to/browser-tab-manager

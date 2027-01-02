@@ -686,4 +686,26 @@ export default cli({
       hint: 'Set EXAMPLE_API_KEY first',
     });
   });
+
+  it('hints to run update when an adapter is missing and the community repo is not installed', async () => {
+    const home = createTempHome();
+    const plugin = await loadPlugin(ENTRY, {
+      options: {},
+      source: 'cli',
+      progress: () => undefined,
+      invoke: async () => ({}),
+    });
+
+    await expect(plugin.run(['site', 'hackernews', 'top'])).rejects.toThrow(
+      '未找到适配器: hackernews/top（尚未下载 OpenCLI 社区适配器库，请先运行 mearl opencli update）',
+    );
+    await expect(plugin.run(['site', 'info', 'hackernews', 'top'])).rejects.toThrow(
+      '尚未下载 OpenCLI 社区适配器库，请先运行 mearl opencli update',
+    );
+
+    mkdirSync(join(home, '.mearl', 'opencli', 'opencli'), { recursive: true });
+    await expect(plugin.run(['site', 'hackernews', 'top'])).rejects.toThrow(
+      '未找到适配器: hackernews/top；请用 mearl opencli search <关键词> 查找，或运行 mearl opencli update 更新',
+    );
+  });
 });

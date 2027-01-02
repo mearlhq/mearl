@@ -25,6 +25,7 @@ import {
   ensureOfficialPlugin,
   ensurePluginDependency,
   installPlugins,
+  normalizePluginInstallArgs,
   parseInstalledPluginPaths,
   setupPlugin,
   uninstallPlugin,
@@ -546,7 +547,7 @@ it.each([
   { args: ['--help'], stdout: '' },
   { args: ['source', '--skill', 'sample', '--list'], stdout: '' },
   { args: ['source', '-s', 'sample', '-gl'], stdout: '' },
-  { args: ['source'], stdout: 'Installation cancelled' },
+  { args: ['./source'], stdout: 'Installation cancelled' },
 ])('does not update the runtime when add produces no entries: $args', async ({ args, stdout }) => {
   const runner = vi.fn().mockResolvedValue({ code: 0, stdout, stderr: '' });
   expect(await installPlugins(args, runner)).toBe(0);
@@ -654,11 +655,57 @@ it('uses an explicit Skills CLI for plugin installation', async () => {
   chmodSync(cli, 0o700);
   const runner = vi.fn(async () => ({ code: 0, stdout: 'Installation cancelled', stderr: '' }));
   await expect(
-    installPlugins(['source'], runner, { env: { MEARL_SKILLS_PATH: cli } }),
+    installPlugins(['./source'], runner, { env: { MEARL_SKILLS_PATH: cli } }),
   ).resolves.toBe(0);
   expect(runner).toHaveBeenCalledWith(
     cli,
-    ['add', 'source', '--global'],
+    ['add', './source', '--global'],
+    expect.objectContaining({ tee: true }),
+  );
+});
+
+it('expands bare Skill names and source-less --skill against the default Skill source', async () => {
+  const customSource = 'git@example.test:team/mearl.git#main';
+  expect(normalizePluginInstallArgs(['mearl-opencli'], customSource)).toEqual([
+    customSource,
+    '--skill',
+    'mearl-opencli',
+  ]);
+  expect(
+    normalizePluginInstallArgs(['mearl-opencli', 'design-overlay', '-a', 'codex'], customSource),
+  ).toEqual([customSource, '--skill', 'mearl-opencli', '--skill', 'design-overlay', '-a', 'codex']);
+  expect(normalizePluginInstallArgs(['--skill', 'mearl-opencli'], customSource)).toEqual([
+    customSource,
+    '--skill',
+    'mearl-opencli',
+  ]);
+  expect(normalizePluginInstallArgs(['owner/repo', '--skill', 'foo'], customSource)).toEqual([
+    'owner/repo',
+    '--skill',
+    'foo',
+  ]);
+  expect(normalizePluginInstallArgs(['--skill', 'foo', 'owner/repo'], customSource)).toEqual([
+    '--skill',
+    'foo',
+    'owner/repo',
+  ]);
+  expect(normalizePluginInstallArgs(['./local-skill'], customSource)).toEqual(['./local-skill']);
+  expect(normalizePluginInstallArgs(['--list'], customSource)).toEqual(['--list']);
+
+  const cli = join(directory, 'skills');
+  writeFileSync(cli, '#!/bin/sh\n');
+  const { chmodSync } = await import('node:fs');
+  chmodSync(cli, 0o700);
+  const runner = vi.fn(async () => ({ code: 0, stdout: 'Installation cancelled', stderr: '' }));
+  await expect(
+    installPlugins(['mearl-opencli'], runner, {
+      env: { MEARL_SKILLS_PATH: cli },
+      skillSource: customSource,
+    }),
+  ).resolves.toBe(0);
+  expect(runner).toHaveBeenCalledWith(
+    cli,
+    ['add', customSource, '--skill', 'mearl-opencli', '--global', '--yes'],
     expect.objectContaining({ tee: true }),
   );
 });

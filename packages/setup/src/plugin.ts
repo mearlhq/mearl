@@ -34,6 +34,7 @@ import { ensurePluginRuntime } from './pluginRuntime.js';
 import { packageRegistryEnvironment } from './npmRegistry.js';
 import {
   captureSkillsCli,
+  MEARL_SKILL_SOURCE,
   parseInstalledSkills,
   SKILLS_CLI_PACKAGE,
   stripAnsi,
@@ -414,8 +415,67 @@ export function parseInstalledPluginPaths(output: string, listed: InstalledSkill
   return [...new Set(paths)];
 }
 
-export async function installPlugins(
+const BARE_SKILL_NAME_PATTERN = /^[a-z0-9][a-z0-9_-]*$/i;
+
+function parseInstallFlags(args: string[]) {
+  const { values, positionals } = parseArgs({
+    args,
+    strict: false,
+    allowPositionals: true,
+    options: {
+      agent: { type: 'string', short: 'a' },
+      all: { type: 'boolean' },
+      help: { type: 'boolean', short: 'h' },
+      json: { type: 'boolean' },
+      list: { type: 'boolean', short: 'l' },
+      skill: { type: 'string', short: 's', multiple: true },
+      yes: { type: 'boolean', short: 'y' },
+    },
+  });
+  const query = Boolean(values.help || values.list);
+  const hasSkill = Boolean(
+    values.skill?.some(
+      name => typeof name === 'string' && /^[^-]/.test(name.replace(/^=/, '').trim()),
+    ),
+  );
+  return { values, positionals, query, hasSkill };
+}
+
+/**
+ * Expand shorthand Skill names (or `--skill <name>` without a repository) against the
+ * distribution's default Skill source while leaving explicit repositories, URLs and local paths intact.
+ */
+export function normalizePluginInstallArgs(
   args: string[],
+  defaultSkillSource: string = MEARL_SKILL_SOURCE,
+): string[] {
+  if (args.length === 0) return args;
+  const { positionals, query, hasSkill } = parseInstallFlags(args);
+  if (query) return args;
+  if (positionals.length === 0) {
+    return hasSkill ? [defaultSkillSource, ...args] : args;
+  }
+  let leadingEnd = 0;
+  while (leadingEnd < args.length && !args[leadingEnd].startsWith('-')) {
+    leadingEnd += 1;
+  }
+  const leading = args.slice(0, leadingEnd);
+  if (
+    !hasSkill &&
+    leading.length > 0 &&
+    leading.every(token => BARE_SKILL_NAME_PATTERN.test(token) && !existsSync(token))
+  ) {
+    return [
+      defaultSkillSource,
+      ...leading.flatMap(skill => ['--skill', skill]),
+      ...args.slice(leadingEnd),
+    ];
+  }
+  return args;
+}
+
+export async function installPlugins(
+  rawArgs: string[],
   runner: CommandRunner = runCommand,
   options: {
     registrationManagedBy?: string;
@@ -426,15 +486,17 @@ export async function installPlugins(
     expectedPluginName?: string;
     confirm?: () => void | Promise<void>;
     skillBackend?: SetupSkillPolicy['skillBackend'];
+    skillSource?: SetupSkillPolicy['skillSource'];
     usePresetManager?: boolean;
     registry?: string;
   } = {},
 ): Promise<number> {
-  if (args.includes('--')) {
+  if (rawArgs.includes('--')) {
     throw new Error(
       'plugin install does not support the -- argument separator, so that the global install option takes effect.',
     );
   }
+  const args = normalizePluginInstallArgs(rawArgs, options.skillSource ?? MEARL_SKILL_SOURCE);
   const cli = await captureSkillsCli({
     env: options.registry
       ? packageRegistryEnvironment(SKILLS_CLI_PACKAGE, options.env ?? process.env, options.registry)
@@ -480,23 +542,7 @@ export async function installPlugins(
   assertSource();
   await options.confirm?.();
   assertSource();
-  const { values } = parseArgs({
-    args,
-    strict: false,
-    options: {
-      agent: { type: 'string', short: 'a' },
-      all: { type: 'boolean' },
-      help: { type: 'boolean', short: 'h' },
-      json: { type: 'boolean' },
-      list: { type: 'boolean', short: 'l' },
-      skill: { type: 'string', short: 's', multiple: true },
-      yes: { type: 'boolean', short: 'y' },
-    },
-  });
-  const query = values.help || values.list;
-  const hasSkill = values.skill?.some(
-    name => typeof name === 'string' && /^[^-]/.test(name.replace(/^=/, '').trim()),
-  );
+  const { values, query, hasSkill } = parseInstallFlags(args);
   const installArgs = ['add', ...args, '--global'];
   // Automatic registration reads the Skills manager's text installation summary.
   if (hasSkill && !query && !values.json && !values.all && !values.yes) {
