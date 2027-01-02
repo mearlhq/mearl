@@ -308,25 +308,27 @@ try {
     await evaluate('document.querySelector("#skills-ecosystem").scrollIntoView({ behavior: "instant" })');
     const summary = await evaluate(`(() => {
       const items = [...document.querySelectorAll('#skills-ecosystem .skill-list > li')];
-      const adapters = [...document.querySelectorAll('#skills-ecosystem .skill-adapter-card')];
+      const adapters = [...document.querySelectorAll('#skills-ecosystem .skill-adapters-links > a')];
       return {
         count: items.length,
         hasCommunityBadge: items.some(li => Boolean(li.querySelector('.skill-badge'))),
         adapterCount: adapters.length,
       };
     })()`);
-    assert.equal(summary.count, 6, `Expected 6 homepage skill cards, got ${summary.count}`);
+    assert.equal(summary.count, 4, `Expected 4 homepage skill cards, got ${summary.count}`);
     assert.ok(summary.hasCommunityBadge, 'Expected community skill badge on homepage');
     assert.equal(summary.adapterCount, 2, `Expected 2 homepage adapter cards, got ${summary.adapterCount}`);
     if (values.artifacts) {
+      const initialTheme = await evaluate('document.documentElement.dataset.theme');
+      const otherTheme = initialTheme === 'dark' ? 'light' : 'dark';
       const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-      await report.saveArtifact('screenshots/home-skills-light.png', Buffer.from(shot.data, 'base64'));
+      await report.saveArtifact(`screenshots/home-skills-${initialTheme}.png`, Buffer.from(shot.data, 'base64'));
       await evaluate('document.querySelector(".theme-toggle").click()');
-      await until(() => evaluate('document.documentElement.dataset.theme === "dark" && !document.documentElement.classList.contains("theme-transition")'), 'dark theme', 5000);
-      const darkShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-      await report.saveArtifact('screenshots/home-skills-dark.png', Buffer.from(darkShot.data, 'base64'));
+      await until(() => evaluate(`document.documentElement.dataset.theme === "${otherTheme}" && !document.documentElement.classList.contains("theme-transition")`), `${otherTheme} theme`, 5000);
+      const otherShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact(`screenshots/home-skills-${otherTheme}.png`, Buffer.from(otherShot.data, 'base64'));
       await evaluate('document.querySelector(".theme-toggle").click()');
-      await until(() => evaluate('document.documentElement.dataset.theme === "light" && !document.documentElement.classList.contains("theme-transition")'), 'light theme', 5000);
+      await until(() => evaluate(`document.documentElement.dataset.theme === "${initialTheme}" && !document.documentElement.classList.contains("theme-transition")`), `${initialTheme} theme`, 5000);
     }
   });
   await report.step('skills-catalog-community-cards', async () => {
@@ -362,14 +364,16 @@ try {
     );
     await evaluate('document.querySelector(".docs-skill-catalog h2")?.scrollIntoView({ behavior: "instant" })');
     if (values.artifacts) {
+      const initialTheme = await evaluate('document.documentElement.dataset.theme');
+      const otherTheme = initialTheme === 'dark' ? 'light' : 'dark';
       const shot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-      await report.saveArtifact('screenshots/skills-community-light.png', Buffer.from(shot.data, 'base64'));
+      await report.saveArtifact(`screenshots/skills-community-${initialTheme}.png`, Buffer.from(shot.data, 'base64'));
       await evaluate('document.querySelector(".theme-toggle").click()');
-      await until(() => evaluate('document.documentElement.dataset.theme === "dark" && !document.documentElement.classList.contains("theme-transition")'), 'dark theme', 5000);
-      const darkShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
-      await report.saveArtifact('screenshots/skills-community-dark.png', Buffer.from(darkShot.data, 'base64'));
+      await until(() => evaluate(`document.documentElement.dataset.theme === "${otherTheme}" && !document.documentElement.classList.contains("theme-transition")`), `${otherTheme} theme`, 5000);
+      const otherShot = await chrome.cdp.call('Page.captureScreenshot', { format: 'png' }, sessionId);
+      await report.saveArtifact(`screenshots/skills-community-${otherTheme}.png`, Buffer.from(otherShot.data, 'base64'));
       await evaluate('document.querySelector(".theme-toggle").click()');
-      await until(() => evaluate('document.documentElement.dataset.theme === "light" && !document.documentElement.classList.contains("theme-transition")'), 'light theme', 5000);
+      await until(() => evaluate(`document.documentElement.dataset.theme === "${initialTheme}" && !document.documentElement.classList.contains("theme-transition")`), `${initialTheme} theme`, 5000);
     }
   });
   await report.step('comparison-link', async () => {
@@ -433,20 +437,20 @@ try {
   await report.step('guide-architecture-diagrams', async () => {
     const checkedAnchors = new Map();
     const cases = [
-      ['intro-zh-desktop', '/introduction.html', '#capabilities', { width: 1280, height: 900 }, 'arch-svg-desktop', 16],
-      ['intro-en-desktop', '/en/introduction.html', '#capabilities', { width: 1280, height: 900 }, 'arch-svg-desktop', 16],
-      ['intro-zh-mobile', '/introduction.html', '#capabilities', { width: 390, height: 844 }, 'arch-svg-mobile', 16],
-      ['intro-en-mobile', '/en/introduction.html', '#capabilities', { width: 390, height: 844 }, 'arch-svg-mobile', 16],
-      ['authreq-zh-desktop', '/authenticated-requests.html', '#replay', { width: 1280, height: 900 }, 'arch-svg-desktop', 2],
-      ['authreq-en-mobile', '/en/authenticated-requests.html', '#replay', { width: 390, height: 844 }, 'arch-svg-mobile', 2],
-      ['browsers-zh-desktop', '/browsers.html', '#local-architecture', { width: 1280, height: 900 }, 'arch-svg-desktop', 8],
-      ['browsers-en-mobile', '/en/browsers.html', '#local-architecture', { width: 390, height: 844 }, 'arch-svg-mobile', 8],
-      ['desktop-mobile-zh-desktop', '/desktop-and-mobile.html', '#workflow', { width: 1280, height: 900 }, 'arch-svg-desktop', 6],
-      ['desktop-mobile-en-mobile', '/en/desktop-and-mobile.html', '#workflow', { width: 390, height: 844 }, 'arch-svg-mobile', 6],
-      ['ego-zh-desktop', '/ego-lite.html', '#extension-agent', { width: 1280, height: 900 }, 'arch-svg-desktop', 3],
-      ['ego-en-mobile', '/en/ego-lite.html', '#extension-agent', { width: 390, height: 844 }, 'arch-svg-mobile', 3],
-      ['skills-zh-desktop', '/skill-plugins.html', '#plugin-architecture', { width: 1280, height: 900 }, 'arch-svg-desktop', 3],
-      ['skills-en-mobile', '/en/skill-plugins.html', '#plugin-architecture', { width: 390, height: 844 }, 'arch-svg-mobile', 3],
+      ['intro-en-desktop', '/introduction.html', '#capabilities', { width: 1280, height: 900 }, 'arch-svg-desktop', 16],
+      ['intro-zh-desktop', '/zh/introduction.html', '#capabilities', { width: 1280, height: 900 }, 'arch-svg-desktop', 16],
+      ['intro-en-mobile', '/introduction.html', '#capabilities', { width: 390, height: 844 }, 'arch-svg-mobile', 16],
+      ['intro-zh-mobile', '/zh/introduction.html', '#capabilities', { width: 390, height: 844 }, 'arch-svg-mobile', 16],
+      ['authreq-en-desktop', '/authenticated-requests.html', '#replay', { width: 1280, height: 900 }, 'arch-svg-desktop', 2],
+      ['authreq-zh-mobile', '/zh/authenticated-requests.html', '#replay', { width: 390, height: 844 }, 'arch-svg-mobile', 2],
+      ['browsers-en-desktop', '/browsers.html', '#local-architecture', { width: 1280, height: 900 }, 'arch-svg-desktop', 8],
+      ['browsers-zh-mobile', '/zh/browsers.html', '#local-architecture', { width: 390, height: 844 }, 'arch-svg-mobile', 8],
+      ['desktop-mobile-en-desktop', '/desktop-and-mobile.html', '#workflow', { width: 1280, height: 900 }, 'arch-svg-desktop', 6],
+      ['desktop-mobile-zh-mobile', '/zh/desktop-and-mobile.html', '#workflow', { width: 390, height: 844 }, 'arch-svg-mobile', 6],
+      ['ego-en-desktop', '/ego-lite.html', '#extension-agent', { width: 1280, height: 900 }, 'arch-svg-desktop', 3],
+      ['ego-zh-mobile', '/zh/ego-lite.html', '#extension-agent', { width: 390, height: 844 }, 'arch-svg-mobile', 3],
+      ['skills-en-desktop', '/skill-plugins.html', '#plugin-architecture', { width: 1280, height: 900 }, 'arch-svg-desktop', 3],
+      ['skills-zh-mobile', '/zh/skill-plugins.html', '#plugin-architecture', { width: 390, height: 844 }, 'arch-svg-mobile', 3],
     ];
     for (const [label, path, selector, viewport, expectedClass, minLinks] of cases) {
       await verifyRoute({ label, path, expectedPath: path, viewport });
