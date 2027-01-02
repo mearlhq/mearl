@@ -86,7 +86,7 @@ const topics = headings.filter(heading => heading.depth === 2).map(({ slug, text
                   ? 'npx @mearl/setup'
                   : externalRepo && externalRepo !== 'https://github.com/mearlhq/mearl'
                     ? `npx @mearl/setup plugin install ${externalRepo} --skill ${skillId} --yes`
-                    : `npx @mearl/setup plugin install mearlhq/mearl --skill ${skillId} --yes`;
+                    : `npx @mearl/setup plugin install ${skillId} --yes`;
               const btn = document.createElement('button');
               btn.type = 'button';
               btn.className = 'skill-copy-btn';

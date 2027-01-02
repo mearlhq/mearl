@@ -34,20 +34,20 @@
 
 </div>
 
-直接复用你日常已登录的 Chrome / Edge，无需另下浏览器；一套 CLI / Skill / MCP 即可覆盖网页操作、网络抓包与实时 Mock，并按需扩展到桌面原生 App 与手机真机。
+直接复用你日常已登录的 Chrome / Edge，无需另下浏览器；一套 CLI、Skill 与可选 MCP 覆盖网页实景操作、增量抓包、原地 Mock 与免开页带 Cookie 请求，并按需扩展到桌面原生 App 与手机真机。
 
-支持 **Claude Code、Codex、Antigravity、WorkBuddy** 等任意 Agent；默认全本地通信（本机 IPC + Native Messaging），数据不经第三方中转，随时可暂停由人工接管。
+支持 **Claude Code、Codex、Antigravity、WorkBuddy** 等任意 Agent；默认全本地直连，数据不经第三方中转，随时可暂停由人工接管。
 
 https://github.com/user-attachments/assets/c3f60657-70c8-45f6-b05e-ade62020d583
 
-## 可以做什么
+## 核心能力
 
-- **操作网页**：基于元素编号快照（`@e1`、`@e2`）点击、填表、上传下载文件与截图，支持静默后台交互、人工接管与 Chrome WebMCP 工具。
-- **调试与实时 Mock**：用检查点只抓本次复现的新增请求与控制台报错，原地 Mock 接口响应以验证空态和异常分支。
-- **免开页无感直调接口**：无需打开或切换标签页、不抢焦点，直接复用浏览器 Cookie 发送 HTTP 请求或重放已捕获请求，毫秒级响应。
-- **移动端与端内模拟**：一键切换视口、触摸、User-Agent 与时区，或通过 [App Profile](packages/app-profiles/README.md) 在桌面端模拟 App WebView 与 JSBridge（[开发 Profile](skills/mearl-profile-creator/SKILL.md)）。
-- **控制桌面 App 与手机**：按需安装官方 Provider，免扩展操作 macOS / Windows / Linux 原生应用，以及 Android / iOS 真机与模拟器。
-- **低上下文复用流程**：优先将抓到的接口与重复流程沉淀为免开页、可带工具箱界面的 [Skill](skills/README.md)（支持 CLI、`mearl run`、TS SDK 与可选 MCP），也兼容 OpenCLI 与 bb-browser 现成站点适配器。
+- **实景操作网页**：基于紧凑元素快照（`@e1`、`@e2`）点击、填表、上传下载与截图，支持静默后台交互与随时人工接管。
+- **检查点抓包与原地 Mock**：用检查点只抓本次复现的新增请求与控制台报错，原地 Mock 接口响应以验证空态和异常分支。
+- **免开页带 Cookie 直调接口**：无需打开或切换标签页、不抢焦点，直接复用浏览器登录态发送 HTTP 请求或重放已捕获请求。
+- **延伸至桌面 App、手机与可复用 Skill**：按需安装官方 Provider 操作原生桌面应用与 Android/iOS 真机；支持移动端与 [App Profile](packages/app-profiles/README.md) 模拟，并可将常用流程沉淀为 [Skill](skills/README.md)。
+
+想了解与其他浏览器自动化工具的差异？查看[方案对比](https://mearlhq.github.io/mearl/#comparison)。
 
 ## 开始使用
 
@@ -76,7 +76,7 @@ mearl check
 mearl browser_list
 ```
 
-在已接入 Mearl 的 Agent 中直接提问（连接多个目标时附上 `browserId`）：
+在已接入 Mearl 的 Agent 中直接提问：
 
 - 「用 Mearl 打开当前后台页面，点击提交按钮，只抓这次新增的报错请求。」
 - 「把列表接口临时 Mock 成空数组，刷新页面截一张空态图。」
@@ -84,25 +84,15 @@ mearl browser_list
 
 ## CLI 与 SDK
 
-在终端用 `mearl run` 组合多步操作（多目标时加 `--browser <browserId>`）：
+在终端用 `mearl run` 组合页面操作、抓包或免开页带 Cookie 请求：
 
 ```bash
 mearl run <<'JS'
 const tab = await mearl.tabOpen({ url: 'https://example.com', reuse: 'prefer' });
 console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
+const me = await mearl.sendRequest({ url: 'https://example.com/api/me', method: 'GET' });
+console.log(me.status, me.body);
 JS
-```
-
-也可以复用浏览器登录态直接发 HTTP 请求，无需打开标签页（以给本仓库点 Star / 取消为例）：
-
-```bash
-# 点 Star
-mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/star","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
-```
-
-```bash
-# 取消 Star
-mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/unstar","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
 ```
 
 在项目中使用 TypeScript SDK：
@@ -121,36 +111,19 @@ console.log(page.snapshot);
 
 用 `mearl guide` 查看工作流、`mearl <action> --help` 查看参数；完整动作、控制会话与脚本示例见 [CLI / SDK 文档](packages/client/README.md)。
 
-## 工具箱与能力扩展
+## 扩展能力
 
-除核心 `mearl` 能力外，仓库还提供多款即装即用的 [Skills 与扩展工具箱](skills/README.md)（支持在 WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) 直接安装）：
+除了核心 `mearl` 能力，还可按需安装 [官方与社区 Skills](skills/README.md)（如设计走查、AI 油猴、Web 终端等，也支持在 WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars) 安装）：
 
-- **[AI 油猴 (`agent-monkey`)](skills/agent-monkey/SKILL.md)**：兼容 Tampermonkey 的用户脚本管理器，支持让 Agent 编写、调试页面脚本，并在工具箱中统一管理。
-- **[设计走查 (`design-overlay`)](skills/design-overlay/SKILL.md)**：提供网页标尺、栅格、测距与吸管取色，并支持叠加设计稿做视口像素差异对比。
-- **[沉浸式翻译 (`immersive-translate`)](skills/immersive-translate/SKILL.md)**：调用本机模型或浏览器翻译网页，边浏览边看双语对照。
-- **[Web 终端 (`web-terminal`)](skills/web-terminal/SKILL.md)**：读取浏览器内嵌终端、发送控制键并获取脚本退出码。
-- **扩展内置工具**：无需另装插件，直接支持大整数不失真的 JSON 自动美化与 Diff、URL 格式化和请求规则。
-- **更多工具箱 Skill**：[格式转换](skills/format-converter/SKILL.md)（时间戳、Base64/URL/JWT、颜色、进制与哈希）、[记事本](skills/notes-memory/SKILL.md)（跨会话图文记忆）、[标签管理](skills/browser-tab-manager/SKILL.md)、[图片压缩](skills/tinypng-compress/SKILL.md)。
-
-按需扩展 Mearl 能力：
+```bash
+npx @mearl/setup plugin install design-overlay
+```
 
 | 扩展方式 | 用途 | 文档 |
 | --- | --- | --- |
 | Skill | 按需单装的功能扩展：为 Agent 提供操作指引，并可附带 CLI 命令和工具箱页面 | [Skills](skills/README.md) · [开发 Skill](skills/mearl-skill-creator/SKILL.md) |
 | Provider | 按需单装的目标驱动：连接桌面 App、手机或其他浏览器平台，声明支持的动作与生命周期 | [Provider](packages/provider/README.md) · [开发 Provider](skills/mearl-provider-creator/SKILL.md) |
 | Preset | 团队/企业的一键环境配置：整体托管底座能力与默认设置，并可按需勾选推荐的 Skills 与 Providers | [Preset](packages/preset/README.md) · [安装流程](docs/preset-installation.md) |
-
-## 与常见工具的对比
-
-以下按核心定位速览（完整对比见 [产品官网](https://mearlhq.github.io/mearl/#comparison)）：
-
-| 能力维度 | Mearl | Playwright MCP | agent-browser | OpenCLI |
-| --- | --- | --- | --- | --- |
-| 复用已登录浏览器 | 扩展直连日常配置，或直连 CDP | 配套扩展或 `--cdp-endpoint` | `--cdp` / `--auto-connect` | 扩展复用当前 Chrome |
-| Agent 接入 | CLI、Skill、`mearl run`、TS SDK、可选 MCP | MCP 为主 | 轻量 Rust CLI，可选 MCP | CLI、Skill 与预置站点适配器 |
-| 网络调试与 Mock | 检查点抓包、实时响应 Mock、免标签页带 Cookie 发请求 | 日志抓包，Mock 需写路由脚本 | 轻量网络追踪 | 偏站点数据抓取与命令执行 |
-| 桌面与手机真机 | 原生桌面 App + Android/iOS 真机、WebView 与实时投屏 | 浏览器 / Electron + 视口模拟 | 浏览器 + 视口 / iOS 模拟器 | 浏览器与 Electron |
-| 人工接管与复用 | 会话暂停交接；可封装 Skill 与工具箱 | 偏生成 Playwright 测试代码 | 命令行脚本组合 | 站点适配器生态 |
 
 ## 支持的目标与 Provider
 

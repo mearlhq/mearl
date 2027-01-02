@@ -415,7 +415,7 @@ html:has(> body.product-site) {
 
 .skill-list {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   column-gap: 36px;
   margin: 0;
   padding: 0;
@@ -454,131 +454,24 @@ html:has(> body.product-site) {
 .skill-tinypng-compress { background-position: 50% 100%; }
 .skill-video-downloader { background-position: 100% 100%; }
 
-.skill-adapters {
-  margin-top: 8px;
-  padding-top: 28px;
-  border-top: 1px solid var(--line-strong);
-}
-
-.skill-adapters-head {
+.skill-adapters-note {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px 16px;
-  margin-bottom: 20px;
-}
-
-.skill-adapters-head .mono-eyebrow {
-  margin: 0;
-}
-
-.skill-adapters-lead {
-  margin: 0;
-  color: var(--muted);
+  gap: 8px 16px;
+  margin-top: 8px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line-strong);
   font-size: 14px;
-  line-height: 1.6;
+  color: var(--muted);
 }
-
-.skill-adapter-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.skill-adapter-card {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 4px 28px 4px 0;
-}
-
-.skill-adapter-card + .skill-adapter-card {
-  padding: 4px 0 4px 28px;
-  border-left: 1px solid var(--line);
-}
-
-.skill-adapter-title {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  color: var(--ink);
-}
-
-.skill-adapter-title strong {
-  font-size: 17px;
-  font-weight: 660;
-  letter-spacing: -0.01em;
-}
-
-.skill-adapter-cta {
+.skill-adapters-note .mono-eyebrow { margin: 0; }
+.skill-adapters-note p { margin: 0; }
+.skill-adapters-links {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 5px;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 560;
-  transition: color 150ms ease, gap 150ms ease;
-}
-
-.skill-adapter-title:is(:hover, :focus-visible) strong,
-.skill-adapter-title:is(:hover, :focus-visible) .skill-adapter-cta {
-  color: var(--blue);
-}
-
-.skill-adapter-title:hover .skill-adapter-cta {
-  gap: 8px;
-}
-
-.skill-adapter-card > p {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.65;
-}
-
-.skill-adapter-cmd {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  padding: 5px 5px 5px 12px;
-  border-radius: 8px;
-  background: var(--home-tint);
-}
-
-.skill-adapter-cmd .cmd-dollar {
-  font-size: 12px;
-}
-
-.skill-adapter-cmd code {
-  flex: 1;
-  min-width: 0;
-  overflow-x: auto;
-  white-space: nowrap;
-  color: var(--ink);
-  font-size: 11.5px;
-  font-weight: 500;
-  scrollbar-width: none;
-}
-
-.skill-adapter-cmd code::-webkit-scrollbar {
-  display: none;
-}
-
-.skill-adapter-cmd .ws-copy-btn {
-  flex: none;
-  min-height: 28px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  background: transparent;
-  box-shadow: none;
-}
-
-.skill-adapter-cmd .ws-copy-btn:hover {
-  background: var(--home-tint-hover);
+  gap: 10px 18px;
 }
 
 .tok-num { color: #0550ae; }
@@ -823,16 +716,9 @@ html:has(> body.product-site) {
 }
 
 @media (max-width: 850px) {
-  .monumental-hero, .finale-card, .surface-showcase, .code-split-grid, .skill-adapter-grid {
+  .monumental-hero, .finale-card, .surface-showcase, .code-split-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 32px;
-  }
-  .skill-adapter-grid { gap: 20px; }
-  .skill-adapter-card { padding: 0; }
-  .skill-adapter-card + .skill-adapter-card {
-    padding: 20px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--line);
   }
   .monumental-hero { padding-block: 44px 36px; }
   .hero-content { justify-items: center; display: grid; text-align: center; }

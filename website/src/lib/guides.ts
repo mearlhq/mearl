@@ -65,12 +65,12 @@ const skillCreatorInstall =
   'npx skills add https://github.com/mearlhq/mearl --skill mearl-skill-creator --global';
 const registerReportPlugin = `npx @mearl/setup plugin ./skills/report-export
 mearl report-export --help`;
-const adapterSetup = 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-bbrowser';
+const adapterSetup = 'npx @mearl/setup plugin install mearl-bbrowser';
 const adapterUpdate = 'mearl bbrowser site update';
 const adapterCommands = `mearl bbrowser site search bilibili
 mearl bbrowser site info bilibili/popular
 mearl bbrowser site bilibili/popular 10`;
-const opencliSetup = 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli';
+const opencliSetup = 'npx @mearl/setup plugin install mearl-opencli';
 const opencliUpdate = 'mearl opencli update';
 const opencliCommands = `mearl opencli search hackernews
 mearl opencli info hackernews top
@@ -1124,7 +1124,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'catalog',
           title: 'Download or update the community catalog',
-          text: 'Run this command if you need to download the community catalog or refresh your local copy.',
+          text: 'Run this command to download or refresh the community catalog. If you invoke an adapter before downloading, Mearl prints the exact update command.',
           command: adapterUpdate,
         },
         {
@@ -1176,7 +1176,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'catalog',
           title: '下载或更新社区目录',
-          text: '需要下载社区适配器目录，或更新本地目录时，运行以下命令。',
+          text: '需要下载或更新社区适配器目录时运行以下命令；未下载前直接调用站点命令，Mearl 也会给出对应的更新提示。',
           command: adapterUpdate,
         },
         {
@@ -1230,7 +1230,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'catalog',
           title: 'Download or update the community catalog',
-          text: 'Clone or fast-forward the official jackwener/opencli adapter catalog into ~/.mearl/opencli/opencli.',
+          text: 'Clone or fast-forward the official jackwener/opencli adapter catalog into ~/.mearl/opencli/opencli. If you invoke an adapter before downloading, Mearl hints to run this command.',
           command: opencliUpdate,
         },
         {
@@ -1273,7 +1273,7 @@ mearl session_manage --session '<sessionId>' --payload '{"operation":"end","keep
         {
           id: 'catalog',
           title: '下载或更新社区目录',
-          text: '从官方 jackwener/opencli 仓库克隆或快进更新社区适配器目录到 ~/.mearl/opencli/opencli。',
+          text: '从官方 jackwener/opencli 仓库克隆或快进更新社区适配器目录到 ~/.mearl/opencli/opencli；未下载前直接调用站点命令也会给出对应提示。',
           command: opencliUpdate,
         },
         {

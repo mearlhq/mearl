@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-Select a card title for instructions. Install the core `mearl` Skill with `npx @mearl/setup`; for other standalone Skill plugins, use the ID at the bottom of each card as the `--skill` value in the example below.
+Select a card title for instructions. Install the core `mearl` Skill with `npx @mearl/setup`; install other standalone official Skills with `npx @mearl/setup plugin install <Skill ID>`.
 
 - [Mearl (Core Skill)](mearl/SKILL.md)
 
@@ -10,23 +10,7 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `mearl`
 
-- [OpenCLI Adapters](mearl-opencli/SKILL.md)
-
-  Run OpenCLI-format web and API site adapters (1,200+ community commands) through Mearl with Toolbox UI and background session keep-alive.
-
-  `mearl-opencli`
-
-- [bb-browser Adapters](mearl-bbrowser/SKILL.md)
-
-  Run bb-browser site adapters over Mearl’s extension or CDP connection with community catalog browsing, per-domain authorization, and Toolbox UI.
-
-  `mearl-bbrowser`
-
-- [Agentmonkey](agent-monkey/SKILL.md)
-
-  Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.
-
-  `agent-monkey`
+## Development & Debugging
 
 - [Design Inspect](design-overlay/SKILL.md)
 
@@ -34,11 +18,11 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `design-overlay`
 
-- [Immersive translation](immersive-translate/SKILL.md)
+- [Agentmonkey](agent-monkey/SKILL.md)
 
-  Translate pages with a local model or the browser and read both languages as you browse.
+  Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.
 
-  `immersive-translate`
+  `agent-monkey`
 
 - [Web Terminal](web-terminal/SKILL.md)
 
@@ -52,6 +36,14 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `host-manager`
 
+## Productivity & Toolbox
+
+- [Immersive translation](immersive-translate/SKILL.md)
+
+  Translate pages with a local model or the browser and read both languages as you browse.
+
+  `immersive-translate`
+
 - [Tab Manager](browser-tab-manager/SKILL.md)
 
   Summarize and group tabs, and close tabs controlled by Mearl.
@@ -64,17 +56,33 @@ Select a card title for instructions. Install the core `mearl` Skill with `npx @
 
   `format-converter`
 
+- [Notes](notes-memory/SKILL.md)
+
+  Keep notes with image attachments and give agents memory across sessions.
+
+  `notes-memory`
+
 - [Image compression](tinypng-compress/SKILL.md)
 
   Paste or drop PNG, JPEG, or WebP images into the Toolbox, then download the files compressed by TinyPNG.
 
   `tinypng-compress`
 
-- [Notes](notes-memory/SKILL.md)
+## Site Adapters
 
-  Keep notes with image attachments and give agents memory across sessions.
+Optional adapters to reuse existing community site scripts over Mearl's signed-in session and per-domain authorization.
 
-  `notes-memory`
+- [OpenCLI Adapters](mearl-opencli/SKILL.md)
+
+  Run OpenCLI-format web and API site adapters (1,200+ community commands) through Mearl with Toolbox UI and background session keep-alive.
+
+  `mearl-opencli`
+
+- [bb-browser Adapters](mearl-bbrowser/SKILL.md)
+
+  Run bb-browser site adapters over Mearl’s extension or CDP connection with community catalog browsing, per-domain authorization, and Toolbox UI.
+
+  `mearl-bbrowser`
 
 ## Community Skills
 
@@ -108,10 +116,16 @@ Install the core `mearl` Skill and local components:
 npx @mearl/setup
 ```
 
-Use Mearl setup to install other standalone Skills and register their plugins. This example installs Format Converter:
+Use Mearl setup to install other standalone official Skills and register their plugins. This example installs Design Inspect:
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
+npx @mearl/setup plugin install design-overlay
+```
+
+For third-party repositories, pass the source and Skill name explicitly:
+
+```bash
+npx @mearl/setup plugin install <owner/repo> --skill <skill-id>
 ```
 
 The Toolbox and Node plugins require compatible local Mearl components. Image compression uploads images to TinyPNG. You can pin a Skill version by specifying a release tag in the installation source.

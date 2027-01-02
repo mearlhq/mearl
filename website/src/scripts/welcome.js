@@ -258,3 +258,36 @@ document.querySelectorAll('[data-tab-group]').forEach(group => {
     });
   });
 });
+
+function openHashDisclosure(hash = window.location.hash) {
+  const raw = hash.replace(/^#/, '');
+  if (!raw) return;
+  let id = raw;
+  try {
+    id = decodeURIComponent(raw);
+  } catch {
+    id = raw;
+  }
+  const target = document.getElementById(id);
+  if (!target) return;
+  let opened = false;
+  let details = target instanceof HTMLDetailsElement ? target : target.closest('details');
+  while (details) {
+    if (!details.open) {
+      details.open = true;
+      opened = true;
+    }
+    details = details.parentElement?.closest('details') ?? null;
+  }
+  if (opened) target.scrollIntoView();
+}
+
+openHashDisclosure();
+window.addEventListener('hashchange', () => openHashDisclosure());
+document.addEventListener('click', event => {
+  const link = event.target instanceof Element ? event.target.closest('a[href^="#"]') : null;
+  const href = link?.getAttribute('href');
+  if (href && href.length > 1 && href === window.location.hash) {
+    openHashDisclosure(href);
+  }
+});

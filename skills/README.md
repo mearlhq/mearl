@@ -2,7 +2,7 @@
 
 [简体中文](README.md) | [English](README.en.md)
 
-点击卡片标题查看用法。安装内置 `mearl` 主 Skill 运行 `npx @mearl/setup`；安装其他独立 Skill 插件时，把下方示例中的 `--skill` 名称换成卡片底部的 Skill ID。
+点击卡片标题查看用法。安装内置 `mearl` 主 Skill 运行 `npx @mearl/setup`；安装其他独立官方 Skill 运行 `npx @mearl/setup plugin install <Skill ID>`。
 
 - [Mearl（主 Skill）](mearl/SKILL.md)
 
@@ -10,23 +10,7 @@
 
   `mearl`
 
-- [OpenCLI 适配器](mearl-opencli/SKILL.md)
-
-  通过 Mearl 运行 OpenCLI 格式的网页/接口站点适配器（1,200+ 社区命令），内置工具箱试用与后台登录态保活。
-
-  `mearl-opencli`
-
-- [bb-browser 适配器](mearl-bbrowser/SKILL.md)
-
-  通过 Mearl 扩展或 CDP 运行 bb-browser 站点适配器，支持社区库浏览、按域授权与工具箱一键试用。
-
-  `mearl-bbrowser`
-
-- [AI 油猴](agent-monkey/SKILL.md)
-
-  兼容 Tampermonkey 的用户脚本管理器，支持 Agent 创建调试与工具箱管理。
-
-  `agent-monkey`
+## 开发与调试
 
 - [设计走查](design-overlay/SKILL.md)
 
@@ -34,11 +18,11 @@
 
   `design-overlay`
 
-- [沉浸式翻译](immersive-translate/SKILL.md)
+- [AI 油猴](agent-monkey/SKILL.md)
 
-  通过本机模型或浏览器翻译网页，边浏览边看双语对照。
+  兼容 Tampermonkey 的用户脚本管理器，支持 Agent 创建调试与工具箱管理。
 
-  `immersive-translate`
+  `agent-monkey`
 
 - [Web 终端](web-terminal/SKILL.md)
 
@@ -52,6 +36,14 @@
 
   `host-manager`
 
+## 效率与工具箱
+
+- [沉浸式翻译](immersive-translate/SKILL.md)
+
+  通过本机模型或浏览器翻译网页，边浏览边看双语对照。
+
+  `immersive-translate`
+
 - [标签管理](browser-tab-manager/SKILL.md)
 
   汇总并分组标签页，清理 Mearl 控制的标签页。
@@ -64,17 +56,33 @@
 
   `format-converter`
 
+- [记事本](notes-memory/SKILL.md)
+
+  记笔记、添加图片附件，让 Agent 在不同会话间复用记忆。
+
+  `notes-memory`
+
 - [图片压缩](tinypng-compress/SKILL.md)
 
   在工具箱粘贴或拖入 PNG、JPEG 或 WebP 图片，通过 TinyPNG 压缩后下载。
 
   `tinypng-compress`
 
-- [记事本](notes-memory/SKILL.md)
+## 生态适配器
 
-  记笔记、添加图片附件，让 Agent 在不同会话间复用记忆。
+按需接入外部社区的现成站点脚本，直接复用 Mearl 登录态与按域授权。
 
-  `notes-memory`
+- [OpenCLI 适配器](mearl-opencli/SKILL.md)
+
+  通过 Mearl 运行 OpenCLI 格式的网页/接口站点适配器（1,200+ 社区命令），内置工具箱试用与后台登录态保活。
+
+  `mearl-opencli`
+
+- [bb-browser 适配器](mearl-bbrowser/SKILL.md)
+
+  通过 Mearl 扩展或 CDP 运行 bb-browser 站点适配器，支持社区库浏览、按域授权与工具箱一键试用。
+
+  `mearl-bbrowser`
 
 ## 社区 Skills
 
@@ -108,10 +116,16 @@ npx clawhub install mearl
 npx @mearl/setup
 ```
 
-用 Mearl setup 安装其他独立 Skill 并注册插件，例如安装格式转换：
+用 Mearl setup 安装其他独立官方 Skill 并注册插件，例如安装设计走查：
 
 ```bash
-npx @mearl/setup plugin install mearlhq/mearl --skill format-converter --yes
+npx @mearl/setup plugin install design-overlay
+```
+
+从第三方仓库安装时显式指定仓库与 Skill 名：
+
+```bash
+npx @mearl/setup plugin install <owner/repo> --skill <skill-id>
 ```
 
 工具箱和 Node 插件需要兼容的 Mearl 本地组件。图片压缩会把图片上传到 TinyPNG。安装来源可指定发行标签，以固定 Skill 版本。

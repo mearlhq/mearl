@@ -1,7 +1,7 @@
 import type { Locale, Page } from './site';
 
 export interface SurfaceItem {
-  id: 'chrome' | 'desktop' | 'mobile' | 'cdp' | 'external';
+  id: 'chrome' | 'desktop' | 'mobile' | 'cdp';
   label: string;
   shortLabel: string;
   headline: string;
@@ -43,8 +43,6 @@ export interface SkillHighlight {
 export interface AdapterHighlight {
   id: 'opencli' | 'bb-browser';
   name: string;
-  summary: string;
-  command: string;
   page: Page;
   cta: string;
 }
@@ -147,29 +145,27 @@ export const homeCopy: Record<Locale, HomeCopy> = {
     shortcuts: [
       {
         icon: 'terminal',
-        title: '一条命令安装',
-        label: '配置 CLI 和 Agent Skill',
-        page: 'installation',
+        title: '实景操作网页',
+        label: '元素快照、后台交互与接管',
+        page: 'browser-automation',
+      },
+      {
+        icon: 'puzzle',
+        title: '抓包与原地 Mock',
+        label: '增量抓包，实时覆写响应',
+        page: 'web-debugging',
       },
       {
         icon: 'key',
-        title: '复用登录态',
-        label: '用浏览器 Cookie 发送请求',
+        title: '免开页调接口',
+        label: '复用 Cookie 直调 HTTP 接口',
         page: 'authenticated-requests',
       },
       {
         icon: 'devices',
-        title: '连接设备',
-        label: '网页、桌面应用和手机',
-        page: 'home',
-        anchor: '#surfaces',
-      },
-      {
-        icon: 'puzzle',
-        title: '选择接入方式',
-        label: 'Skill、CLI、SDK 和 MCP',
-        page: 'home',
-        anchor: '#interfaces',
+        title: '延伸桌面与手机',
+        label: '按需扩展原生应用与真机',
+        page: 'desktop-and-mobile',
       },
     ],
 
@@ -231,38 +227,21 @@ export const homeCopy: Record<Locale, HomeCopy> = {
       },
       {
         id: 'cdp',
-        label: 'CDP',
-        shortLabel: 'CDP',
-        headline: '调试 Chromium 和 Electron 中的网页',
+        label: 'CDP 与更多平台',
+        shortLabel: 'CDP / 更多',
+        headline: '免扩展接入独立浏览器、Electron 与更多平台',
         description:
-          '无需安装扩展。你可以启动独立的 Chrome 实例，也可以通过 CDP 连接已开启远程调试的浏览器或 Electron 应用。',
-        command: `mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"endpointFile":"/path/to/cdp-url"}}'`,
-        capabilities: [
-          '独立的 Chrome 实例',
-          'Electron 应用内的网页',
-          '远程 CDP 连接（wss://）',
-          '通过 Cloud Connector 转发',
-        ],
-        targetHost: 'Built-in CDP Provider',
-        page: 'browsers',
-        anchor: '#connections',
-      },
-      {
-        id: 'external',
-        label: '其他平台',
-        shortLabel: '更多',
-        headline: '接入更多浏览器和设备',
-        description:
-          'Firefox 和 EgoLite 都有官方 Provider。你也可以按照 Mearl 的接口规范开发自己的 Provider，接入其他浏览器或设备。',
+          '可通过 CDP 直连独立 Chrome 或 Electron 应用，也可安装官方 Provider 接入 Firefox、EgoLite，或按统一协议接入自有设备与云浏览器。',
         command: `npx @mearl/setup provider install @mearl/provider-firefox\nmearl get_capabilities --browser '<browserId>'`,
         capabilities: [
-          'Firefox WebDriver BiDi',
-          'EgoLite Agent Space',
-          '自有设备和云浏览器',
-          '查看支持的操作',
+          '独立 Chrome 与 Electron 渲染页',
+          'Firefox (BiDi) 与 EgoLite',
+          '远程 CDP 与 Cloud Connector',
+          '按统一协议扩展自定义 Provider',
         ],
-        targetHost: '@mearl/provider',
-        page: 'reference/providers',
+        targetHost: 'CDP · @mearl/provider',
+        page: 'browsers',
+        anchor: '#connections',
       },
     ],
 
@@ -274,14 +253,20 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'skill',
         label: 'Agent 对话',
         badge: 'Skill / MCP',
-        summary: '用 setup 配好 Skill 或 MCP 后，直接告诉 Agent 要在浏览器里做什么、检查什么。',
+        summary: '直接复制给 Agent，让它自行安装并完成浏览器验证。',
         lang: 'Prompt',
         rawCode:
-          '用 Mearl 在我的浏览器里打开 https://example.com，检查页面加载后的主标题和网络请求；如果接口没有报错，截一张图发给我。',
+          '先运行 npx @mearl/setup 安装 Mearl，再用它打开 https://example.com，检查主标题和网络请求，无报错就截一张图给我。',
         lines: [
-          { tokens: [{ kind: 'str', text: '用 Mearl 在我的浏览器里打开 https://example.com，' }] },
-          { tokens: [{ kind: 'str', text: '检查页面加载后的主标题和网络请求，' }] },
-          { tokens: [{ kind: 'str', text: '如果接口无报错，截一张图发给我。' }] },
+          {
+            tokens: [
+              {
+                kind: 'str',
+                text: '先运行 npx @mearl/setup 安装 Mearl，再用它打开 https://example.com，',
+              },
+            ],
+          },
+          { tokens: [{ kind: 'str', text: '检查主标题和网络请求，无报错就截一张图给我。' }] },
         ],
         docLabel: '快速上手指南',
         page: 'quick-start',
@@ -290,19 +275,15 @@ export const homeCopy: Record<Locale, HomeCopy> = {
         id: 'cli',
         label: 'CLI 脚本',
         badge: 'mearl run',
-        summary: '用 mearl run 打开网页，在终端打印页面快照。',
+        summary: '在终端组合页面操作与免开页带 Cookie 请求，无需手动管理登录态。',
         lang: 'Shell',
-        rawCode: `mearl browser_list
-mearl run <<'JS'
-const tab = await mearl.tabOpen({
-  url: 'https://example.com',
-  reuse: 'prefer',
-});
-const snap = await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' });
-console.log(snap.snapshot);
+        rawCode: `mearl run <<'JS'
+const tab = await mearl.tabOpen({ url: 'https://example.com', reuse: 'prefer' });
+console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
+const me = await mearl.sendRequest({ url: 'https://example.com/api/me', method: 'GET' });
+console.log(me.status, me.body);
 JS`,
         lines: [
-          { tokens: [{ kind: 'fn', text: 'mearl' }, { text: ' browser_list' }] },
           {
             tokens: [
               { kind: 'fn', text: 'mearl' },
@@ -320,57 +301,59 @@ JS`,
               { kind: 'kw', text: 'await' },
               { text: ' mearl.' },
               { kind: 'fn', text: 'tabOpen' },
-              { text: '({' },
-            ],
-          },
-          {
-            tokens: [
-              { text: '  ' },
+              { text: '({ ' },
               { kind: 'key', text: 'url' },
               { text: ': ' },
               { kind: 'str', text: "'https://example.com'" },
-              { text: ',' },
-            ],
-          },
-          {
-            tokens: [
-              { text: '  ' },
+              { text: ', ' },
               { kind: 'key', text: 'reuse' },
               { text: ': ' },
               { kind: 'str', text: "'prefer'" },
-              { text: ',' },
+              { text: ' });' },
             ],
           },
-          { tokens: [{ text: '});' }] },
           {
             tokens: [
-              { kind: 'kw', text: 'const' },
-              { text: ' snap ' },
-              { kind: 'op', text: '=' },
-              { text: ' ' },
+              { text: 'console.' },
+              { kind: 'fn', text: 'log' },
+              { text: '(' },
               { kind: 'kw', text: 'await' },
               { text: ' mearl.' },
               { kind: 'fn', text: 'pageSnapshot' },
-              { text: '({' },
-            ],
-          },
-          {
-            tokens: [
-              { text: '  ' },
+              { text: '({ ' },
               { kind: 'key', text: 'tabId' },
               { text: ': tab.tabId, ' },
               { kind: 'key', text: 'mode' },
               { text: ': ' },
               { kind: 'str', text: "'viewport'" },
-              { text: ',' },
+              { text: ' }));' },
             ],
           },
-          { tokens: [{ text: '});' }] },
+          {
+            tokens: [
+              { kind: 'kw', text: 'const' },
+              { text: ' me ' },
+              { kind: 'op', text: '=' },
+              { text: ' ' },
+              { kind: 'kw', text: 'await' },
+              { text: ' mearl.' },
+              { kind: 'fn', text: 'sendRequest' },
+              { text: '({ ' },
+              { kind: 'key', text: 'url' },
+              { text: ': ' },
+              { kind: 'str', text: "'https://example.com/api/me'" },
+              { text: ', ' },
+              { kind: 'key', text: 'method' },
+              { text: ': ' },
+              { kind: 'str', text: "'GET'" },
+              { text: ' });' },
+            ],
+          },
           {
             tokens: [
               { text: 'console.' },
               { kind: 'fn', text: 'log' },
-              { text: '(snap.snapshot);' },
+              { text: '(me.status, me.body);' },
             ],
           },
           { tokens: [{ kind: 'str', text: 'JS' }] },
@@ -522,9 +505,9 @@ mearl browser_list`,
     skillsBuildCta: '开发自定义 Skill',
     skillsList: [
       {
-        id: 'web-terminal',
-        name: 'Web 终端',
-        summary: '读取浏览器内的终端面板、发送控制键并捕获脚本退出码。',
+        id: 'design-overlay',
+        name: '设计走查',
+        summary: '提供网页标尺、栅格、测距与取色，并支持叠加设计稿做视口像素差异对比。',
       },
       {
         id: 'agent-monkey',
@@ -532,47 +515,23 @@ mearl browser_list`,
         summary: '兼容 Tampermonkey 的网页用户脚本管理器，支持 Agent 创建、调试与工具箱管理。',
       },
       {
-        id: 'host-manager',
-        name: 'Host 管理',
-        summary: '分组管理本机 /etc/hosts 与 macOS 单域名 DNS，支持远程订阅与一键切换。',
-      },
-      {
-        id: 'format-converter',
-        name: '格式转换',
-        summary: '本地转换时间戳、常见编解码（Base64 / URL / JWT）、颜色、进制与哈希。',
-      },
-      {
-        id: 'tinypng-compress',
-        name: '图片压缩',
-        summary: '粘贴或拖入 PNG、JPEG、WebP 图片，通过 TinyPNG 压缩后下载。',
+        id: 'web-terminal',
+        name: 'Web 终端',
+        summary: '读取浏览器内的终端面板、发送控制键并捕获脚本退出码。',
       },
       {
         id: 'video-downloader',
         name: '视频下载',
         badge: '社区',
         href: 'https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md',
-        summary: '通过本地 yt-dlp 与页面流直取，下载 B站、抖音、YouTube 等视频与音频。',
+        summary: '通过本地 yt-dlp 与页面登录态播放流直取，下载 B站、抖音、YouTube 等视频与音频。',
       },
     ],
-    adaptersEyebrow: '生态适配器',
-    adaptersLead: '一条命令接入现成站点脚本，直接复用 Mearl 登录态，无需再装额外扩展。',
+    adaptersEyebrow: '生态兼容',
+    adaptersLead: '按需安装适配器即可复用社区现成站点脚本，无需额外浏览器扩展：',
     adaptersList: [
-      {
-        id: 'opencli',
-        name: 'OpenCLI',
-        summary: '运行 OpenCLI 社区与私有 Web / API 站点适配器，沿用按域名授权与多端路由。',
-        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli',
-        page: 'opencli',
-        cta: '接入指南',
-      },
-      {
-        id: 'bb-browser',
-        name: 'bb-browser',
-        summary: '直接复用 bb-browser（bb-sites）社区与私有站点脚本，免从零编写页面抓取。',
-        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-bbrowser',
-        page: 'bb-browser',
-        cta: '接入指南',
-      },
+      { id: 'opencli', name: 'OpenCLI', page: 'opencli', cta: 'OpenCLI 接入指南' },
+      { id: 'bb-browser', name: 'bb-browser', page: 'bb-browser', cta: 'bb-browser 接入指南' },
     ],
 
     comparison: {
@@ -724,29 +683,27 @@ mearl browser_list`,
     shortcuts: [
       {
         icon: 'terminal',
-        title: 'Install in one step',
-        label: 'Set up the CLI and Skill',
-        page: 'installation',
+        title: 'Automate real pages',
+        label: 'Snapshots, background & handoff',
+        page: 'browser-automation',
+      },
+      {
+        icon: 'puzzle',
+        title: 'Debug & mock live',
+        label: 'Checkpoint traffic & API mocks',
+        page: 'web-debugging',
       },
       {
         icon: 'key',
-        title: 'Reuse your sign-in',
-        label: 'Send authenticated requests',
+        title: 'Tabless API calls',
+        label: 'Call HTTP with browser cookies',
         page: 'authenticated-requests',
       },
       {
         icon: 'devices',
-        title: 'Connect a device',
-        label: 'Web, desktop, and mobile',
-        page: 'home',
-        anchor: '#surfaces',
-      },
-      {
-        icon: 'puzzle',
-        title: 'Integrate Mearl',
-        label: 'Skill, CLI, SDK, and MCP',
-        page: 'home',
-        anchor: '#interfaces',
+        title: 'Desktop & mobile',
+        label: 'Add Providers for apps & phones',
+        page: 'desktop-and-mobile',
       },
     ],
 
@@ -809,38 +766,21 @@ mearl browser_list`,
       },
       {
         id: 'cdp',
-        label: 'CDP',
-        shortLabel: 'CDP',
-        headline: 'Debug web pages in Chromium and Electron',
+        label: 'CDP & more',
+        shortLabel: 'CDP / More',
+        headline: 'Connect standalone browsers, Electron, and custom fleets',
         description:
-          'Launch an isolated Chrome instance or connect over CDP to a browser or Electron app with remote debugging enabled. No extension required.',
-        command: `mearl browser_manage --local --payload '{"operation":"attach","provider":"cdp","providerOptions":{"endpointFile":"/path/to/cdp-url"}}'`,
-        capabilities: [
-          'Isolated Chrome instances',
-          'Electron renderer debugging',
-          'Remote wss:// CDP support',
-          'Cloud Connector relay',
-        ],
-        targetHost: 'Built-in CDP Provider',
-        page: 'browsers',
-        anchor: '#connections',
-      },
-      {
-        id: 'external',
-        label: 'Other platforms',
-        shortLabel: 'More',
-        headline: 'Connect more browsers and devices',
-        description:
-          'Install an official Provider for Firefox or EgoLite. To connect another browser or device, build your own Provider using the Mearl API.',
+          'Attach over CDP to isolated Chrome or Electron apps with no extension, install official Providers for Firefox or EgoLite, or build your own Provider.',
         command: `npx @mearl/setup provider install @mearl/provider-firefox\nmearl get_capabilities --browser '<browserId>'`,
         capabilities: [
-          'Firefox WebDriver BiDi',
-          'EgoLite Agent Space',
-          'Custom device & cloud fleets',
-          'Check supported actions',
+          'Isolated Chrome & Electron renderers',
+          'Firefox (BiDi) & EgoLite',
+          'Remote CDP & Cloud Connector',
+          'Custom devices via Provider API',
         ],
-        targetHost: '@mearl/provider',
-        page: 'reference/providers',
+        targetHost: 'CDP · @mearl/provider',
+        page: 'browsers',
+        anchor: '#connections',
       },
     ],
 
@@ -853,17 +793,27 @@ mearl browser_list`,
         id: 'skill',
         label: 'Agent prompt',
         badge: 'Skill / MCP',
-        summary:
-          'Once setup connects your agent, describe the task and let Mearl act and verify the result.',
+        summary: 'Copy straight into your agent to install Mearl and run a live check.',
         lang: 'Prompt',
         rawCode:
-          'Use Mearl to open https://example.com in my browser, check the main heading and network requests, and send me a screenshot if there are no errors.',
+          'Run npx @mearl/setup to install Mearl, then open https://example.com, check the heading and network requests, and send a screenshot if there are no errors.',
         lines: [
           {
-            tokens: [{ kind: 'str', text: 'Use Mearl to open https://example.com in my browser,' }],
+            tokens: [
+              {
+                kind: 'str',
+                text: 'Run npx @mearl/setup to install Mearl, then open https://example.com,',
+              },
+            ],
           },
-          { tokens: [{ kind: 'str', text: 'check the main heading and network requests,' }] },
-          { tokens: [{ kind: 'str', text: 'and send me a screenshot if there are no errors.' }] },
+          {
+            tokens: [
+              {
+                kind: 'str',
+                text: 'check the heading and network requests, and send a screenshot if there are no errors.',
+              },
+            ],
+          },
         ],
         docLabel: 'Quick start guide',
         page: 'quick-start',
@@ -872,19 +822,16 @@ mearl browser_list`,
         id: 'cli',
         label: 'CLI script',
         badge: 'mearl run',
-        summary: 'Use mearl run to open a web page and print a snapshot in your terminal.',
+        summary:
+          'Combine page actions and tabless cookie-backed HTTP calls in one script—no login boilerplate.',
         lang: 'Shell',
-        rawCode: `mearl browser_list
-mearl run <<'JS'
-const tab = await mearl.tabOpen({
-  url: 'https://example.com',
-  reuse: 'prefer',
-});
-const snap = await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' });
-console.log(snap.snapshot);
+        rawCode: `mearl run <<'JS'
+const tab = await mearl.tabOpen({ url: 'https://example.com', reuse: 'prefer' });
+console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
+const me = await mearl.sendRequest({ url: 'https://example.com/api/me', method: 'GET' });
+console.log(me.status, me.body);
 JS`,
         lines: [
-          { tokens: [{ kind: 'fn', text: 'mearl' }, { text: ' browser_list' }] },
           {
             tokens: [
               { kind: 'fn', text: 'mearl' },
@@ -902,57 +849,59 @@ JS`,
               { kind: 'kw', text: 'await' },
               { text: ' mearl.' },
               { kind: 'fn', text: 'tabOpen' },
-              { text: '({' },
-            ],
-          },
-          {
-            tokens: [
-              { text: '  ' },
+              { text: '({ ' },
               { kind: 'key', text: 'url' },
               { text: ': ' },
               { kind: 'str', text: "'https://example.com'" },
-              { text: ',' },
-            ],
-          },
-          {
-            tokens: [
-              { text: '  ' },
+              { text: ', ' },
               { kind: 'key', text: 'reuse' },
               { text: ': ' },
               { kind: 'str', text: "'prefer'" },
-              { text: ',' },
+              { text: ' });' },
             ],
           },
-          { tokens: [{ text: '});' }] },
           {
             tokens: [
-              { kind: 'kw', text: 'const' },
-              { text: ' snap ' },
-              { kind: 'op', text: '=' },
-              { text: ' ' },
+              { text: 'console.' },
+              { kind: 'fn', text: 'log' },
+              { text: '(' },
               { kind: 'kw', text: 'await' },
               { text: ' mearl.' },
               { kind: 'fn', text: 'pageSnapshot' },
-              { text: '({' },
-            ],
-          },
-          {
-            tokens: [
-              { text: '  ' },
+              { text: '({ ' },
               { kind: 'key', text: 'tabId' },
               { text: ': tab.tabId, ' },
               { kind: 'key', text: 'mode' },
               { text: ': ' },
               { kind: 'str', text: "'viewport'" },
-              { text: ',' },
+              { text: ' }));' },
             ],
           },
-          { tokens: [{ text: '});' }] },
+          {
+            tokens: [
+              { kind: 'kw', text: 'const' },
+              { text: ' me ' },
+              { kind: 'op', text: '=' },
+              { text: ' ' },
+              { kind: 'kw', text: 'await' },
+              { text: ' mearl.' },
+              { kind: 'fn', text: 'sendRequest' },
+              { text: '({ ' },
+              { kind: 'key', text: 'url' },
+              { text: ': ' },
+              { kind: 'str', text: "'https://example.com/api/me'" },
+              { text: ', ' },
+              { kind: 'key', text: 'method' },
+              { text: ': ' },
+              { kind: 'str', text: "'GET'" },
+              { text: ' });' },
+            ],
+          },
           {
             tokens: [
               { text: 'console.' },
               { kind: 'fn', text: 'log' },
-              { text: '(snap.snapshot);' },
+              { text: '(me.status, me.body);' },
             ],
           },
           { tokens: [{ kind: 'str', text: 'JS' }] },
@@ -1109,9 +1058,10 @@ mearl browser_list`,
     skillsBuildCta: 'Build a custom Skill',
     skillsList: [
       {
-        id: 'web-terminal',
-        name: 'Web Terminal',
-        summary: 'Read browser-hosted terminals, send control keys, and capture exit codes.',
+        id: 'design-overlay',
+        name: 'Design Inspect',
+        summary:
+          'Inspect pages with rulers, grid, measurement, and a color picker, or overlay a design mockup for pixel diffing.',
       },
       {
         id: 'agent-monkey',
@@ -1120,21 +1070,9 @@ mearl browser_list`,
           'Tampermonkey-compatible userscript manager with Agent authoring, debugging, and Toolbox UI.',
       },
       {
-        id: 'host-manager',
-        name: 'Host Manager',
-        summary:
-          'Manage local /etc/hosts profiles and macOS per-domain DNS rules with remote subscriptions and quick switching.',
-      },
-      {
-        id: 'format-converter',
-        name: 'Format Converter',
-        summary:
-          'Convert timestamps, common encodings (Base64 / URL / JWT), colors, radix, and hashes locally.',
-      },
-      {
-        id: 'tinypng-compress',
-        name: 'Image Compression',
-        summary: 'Paste or drop PNG, JPEG, or WebP images and download TinyPNG-compressed files.',
+        id: 'web-terminal',
+        name: 'Web Terminal',
+        summary: 'Read browser-hosted terminals, send control keys, and capture exit codes.',
       },
       {
         id: 'video-downloader',
@@ -1142,31 +1080,15 @@ mearl browser_list`,
         badge: 'Community',
         href: 'https://github.com/F-loat/mearl-skills/blob/main/skills/video-downloader/SKILL.md',
         summary:
-          'Download video and audio from Bilibili, Douyin, YouTube, and more via local yt-dlp.',
+          'Download video and audio from Bilibili, Douyin, YouTube, and more via local yt-dlp and active-page streams.',
       },
     ],
-    adaptersEyebrow: 'Site adapters',
+    adaptersEyebrow: 'Ecosystem compatibility',
     adaptersLead:
-      'Install ready-made community site scripts in one command—reuse Mearl’s signed-in browser with no extra extension.',
+      'Optionally install adapters to reuse existing community site scripts without adding another browser extension:',
     adaptersList: [
-      {
-        id: 'opencli',
-        name: 'OpenCLI',
-        summary:
-          'Run community or private OpenCLI web & API adapters with Mearl’s per-domain permissions and multi-target routing.',
-        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-opencli',
-        page: 'opencli',
-        cta: 'Setup guide',
-      },
-      {
-        id: 'bb-browser',
-        name: 'bb-browser',
-        summary:
-          'Reuse ready-made bb-browser (bb-sites) community or private site scripts directly in your signed-in browser.',
-        command: 'npx @mearl/setup plugin install mearlhq/mearl --skill mearl-bbrowser',
-        page: 'bb-browser',
-        cta: 'Setup guide',
-      },
+      { id: 'opencli', name: 'OpenCLI', page: 'opencli', cta: 'OpenCLI guide' },
+      { id: 'bb-browser', name: 'bb-browser', page: 'bb-browser', cta: 'bb-browser guide' },
     ],
 
     comparison: {

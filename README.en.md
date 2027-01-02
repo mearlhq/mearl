@@ -34,20 +34,20 @@
 
 </div>
 
-Start right in the signed-in Chrome or Edge you already use with no extra browser download. One CLI, Skill, or optional MCP workflow covers web automation, network debugging, and live API mocks, and extends to native desktop apps and real phones via optional Providers.
+Start right in the signed-in Chrome or Edge you already use with no extra browser download. One CLI, Skill, or optional MCP workflow covers real-page automation, checkpoint network debugging, live API mocks, and tabless cookie-backed requests—and extends to native desktop apps and real phones via optional Providers.
 
-Works with **Claude Code, Codex, Antigravity, WorkBuddy**, and any agent. Runs locally by default over local IPC and Native Messaging with no third-party relay, and supports instant human handoff at any step.
+Works with **Claude Code, Codex, Antigravity, WorkBuddy**, and any agent. Connects locally by default with no third-party relay, and supports instant human handoff at any step.
 
 https://github.com/user-attachments/assets/7250c072-eb8c-404c-aa66-61df5208dcf3
 
-## What you can do
+## Core capabilities
 
-- **Automate web pages**: Act on compact element-ref snapshots (`@e1`, `@e2`) to click, fill forms, upload/download files, and capture screenshots, with silent background execution, human handoff, and Chrome WebMCP support.
-- **Debug and mock in place**: Use checkpoints to capture only new requests and console errors from a repro, and mock API responses live to test empty or error states.
-- **Tabless authenticated API calls**: Call HTTP endpoints or replay captured requests with browser cookies—no tabs opened, no focus stolen, millisecond response.
-- **Emulate mobile & WebViews**: Switch viewport, touch, user agent, and time zone in one call, or emulate App WebViews and JSBridge on desktop with [App Profiles](packages/app-profiles/README.en.md) ([Create a Profile](skills/mearl-profile-creator/SKILL.md)).
-- **Control desktop apps and phones**: Add official Providers to automate native macOS, Windows, and Linux apps plus real Android and iOS devices or simulators without extensions.
-- **Keep context lean and reuse workflows**: Turn captured APIs and recurring flows into tabless [Skills](skills/README.en.md) with optional Toolbox UIs (via CLI, `mearl run`, TS SDK, or MCP), while also running existing OpenCLI and bb-browser site adapters.
+- **Automate real web pages**: Act on compact element-ref snapshots (`@e1`, `@e2`) to click, fill forms, upload/download files, and capture screenshots, with silent background execution and instant human handoff.
+- **Checkpoint debugging and live mocks**: Capture only new requests and console errors from a repro, and mock API responses in place to verify empty or error states.
+- **Tabless authenticated API calls**: Call HTTP endpoints or replay captured requests with your browser's cookies—no tabs opened, no focus stolen.
+- **Extend to desktop, phones, and reusable Skills**: Add official Providers for native desktop apps and real Android/iOS devices, emulate mobile or [App Profiles](packages/app-profiles/README.en.md), and package recurring flows as [Skills](skills/README.en.md).
+
+Curious how Mearl compares with Playwright MCP, agent-browser, and OpenCLI? See the [comparison matrix](https://mearlhq.github.io/mearl/en.html#comparison).
 
 ## Get started
 
@@ -76,7 +76,7 @@ mearl check
 mearl browser_list
 ```
 
-Try asking your connected agent (include `browserId` when multiple targets are connected):
+Try asking your connected agent:
 
 - "Use Mearl to open the current dashboard tab, click Submit, and capture only the new failing requests."
 - "Mock the list API to return an empty array, reload the page, and screenshot the empty state."
@@ -84,25 +84,15 @@ Try asking your connected agent (include `browserId` when multiple targets are c
 
 ## CLI and SDK
 
-Run multi-step browser scripts in your terminal (pass `--browser <browserId>` when multiple targets are connected):
+Combine page actions, debugging, or tabless cookie-backed requests in a single `mearl run` script:
 
 ```bash
 mearl run <<'JS'
 const tab = await mearl.tabOpen({ url: 'https://example.com', reuse: 'prefer' });
 console.log(await mearl.pageSnapshot({ tabId: tab.tabId, mode: 'viewport' }));
+const me = await mearl.sendRequest({ url: 'https://example.com/api/me', method: 'GET' });
+console.log(me.status, me.body);
 JS
-```
-
-Or send authenticated HTTP requests with your browser's cookies without opening a tab (for example, starring or unstarring this repo):
-
-```bash
-# Star
-mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/star","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
-```
-
-```bash
-# Unstar
-mearl send_request --payload '{"url":"https://github.com/mearlhq/mearl/unstar","method":"POST","headers":{"GitHub-Verified-Fetch":"true","X-Requested-With":"XMLHttpRequest"}}'
 ```
 
 Use the TypeScript SDK in your project:
@@ -121,36 +111,19 @@ console.log(page.snapshot);
 
 Run `mearl guide` for workflows and `mearl <action> --help` for arguments; see the [CLI / SDK documentation](packages/client/README.en.md) for actions, control sessions, and scripts.
 
-## Toolbox and Extensibility
+## Extensibility
 
-Beyond the core `mearl` Skill, the repository ships ready-to-use [Skills and Toolbox apps](skills/README.en.md) (also installable directly from WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)):
+Beyond the core `mearl` Skill, install standalone [official and community Skills](skills/README.en.md) on demand (such as Design Inspect, Agentmonkey, and Web Terminal, also available on WorkBuddy [SkillHub](https://skillhub.cn/skills?keyword=mearl&sortBy=stars)):
 
-- **[Agentmonkey (`agent-monkey`)](skills/agent-monkey/SKILL.md)**: Tampermonkey-compatible userscript manager with AI agent authoring, debugging, and a visual Toolbox UI.
-- **[Design Inspect (`design-overlay`)](skills/design-overlay/SKILL.md)**: Inspect pages with rulers, grid, measurement, and a color picker, or overlay a design mockup for viewport pixel diffing.
-- **[Immersive Translation (`immersive-translate`)](skills/immersive-translate/SKILL.md)**: Translate pages with a local model or browser APIs for side-by-side bilingual reading.
-- **[Web Terminal (`web-terminal`)](skills/web-terminal/SKILL.md)**: Read browser-embedded terminals, send control keys, and retrieve script exit codes.
-- **Built-in extension tools**: Out-of-the-box JSON page formatting (BigInt-safe) and Diff, URL formatting, and request rules.
-- **More Toolbox Skills**: [Format Converter](skills/format-converter/SKILL.md) (timestamps, Base64/URL/JWT, colors, radix, and hashes), [Notes](skills/notes-memory/SKILL.md) (cross-session memory with images), [Tab Manager](skills/browser-tab-manager/SKILL.md), and [Image Compression](skills/tinypng-compress/SKILL.md).
-
-Extend Mearl as needed:
+```bash
+npx @mearl/setup plugin install design-overlay
+```
 
 | Extension | Purpose | Documentation |
 | --- | --- | --- |
 | Skill | Standalone functional extension: agent guidance, optionally with CLI commands and Toolbox pages | [Skills](skills/README.en.md) · [Create a Skill](skills/mearl-skill-creator/SKILL.md) |
 | Provider | Standalone target driver: connect desktop apps, phones, or other browsers with unified actions | [Provider](packages/provider/README.en.md) · [Create a Provider](skills/mearl-provider-creator/SKILL.md) |
 | Preset | One-shot team configuration: manages core capabilities and defaults together, plus optional Skills and Providers | [Preset](packages/preset/README.en.md) · [Installation](docs/preset-installation.en.md) |
-
-## How Mearl compares
-
-Quick overview by core focus (see the [product website comparison](https://mearlhq.github.io/mearl/en.html#comparison) for the full matrix):
-
-| Capability | Mearl | Playwright MCP | agent-browser | OpenCLI |
-| --- | --- | --- | --- | --- |
-| Signed-in browser reuse | Extension on daily profile or direct CDP | Companion extension or `--cdp-endpoint` | `--cdp` / `--auto-connect` | Extension on current Chrome |
-| Agent interfaces | CLI, Skill, `mearl run`, TS SDK, optional MCP | MCP-first | Lean Rust CLI, optional MCP | CLI, Skills & built-in site adapters |
-| Network debug & mock | Checkpoints, live response mock, cookie-backed HTTP | Logs & route-based mocking | Lightweight traffic tracking | Site data scraping & CLI commands |
-| Desktop & real phones | Native desktop apps + physical Android/iOS, WebViews & mirroring | Browsers / Electron + viewport emulation | Browsers + viewport / iOS Simulator | Browsers & Electron |
-| Human handoff & reuse | Pause/handoff sessions; package as Skill & Toolbox | Focused on Playwright test generation | Composable shell scripts | Site adapter ecosystem |
 
 ## Targets and Providers
 

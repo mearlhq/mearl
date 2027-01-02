@@ -89,9 +89,9 @@ const heroLines = [copy.heroTitleLine1, copy.heroTitleLine2].map((line) => {
       ))}
     </ul>
 
-    <HomeSurfaces {locale} />
-
     <HomeCodeTabs {locale} />
+
+    <HomeSurfaces {locale} />
 
     <section class="chapter-band skills-index-section" id="skills-ecosystem" aria-labelledby="skills-title">
       <div class="skills-index-head">
@@ -128,40 +128,16 @@ const heroLines = [copy.heroTitleLine1, copy.heroTitleLine2].map((line) => {
         ))}
       </ul>
 
-      <div class="skill-adapters">
-        <div class="skill-adapters-head">
-          <p class="mono-eyebrow">{copy.adaptersEyebrow}</p>
-          <p class="skill-adapters-lead">{copy.adaptersLead}</p>
-        </div>
-
-        <ul class="skill-adapter-grid" role="list">
+      <div class="skill-adapters-note">
+        <span class="mono-eyebrow">{copy.adaptersEyebrow}</span>
+        <p>{copy.adaptersLead}</p>
+        <span class="skill-adapters-links">
           {copy.adaptersList.map(adapter => (
-            <li class="skill-adapter-card">
-              <div class="skill-adapter-top">
-                <a class="skill-adapter-title" href={sitePath(locale, adapter.page)}>
-                  <strong>{adapter.name}</strong>
-                  <span class="skill-adapter-cta">
-                    {adapter.cta}<ArrowRight size={14} aria-hidden="true" />
-                  </span>
-                </a>
-              </div>
-              <p>{adapter.summary}</p>
-              <div class="skill-adapter-cmd">
-                <span class="cmd-dollar" aria-hidden="true">$</span>
-                <code id={`adapter-cmd-${adapter.id}`}>{adapter.command}</code>
-                <button
-                  type="button"
-                  class="ws-copy-btn"
-                  data-copy-target={`#adapter-cmd-${adapter.id}`}
-                  aria-label={`${t.copy}: ${adapter.command}`}
-                  title={t.copy}
-                >
-                  <Copy size={13} aria-hidden="true" />
-                </button>
-              </div>
-            </li>
+            <a class="editorial-link is-subtle" href={sitePath(locale, adapter.page)}>
+              {adapter.cta}<ArrowRight size={13} aria-hidden="true" />
+            </a>
           ))}
-        </ul>
+        </span>
       </div>
     </section>
 

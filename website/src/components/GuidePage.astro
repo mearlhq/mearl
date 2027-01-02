@@ -137,26 +137,6 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
             <a href={sitePath(locale, 'extension') + '#mearl-integration'}>{t.extensionIntegrationGuide}<ArrowRight size={14} aria-hidden="true" /></a>
           </div>
         </section>
-        <section class="docs-install-option" id="browser-alternatives">
-          <h3>{t.browserAlternatives}</h3>
-          <div class="docs-topic-grid">
-            <a href={sitePath(locale, 'browsers') + '#connections'}>
-              <strong>{t.nativeCdpConnection.title}<ArrowRight size={15} aria-hidden="true" /></strong>
-              <span>{t.nativeCdpConnection.text}</span>
-            </a>
-            <a href={sitePath(locale, 'desktop-and-mobile')}>
-              <strong>{t.providerConnection.title}<ArrowRight size={15} aria-hidden="true" /></strong>
-              <span>{t.providerConnection.text}</span>
-            </a>
-          </div>
-        </section>
-        <section class="docs-install-option" id="cloud-access">
-          <h3>{t.cloudAccess}</h3>
-          <p>{t.cloudAccessLead}</p>
-          <div class="docs-guide-links">
-            <a href={docPath(locale, 'packages/cloud/cloud-connector/README.md')}>{t.cloudConnectorGuide}<ArrowUpRight size={14} aria-hidden="true" /></a>
-          </div>
-        </section>
       </section>
       <section class="docs-section" id="verify">
         <div class="docs-section-heading">
@@ -167,13 +147,41 @@ const topics = guide?.sections.map(section => ({ id: section.id, label: section.
         <CodeBlock {locale} id="check-command" command={'mearl check\nmearl browser_list'} label="Shell" />
         <p class="docs-follow-up">{t.verifyResult}</p>
       </section>
-      <section class="docs-section" id="mcp">
-        <div class="docs-section-heading">
-          <h2>{t.installMcp}</h2>
-          <div class="docs-guide-links"><a href={docPath(locale, 'packages/mcp-server/README.md')}>{t.mcp}<ArrowRight size={14} aria-hidden="true" /></a></div>
-        </div>
-        <p>{t.installMcpLead}</p>
-        <CodeBlock {locale} id="mcp-command" command={`${setupCommand} --mcp`} label="Shell" />
+      <section class="docs-section docs-install-advanced">
+        <details class="docs-disclosure" id="browser-alternatives">
+          <summary>{t.browserAlternatives}</summary>
+          <div class="docs-disclosure-body">
+            <div class="docs-topic-grid">
+              <a href={sitePath(locale, 'browsers') + '#connections'}>
+                <strong>{t.nativeCdpConnection.title}<ArrowRight size={15} aria-hidden="true" /></strong>
+                <span>{t.nativeCdpConnection.text}</span>
+              </a>
+              <a href={sitePath(locale, 'desktop-and-mobile')}>
+                <strong>{t.providerConnection.title}<ArrowRight size={15} aria-hidden="true" /></strong>
+                <span>{t.providerConnection.text}</span>
+              </a>
+            </div>
+          </div>
+        </details>
+        <details class="docs-disclosure" id="mcp">
+          <summary>{t.installMcp}</summary>
+          <div class="docs-disclosure-body">
+            <p>{t.installMcpLead}</p>
+            <CodeBlock {locale} id="mcp-command" command={`${setupCommand} --mcp`} label="Shell" />
+            <div class="docs-guide-links">
+              <a href={docPath(locale, 'packages/mcp-server/README.md')}>{t.mcp}<ArrowRight size={14} aria-hidden="true" /></a>
+            </div>
+          </div>
+        </details>
+        <details class="docs-disclosure" id="cloud-access">
+          <summary>{t.cloudAccess}</summary>
+          <div class="docs-disclosure-body">
+            <p>{t.cloudAccessLead}</p>
+            <div class="docs-guide-links">
+              <a href={docPath(locale, 'packages/cloud/cloud-connector/README.md')}>{t.cloudConnectorGuide}<ArrowUpRight size={14} aria-hidden="true" /></a>
+            </div>
+          </div>
+        </details>
       </section>
     </>
   )}
